@@ -78,7 +78,32 @@ namespace DOL.GS
 		public MerchantTradeItems TradeItems
 		{
 			get { return m_tradeItems; }
-			set { m_tradeItems = value; }
+			set
+			{
+				m_tradeItems = value;
+				SetSellerRealm();
+			}
+		}
+
+		/// <summary>
+		/// The list sells arrows and bolts of this merchant's realm (issue #863: Albion fletchers selling the Hibernian arrows of
+		/// a shared list). A neutral merchant sells its list as it is.
+		/// </summary>
+		protected void SetSellerRealm()
+		{
+			if (m_tradeItems != null)
+				m_tradeItems.SellerRealm = Realm;
+		}
+
+		/// <summary>A realm changed later (/mob realm, a script) changes the realm the list sells in too (issue #863).</summary>
+		public override eRealm Realm
+		{
+			get { return base.Realm; }
+			set
+			{
+				base.Realm = value;
+				SetSellerRealm();
+			}
 		}
 
 		#endregion
@@ -370,6 +395,7 @@ namespace DOL.GS
 			DbMob merchant = (DbMob)merchantobject;
 			if (merchant.ItemsListTemplateID != null && merchant.ItemsListTemplateID.Length > 0)
 				m_tradeItems = new MerchantTradeItems(merchant.ItemsListTemplateID);
+			SetSellerRealm();
             FrontierSupplyMerchantPolicy.ApplyLabel(this);
 		}
 
