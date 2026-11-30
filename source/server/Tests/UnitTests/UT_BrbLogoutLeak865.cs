@@ -229,6 +229,10 @@ namespace DOL.UnitTests
             return new WeakReference(enemy);
         }
 
+        // Not inlined: a Debug build keeps the test method's temporaries (the board read) alive to its end.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool HasBoard(RvrFightBoards.Holder holder) => holder.Board != null;
+
         [Test]
         public void An_idle_fight_board_is_dropped_and_lets_go_of_the_bots_on_it()
         {
@@ -237,12 +241,12 @@ namespace DOL.UnitTests
 
             Assert.That(holder.ReleaseIfIdle(1_000 + RvrFightBoards.IdleReleaseMilliseconds - 1, RvrFightBoards.IdleReleaseMilliseconds),
                 Is.False, "a board rebuilt within ten minutes is kept (its plan carries over)");
-            Assert.That(holder.Board, Is.Not.Null);
+            Assert.That(HasBoard(holder), Is.True);
             Collect();
             Assert.That(enemy.IsAlive, Is.True, "the control: the kept board holds the enemy");
 
             Assert.That(holder.ReleaseIfIdle(1_000 + RvrFightBoards.IdleReleaseMilliseconds, RvrFightBoards.IdleReleaseMilliseconds), Is.True);
-            Assert.That(holder.Board, Is.Null);
+            Assert.That(HasBoard(holder), Is.False);
             Collect();
             Assert.That(enemy.IsAlive, Is.False);
 
