@@ -151,6 +151,56 @@ namespace DOL.AI.Brain
                 _recentDirectAttacker = null;
             ForgetDepartedAggro();
             _autonomousWorldController?.ForgetDeparted();
+            ForgetLeftTargets(GameLoop.GameLoopTime);
+        }
+
+        /// <summary>
+        /// #865 (rc.3 gcroot, 2026-11-29: 4 of 6 traced deleted bots were held by a live brain's buff lapses): drops this
+        /// brain's buff lapse decisions about deleted targets (a bot that logged out comes back as a new object, as does a
+        /// resummoned pet) and the finished ones, and the finished or departed entries of its crowd control and rez retry
+        /// maps. A finished entry reads the same as none, and a departed key is dropped by each map's own pass anyway, so
+        /// nothing the bot decides changes. Called by <see cref="ForgetDeparted"/> (the departed sweep, game loop thread).
+        /// </summary>
+        public int ForgetLeftTargets(long now)
+        {
+            int dropped = BuffLapses.Forget(now, IsDeleted);
+            dropped += DropFinishedOrDeparted(_bardPveMezRetryUntil, now);
+            dropped += DropFinishedOrDeparted(_pveAddControlRetryUntil, now);
+            dropped += DropFinishedOrDeparted(_shamanPveRootRetryUntil, now);
+            if (_rezSkipped.Count > 0)
+                foreach (GamePlayer stale in _rezSkipped.Where(pair => pair.Value < now).Select(pair => pair.Key).ToArray())
+                    dropped += _rezSkipped.Remove(stale) ? 1 : 0;
+            return dropped;
+        }
+
+        /// <summary>
+        /// #865: a deleted bot's brain lets go of every other object it remembers (its buff lapses, its retry maps, its
+        /// aggro list), so a deleted copy something still holds can't keep the bots and pets it buffed alive in turn. The
+        /// returning bot is a new GameBot with a new brain; its bonds, items and state come from its saved rows. Called by
+        /// <see cref="GameBot.Delete"/> after the bot left the world.
+        /// </summary>
+        public void ReleaseAfterDelete()
+        {
+            BuffLapses.Clear();
+            _bardPveMezRetryUntil.Clear();
+            _pveAddControlRetryUntil.Clear();
+            _shamanPveRootRetryUntil.Clear();
+            _rezSkipped.Clear();
+            _recentDirectAttacker = null;
+            ClearAggroList();
+        }
+
+        private static bool IsDeleted(GameLiving living) => living?.ObjectState == GameObject.eObjectState.Deleted;
+
+        private static int DropFinishedOrDeparted(Dictionary<GameLiving, long> retryUntil, long now)
+        {
+            if (retryUntil.Count == 0)
+                return 0;
+            GameLiving[] drop = retryUntil.Where(pair => now >= pair.Value || GameLiving.HasDeparted(pair.Key))
+                .Select(pair => pair.Key).ToArray();
+            foreach (GameLiving key in drop)
+                retryUntil.Remove(key);
+            return drop.Length;
         }
 
         public const int MAX_AGGRO_DISTANCE = 3600;
