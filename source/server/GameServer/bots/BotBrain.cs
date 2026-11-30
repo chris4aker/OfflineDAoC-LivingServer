@@ -4982,11 +4982,14 @@ namespace DOL.AI.Brain
                     // Health-cost buffs only once the Savage is actually at its
                     // target, never while still walking up (a level 1 Savage
                     // arrived half dead), and just one of them below level 10.
-                    bool atTarget = Body.TargetObject is GameLiving buffTarget && buffTarget.IsAlive &&
+                    // Read the target once (#869): another service can clear it between two reads (it died this
+                    // tick), and a second cast of Body.TargetObject threw, which removed the bot from the world.
+                    GameLiving buffTarget = Body.TargetObject as GameLiving;
+                    bool atTarget = buffTarget != null && buffTarget.IsAlive &&
                         Body.IsWithinRadius(buffTarget, Body.MeleeAttackRange + 150);
                     if (atTarget &&
                         SavageBotCombatPolicy.ShouldUseBuff(spell.SpellType, Body.HealthPercent, activeSavageBuffs, Body.Level,
-                            ((GameLiving)Body.TargetObject).HealthPercent) &&
+                            buffTarget.HealthPercent) &&
                         !LivingHasEffect(Body, spell))
                         castSpell = true;
                     break;
@@ -5008,7 +5011,8 @@ namespace DOL.AI.Brain
                 case eSpellType.OffensiveProc:
                     if (spell.SpellType == eSpellType.CombatSpeedBuff)
                     {
-                        if (Body.TargetObject != null && !Body.IsWithinRadius(Body.TargetObject, Body.MeleeAttackRange))
+                        GameObject speedTarget = Body.TargetObject;
+                        if (speedTarget != null && !Body.IsWithinRadius(speedTarget, Body.MeleeAttackRange))
                             break;
                     }
 
