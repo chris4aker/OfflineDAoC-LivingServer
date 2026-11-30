@@ -142,7 +142,7 @@ namespace DOL.UnitTests
         [Test]
         public void OnlyMonstersAndGuardsUncover_NoGamebotOrItsPetIsACandidate()
         {
-            Assert.That(StealthRules.MayUncover(Npc<GameNPC>(eRealm.None)), Is.True, "a monster");
+            Assert.That(StealthRules.MayUncover(WithBrain(Npc<GameNPC>(eRealm.None), new DOL.AI.Brain.StandardMobBrain())), Is.True, "a monster");
             Assert.That(StealthRules.MayUncover(Npc<GameKeepGuard>(eRealm.Midgard)), Is.True, "a keep guard");
             Assert.That(StealthRules.MayUncover(Bot(eRealm.Midgard, true)), Is.False, "an autonomous gamebot sees, it never uncovers");
             Assert.That(StealthRules.MayUncover(Bot(eRealm.Midgard, false, true)), Is.False, "a companion neither");
@@ -156,6 +156,38 @@ namespace DOL.UnitTests
             string bot = Between(Src("bots", "GameBot.cs"), "private int StealthUncoverTick", "private bool UncoverSightOnNavmesh");
             Assert.That(bot, Does.Contain("StealthRules.Look(this"));
             Assert.That(Src("serverrules", "StealthRules.cs"), Does.Contain("!MayUncover(npc)"));
+        }
+
+        private static T WithBrain<T>(T npc, DOL.AI.Brain.ABrain brain) where T : GameNPC
+        {
+            SetField(typeof(GameNPC), npc, "m_ownBrain", brain);
+            brain.Body = npc;
+            return npc;
+        }
+
+        [Test]
+        public void TheDpsDummyNeverUncoversAnyone_OnlyNpcsThatFightDo()
+        {
+            // #856: rc.3's frontier "Total: 0 DPS: 0" (DPSDummy, a GameTrainingDummy) uncovered stealthers 398 times.
+            foreach (eRealm realm in new[] { eRealm.None, eRealm.Albion, eRealm.Midgard, eRealm.Hibernia })
+            {
+                Assert.That(StealthRules.MayUncover(Npc<DPSDummy>(realm)), Is.False, $"a DPS dummy ({realm})");
+                Assert.That(StealthRules.MayUncover(WithBrain(Npc<DPSDummy>(realm), new DOL.AI.Brain.BlankBrain())), Is.False,
+                    $"a DPS dummy with its blank brain ({realm})");
+                Assert.That(StealthRules.MayUncover(WithBrain(Npc<DPSDummy>(realm), new DOL.AI.Brain.StandardMobBrain())), Is.False,
+                    $"a DPS dummy even with a monster's brain ({realm})");
+                Assert.That(StealthRules.MayUncover(Npc<GameTrainingDummy>(realm)), Is.False, $"any training dummy ({realm})");
+            }
+            Assert.That(StealthRules.MayUncover(WithBrain(Npc<GameNPC>(eRealm.Midgard), new DOL.AI.Brain.BlankBrain())), Is.False,
+                "an NPC with a blank brain never fights, so it never uncovers");
+            Assert.That(StealthRules.MayUncover(Npc<GameNPC>(eRealm.Midgard)), Is.False, "nor one with no brain");
+
+            // Guards are not weakened: keep guards by type and with their brain, town guards and monsters by their brain.
+            Assert.That(StealthRules.MayUncover(Npc<GameKeepGuard>(eRealm.Albion)), Is.True, "a keep guard");
+            Assert.That(StealthRules.MayUncover(WithBrain(Npc<GameKeepGuard>(eRealm.Albion), new DOL.AI.Brain.KeepGuardBrain())), Is.True,
+                "a keep guard with its brain");
+            Assert.That(StealthRules.MayUncover(WithBrain(Npc<GameGuard>(eRealm.Midgard), new DOL.AI.Brain.GuardBrain())), Is.True, "a town guard");
+            Assert.That(StealthRules.MayUncover(WithBrain(Npc<GameNPC>(eRealm.None), new DOL.AI.Brain.StandardMobBrain())), Is.True, "a monster");
         }
 
         [Test]
@@ -248,6 +280,35 @@ namespace DOL.UnitTests
             Assert.That(AutonomousWorldBotController.StealthNoticeApplies(false, false, true), Is.True, "the field rule");
             Assert.That(AutonomousWorldBotController.StealthNoticeApplies(true, false, false), Is.False, "rvr_bot_perception_bots off");
             Assert.That(AutonomousWorldBotController.StealthNoticeApplies(false, true, false), Is.False, "rvr_bot_perception off");
+        }
+
+        [Test]
+        public void AnEnemyBotOutsideTheTacticsScopeStillNoticesAStealtherInItsRange()
+        {
+            // #856: a raid, battleground-assault or relic-carrying gamebot has RvrFieldRules.None, yet the stealth rule applies.
+            RvrFieldRules outOfScope = RvrFieldRules.For(true, false, new RvrTacticsSwitches { FieldTactics = true, PerceptionBots = true });
+            Assert.That(outOfScope.Stealth, Is.False, "the field rules leave it out");
+            Assert.That(AutonomousWorldBotController.StealthNoticeApplies(true, true, outOfScope.Stealth), Is.True,
+                "the scan's stealth rule still applies");
+            // The field path reads the scan's rule, not the field rules' flag (it used to drop the stealther unrolled).
+            string scan = Between(Src("bots", "autonomous", "AutonomousWorldBotController.RvrPerception.cs"),
+                "RvrAwarenessProfile profile = context.Profile;", "RvrPerceivedKind kind = AutonomousRvrPerception.Effective");
+            Assert.That(scan, Does.Contain("context.StealthNotice && PerceiveStealthed("));
+            Assert.That(scan, Does.Not.Contain("context.Rules.Stealth"));
+
+            // And within its range a level-50 enemy bot notices a spec-35 stealther, then engages (breaking its stealth).
+            var sighting = new RvrStealthSighting(150, 50, 35);
+            Assert.That(sighting.Distance, Is.LessThanOrEqualTo(RvrStealthNotice.Limit(sighting)), "inside the bot's limit");
+            double perScan = RvrStealthNotice.ChancePerScan(sighting, RvrBotAwareness.Normal, 1_000);
+            Assert.That(perScan, Is.GreaterThan(0));
+            var memory = new AutonomousRvrPerception.Memory();
+            Assert.That(AutonomousRvrPerception.ScanStealthed(memory, 7, 42, 1_000, perScan, 0, () => 500).Result,
+                Is.EqualTo(RvrScanResult.Noticed));
+            Assert.That(AutonomousRvrPerception.ScanStealthed(memory, 7, 42, 1_600, perScan, 0.99, () => 500).Result,
+                Is.EqualTo(RvrScanResult.Engage));
+            // Beyond its limit it never does.
+            Assert.That(RvrStealthNotice.ChancePerScan(sighting with { Distance = RvrStealthNotice.Limit(sighting) + 1 },
+                RvrBotAwareness.Normal, 1_000), Is.EqualTo(0));
         }
 
         // ---- the ambush approach's scope -----------------------------------------------------------------------------

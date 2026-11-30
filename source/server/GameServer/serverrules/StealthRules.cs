@@ -131,11 +131,16 @@ namespace DOL.GS.ServerRules
         /// <summary>
         /// Whether this NPC may uncover a stealther at all: a monster or a guard. Not a gamebot or a companion (a GameBot),
         /// and not a pet of the player, a gamebot or a companion: player characters see stealthers, they never uncover
-        /// them (the player by his client, a gamebot by RvrStealthNotice). Pure on the controller chain.
+        /// them (the player by his client, a gamebot by RvrStealthNotice). And only an NPC that fights (#856): a keep guard,
+        /// or an NPC with an aggressive brain (monsters, town and keep guards). A training dummy (the frontier portal keeps'
+        /// "Total: 0 DPS: 0") and an NPC with a blank or controller brain never uncover: rc.3's dummy uncovered stealthers
+        /// 398 times in one night. Pure on the type, the brain and the controller chain.
         /// </summary>
         public static bool MayUncover(GameNPC npc)
         {
-            if (npc == null || npc is GameBot)
+            if (npc == null || npc is GameBot || npc is GameTrainingDummy)
+                return false;
+            if (npc is not Keeps.GameKeepGuard && npc.Brain is not DOL.AI.Brain.IOldAggressiveBrain)
                 return false;
             GameLiving controller = PvpRules.Controller(npc);
             return controller is not GamePlayer && controller is not GameBot;
