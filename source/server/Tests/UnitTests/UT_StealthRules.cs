@@ -158,7 +158,7 @@ namespace DOL.UnitTests
             Assert.That(Src("serverrules", "StealthRules.cs"), Does.Contain("!MayUncover(npc)"));
         }
 
-        private static T WithBrain<T>(T npc, DOL.AI.Brain.ABrain brain) where T : GameNPC
+        private static T WithBrain<T>(T npc, DOL.AI.ABrain brain) where T : GameNPC
         {
             SetField(typeof(GameNPC), npc, "m_ownBrain", brain);
             brain.Body = npc;
