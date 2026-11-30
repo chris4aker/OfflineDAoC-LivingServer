@@ -31,6 +31,12 @@ namespace DOL.GS
         private readonly MovementRequest _movementRequest = new();
         private readonly Pathfinder _pathfinder;
         private ResetHeadingAction _resetHeadingAction;
+        // #842: TurnTo is called from other entities' timer ticks and packet handlers (an uncover roll, a merchant's
+        // interact) while this NPC's own reset action may be finishing on another timer thread. Every change to
+        // `_resetHeadingAction` is made under this lock, and each reader reads it once.
+        private readonly Lock _resetHeadingLock = new();
+        // #842 test seam: runs between extending the reset action and checking it is alive. Null outside tests.
+        private static Action<NpcMovementComponent> _afterResetHeadingExtendForTests = null;
         private Vector3 _destinationForClient;
         private long _positionForClientTick;
         private Vector3 _positionForClient;
@@ -293,7 +299,7 @@ namespace DOL.GS
             CurrentPathPoint = first;
         }
         public double HorizontalVelocityForClient { get; private set; }
-        public bool HasActiveResetHeadingAction => _resetHeadingAction != null && _resetHeadingAction.IsAlive;
+        public bool HasActiveResetHeadingAction => _resetHeadingAction is { IsAlive: true };
         public ref Vector3 DestinationForClient => ref _destinationForClient;
         public ref Vector3 PositionForClient => ref _positionForClientTick == GameLoop.GameLoopTime ? ref _positionForClient : ref _ownerPosition;
 
@@ -321,8 +327,7 @@ namespace DOL.GS
                 }
 
                 UnsetFlag(MovementState.TurnTo);
-                _resetHeadingAction.Stop();
-                _resetHeadingAction = null;
+                StopResetHeadingAction();
             }
 
             if (IsFlagSet(MovementState.Request))
@@ -720,23 +725,7 @@ namespace DOL.GS
             if (duration > 0)
             {
                 SetFlag(MovementState.TurnTo);
-
-                if (_resetHeadingAction == null)
-                {
-                    _resetHeadingAction = CreateResetHeadingAction();
-                    _resetHeadingAction.Start(duration);
-                }
-                else
-                {
-                    // Attempt to extend the duration of our existing `ResetHeadingAction`.
-                    _resetHeadingAction.Start(duration);
-
-                    if (!_resetHeadingAction.IsAlive)
-                    {
-                        _resetHeadingAction = CreateResetHeadingAction();
-                        _resetHeadingAction.Start(duration);
-                    }
-                }
+                StartResetHeadingAction(duration);
             }
 
             _needsBroadcastUpdate = true;
@@ -1618,13 +1607,50 @@ namespace DOL.GS
             _pathfinder.ForceReplot = true;
         }
 
-        private ResetHeadingAction CreateResetHeadingAction()
+        private void StartResetHeadingAction(int duration)
         {
-            return new(Owner, this, () =>
+            lock (_resetHeadingLock)
             {
+                // Read once (#842): the field may be cleared while this runs, so only the local is used.
+                ResetHeadingAction action = _resetHeadingAction;
+
+                if (action != null)
+                {
+                    // Attempt to extend the duration of our existing `ResetHeadingAction`.
+                    action.Start(duration);
+                    _afterResetHeadingExtendForTests?.Invoke(this);
+
+                    if (action.IsAlive)
+                        return;
+                }
+
+                action = new(Owner, this, OnResetHeadingActionFinished);
+                _resetHeadingAction = action;
+                action.Start(duration);
+            }
+        }
+
+        private void StopResetHeadingAction()
+        {
+            lock (_resetHeadingLock)
+            {
+                ResetHeadingAction action = _resetHeadingAction;
+                _resetHeadingAction = null;
+                action?.Stop();
+            }
+        }
+
+        private void OnResetHeadingActionFinished(ResetHeadingAction finished)
+        {
+            lock (_resetHeadingLock)
+            {
+                // An older action finishing never clears a newer one; the newer one holds the TurnTo flag.
+                if (_resetHeadingAction != finished)
+                    return;
+
                 UnsetFlag(MovementState.TurnTo);
                 _resetHeadingAction = null;
-            });
+            }
         }
 
         private bool IsFlagSet(MovementState flag)
@@ -1669,9 +1695,9 @@ namespace DOL.GS
             private NpcMovementComponent _movementComponent;
             private ushort _oldHeading;
             private long _oldMovementStartTick;
-            private Action _onCompletion;
+            private Action<ResetHeadingAction> _onCompletion;
 
-            public ResetHeadingAction(GameObject actionSource, NpcMovementComponent movementComponent, Action onCompletion) : base(actionSource)
+            public ResetHeadingAction(GameObject actionSource, NpcMovementComponent movementComponent, Action<ResetHeadingAction> onCompletion) : base(actionSource)
             {
                 _movementComponent = movementComponent;
                 _oldHeading = actionSource.Heading;
@@ -1692,7 +1718,7 @@ namespace DOL.GS
                     _movementComponent.TurnTo(_oldHeading);
                 }
 
-                _onCompletion();
+                _onCompletion(this);
                 return 0;
             }
         }
