@@ -3,7 +3,7 @@ version: 1.2.3
 section: Bots and companions
 ---
 - **Runemaster companions keep their group bladeturn chant up in a fight** (#879, #571). This applies to companions:
-  hired and `/bot` companions and `/spawn` helpers. Autonomous gamebots are unchanged.
+  hired and `/bot` companions and `/spawn` helpers. Autonomous gamebots outside a player's group are unchanged.
   - Before, the chant was kept up only between fights, so once it dropped mid-fight it stayed down until the fight
     ended.
   - It is never started near a boss that eats bladeturns (Legion), and a running chant ends there.

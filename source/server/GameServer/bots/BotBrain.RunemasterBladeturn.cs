@@ -4,7 +4,7 @@ using DOL.GS;
 
 namespace DOL.AI.Brain
 {
-    /// <summary>A Runemaster companion keeps its group's pulsing bladeturn up, in a fight too (<see cref="CompanionRunemasterBladeturn"/>).</summary>
+    /// <summary>A Runemaster companion, or a gamebot in a real player's group, keeps its group's pulsing bladeturn up, in a fight too (<see cref="CompanionRunemasterBladeturn"/>).</summary>
     public partial class BotBrain
     {
         private long _nextGroupBladeturnTick;
