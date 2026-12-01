@@ -53,7 +53,7 @@ namespace DOL.GS
                 else if (keep.Routed && (best < 0 || keep.Distance < keeps[best].Distance))
                     best = i;
             }
-            return best >= 0 ? best : portal;
+            return portal >= 0 ? portal : best;
         }
 
         /// <summary>The retreat's end: everyone there, or <see cref="RetreatMilliseconds"/>. Pure.</summary>
