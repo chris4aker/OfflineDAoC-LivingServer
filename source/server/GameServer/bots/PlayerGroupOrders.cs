@@ -6,7 +6,7 @@ namespace DOL.GS
 {
     /// <summary>A fight order the player gives his group (#667). <see cref="None"/>: no order, the standing stance rules.
     /// <see cref="Focus"/> (#667 step 3a) is given as an attack on a picked target: it is never the running order.</summary>
-    public enum GroupOrder : byte { None = 0, Attack, Assist, Hold, Regroup, Spread, Stack, Kite, Bomb, Focus }
+    public enum GroupOrder : byte { None = 0, Attack, Assist, Hold, Regroup, Spread, Stack, Kite, Bomb, Focus, Control }
 
     /// <summary>
     /// #846 / #898: a call that moves the group rather than ordering its fight: <see cref="Camp"/> (hold this spot),
@@ -22,8 +22,10 @@ namespace DOL.GS
     /// <param name="SinceGivenMilliseconds">How long ago the order was given.</param>
     /// <param name="TargetGone">The attack order's target is dead, gone or out of the player's region.</param>
     /// <param name="AllBack">Every bot that obeys the order is within <see cref="PlayerGroupOrders.RegroupRadius"/> of the player.</param>
+    /// <param name="Released">#667 step 3b: the control order's target was held and no longer is.</param>
+    /// <param name="Failed">#667 step 3b: the control order's caster spent its tries without holding the target.</param>
     public readonly record struct GroupOrderFacts(bool SawFight, bool InFight, long QuietMilliseconds, long SinceGivenMilliseconds,
-        bool TargetGone, bool AllBack);
+        bool TargetGone, bool AllBack, bool Released = false, bool Failed = false);
 
     /// <summary>
     /// #667 step 1: the player orders his group in a fight, as a group leader calls it in group chat (FarmVibes: "there
@@ -91,6 +93,11 @@ namespace DOL.GS
             ["pbae them"] = GroupOrder.Bomb, ["bomb"] = GroupOrder.Bomb, ["bomb them"] = GroupOrder.Bomb,
             // #667 step 3a.
             ["focus"] = GroupOrder.Focus, ["focus healer"] = GroupOrder.Focus, ["focus their healer"] = GroupOrder.Focus,
+            // #667 step 3b.
+            ["cc"] = GroupOrder.Control, ["cc that"] = GroupOrder.Control, ["cc it"] = GroupOrder.Control,
+            ["cc target"] = GroupOrder.Control, ["cc my target"] = GroupOrder.Control, ["mez"] = GroupOrder.Control,
+            ["mez that"] = GroupOrder.Control, ["mez it"] = GroupOrder.Control, ["mez target"] = GroupOrder.Control,
+            ["mez my target"] = GroupOrder.Control,
             ["focus the healer"] = GroupOrder.Focus, ["kill their healer"] = GroupOrder.Focus, ["kill the healer"] = GroupOrder.Focus,
         };
 
@@ -117,6 +124,7 @@ namespace DOL.GS
             ("stack", "stack up: every bot holds close to you, for heals and a bomb run (frontier, battlegrounds, DF)"),
             ("pbaoe", "your PBAoE casters run in on your target and bomb it together, a mezzed pile too (first bomb); the rest attack it"),
             ("kite", "kite back: casters and healers back away from enemy melee and fight between steps; melee screen them (frontier, battlegrounds, DF)"),
+            ("cc", "one of them mezzes (else stuns, else roots) your target; the rest leave it alone while it is held"),
             ("focus", "attack their nearest healer in sight (until it falls, your next order or the end of the fight)"),
         ];
 
@@ -152,6 +160,7 @@ namespace DOL.GS
             GroupOrder.Kite => "kite",
             GroupOrder.Bomb => "pbaoe",
             GroupOrder.Focus => "focus",
+            GroupOrder.Control => "cc",
             _ => "none",
         };
 
@@ -183,6 +192,13 @@ namespace DOL.GS
                 case GroupOrder.Stack:
                 case GroupOrder.Kite:
                     if (OnTarget(order) && facts.TargetGone) return "target";
+                    if (facts.SawFight && !facts.InFight && facts.QuietMilliseconds >= FightOverQuietMilliseconds) return "fight";
+                    if (!facts.SawFight && facts.SinceGivenMilliseconds >= NoFightMilliseconds) return "timeout";
+                    return null;
+                case GroupOrder.Control:
+                    if (facts.TargetGone) return "target";
+                    if (facts.Released) return "released";
+                    if (facts.Failed) return "failed";
                     if (facts.SawFight && !facts.InFight && facts.QuietMilliseconds >= FightOverQuietMilliseconds) return "fight";
                     if (!facts.SawFight && facts.SinceGivenMilliseconds >= NoFightMilliseconds) return "timeout";
                     return null;
@@ -221,7 +237,7 @@ namespace DOL.GS
         /// player's fight (so the group follows its main assist wherever he fights). Pure.
         /// </summary>
         public static bool LetsThrough(GroupOrder order, bool orderedTarget, bool playersFight) =>
-            OnTarget(order) && orderedTarget || order == GroupOrder.Assist && playersFight;
+            (OnTarget(order) || order == GroupOrder.Control) && orderedTarget || order == GroupOrder.Assist && playersFight;
 
         /// <summary>
         /// The order sets this bot's target: attack and assist, for every fighter, tanks included ("ALL tanks stick to the
@@ -259,6 +275,7 @@ namespace DOL.GS
             GroupOrder.Spread => "Spreading out.",
             GroupOrder.Stack => "Stacking on you.",
             GroupOrder.Kite => "Backing off, keep them off us.", // promise: true (casters and healers step back, melee screen)
+            GroupOrder.Control => $"Holding {target}.", // promise: true (the picked caster casts its hold on it)
             GroupOrder.Focus when warn => $"Their healer, {target}. There are a lot of them around. Going in anyway.",
             GroupOrder.Focus => $"Their healer, {target}. On it.", // promise: true (the group attacks it as the attack order)
             _ => null,

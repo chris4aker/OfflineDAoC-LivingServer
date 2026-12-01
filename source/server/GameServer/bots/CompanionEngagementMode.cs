@@ -80,7 +80,7 @@ namespace DOL.GS
         /// </summary>
         public static bool Restricts(GameLiving actor) =>
             DefensiveLeader(actor) != null || CompanionRvrEngage.Restricting(actor) != null || PlayerGroupOrders.Restricts(actor) ||
-            PartyCamp.Restricts(actor) || PlayerGroupOrders.Stacks(actor);
+            PartyCamp.Restricts(actor) || PlayerGroupOrders.Stacks(actor) || PlayerGroupOrders.Controls(actor);
         public static GamePlayer DefensiveLeader(GameLiving actor)
         {
             // Include companion pets, never human pets or autonomous bots.
@@ -114,6 +114,8 @@ namespace DOL.GS
             if (!PlayerGroupOrders.MayFight(actor, target)) return false;
             // #667 step 2a: under stack only what is within reach of the stack (or hitting the bot).
             if (!PlayerGroupOrders.StackMayFight(actor, target)) return false;
+            // #667 step 3b: the target the control order holds is left alone while it is held.
+            if (PlayerGroupOrders.ControlSpares(actor, target)) return false;
             // #846: /camp fights only what is at the camp or hitting it (an explicit fight order lets its target through).
             if (!PartyCamp.MayFight(actor, target)) return false;
             GamePlayer leader = DefensiveLeader(actor);
