@@ -2082,7 +2082,7 @@ namespace DOL.GS
                         region = route.Region;
                         destination = front;
                     }
-                    else if (region == route.Region && Vector3.DistanceSquared(destination, front) > QueuedApproachDistance * QueuedApproachDistance)
+                    else if (region == route.Region && QueuedWalksToFront(Vector3.Distance(destination, front), route.Hold))
                         destination = front;
                 }
                 party.DestinationView = new(raid.Definition.Id, queued ? "RAID — waiting for a clear formation post" : raid.Started ? "RAID — " + route.Status : "Raid rally",
@@ -2119,6 +2119,21 @@ namespace DOL.GS
 
         public const long FailedPostRetryMilliseconds = 30_000;
         public const float QueuedApproachDistance = 2_500f;
+
+        /// <summary>
+        /// While the raid holds at a muster, a queued party (no free post) whose old post is farther than this from the hold
+        /// point walks to the hold point instead of waiting at that post: inside the muster's count radius
+        /// (<see cref="RealmRaidDungeonRoute.FinalMusterRadius"/>, 1,500) with room to spare. #843, rc.3 PC log (build
+        /// 1226c04e6f56, Krondon): a party held at its old post at Orshom Brong while the muster for the next named sat at
+        /// 47-49 of 50; an old post 1,500-2,500 from the muster was neither counted nor walked in from.
+        /// </summary>
+        public const float QueuedHoldApproachDistance = 1_200f;
+
+        /// <summary>A queued party walks to the front (the hold point while the raid holds) rather than wait at its old post
+        /// (pure): farther than <see cref="QueuedHoldApproachDistance"/> from it while the raid holds, else farther than
+        /// <see cref="QueuedApproachDistance"/> as before.</summary>
+        public static bool QueuedWalksToFront(float oldPostFromFront, bool holding) =>
+            oldPostFromFront > (holding ? QueuedHoldApproachDistance : QueuedApproachDistance);
 
         private static bool TryBattlePost(Raid raid, Party party, Vector3 center, ushort region, out Vector3 point,
             IReadOnlyList<RealmRaidDungeonRoute.BossDanger> dangers = null, IReadOnlyList<RealmRaidDungeonRoute.BossDanger> bounds = null)
