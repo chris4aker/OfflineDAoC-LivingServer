@@ -212,7 +212,7 @@ namespace LivingServerSetup
             }
             else if (g.CompareToBase() > 0)
             {
-                c.Lines.Add(("Newer than this Living Server build, which is made for " + Payload.FitsLabel + ". Look for a newer Living Server release.", Theme.Danger));
+                c.Lines.Add(("Newer than the base game this Living Server build is made for. Look for a newer Living Server release.", Theme.Danger));
                 c.Enabled = false; c.Stripe = Theme.Iron;
             }
             else if (g.IsBase)
@@ -221,7 +221,7 @@ namespace LivingServerSetup
                 {
                     case LsState.None when g.ClientBehind:
                     case LsState.OtherBuild when g.ClientBehind:
-                        c.Lines.Add(("Its new client missed the " + Payload.BaseRelease + " update: Setup applies the official client update, then adds " + dn + ".", Theme.GoldLight));
+                        c.Lines.Add(("Its new client missed the base game's latest update: Setup applies the official client update, then adds " + dn + ".", Theme.GoldLight));
                         c.Badge = "UPDATE"; c.BadgeColor = Theme.Warning; break;
                     case LsState.None:
                         c.Lines.Add(("Adds " + dn + ". Your characters, bots and settings stay.", Theme.Success));
@@ -236,7 +236,7 @@ namespace LivingServerSetup
                         c.Lines.Add((dn + " is installed. Choose this to check it, add the new client, or remove Living Server.", Theme.Muted));
                         c.Badge = "UP TO DATE"; c.BadgeColor = Theme.Gold; break;
                     case LsState.ThisBuild:
-                        c.Lines.Add((dn + " is installed, but the new client missed its " + Payload.BaseRelease + " update. Setup applies the official client update, then checks Living Server.", Theme.GoldLight));
+                        c.Lines.Add((dn + " is installed, but the new client missed the base game's latest update. Setup applies the official client update, then checks Living Server.", Theme.GoldLight));
                         c.Badge = "UPDATE CLIENT"; c.BadgeColor = Theme.Warning; break;
                     default:
                         c.Lines.Add(("Its server files were changed by hand. Setup can replace them (they are backed up first).", Theme.Warning));
@@ -337,11 +337,11 @@ namespace LivingServerSetup
                 float y0 = y;
                 if (Offers.Editions)
                 {
-                editionB = Toggle(new OptionToggle(Payload.BaseRelease + "b + Sluaghbinder",
+                editionB = Toggle(new OptionToggle("Sluaghbinder edition",
                     "Adds the custom Hibernia class.", true, "ed"), ref y, 236);
                 float y1 = y;
                 y = y0;
-                editionClassic = Toggle(new OptionToggle(Payload.BaseRelease + " original classes",
+                editionClassic = Toggle(new OptionToggle("Original classes",
                     "Classic and Shrouded Isles only.", true, "ed"), ref y, 236);
                 editionClassic.Left = Theme.S(40 + 250);
                 y = Math.Max(y, y1);

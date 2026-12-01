@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
-"""Fails on a new player-visible use of the old project names (issue #641).
+"""Fails on a new player-visible use of the old project names (issue #641) or of the old base-game version (issue #847).
 
 The owner, 2026-11-25: the product is "DAoC - Living Server"; no player-visible "Offline DAoC", "OfflineDAoC" or
-"shadowofze" outside the credits, the legacy records and the compatibility shims.
+"shadowofze" outside the credits, the legacy records and the compatibility shims. The owner, 2026-11-28 (#847): "all the
+'.37' stuff has got to go": no player-visible "0.37" ("0.37b", "0.37c", "v0.37", "0.37-se.2", "VERSION 0.37",
+"RELEASE-0.37"). URLs and Markdown link targets are not read for it (the base-files URLs and the docs/history links keep
+their names), and in Setup's and the launcher's code a string pasted together with the base release number
+(BaseRelease, FitsLabel) fails too, outside a log line.
 
     python3 tools/release/check_brand.py           # check (CI: the versions job; tools/check.py)
     python3 tools/release/check_brand.py --list    # every hit it allows, with the reason
@@ -22,7 +26,8 @@ What it allows:
   has its reason.
 - brand-allowlist.json: per file, a hit is allowed when its line contains one of the listed texts (each with its reason),
   and whole files (credits, the release notes of releases made under the old name).
-Anything else fails, with the file and line. Fix the text, or add an allowlist entry that says why it must stay.
+Anything else fails, with the file and line. Fix the text, or add an allowlist entry that says why it must stay. The
+allowlist covers both rules.
 """
 from __future__ import annotations
 
@@ -39,6 +44,14 @@ ALLOWLIST = Path(__file__).resolve().parent / "brand-allowlist.json"
 NAMING = REPO / "docs" / "NAMING.md"
 INTERNAL = re.compile(r"OfflineDaoc")
 OLD = re.compile(r"Offline DAoC|OfflineDAoC|shadowofze")
+# The old base-game version (#847): 0.37, 0.37b, 0.37c, v0.37, 0.37-se.N, VERSION 0.37, RELEASE-0.37; not 10.37 or 0.375.
+VERSION = re.compile(r"(?<![\d.])0\.37(?!\d)")
+# Not read for the version: URLs and Markdown link targets (what a player reads is the link text).
+LINK = re.compile(r"https?://[^\s)>\]\"']+|\]\([^)]*\)")
+# Code whose strings a player reads, where pasting the base release number into text fails (#847).
+RELEASE_CODE = ("tools/installer/src/", "source/tools/DAoCLivingServer.Launcher/")
+RELEASE_NAME = re.compile(r"\b(?:BaseReleases?|FitsLabel)\b")
+LOG_LINE = re.compile(r"\bLog\.Write\b|\bLog\(|\bLogLine\(")
 
 # (kind, glob relative to the repository). kind: "cs" (string literals), "ps" (PowerShell and cmd: non-comment lines),
 # "text" (every line).
@@ -68,6 +81,8 @@ SURFACES: list[tuple[str, str]] = [
     ("text", "linux/README.md"),
     ("text", "linux/*.desktop"),
     ("text", "CREDITS.md"),
+    # The base game's readme and notes Living Server puts in every game folder (#847, content-patches.json).
+    ("text", "tools/fork-build/content/base-docs/**/*"),
 ]
 
 # Names that must keep their old spelling, and why. They are removed from a line before it is checked.
@@ -103,13 +118,24 @@ def strip_compat(line: str) -> str:
     return line
 
 
+def cs_literals(line: str) -> list[str]:
+    """The string literals of a line of C#, up to a // comment outside them."""
+    out, pos = [], 0
+    for m in STRING.finditer(line):
+        if "//" in line[pos:m.start()]:
+            break
+        out.append(m.group(0))
+        pos = m.end()
+    return out
+
+
 def visible_text(kind: str, line: str) -> str:
     """The part of a line a player can see: string literals of code, non-comment lines of scripts, whole doc lines."""
     stripped = line.strip()
     if kind == "cs":
         if stripped.startswith(("//", "/*", "*", "///")):
             return ""
-        return " ".join(m.group(0) for m in STRING.finditer(line))
+        return " ".join(cs_literals(line))
     if kind == "ps":
         low = stripped.lower()
         if stripped.startswith("#") or low.startswith("rem ") or low == "rem" or stripped.startswith("::"):
@@ -140,8 +166,33 @@ def surface_files(repo: Path, surfaces=SURFACES):
                 yield kind, rel, path
 
 
+def pastes_release(rel: str, kind: str, line: str) -> bool:
+    """A line of Setup's or the launcher's code that pastes the base release number into a string, outside a log line."""
+    if kind != "cs" or not rel.startswith(RELEASE_CODE) or LOG_LINE.search(line):
+        return False
+    stripped = line.strip()
+    if stripped.startswith(("//", "/*", "*", "///")):
+        return False
+    code = STRING.sub('""', line).split("//")[0]
+    return bool(RELEASE_NAME.search(code)) and '"' in code and "+" in code
+
+
+def line_problems(rel: str, kind: str, line: str) -> list[str]:
+    """What is wrong with one line, before the allowlist: "old name", "0.37", "base release in text"."""
+    seen = visible_text(kind, line)
+    found = []
+    if OLD.search(seen) and OLD.search(strip_compat(seen)):
+        found.append("old name")
+    if VERSION.search(LINK.sub("", strip_compat(seen))):
+        found.append("0.37")
+    if pastes_release(rel, kind, line):
+        found.append("base release in text")
+    return found
+
+
 def check(repo: Path = REPO, allowlist: dict | None = None, surfaces=SURFACES):
-    """(problems, allowed): each a list of (file, line number, line, reason)."""
+    """(problems, allowed): each a list of (file, line number, line, reason). A problem's reason is what it is: "old
+    name", "0.37" or "base release in text"."""
     allowlist = load_allowlist() if allowlist is None else allowlist
     whole = allowlist.get("files", {})
     lines_ok = allowlist.get("lines", {})
@@ -153,20 +204,20 @@ def check(repo: Path = REPO, allowlist: dict | None = None, surfaces=SURFACES):
             continue
         file_entry = next((e for name, e in whole.items() if fnmatch.fnmatch(rel, name)), None)
         for number, line in enumerate(text.splitlines(), 1):
-            seen = visible_text(kind, line)
-            if not OLD.search(seen):
+            found = line_problems(rel, kind, line)
+            if not found:
+                if OLD.search(visible_text(kind, line)):
+                    allowed.append((rel, number, line.strip(), "compatibility name"))
                 continue
             if file_entry:
                 allowed.append((rel, number, line.strip(), file_entry["why"]))
-                continue
-            if not OLD.search(strip_compat(seen)):
-                allowed.append((rel, number, line.strip(), "compatibility name"))
                 continue
             entry = next((e for e in lines_ok.get(rel, []) if e["text"] in line), None)
             if entry:
                 allowed.append((rel, number, line.strip(), entry["why"]))
             else:
-                problems.append((rel, number, line.strip(), ""))
+                for what in found:
+                    problems.append((rel, number, line.strip(), what))
     return problems, allowed
 
 
@@ -272,14 +323,24 @@ def main(argv=None) -> int:
     if a.list:
         for rel, number, line, why in allowed:
             print(f"allowed  {rel}:{number}: {line[:120]}  ({why})")
-    for rel, number, line, _ in problems:
-        print(f"{rel}:{number}: player-visible old name: {line[:160]}")
+    labels = {"old name": "player-visible old name", "0.37": "player-visible 0.37",
+              "base release in text": "base release number pasted into player text"}
+    for rel, number, line, what in problems:
+        print(f"{rel}:{number}: {labels.get(what, what)}: {line[:160]}")
     if problems:
-        print(f"\n{len(problems)} player-visible use(s) of Offline DAoC / OfflineDAoC / shadowofze (issue #641). The product is "
-              "\"DAoC - Living Server\" (\"Living Server\" for short). Fix the text, or, if it must stay (credits, a legacy "
-              f"record, a compatibility name), add it to {ALLOWLIST.relative_to(REPO)} with the reason.")
+        kinds = {p[3] for p in problems}
+        if "old name" in kinds:
+            print(f"\n{sum(p[3] == 'old name' for p in problems)} player-visible use(s) of Offline DAoC / OfflineDAoC / "
+                  "shadowofze (issue #641). The product is \"DAoC - Living Server\" (\"Living Server\" for short).")
+        if kinds & {"0.37", "base release in text"}:
+            print(f"\n{sum(p[3] != 'old name' for p in problems)} player-visible base-game version(s) (issue #847, owner "
+                  "2026-11-28: \"all the '.37' stuff has got to go\"). Say \"the base game\" or \"the older Sluaghbinder / "
+                  "new-client edition\" instead; keep the number in logs, internal names and docs/history.")
+        print(f"Fix the text, or, if it must stay (credits, a legacy record, a compatibility name), add it to "
+              f"{ALLOWLIST.relative_to(REPO)} with the reason.")
         return 1
-    print(f"Brand check: no new player-visible old name ({len(allowed)} allowed: credits, records and compatibility names).")
+    print(f"Brand check: no new player-visible old name or 0.37 ({len(allowed)} allowed: credits, records and compatibility "
+          "names).")
     return 0
 
 

@@ -15,21 +15,21 @@ It works with **v0.3, v0.31, v0.31b, v0.32, v0.32b, v0.33, v0.33b, v0.34, v0.34b
 and the
 **"new class test"** builds.
 
-The tool is **IMPORT PROGRESS FROM OLD OFFLINE DAOC.cmd**, and it's in every game folder (0.37, 0.37b and 0.37c).
+The tool is **IMPORT PROGRESS FROM OLD OFFLINE DAOC.cmd**, and it's in every game folder.
 
 ## What's safe
 
 - Your **old folder is only read**, never changed. You can keep playing it afterwards.
 - The **new folder is backed up** before anything is replaced, into `runtime\progress-backups\`.
 - **Every table is checked** after copying, row for row. If any check fails, nothing is installed.
-- **Your new game version stays.** The new folder keeps its 0.37 world, rules and fixes. Only your
+- **Your new game version stays.** The new folder keeps its own world, rules and fixes. Only your
   saved progress comes across.
 - **Rates and access reset:** XP goes back to 1× and GM access is turned off after an import.
 
 ## Step by step
 
 1. **Install a new game first** with Setup (see [PLAY.md](PLAY.md)). You don't need to start it.
-2. **Close everything:** every launcher and game (both clients, if you have 0.37c). Stop both servers.
+2. **Close everything:** every launcher and game (both clients, if your folder has the new client). Stop both servers.
 3. In the **new** folder, double-click **IMPORT PROGRESS FROM OLD OFFLINE DAOC.cmd**.
 4. Click **Choose OLD folder…** and select your old game folder, the one containing
    `runtime`.
@@ -48,14 +48,14 @@ straight into your old account.
 |---|---|
 | The old folder has no `account.txt` | Your old account is kept under the same name with a **new password**, and the new `account.txt` is written for you. |
 | The old save never had a player account (bots only) | The bots move over, and the new folder keeps its own fresh account. |
-| You're importing into **0.37** (no custom class) from a save with a **Sluaghbinder character** | The import stops and nothing changes. Install **0.37b** (or 0.37c) and import there instead. |
-| You're importing into **0.37** from a save with Sluaghbinder **bots** | The tool asks first. If you agree, every other bot comes across and the Sluaghbinder bots (with the items they carry) stay in the old folder. Choose 0.37b (or 0.37c) to keep them. |
+| You're importing into a game without the custom class from a save with a **Sluaghbinder character** | The import stops and nothing changes. Only a game of the older Sluaghbinder edition can take that character. |
+| You're importing into a game without the custom class from a save with Sluaghbinder **bots** | The tool asks first. If you agree, every other bot comes across and the Sluaghbinder bots (with the items they carry) stay in the old folder. |
 | A character had an unfinished **0.33 bounty** | It becomes a normal bounty with the new kill count when that character logs in, and the kills so far are kept. The Bounty Master also offers **[update bounty]** once, free, to swap it for a new bounty at any difficulty. |
-| The old save has something 0.37 doesn't use | It's listed in the import report instead of being dropped silently. |
+| The old save has something the new game doesn't use | It's listed in the import report instead of being dropped silently. |
 
-## With the new client (0.37c)
+## With the new client
 
-Both clients of a 0.37c folder use the same saves, in `runtime\data`. Import once, with the
+Both clients of a folder with the older new-client edition use the same saves, in `runtime\data`. Import once, with the
 **IMPORT PROGRESS FROM OLD OFFLINE DAOC.cmd** in the game folder, and both clients have your progress. The new
 client keeps only its own settings, keybinds and quickbars (in `new-client\save`); they are not part of an
 import.

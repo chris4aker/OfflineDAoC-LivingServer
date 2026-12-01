@@ -1945,5 +1945,68 @@
     ]
    }
   ]
+ },
+ {
+  "Path": "CHANGELOG.md",
+  "Released": "2359001eebae2110e7bceffb82ff5d31bc225eadce3ada1bcc8004de4bf40a55",
+  "Fixed": "fc0b8115156143639c91c6841410e9388df549a719b82b19b3da679322b0eeda",
+  "Size": 605,
+  "File": "content/base-docs/CHANGELOG.md"
+ },
+ {
+  "Path": "READ ME FIRST.txt",
+  "Released": "1438931200d0a9d1d127301ea25a454b5a57dfe26c930ad64e452b86a13aa1ef",
+  "Fixed": "c1fd8b41985467e11c57113bf7995ed9599c0546d599788523c204d00c5289f4",
+  "Size": 2186,
+  "File": "content/base-docs/READ ME FIRST.txt"
+ },
+ {
+  "Path": "README.md",
+  "Released": "94daf5d0668f098692affa58c7b6d3b4a732d50d3daed2d26b9265115dc682be",
+  "Fixed": "b9415c496bb0036b43973c96caeceea54f7244a52f6ae8ed640d9629fc53d8db",
+  "Size": 799,
+  "File": "content/base-docs/README.md"
+ },
+ {
+  "Path": "RELEASE VERIFICATION.txt",
+  "Released": "f1db328a5b65232c9dd7944abff694f2af9d15507e88bf1db7cbdbec3d773875",
+  "Fixed": "28799d6332cf8c74ee50db200fca6f3094a0f27827062a2ddd08fdf64d2a1e26",
+  "Size": 397,
+  "File": "content/base-docs/RELEASE VERIFICATION.txt"
+ },
+ {
+  "Path": "docs/NEW-CLIENT.md",
+  "Released": "4e2371302462761a98c94616c374f865724b50f0030dbf80502a2f4ab3211a16",
+  "Fixed": "ca3aed796c695a4574733e74ef386f206392d0063c8f7a588dccc74aeb115b09",
+  "Size": 645,
+  "File": "content/base-docs/docs/NEW-CLIENT.md"
+ },
+ {
+  "Path": "docs/PLAY.md",
+  "Released": "a03bd945569332ec31b8eea2043c4c10e163e63c4001ad71f3bda5831dc40f48",
+  "Fixed": "e1062bc8ddd11576d9112525c6b558e78409825546dfbc09a0fb4374daadce88",
+  "Size": 608,
+  "File": "content/base-docs/docs/PLAY.md"
+ },
+ {
+  "Path": "docs/RELEASE-0.36.md",
+  "Released": "ea72cf19901e79f5a2b62c6bb17385db64bcd35dada80f56c7eed4de7d7b35a7",
+  "Fixed": "adda183f4774b91f6215d1b4e62530e3cc33d42ef97ac8d6ba5ef303169be6a7",
+  "Size": 621,
+  "File": "content/base-docs/docs/RELEASE-0.36.md"
+ },
+ {
+  "Path": "docs/RELEASE-0.37.md",
+  "Released": "6052c10a858a72823b234a72b422741ab556d34171274340ad6468b01dc23ec7",
+  "Fixed": "0e94c7af312d72a4d498eb208d533b0c73dbe7e2e6cd91497a4a7595cccad99f",
+  "Size": 614,
+  "File": "content/base-docs/docs/RELEASE-0.37.md"
+ },
+ {
+  "Path": "docs/TRANSFER-PROGRESS.md",
+  "Released": "1848ddc3f782244c4d6bcb76d30da7ae86df41c7c5c5ed1536911f26870b6c41",
+  "Fixed": "615dba8217c409f4de3fd5ee9dabd8dac0698e4311d253e7fffa779548366774",
+  "Size": 726,
+  "File": "content/base-docs/docs/TRANSFER-PROGRESS.md"
  }
 ]

@@ -152,7 +152,7 @@ namespace LivingServerSetup
 
         void Plan()
         {
-            var ls = "Living Server " + Payload.DisplayName;
+            var ls = Program.ProductName + " " + Payload.DisplayName;
             // Which package: the newest release's, or the one inside Setup and why (PackageUpdate).
             if (PackageUpdate.Note != null && !o.Remove) Add(StepId.Package, PackageUpdate.StepTitle, 0.01 * GB, PackageUpdate.Note);
             Add(StepId.Check, "Check your PC", 0.05 * GB);
@@ -164,11 +164,11 @@ namespace LivingServerSetup
             bool client = o.NewInstall ? o.NewClient : (o.Game.NewClient || o.AddClient);
             if (o.NewInstall)
             {
-                Add(StepId.DownloadGame, "Download the base game", Manifests.BaseGame, Theme.Gb(Manifests.BaseGame) + ", the base game files, checked part by part");
+                Add(StepId.DownloadGame, "Download the game files", Manifests.BaseGame, Theme.Gb(Manifests.BaseGame) + ", the base game files, checked part by part");
                 Add(StepId.UnpackGame, "Unpack the game", Manifests.BaseGame * 0.45);
                 if (client)
                     Add(StepId.Client, "Download and unpack the new client", Manifests.NewClient * 1.2, Theme.Gb(Manifests.NewClient) + ", in checked parts");
-                Add(StepId.UpdateGame, "Update the game to " + Payload.BaseRelease, Manifests.GamePatch + 0.3 * GB, "the official update");
+                Add(StepId.UpdateGame, "Update the game files", Manifests.GamePatch + 0.3 * GB, "the base game's official update");
                 if (client) Add(StepId.UpdateClient, "Update the new client", Manifests.ClientPatch * 1.6, Theme.Gb(Manifests.ClientPatch) + " official update");
                 if (o.ImportFrom != null)
                     Add(StepId.Import, "Bring your characters over", 0.6 * GB, "account, characters, items, houses and bots from " + o.ImportFrom.Title);
@@ -178,7 +178,7 @@ namespace LivingServerSetup
                 if (o.NeedsUpstream && o.Game.Ls != LsState.None)
                     Add(StepId.Release, "Put the released server back for the update", 0.2 * GB, "the official update only applies to the released files; your settings stay");
                 if (!o.Game.IsBase)
-                    Add(StepId.UpdateGame, "Update the game to " + Payload.BaseRelease, Manifests.GamePatch + 0.4 * GB, "the official update: your account, characters and bots stay");
+                    Add(StepId.UpdateGame, "Update the game files", Manifests.GamePatch + 0.4 * GB, "the base game's official update: your account, characters and bots stay");
                 if (o.AddClient && !o.Game.NewClient)
                     Add(StepId.Client, "Download and unpack the new client", Manifests.NewClient * 1.2, Theme.Gb(Manifests.NewClient) + ", in checked parts");
                 if (client && (!o.Game.IsBase || !o.Game.NewClient || o.Game.ClientBehind))
@@ -801,7 +801,7 @@ namespace LivingServerSetup
             else if (line.StartsWith("Step 2 of 2: updating it to") || line.Contains("the game update") || line.StartsWith("The game update is already installed"))
             {
                 if (Find(StepId.UpdateGame)?.Item.State != StepState.Active && Find(StepId.UpdateGame)?.Item.State != StepState.Done)
-                    Activate(StepId.UpdateGame, "Updating the game to " + Payload.BaseRelease + "...");
+                    Activate(StepId.UpdateGame, "Updating the game files...");
                 if (line.StartsWith("Applying")) SetStatus("Applying the official update (it backs up every file it replaces)...");
                 if (line.Contains("already installed")) Set(StepId.UpdateGame, StepState.Done);
             }

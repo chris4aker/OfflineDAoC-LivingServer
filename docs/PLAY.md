@@ -116,6 +116,6 @@ In short:
 
 ## Older versions
 
-The 0.3x releases this project started from stay available as records: the guide to their own downloaders is in
-[history/PLAY-0.37.md](history/PLAY-0.37.md), their notes are in [docs/history](history/), and their files are kept in
+The earlier releases this project started from stay available as records: the guide to their own downloaders is in
+[the earlier play guide](history/PLAY-0.37.md), their notes are in [docs/history](history/), and their files are kept in
 [the base-files repository](https://github.com/chris4aker/OfflineDAoC-base-files/releases).
