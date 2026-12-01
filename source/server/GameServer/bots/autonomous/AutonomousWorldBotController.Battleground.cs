@@ -441,7 +441,7 @@ namespace DOL.GS
             }
             bool healer = AutonomousGroupSupply.IsHealer(bot);
             bool ranged = AutonomousRvrDefense.IsRangedDefender(bot);
-            switch (AutonomousBattlegroundKeepRally.ClearAction(healer, ranged, bot.GetDistanceTo(called)))
+            switch (AutonomousBattlegroundKeepRally.ClearAction(healer, ranged, bot.GetDistanceTo(called), called.Z - bot.Z))
             {
                 case AutonomousBattlegroundKeepRally.ClearStep.Approach:
                     if (!IssuePath(bot, new Vector3(called.X, called.Y, called.Z), retargetWhileMoving: true)) return null;
