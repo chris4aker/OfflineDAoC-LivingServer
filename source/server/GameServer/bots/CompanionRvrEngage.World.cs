@@ -266,6 +266,46 @@ namespace DOL.GS
         }
 
         /// <summary>
+        /// #664 step 3a: the enemy-realm bots and pets the tank's peel reads, with no new area search: what the group's
+        /// perception memory knows (its last look), the group's threat memory (CompanionPvpEngagement.AddThreats), the
+        /// group's pick, and the attackers and targets of the player's group members and their pets. Only enemies alive in
+        /// the player's region (CompanionPvpEngagement.Enemy: enemy gamebots and their pets).
+        /// </summary>
+        public static List<GameLiving> PeelEnemies(GamePlayer leader)
+        {
+            var found = new HashSet<GameLiving>();
+            if (leader?.Group == null) return new List<GameLiving>();
+            if (Parties.TryGetValue(leader, out Party party))
+                lock (party)
+                {
+                    foreach (GameLiving known in party.Known) found.Add(known);
+                    if (party.Pick != null) found.Add(party.Pick);
+                }
+            CompanionPvpEngagement.AddThreats(leader, found);
+            foreach (GameLiving member in leader.Group.GetMembersInTheGroup())
+            {
+                if (member == null || member.CurrentRegionID != leader.CurrentRegionID) continue;
+                AddFighters(member, found);
+                if (member.ControlledBrain?.Body is GameLiving pet) AddFighters(pet, found);
+            }
+            var enemies = new List<GameLiving>(found.Count);
+            foreach (GameLiving enemy in found)
+                if (enemy != null && enemy.IsAlive && enemy.ObjectState == GameObject.eObjectState.Active &&
+                    enemy.CurrentRegionID == leader.CurrentRegionID && CompanionPvpEngagement.Enemy(leader, enemy))
+                    enemies.Add(enemy);
+            return enemies;
+        }
+
+        private static void AddFighters(GameLiving member, HashSet<GameLiving> found)
+        {
+            if (member.TargetObject is GameLiving target) found.Add(target);
+            ICollection<GameLiving> attackers = member.attackComponent?.AttackerTracker?.Attackers;
+            if (attackers != null)
+                foreach (GameLiving attacker in attackers)
+                    if (attacker != null) found.Add(attacker);
+        }
+
+        /// <summary>
         /// #667: the size-up for an attack the player orders (the group's line, as an opening): the player and his group
         /// near him against the enemy bots near <paramref name="target"/>. Only for the warning (owner answer 5: obey, but
         /// warn); the group goes in whatever it says.

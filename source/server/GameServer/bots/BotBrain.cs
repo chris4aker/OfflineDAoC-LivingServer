@@ -4449,6 +4449,10 @@ namespace DOL.AI.Brain
         private GameLiving FindProtectionTarget()
         {
             if (RvrTacticsProtectionTarget(out GameLiving rvrProtect)) return rvrProtect;
+            // #664 step 3a: in a #663 place a tank of the player's group peels enemy-realm foes in its own order (125A);
+            // only a monster on a groupmate is left to the search below.
+            bool companionPeel = TryCompanionRvrProtectionTarget(out GameLiving companionProtect, out GamePlayer peelLeader);
+            if (companionProtect != null) return companionProtect;
             if (!IsTankClass || Body?.Group == null)
                 return null;
 
@@ -4468,6 +4472,7 @@ namespace DOL.AI.Brain
                 .Where(candidate => candidate?.IsAlive == true &&
                                     candidate.TargetObject is GameLiving victim &&
                                     protectedMembers.Contains(victim) &&
+                                    !(companionPeel && CompanionPvpEngagement.Enemy(peelLeader, candidate)) &&
                                     CanAggroTarget(candidate))
                 .OrderByDescending(candidate => candidate.TargetObject == leader)
                 .ThenByDescending(candidate => candidate.TargetObject is GameBot bot && bot.Brain is BotBrain { IsHealer: true })
