@@ -96,6 +96,13 @@ namespace DOL.GS
         public static bool DefenderBreaksOffToDefend(int homeDefenders, int homeCap, int sourceDefenders, int sourceCap, int forceSize) =>
             BreaksOffToDefend(homeDefenders, homeCap, sourceDefenders, sourceCap, forceSize);
 
+        /// <summary>
+        /// Whether a defense may send its warbands to another of its realm's keeps (#854). A relic keep's defense never does: it
+        /// keeps its full defence, and only other keeps send help under DefenderBreaksOffToDefend. A relic keep can still
+        /// receive help. Owner, 2026-12-01 (89A).
+        /// </summary>
+        public static bool DefenseSendsHelp(bool relicKeep) => !relicKeep;
+
         /// <summary>How full a defense is: its defenders over its cap (#854: a free defender answers the emptiest first). Pure.</summary>
         public static double DefenseFill(int defenders, int cap) => defenders / (double)Math.Max(1, cap);
 

@@ -149,6 +149,55 @@ public class UT_DefenseSplit854
         });
     }
 
+    // Owner, 2026-12-01 (89A): a keep that holds a relic keeps its full defence and never sends help; it can still receive it.
+    [TestCase(false, true, TestName = "An ordinary keep's defense may send help")]
+    [TestCase(true, false, TestName = "A relic keep's defense never sends help")]
+    public void TheRelicKeepSendsNoHelpRule(bool relicKeep, bool sends) =>
+        Assert.That(RealmEventPolicy.DefenseSendsHelp(relicKeep), Is.EqualTo(sends));
+
+    private static void MakeRelicKeep(object active) => active.GetType().GetField("RelicKeep").SetValue(active, true);
+
+    [Test]
+    public void ARelicKeepIsNeverASourceOfHelp()
+    {
+        var (bolg, crauchon, all, now) = TwoSieges();
+        MakeRelicKeep(Event(bolg.Id));
+        var stayer = new L.Force("hib-relic-stayer", eRealm.Hibernia, 8, 50, 1);
+        var held = Defenders(Event(bolg.Id));
+        for (int i = 0; i < 20; i++) held[$"hib-{i}"] = 8;
+        held[stayer.GroupId] = 8; // 168, well over half the relic cap: an ordinary keep this full would send the warband
+
+        Assert.That(L.HomeDefenseCalls(stayer.GroupId, eRealm.Hibernia, 8), Is.False, "the relic keep's defense is never called away");
+        var plan = L.ChooseOrJoin(stayer, all, now + 1, 0);
+        Assert.Multiple(() =>
+        {
+            Assert.That(plan?.TargetId, Is.EqualTo(bolg.Id), "stays at the relic keep");
+            Assert.That(Defenders(Event(bolg.Id)).ContainsKey(stayer.GroupId), Is.True);
+            Assert.That(Defenders(Event(crauchon.Id)).ContainsKey(stayer.GroupId), Is.False);
+            Assert.That(Defenders(Event(bolg.Id)).Count, Is.EqualTo(21), "the relic keep keeps its full defence");
+        });
+    }
+
+    [Test]
+    public void ARelicKeepCanStillReceiveHelp()
+    {
+        var (bolg, crauchon, all, now) = TwoSieges();
+        MakeRelicKeep(Event(crauchon.Id));
+        var mover = new L.Force("hib-relic-mover", eRealm.Hibernia, 8, 50, 1);
+        var held = Defenders(Event(bolg.Id));
+        for (int i = 0; i < 12; i++) held[$"hib-{i}"] = 8;
+        held[mover.GroupId] = 8; // 104 at the ordinary keep, 0 at the relic keep
+
+        Assert.That(L.HomeDefenseCalls(mover.GroupId, eRealm.Hibernia, 8), Is.True, "the relic keep calls the warband");
+        var plan = L.ChooseOrJoin(mover, all, now + 1, 0);
+        Assert.Multiple(() =>
+        {
+            Assert.That(plan?.TargetId, Is.EqualTo(crauchon.Id), "an ordinary keep sends help to the relic keep");
+            Assert.That(Defenders(Event(crauchon.Id)).ContainsKey(mover.GroupId), Is.True);
+            Assert.That(Defenders(Event(bolg.Id)).ContainsKey(mover.GroupId), Is.False);
+        });
+    }
+
     [Test]
     public void ThePulseRecruitsTheEmptiestDefenseFirst()
     {

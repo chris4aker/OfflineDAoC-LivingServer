@@ -983,10 +983,12 @@ public static partial class AutonomousRvrEventLayer
     /// #854: a warband defending one keep of its realm answers another of its realm's keeps whose siege has begun and whose
     /// defense is under half its cap, while the defense it leaves keeps at least half its own (RealmEventPolicy.
     /// DefenderBreaksOffToDefend, the thresholds of the owner's home-defense-first rule of 2026-10-20). A player-attack
-    /// defense keeps its own redirect rule (CanRedirectDefense) and is neither a source nor a target here.
+    /// defense keeps its own redirect rule (CanRedirectDefense) and is neither a source nor a target here. A relic keep's
+    /// defense never sends help (owner, 2026-12-01, 89A: RealmEventPolicy.DefenseSendsHelp) but can still receive it.
     /// </summary>
     private static ActiveEvent OtherDefenseTarget(ActiveEvent defense, eRealm realm, int memberCount) =>
-        !SiegeScheduling || defense.DefenseReaction || defense.DefenderRealm != realm ? null : Events.Values
+        !SiegeScheduling || defense.DefenseReaction || defense.DefenderRealm != realm ||
+        !RealmEventPolicy.DefenseSendsHelp(defense.RelicKeep) ? null : Events.Values
             .Where(active => active != defense && active.DefenderRealm == realm && !active.DefenseReaction && active.BattleStarted)
             .OrderBy(active => active.Defenders.Values.Sum())
             .FirstOrDefault(active => RealmEventPolicy.DefenderBreaksOffToDefend(active.Defenders.Values.Sum(), DefenderCapFor(active),
