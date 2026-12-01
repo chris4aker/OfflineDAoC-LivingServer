@@ -92,6 +92,22 @@ namespace DOL.GS
             lock (state) return state.Threats.TryGetValue(target, out long until) && GameLoop.GameLoopTime < until;
         }
 
+        /// <summary>
+        /// #664 step 3a: the enemies that hit someone of <paramref name="leader"/>'s group lately (RecordThreat's memory), for
+        /// the tank's peel list. Added to <paramref name="into"/>.
+        /// </summary>
+        public static void AddThreats(GamePlayer leader, ICollection<GameLiving> into)
+        {
+            if (leader == null || into == null || !States.TryGetValue(leader, out State state)) return;
+            lock (state)
+            {
+                long now = GameLoop.GameLoopTime;
+                foreach (KeyValuePair<GameLiving, long> threat in state.Threats)
+                    if (threat.Value > now && threat.Key != null)
+                        into.Add(threat.Key);
+            }
+        }
+
         public static bool RecordThreat(GameBot helper, GameLiving victim, AttackData attack)
         {
             GamePlayer leader = Leader(helper);

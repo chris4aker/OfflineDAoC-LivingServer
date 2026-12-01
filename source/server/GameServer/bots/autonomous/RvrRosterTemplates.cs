@@ -16,6 +16,22 @@ public enum RvrPartyKind : byte
     Small,
 }
 
+/// <summary>
+/// #603, owner's answer 133A (2026-12-01): what the realm is calling its RvR gamebots to while an eight forms
+/// (AutonomousRvrEventLayer.CallToArms). The ice-bomb roll's rate and its owed count follow it.
+/// </summary>
+public enum RvrEightScope : byte
+{
+    /// <summary>No keep event of the realm's: the eight roams the open field.</summary>
+    OpenField,
+    /// <summary>The realm is defending one of its keeps.</summary>
+    KeepDefence,
+    /// <summary>The realm is defending one of its relic keeps.</summary>
+    RelicDefence,
+    /// <summary>The realm is besieging an enemy keep.</summary>
+    Siege,
+}
+
 /// <summary>The population split in percent (owner decision 2, 2026-11-16: 55/30/15), from rvr_roam_population_split.</summary>
 public readonly record struct RvrRoamShares(int Warband, int Eight, int Small)
 {
@@ -301,8 +317,40 @@ public static class RvrRosterTemplates
     /// </summary>
     public const int IceBombMinimumIce = 2;
 
-    /// <summary>Whether an eight of <paramref name="realm"/> tries the ice-bomb make-up on this roll: Albion only. Pure.</summary>
+    /// <summary>
+    /// Whether an eight of <paramref name="realm"/> forming for a keep defence, a relic defence or a siege tries the ice-bomb
+    /// make-up on this roll (<see cref="IceBombShare"/>): Albion only. Pure.
+    /// </summary>
     public static bool RollsIceBomb(eRealm realm, double roll) => realm == eRealm.Albion && roll < IceBombShare;
+
+    /// <summary>
+    /// #603, owner's answer 133A (2026-12-01): the open-field chance of the ice-bomb make-up. The 10% roll
+    /// (<see cref="IceBombShare"/>) is for Albion eights forming for a keep defence, a relic defence or a siege, where the
+    /// period put Ice Wizards ("Ice wizard is best at keep defend", Allakhazam, 2002; weekly PBAoE keep-defence chances,
+    /// FreddysHouse "Lvl 50 ice wizards", 2003-02-18); in the open field they were "rearly seen" (same thread, 2003-11-11),
+    /// so an open-field eight is the ice-bomb make-up only occasionally. One constant, so it can be tuned.
+    /// </summary>
+    public const double IceBombOpenFieldShare = 0.02;
+
+    /// <summary>The ice-bomb roll's chance for an eight forming in <paramref name="scope"/> (133A). Pure.</summary>
+    public static double IceBombShareFor(RvrEightScope scope) =>
+        scope == RvrEightScope.OpenField ? IceBombOpenFieldShare : IceBombShare;
+
+    /// <summary>Whether an eight of <paramref name="realm"/> forming in <paramref name="scope"/> tries the ice-bomb make-up
+    /// on this roll: Albion only, at <see cref="IceBombShareFor"/>. Pure.</summary>
+    public static bool RollsIceBomb(eRealm realm, RvrEightScope scope, double roll) =>
+        realm == eRealm.Albion && roll < IceBombShareFor(scope);
+
+    /// <summary>
+    /// 133A: each scope keeps its own owed count (131A). Keep defence, relic defence and siege share one count, the open
+    /// field has the other, so a hit owed in a defence is never paid by an open-field eight, nor the other way. Pure.
+    /// </summary>
+    public static bool IsKeepEventScope(RvrEightScope scope) => scope != RvrEightScope.OpenField;
+
+    /// <summary>Whether the leader can take a slot of the ice-bomb eight. Checked before the realm-wide scan (the #926
+    /// review): about two Albion leaders in three fit none, and the scan would be wasted. Pure.</summary>
+    public static bool LeaderFitsIceBomb(RvrRosterCandidate leader) =>
+        Array.Exists(IceBombSlots, slot => FitsIceBombSlot(leader, slot.Class));
 
     /// <summary>
     /// #603, owner's answer 100A (2026-12-01): the most ice-bomb rolls a realm keeps owed. A roll that hits on a leader who
@@ -325,10 +373,10 @@ public static class RvrRosterTemplates
     /// <summary>
     /// #603, 100A: how far away a realm-wide member of the ice-bomb eight may be, as estimated travel to the leader's border
     /// keep (where an RvR party meets). The group-forming budget PvE already recruits from the whole realm with
-    /// (AutonomousBotGroupCoordinator.MaximumPveRecruitmentMinutes): the meetup brings members from afar within the
-    /// 20-minute staging, on foot or by stablemaster route, never by teleport.
+    /// (<see cref="AutonomousBotGroupCoordinator.MaximumPveRecruitmentMinutes"/>, referred to so the two can't drift): the
+    /// meetup brings members from afar within the 20-minute staging, on foot or by stablemaster route, never by teleport.
     /// </summary>
-    public const double IceBombRealmTravelMinutes = 8;
+    public const double IceBombRealmTravelMinutes = AutonomousBotGroupCoordinator.MaximumPveRecruitmentMinutes;
 
     /// <summary>Whether a class has a slot in the ice-bomb eight.</summary>
     public static bool IsIceBombClass(eCharacterClass characterClass) =>

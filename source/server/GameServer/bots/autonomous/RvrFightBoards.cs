@@ -338,7 +338,7 @@ public static class RvrFightBoards
 
     /// <summary>Copies one living into a board record. <paramref name="side"/> and <paramref name="sideTargets"/> are the
     /// board's group (members and pets) and what they have targeted; both null for a member.</summary>
-    private static RvrCombatant Snapshot(GameLiving living, HashSet<GameLiving> side, HashSet<GameLiving> sideTargets)
+    internal static RvrCombatant Snapshot(GameLiving living, HashSet<GameLiving> side, HashSet<GameLiving> sideTargets)
     {
         eCharacterClass characterClass = living switch
         {
