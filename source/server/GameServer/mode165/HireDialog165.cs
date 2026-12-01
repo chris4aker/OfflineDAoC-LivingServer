@@ -135,7 +135,8 @@ namespace DOL.GS
                 return;
             bot.SayTo(player, eChatLoc.CL_PopupWindow,
                 $"{bot.CharacterClass?.Name ?? bot.ClassName} {bot.Level}, {bot.CompanionSpecPoints} specialization points to spend. " +
-                "What do you need? [gear] [stats] [specs] [train] [respec] [realm abilities] [options] [repair] [dismiss]", false);
+                "What do you need? [gear] [stats] [specs] [train] [respec] [realm abilities] [options] [repair] [dismiss]" +
+                (PlayerGroupOrders.MenuFor(bot, player) ? $" [{PlayerGroupOrders.MenuLink}]" : string.Empty), false);
         }
 
         /// <summary>A link clicked in one's own companion's dialog. True when it was one of its words.</summary>
