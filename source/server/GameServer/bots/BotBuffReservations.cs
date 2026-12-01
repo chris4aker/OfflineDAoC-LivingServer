@@ -40,7 +40,7 @@ namespace DOL.GS
             T result = null;
             int count = 0;
             foreach (T candidate in candidates)
-                if (candidate != null && eligible(candidate) && (roll ?? Random.Shared.Next)(++count) == 0)
+                if (candidate != null && eligible(candidate) && (roll ?? BotRandom.Next)(++count) == 0)
                     result = candidate;
             return result;
         }
@@ -65,7 +65,7 @@ namespace DOL.GS
                     best = r;
                     count = 0;
                 }
-                if ((roll ?? Random.Shared.Next)(++count) == 0)
+                if ((roll ?? BotRandom.Next)(++count) == 0)
                     result = candidate;
             }
             return result;
