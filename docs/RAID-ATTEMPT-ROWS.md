@@ -87,6 +87,15 @@ analysis: rc.2's rows carry only the body's health, so no log shows the heads' l
 shows up in a PC log. Known limit: a head killed and not yet back when the attempt ends leaves its progress standing, so
 an attempt that killed a head and then lost with fewer than half fallen is still no wipe.
 
+**The head fight is noted as it happens (#849; tests only).** The raid fights such a boss's adds with an add as the
+route's target, and the muster's fight tick, which notes the attempt's fallen and the adds' health, runs only with the
+boss as the target. So in rc.3 (build 1226c04e, 2026-11-29) Myrddraxis's attempts .6-.9 were judged on `fallen` 14,
+13, 20 and 21 while `died` equalled `engaged` (64, 48, 57, 76; the released raiders were back by the time the heads left
+combat), and on `addsLowest=100` while the Second Head reached 58, 55, 40 and 12%: all four `broke-off`. Now, while an
+attempt on a boss with ordered adds is open, every route turn notes its fallen and its adds' health, and the adds are
+looked up on the attempt's boss (`RealmRaidDungeonRoute.NotesAttemptEveryTick`, `UT_MyrddraxisScoring849`). The scoring
+rules are unchanged, and a boss without ordered adds is noted as before.
+
 ### `RAID_DEATH`: each raider death in a live attempt
 
 ```
