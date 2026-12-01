@@ -46,7 +46,7 @@ namespace DOL.GS
         // ---- the world side -------------------------------------------------------------------------------------------
 
         /// <summary>The menu shows for <paramref name="player"/> on this bot: the switch is on and the bot obeys him.</summary>
-        public static bool MenuFor(GameBot bot, GamePlayer player) => On && bot != null && player != null && Obeys(bot, player);
+        public static bool MenuFor(GameBot bot, GamePlayer player) => On && bot != null && player != null;
 
         /// <summary>Right-clicking a bot of the player's group that takes his orders: its dialog with the order links.</summary>
         public static bool ShowMenu(GameBot bot, GamePlayer player)
