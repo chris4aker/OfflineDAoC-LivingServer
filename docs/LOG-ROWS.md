@@ -10,7 +10,7 @@ rows marked **ships**, and removes the fields listed under *Dropped* (they could
 bot's, a guild's or an account's name, or free text). How a field is judged: `tools/grafana/privacy.py`;
 the reviewed exceptions: `tools/grafana/row-policy.json`.
 
-- Rows in code: **812**; pending (#625, not on main yet): **0**; shipped by the pipeline: **779**.
+- Rows in code: **813**; pending (#625, not on main yet): **0**; shipped by the pipeline: **780**.
 - *Frequency* is filled where the code or the policy states it; `-` means per event, not stated.
 - *Written in* names the files (search them for the marker); *Meaning* is the comment above the first writing site,
   cut to its first sentence.
@@ -756,7 +756,8 @@ the reviewed exceptions: `tools/grafana/row-policy.json`.
 | `RVR_RELIC_CARRIER_EVENT` | server.log | **ships** | `bots/autonomous/AutonomousRvrEventLayer.cs` | `attacker`, `carrier`, `defenders`, `escorts`, `from`, `third`, `windowMinutes` | - | - | - |
 | `RVR_RELIC_STATE_LOADED` | server.log | **ships** | `bots/autonomous/AutonomousRvrRelicPersistence.cs` | `file`, `raids`, `resumed`, `saved` | `file` | - | - |
 | `RVR_RETAKE_STARTED` | server.log | **ships** | `bots/autonomous/AutonomousRvrEventLayer.cs` | `cap`, `holder`, `keep`, `musterMinutes`, `retaker`, `target` | `keep` | - | - |
-| `RVR_RETREAT` | server.log | **ships** | `bots/autonomous/RvrEngagementRuntime.cs` | `enemy`, `fight`, `friendly`, `from`, `group`, `holdouts`, `odds`, `read`, `realm`, `reason`, `region`, `relay`, `relayed`, `relayedTo`, `runners`, `skill`, `slowestMs`, `to` | - | - | - |
+| `RVR_RETREAT` | server.log | **ships** | `bots/autonomous/RvrEngagementRuntime.cs` | `enemy`, `fight`, `friendly`, `from`, `group`, `holdouts`, `odds`, `read`, `realm`, `reason`, `region`, `relay`, `relayed`, `relayedTo`, `routePoints`, `routesTried`, `runners`, `skill`, `slowestMs`, `to`, `toKind`, `toName` | `toKind`, `toName` | - | What kind of place an RvR retreat runs to (RVR_RETREAT toKind=). |
+| `RVR_RETREAT_POINT_FAILED` | server.log | **ships** | `bots/autonomous/RvrRetreatPoint.cs` | `reason`, `region` | - | - | - |
 | `RVR_ROAM_CHASE` | server.log | **ships** | `bots/autonomous/AutonomousWorldBotController.RvrTactics.cs` | `distance`, `group`, `limit`, `name`, `realm`, `region`, `target` | - | - | - |
 | `RVR_ROAM_CHECK` | server.log | **ships** | `bots/autonomous/AutonomousWorldBotController.RvrTactics.cs` | `group`, `kills`, `kind`, `lap`, `preySeen`, `realm`, `region`, `reserve`, `result`, `roamersSeen`, `seconds`, `spot`, `tier`, `type`, `walk` | - | - | - |
 | `RVR_ROAM_CIRCUIT` | server.log | **ships** | `bots/autonomous/AutonomousWorldBotController.RvrTactics.cs` | `bestEnemiesNear`, `circuit`, `circuits`, `enemiesNear`, `group`, `realm`, `region`, `reserve`, `sampleAgeSeconds` | - | - | - |
