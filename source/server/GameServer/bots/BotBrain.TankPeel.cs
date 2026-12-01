@@ -192,20 +192,25 @@ namespace DOL.AI.Brain
                 if (candidates[i].VictimRank == CompanionRvrPeel.HealerRank)
                     healer = squishies[i];
             GameLiving attacker = _companionPeelAttacker?.IsAlive == true ? _companionPeelAttacker : null;
+            // The row's attacker= for a charge: the enemy hitting that member in melee, not the tank's last peel (review of #935).
+            GameLiving AttackerOn(GameLiving member) => RvrPeelPlan.MeleeAttackerOn(member, member.X, member.Y, enemies)?.Living;
 
             // Protect stays on the healer (or, with none, on the member most in need).
             if (protect && (healer ?? (hit.Count > 0 ? squishies[hit[0]] : null)) is GameLiving protectTarget &&
                 Apply(eEffect.Protect, protectTarget))
-                LogCompanionRvrPeel(protectTarget, attacker, "protect", now);
+                LogCompanionRvrPeel(protectTarget, AttackerOn(protectTarget), "protect", now);
+            // Guard on the member being hit, healer before caster, in its 256 reach first (CompanionRvrPeel.GuardPick). This
+            // replaces #569 step 7's BotWeaponSetPolicy choice in the player's group in the #663 places whatever that switch
+            // says: the reach rule is part of GuardPick here (review of #935).
             int guardIndex = CompanionRvrPeel.GuardPick(candidates);
             CompanionGuardChoice = guardIndex >= 0 ? squishies[guardIndex] : null;
             if (guard && ShieldInUse(bot) && guardIndex >= 0 && Apply(eEffect.Guard, squishies[guardIndex]))
-                LogCompanionRvrPeel(squishies[guardIndex], attacker, "guard", now);
+                LogCompanionRvrPeel(squishies[guardIndex], AttackerOn(squishies[guardIndex]), "guard", now);
             if (intercept)
                 foreach (int i in hit)
                     if (TryIntercept(bot, squishies[i]))
                     {
-                        LogCompanionRvrPeel(squishies[i], attacker, "intercept", now);
+                        LogCompanionRvrPeel(squishies[i], AttackerOn(squishies[i]), "intercept", now);
                         break;
                     }
             if (attacker != null && TryRvrSlam(attacker))

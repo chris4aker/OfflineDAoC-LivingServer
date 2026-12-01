@@ -152,6 +152,64 @@ namespace DOL.GS.Tests
             Assert.That(scene.TankBrain.CompanionGuardChoice, Is.SameAs(scene.Cleric));
         }
 
+        // ---- The real entries (review of #935): the hooks in FindProtectionTarget and MaintainTankPeel, and the filter that
+        // keeps the old search from peeling an enemy the new rule refused. Each test fails when its hook is taken out.
+
+        private static GameLiving FindProtectionTarget(Scene scene) =>
+            (GameLiving)typeof(BotBrain).GetMethod("FindProtectionTarget", Hidden)!.Invoke(scene.TankBrain, null);
+
+        private static void MaintainTankPeel(Scene scene) =>
+            typeof(BotBrain).GetMethod("MaintainTankPeel", Hidden)!.Invoke(scene.TankBrain, null);
+
+        [Test]
+        public void FindProtectionTargetPeelsTheClericsAttackerBeforeThePlayers()
+        {
+            using Scene scene = Make();
+            GameBot onPlayer = Swing(scene, eCharacterClass.Warrior, scene.Player, "OnPlayer");
+            GameBot onCleric = Swing(scene, eCharacterClass.Thane, scene.Cleric, "OnCleric");
+            Assert.That(FindProtectionTarget(scene), Is.SameAs(onCleric),
+                "125A through the brain's own entry (today's search puts the player's attacker first)");
+            Assert.That(onPlayer.TargetObject, Is.SameAs(scene.Player), "precondition: the player was hit too");
+        }
+
+        [Test]
+        public void FindProtectionTargetLeavesAnEnemyTheNewRuleRefusedToTheOldSearch()
+        {
+            using Scene scene = Make();
+            GameBot mezzed = Swing(scene, eCharacterClass.Warrior, scene.Wizard, "Mezzed");
+            mezzed.IsMezzed = true;
+            try
+            {
+                Assert.That(FindProtectionTarget(scene), Is.Null,
+                    "a mezzed enemy is never peeled: the old search must not take it either");
+            }
+            finally
+            {
+                mezzed.IsMezzed = false;
+            }
+        }
+
+        [Test]
+        public void MaintainTankPeelPutsGuardOnTheHitCaster()
+        {
+            using Scene scene = Make();
+            Swing(scene, eCharacterClass.Warrior, scene.Wizard, "Warrior");
+            MaintainTankPeel(scene);
+            Assert.That(scene.TankBrain.CompanionGuardChoice, Is.SameAs(scene.Wizard),
+                "the brain's tick runs the player's group's peel (today's PeelSquishies leaves no choice)");
+        }
+
+        [Test]
+        public void ATankClassPlayerIsNeverAGuardOrInterceptCharge()
+        {
+            // Today's behaviour, kept: the squishies are the non-tank members. He is still peeled for (rank 2).
+            using Scene scene = Make();
+            GameBot onPlayer = Swing(scene, eCharacterClass.Warrior, scene.Player, "OnPlayer");
+            Assert.That(scene.TankBrain.TryCompanionRvrPeel(), Is.True);
+            Assert.That(scene.TankBrain.CompanionGuardChoice, Is.Not.SameAs(scene.Player), "the Armsman player gets no Guard");
+            Assert.That(Peel(scene, out _), Is.SameAs(onPlayer), "but his attacker is peeled");
+        }
+
         [Test]
         public void WithTheSwitchOffTodaysPeelRuns()
         {
