@@ -518,6 +518,8 @@ namespace DOL.GS
         /// </summary>
         private static Advice? MeleeBehindAdvice(GameLiving raider, GameNPC boss, GameLiving anchor, int radius, long now)
         {
+            // A probe places nobody (the melee stations are state); it keeps the raider on him either way.
+            if (Probing) return null;
             Vector3 at = At(raider), anchorAt = At(anchor), bossAt = At(boss);
             if (raider == anchor)
             {
@@ -812,12 +814,12 @@ namespace DOL.GS
                 // His area spell is being cast: everyone it would catch but his target steps out, and comes back when it has
                 // landed (the advice below sends them back to their spots).
                 // (Seen here by whoever fights him; ThinkAreaCast then moves the ones who do not: healers, and the pets.)
-                if (IsCasting(target, st.StepOutOfCast))
+                if (!Probing && IsCasting(target, st.StepOutOfCast))
                     CastWatch[target] = st.StepOutOfCast;
                 if (raider != anchor && IsCasting(target, st.StepOutOfCast) &&
                     StepOutOfArea(at, new(anchor.X, anchor.Y, anchor.Z), st.SpreadRadius, raider.ObjectID) is Vector3 outOfCast)
                 {
-                    if (raider is GameBot sent) SentOutOfCast[sent] = target;
+                    if (raider is GameBot sent && !Probing) SentOutOfCast[sent] = target;
                     return new(BotAction.Reposition, target, outOfCast,
                         $"cast: out of \"{st.StepOutOfCast}\" ({st.SpreadRadius} around \"{anchor.Name}\")");
                 }
@@ -1054,7 +1056,7 @@ namespace DOL.GS
             {
                 if (boss == null || !BreakOffs.TryGetValue(boss, out var b)) return null;
                 if (now < b.Until && Present(boss)) return b.Rally;
-                BreakOffs.Remove(boss);
+                if (!Probing) BreakOffs.Remove(boss);
                 return null;
             }
         }
@@ -1151,6 +1153,7 @@ namespace DOL.GS
                     r = (hp, now, r.Rate <= 0 ? sample : r.Rate * 0.6 + sample * 0.4, now);
                 }
                 else r = r with { Seen = now };
+                if (Probing) return r.Rate;
                 if (BlastRates.Count > 64) BlastRates.Clear();
                 BlastRates[boss] = r;
                 System.Threading.Volatile.Write(ref _blastBosses, BlastRates.Count);
@@ -1197,8 +1200,11 @@ namespace DOL.GS
                 if (!BlastClocks.TryGetValue(boss, out var c) || hp > c.Health + 20) c = (hp, 0, 0);
                 foreach (int threshold in t.BlastThresholds)
                     if (c.Health > threshold && hp <= threshold) c = (c.Health, threshold, now + 1);
-                BlastClocks[boss] = (hp, c.Crossed, c.Tick);
-                if (BlastClocks.Count > 64) BlastClocks.Clear();
+                if (!Probing)
+                {
+                    BlastClocks[boss] = (hp, c.Crossed, c.Tick);
+                    if (BlastClocks.Count > 64) BlastClocks.Clear();
+                }
                 return c.Tick > 0 ? now - (c.Tick - 1) : -1;
             }
         }
@@ -1737,7 +1743,6 @@ namespace DOL.GS
                 // It fights him on (the brain attacks its target): no walk off him this turn.
                 if (held) return false;
             }
-
             // In a room whose door is barred while its fight is on (Caer Sidi's horsemen), every spot stays inside it.
             if (advice.StandAt is Vector3 sent) advice = advice with { StandAt = KeepInsideFor(advice.Target ?? target, sent) };
             // The party's call for what it plays: the rule's own (Advice.Call) or the one for its reason's tag (mech_*).
@@ -1784,6 +1789,19 @@ namespace DOL.GS
             }
         }
 
+        [ThreadStatic] private static bool _probing;
+
+        /// <summary>
+        /// A probe is asking <see cref="Decide"/> on this thread (<see cref="TacticLetsHold"/>: what the tactic would tell a
+        /// tank that is not fighting the boss yet). While it is set, nothing reachable from Decide writes encounter state or a
+        /// log row (the review of #940): the spread watch and cast watch, the sent-out marks, the curers' post watch, the
+        /// spread-target trace, the ranged-add and leech rows, the post and spread rings, the kept soul, the court leash, the
+        /// silencer slots, Saeor's step-out marks, the Earthmender plan, the blast clocks, rates, calls and reactions, the
+        /// break-off clean-up and the add-party cache. Read-only lookups and pure memo caches of world reads (the nearby NPCs,
+        /// the rule tables) are kept.
+        /// </summary>
+        public static bool Probing => _probing;
+
         /// <summary>A tactic of the encounter applies to a raider on <paramref name="target"/> (TryHandle's gate, kept in step with it): a catalog
         /// tactic, a part of one, an epic wave 2 rule, Legion's reach, a dungeon rule or the Crypt Lord's court.</summary>
         public static bool HasTacticFor(GameBot bot, GameNPC target, long now) =>
@@ -1812,10 +1830,19 @@ namespace DOL.GS
         public static bool TacticLetsHold(GameBot bot, GameNPC boss, long now)
         {
             if (bot == null || boss == null) return false;
-            if (MustNotHit(bot, boss)) return false;
-            if (!HasTacticFor(bot, boss, now)) return true;
-            Advice advice = Decide(bot, boss, Nearby(boss), PartyIndex(bot), CanShootFlyers(bot), now);
-            return LetsHold(advice, boss, false);
+            IReadOnlyList<GameNPC> live = Nearby(boss);
+            bool outer = _probing;
+            _probing = true;
+            try
+            {
+                if (MustNotHit(bot, boss)) return false;
+                if (!HasTacticFor(bot, boss, now)) return true;
+                return LetsHold(Decide(bot, boss, live, PartyIndex(bot), CanShootFlyers(bot), now), boss, false);
+            }
+            finally
+            {
+                _probing = outer;
+            }
         }
 
         /// <summary>One line per bot and decision kind a minute, and at most one a second overall.</summary>

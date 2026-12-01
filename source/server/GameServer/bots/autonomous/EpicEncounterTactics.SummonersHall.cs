@@ -142,7 +142,7 @@ namespace DOL.GS
         /// starts watching its casts for the area hit's landing (EPIC_SPREAD_LANDED).</summary>
         internal static void TraceSpreadTarget(GameNPC boss, GameLiving target, int radius, long now)
         {
-            if (boss == null || target == null) return;
+            if (boss == null || target == null || Probing) return;
             bool watch;
             (GameLiving Target, long Since) last;
             lock (SpreadTargets)
@@ -274,6 +274,7 @@ namespace DOL.GS
                                                     lossren.IsWithinRadius(n, SummonerAddReach) &&
                                                     (soul.OwnerBrain?.Body is not GameNPC owner || owner == lossren)).ToArray();
             GameNPC chosen = ChooseKeptSoul(hers);
+            if (Probing) return chosen;
             lock (KeptSouls)
             {
                 if (KeptSouls.TryGetValue(lossren, out GameNPC raced) && Present(raced)) return raced;

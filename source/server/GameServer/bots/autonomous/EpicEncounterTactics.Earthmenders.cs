@@ -168,7 +168,7 @@ namespace DOL.GS
             lock (EarthmenderPlanLock)
             {
                 EarthmenderPlans.TryGetValue(primal.ObjectID, out var plan);
-                if (now - plan.Sampled >= 250 || now < plan.Sampled)
+                if (!Probing && (now - plan.Sampled >= 250 || now < plan.Sampled))
                 {
                     foreach (GameNPC healer in menders)
                     {
@@ -181,7 +181,7 @@ namespace DOL.GS
                 views = Enumerable.Range(0, menders.Length).Select(i => new MenderView((EpicEncounterRestores.Earthmender)i, menders[i] != null,
                     menders[i]?.HealthPercent ?? 0, menders[i] == null ? 0 : EarthmenderHeals.Seen(menders[i].ObjectID, now))).ToArray();
                 kill = EarthmenderToKill(views, plan.Kill);
-                if (kill != plan.Kill || now - plan.Logged >= 60_000 || now < plan.Logged)
+                if (!Probing && (kill != plan.Kill || now - plan.Logged >= 60_000 || now < plan.Logged))
                 {
                     plan.Logged = now;
                     string line = EarthmenderPlanLine(primal.CurrentRegionID, primal.Name, kill is { } k ? menders[(int)k].Name : null, views,
@@ -190,7 +190,7 @@ namespace DOL.GS
                     catch (Exception) { } // a logger that isn't up (the tests)
                 }
                 plan.Kill = kill;
-                EarthmenderPlans[primal.ObjectID] = plan;
+                if (!Probing) EarthmenderPlans[primal.ObjectID] = plan;
             }
 
             bool primalHurtable = !EarthPrimalOutOfTether(primal);

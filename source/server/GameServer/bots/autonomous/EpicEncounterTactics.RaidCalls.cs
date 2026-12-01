@@ -112,7 +112,7 @@ namespace DOL.GS
             lock (BlastCalls)
             {
                 BlastCalls.TryGetValue(boss, out call);
-                if (call != null && now < call.NextPulse) return call;
+                if (call != null && now < call.NextPulse || Probing) return call;
             }
             long since = SinceBlastCross(boss, now);
             double rate = BlastRate(boss, now);
@@ -340,6 +340,8 @@ namespace DOL.GS
             lock (BlastCalls)
             {
                 first = !call.Reactions.TryGetValue(bot.DatabaseID, out reaction);
+                // A probe draws no reaction: a raider that has none yet has not left.
+                if (first && Probing) return false;
                 if (first)
                 {
                     BotPersonalityTraits traits = AutonomousBotPersonality.Applies(bot) ? AutonomousBotPersonality.For(bot).Traits

@@ -120,7 +120,8 @@ namespace DOL.GS
         // ---- the picks ---------------------------------------------------------------------------------------------------
 
         /// <summary>Each boss's picks, when they were made and his target then (a new target: picked again).</summary>
-        private static readonly Dictionary<GameNPC, (long Tick, GameObject Target, Pick Pick)> Picks = new(ReferenceEqualityComparer.Instance);
+        private static readonly Dictionary<GameNPC, (long Tick, GameObject Target, Pick Pick, GameBot[] Eligible)> Picks =
+            new(ReferenceEqualityComparer.Instance);
 
         /// <summary>The boss's last picks (tests and diagnostics), or the empty pick.</summary>
         public static Pick PickOf(GameNPC boss)
@@ -152,30 +153,39 @@ namespace DOL.GS
             {
                 if (Picks.TryGetValue(boss, out var hit))
                 {
-                    // A stale taunter never taunts him off a tank he turned to since (the review of #940).
-                    if (now - hit.Tick < PickMilliseconds && now >= hit.Tick && ReferenceEquals(hit.Target, target)) return hit.Pick;
+                    if (now - hit.Tick < PickMilliseconds && now >= hit.Tick)
+                    {
+                        if (ReferenceEquals(hit.Target, target)) return hit.Pick;
+                        // His target changed inside the second: only the taunter is picked again, from the tanks the tactic
+                        // let hold him a moment ago (no tactic probe), so a stale taunter never takes him off a tank.
+                        Pick repicked = hit.Pick with { Taunter = TaunterOf(boss, target, hit.Eligible) };
+                        Picks[boss] = (hit.Tick, target, repicked, hit.Eligible);
+                        return repicked;
+                    }
                     previous = hit.Pick;
                 }
             }
             // Tactics win: a tank his tactic sends elsewhere, stands off or forbids to hit him is not picked.
-            List<GameBot> tanks = attempt.Raiders.OfType<GameBot>()
-                .Where(b => CanHold(b, boss) && EpicEncounterTactics.TacticLetsHold(b, boss, now)).ToList();
+            GameBot[] tanks = attempt.Raiders.OfType<GameBot>()
+                .Where(b => CanHold(b, boss) && EpicEncounterTactics.TacticLetsHold(b, boss, now)).ToArray();
             int[] order = BotGroupRoles.RankTanks(tanks.Select(b => BotGroupRoles.IsShieldTank(b)).ToArray(),
                 tanks.Select(b => (int)b.Level).ToArray(), -1);
             GameLiving[] ranked = order.Select(i => (GameLiving)tanks[i]).ToArray();
             var (main, off) = Assign(previous.Main, previous.Off, ranked);
-            GameLiving his = target as GameLiving;
-            GameLiving taunter = his is { IsAlive: true }
-                ? Taunter<GameLiving>(his, EpicEncounterTactics.IsTankLiving(his), tanks.Select(b => ((GameLiving)b, (float)boss.GetDistanceTo(b))))
-                : null;
-            var pick = new Pick(main, off, taunter);
+            var pick = new Pick(main, off, TaunterOf(boss, target, tanks));
             lock (Picks)
             {
                 if (Picks.Count > 64) Picks.Clear();
-                Picks[boss] = (now, target, pick);
+                Picks[boss] = (now, target, pick, tanks);
             }
             return pick;
         }
+
+        private static GameLiving TaunterOf(GameNPC boss, GameObject target, GameBot[] eligible) =>
+            target is GameLiving { IsAlive: true } his
+                ? Taunter<GameLiving>(his, EpicEncounterTactics.IsTankLiving(his),
+                    (eligible ?? []).Where(b => b.IsAlive).Select(b => ((GameLiving)b, (float)boss.GetDistanceTo(b))))
+                : null;
 
         // ---- the bot's turn ----------------------------------------------------------------------------------------------
 

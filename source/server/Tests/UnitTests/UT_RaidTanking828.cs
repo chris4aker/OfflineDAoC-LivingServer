@@ -174,6 +174,7 @@ namespace DOL.GS.Tests
         private sealed class WaterPrimal : GameNPC { }
         private sealed class SpindlerBroodmother : GameNPC { }
         private sealed class SBAdds : GameNPC { }
+        private sealed class HighLordBaelerdoth : GameNPC { }
 
         private static GameNPC Monster(RvrFightWorld world, Region region, string name, byte level, int x, int y) =>
             Monster<GameNPC>(world, region, name, level, x, y);
@@ -419,6 +420,46 @@ namespace DOL.GS.Tests
         }
 
         [Test]
+        public void TheTacticProbeWritesNoEncounterState()
+        {
+            // High Lord Baelerdoth: a spread boss with no taunt rule. HealerA stands within his spread around his target (HealerC,
+            // another party), so the tactic sends it out: the probe must not mark it sent out nor trace his target (the
+            // EPIC_SPREAD_TARGET row is written only for a new entry of that trace).
+            Raid raid = Make<HighLordBaelerdoth>("High Lord Baelerdoth");
+            var traced = (System.Collections.IDictionary)typeof(EpicEncounterTactics)
+                .GetField("SpreadTargets", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+            using (raid.World)
+            {
+                try
+                {
+                    GameBot healer = raid.Healers[0];
+                    raid.Boss.TargetObject = raid.Healers[2];
+                    Assert.That(EpicEncounterTactics.For(raid.Boss)?.SpreadRadius, Is.GreaterThan(0), "a catalog spread boss");
+                    EpicEncounterTactics.ResetSpreadForTests();
+                    lock (traced) traced.Remove(raid.Boss);
+
+                    Assert.That(EpicEncounterTactics.TacticLetsHold(healer, raid.Boss, raid.World.Now), Is.True,
+                        "a spread step keeps a raider on him");
+                    Assert.That(EpicEncounterTactics.Probing, Is.False, "the probe ended");
+                    Assert.That(EpicEncounterTactics.WasSentOut(healer, raid.Boss, raid.World.Now), Is.False, "the probe sent nobody out");
+                    lock (traced) Assert.That(traced.Contains(raid.Boss), Is.False, "the probe traced no target (no EPIC_SPREAD_TARGET)");
+
+                    // Control: the real decision does both, so the probe reached the same spread step.
+                    EpicEncounterTactics.Advice real = EpicEncounterTactics.Decide(healer, raid.Boss,
+                        raid.World.Livings.OfType<GameNPC>().ToList(), EpicEncounterTactics.PartyIndex(healer), false);
+                    Assert.That(real.Reason, Does.StartWith("spread:"), "the real decision steps it out");
+                    Assert.That(EpicEncounterTactics.WasSentOut(healer, raid.Boss, raid.World.Now), Is.True, "the real decision marks it");
+                    lock (traced) Assert.That(traced.Contains(raid.Boss), Is.True, "and traces his target");
+                }
+                finally
+                {
+                    EpicEncounterTactics.ResetSpreadForTests();
+                    lock (traced) traced.Remove(raid.Boss);
+                }
+            }
+        }
+
+        [Test]
         public void TheTaunterIsPickedAgainWhenHisTargetChanges()
         {
             Raid raid = Make();
@@ -449,8 +490,16 @@ namespace DOL.GS.Tests
                 var off = (GameBot)before.Off;
                 main.Health = 0;
                 Assert.That(main.IsAlive, Is.False, "the main tank fell");
-                Clock.SetValue(null, raid.World.Now + RaidTanking.PickMilliseconds + 100);
-                Think(raid);
+                long was = raid.World.Now;
+                Clock.SetValue(null, was + RaidTanking.PickMilliseconds + 100);
+                try
+                {
+                    Think(raid);
+                }
+                finally
+                {
+                    Clock.SetValue(null, was);
+                }
                 RaidTanking.Pick after = RaidTanking.PickOf(raid.Boss);
                 Assert.That(after.Main, Is.SameAs(off), "the off-tank is the main tank now");
                 Assert.That(after.Off, Is.Not.Null.And.Not.SameAs(main).And.Not.SameAs(off), "a new off-tank");
