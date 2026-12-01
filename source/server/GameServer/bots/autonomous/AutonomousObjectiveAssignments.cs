@@ -294,7 +294,11 @@ public static class AutonomousObjectiveAssignments
                                                        !string.IsNullOrWhiteSpace(bot.PersistentRecord.ObjectiveAssignmentId) &&
                                                        !groupOwned.Contains(bot) &&
                                                        !AutonomousRvrEventLayer.IsForceCommitted($"rvr-{bot.DatabaseID}", GameLoop.GameLoopTime) &&
-                                                       !HasActiveRvrTenure(bot.PersistentRecord, utcNow))
+                                                       // #603 (134A): a defence call nothing holds any more (a restart lost
+                                                       // it) ends now, not at its backstop expiry: the bot goes back to PvE.
+                                                       (!HasActiveRvrTenure(bot.PersistentRecord, utcNow) ||
+                                                        RvrPvePull.IsOrphanedCall(bot.PersistentRecord.ObjectiveAssignmentId,
+                                                            AutonomousRvrPvePull.IsPulled(bot))))
                 .ToArray();
             foreach (GameBot bot in expiredRvr)
             {
@@ -530,6 +534,9 @@ public static class AutonomousObjectiveAssignments
 
     private static void BeginPveIntermission(GameBot bot)
     {
+        // #603 (134A): a PvE bot called to a defence whose call has lapsed goes back to its PvE task.
+        if (AutonomousRvrPvePull.TryReturn(bot, "The defence call lapsed"))
+            return;
         OfflineWorldBotRecord record = bot.PersistentRecord;
         record.ObjectiveExpiresUtc = string.Empty;
         record.ObjectivePveMode = string.Empty;
@@ -550,6 +557,9 @@ public static class AutonomousObjectiveAssignments
     public static void BeginSoloAfterGroupTask(GameBot bot, string reason)
     {
         if (bot?.IsAutonomousWorldBot != true || bot.IsTemporaryGroupHelper || bot.Group != null || bot.PersistentRecord == null)
+            return;
+        // #603 (132B, 134A): a PvE bot called to a keep defence goes back to the PvE task it left, not to a fresh one.
+        if (AutonomousRvrPvePull.TryReturn(bot, reason))
             return;
         // Do not acquire the allocation lock from the group coordinator: the
         // allocation pass itself can remove group members. A fresh independent
@@ -622,6 +632,18 @@ public static class AutonomousObjectiveAssignments
     public static bool IsAwaitingGroupMatchmaking(GameBot bot) =>
         bot?.IsAutonomousWorldBot == true && !bot.IsTemporaryGroupHelper && bot.Group == null &&
         bot.PersistentRecord != null && Is(bot, eAutonomousObjectiveKind.GroupPve);
+
+    /// <summary>
+    /// #603 (134A): a GroupPvE bot back from a keep defence it was called to waits for its party afresh, so the time it
+    /// spent defending does not count toward its 20-minute matchmaking limit.
+    /// </summary>
+    public static void ResumeGroupWait(GameBot bot)
+    {
+        if (bot?.PersistentRecord == null || !Is(bot, eAutonomousObjectiveKind.GroupPve))
+            return;
+        GroupWaits[bot.DatabaseID > 0 ? bot.DatabaseID : bot.ObjectID] =
+            (bot.PersistentRecord.ObjectiveAssignmentId ?? string.Empty, GameLoop.GameLoopTime);
+    }
 
     public static bool IsProtectedGroupMatchmakingState(eAutonomousObjectiveKind kind, bool hasGroup) =>
         kind == eAutonomousObjectiveKind.GroupPve && !hasGroup;

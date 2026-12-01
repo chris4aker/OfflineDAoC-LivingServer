@@ -19,9 +19,10 @@ namespace DOL.GS.Tests.Rehearsal
         public const double FightSeconds = 120;
 
         /// <summary>
-        /// The settings that make a fight repeat by seed. The server's own frontier scan rolls its notices, reaction delays
-        /// and calls from Random.Shared, and the bots' strafe and circle habits do too; so in the fight scenarios enemy
-        /// gamebots are acquired as before the perception rule (rvr_bot_perception_bots off) and the movement habits are off.
+        /// The settings that make a fight repeat by seed. The server's own frontier scan (notices, reaction delays, calls)
+        /// and the bots' strafe and circle habits draw from BotRandom, which follows the world's seeded scope since #605
+        /// step 1, but their order still follows process-wide serials; so until a scenario is shown to repeat with them on,
+        /// enemy gamebots are acquired as before the perception rule (rvr_bot_perception_bots off) and the habits are off.
         /// Noticing is rehearsed in scenario 3 and by the rehearsal's own scan (<see cref="RvrFightScan"/>, seeded rolls).
         /// </summary>
         public static readonly IReadOnlyDictionary<string, object> Repeatable = new Dictionary<string, object>

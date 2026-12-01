@@ -16,7 +16,7 @@ public static partial class AutonomousBotGroupCoordinator
     {
         if (session == null || session.Ending || bot == null)
             return;
-        string cause = session.ProcessingAttendanceRemovals ? "no_show" : GroupEndedLog.LeftCause(bot);
+        string cause = session.LeavingCause ?? (session.ProcessingAttendanceRemovals ? "no_show" : GroupEndedLog.LeftCause(bot));
         session.LeftBy[cause] = session.LeftBy.GetValueOrDefault(cause) + 1;
         session.LastLeft = cause;
     }

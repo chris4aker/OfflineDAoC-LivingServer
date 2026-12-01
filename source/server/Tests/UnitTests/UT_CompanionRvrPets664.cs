@@ -65,5 +65,16 @@ namespace DOL.GS.Tests
             Assert.That(P.ForThreat(K.NotPet, false, 9_999, Bound), Is.EqualTo(CompanionPetThreatFocus.Threat),
                 "a person who hits the group is fought as before");
         });
+
+        [Test]
+        public void NeverAnOwnerInASafeAreaOrUnderHostileGuardsAndAHeldOwnerIsKeptOutOfSight() => Assert.Multiple(() =>
+        {
+            Assert.That(P.ForThreat(K.Other, true, 500, Bound, mayGoFor: false), Is.EqualTo(CompanionPetThreatFocus.None),
+                "as the group's own pick (MayOpenOn): the guards would join");
+            Assert.That(P.ForThreat(K.Other, ownerSeen: false, 500, Bound, held: true), Is.EqualTo(CompanionPetThreatFocus.Owner),
+                "the owner the group is on stays its focus through a short spell out of sight");
+            Assert.That(P.ForThreat(K.Other, false, Bound + 1, Bound, held: true), Is.EqualTo(CompanionPetThreatFocus.None),
+                "but not past the bound");
+        });
     }
 }

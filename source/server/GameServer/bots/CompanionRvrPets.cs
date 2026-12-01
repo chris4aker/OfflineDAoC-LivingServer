@@ -60,9 +60,14 @@ namespace DOL.GS
         /// pet; for such a pet its owner when the group sees him (<paramref name="ownerSeen"/>) within <paramref name="bound"/>
         /// of the player, else no focus from it. Pure.
         /// </summary>
-        public static CompanionPetThreatFocus ForThreat(CompanionPetKind kind, bool ownerSeen, int ownerFromPlayer, int bound) =>
+        /// <param name="mayGoFor">The owner is not in a safe or bind area and not under the cover of guards hostile to the
+        /// player (CompanionRvrEngage.MayOpenOn, as the group's own pick: the guards would join). False: no focus from it.</param>
+        /// <param name="held">The group's focus is already on this owner (a short hold, CompanionPvpEngagement.PetOwners): he is
+        /// kept while out of sight, so the focus does not flip each time he steps behind cover.</param>
+        public static CompanionPetThreatFocus ForThreat(CompanionPetKind kind, bool ownerSeen, int ownerFromPlayer, int bound,
+            bool mayGoFor = true, bool held = false) =>
             kind != CompanionPetKind.Other ? CompanionPetThreatFocus.Threat :
-            ownerSeen && ownerFromPlayer <= bound ? CompanionPetThreatFocus.Owner : CompanionPetThreatFocus.None;
+            (ownerSeen || held) && ownerFromPlayer <= bound && mayGoFor ? CompanionPetThreatFocus.Owner : CompanionPetThreatFocus.None;
 
         /// <summary>The kill-order role of an enemy for the group pick: a Necromancer's pet is the necro (his class's role, a
         /// caster); another pet is a pet; a person his own role. Pure.</summary>
@@ -71,14 +76,49 @@ namespace DOL.GS
 
         // ---- the world read ------------------------------------------------------------------------------------------------
 
-        /// <summary>The kind of <paramref name="target"/>: its owner chain ends at a gamebot (CompanionPvpEngagement.Character).</summary>
+        /// <summary>
+        /// The gamebot that owns <paramref name="target"/>, a pet, or null (not a pet, or not a gamebot's). First
+        /// CompanionPvpEngagement.Character (registered pets, Bonedancer subpets, charmed pets); then, for the pets that are never
+        /// registered with their owner (a Theurgist's pets, an Animist's fire-and-forget turrets, bombers and ambushers: their
+        /// summon handlers leave the owner's ControlledBrain alone), the pet brain's owner. Local to the pet rules: Character and
+        /// Enemy stay as they are for everything else.
+        /// </summary>
+        public static GameBot PetOwner(GameLiving target)
+        {
+            if (target == null) return null;
+            GameLiving registered = CompanionPvpEngagement.Character(target);
+            if (registered != null) return registered != target ? registered as GameBot : null;
+            GameLiving actor = target;
+            for (int depth = 0; depth < 4 && actor is GameNPC { Brain: IControlledBrain brain }; depth++)
+            {
+                GameLiving next = brain.Owner;
+                if (next == null || next == actor) return null;
+                if (next is GameBot bot) return bot;
+                actor = next;
+            }
+            return null;
+        }
+
+        /// <summary><paramref name="target"/> is a pet of an enemy-realm gamebot of <paramref name="leader"/> (<see cref="PetOwner"/>).</summary>
+        public static bool EnemyPet(GamePlayer leader, GameLiving target) =>
+            leader != null && PetOwner(target) is GameBot owner && owner.Realm != eRealm.None && owner.Realm != leader.Realm;
+
+        /// <summary>
+        /// An enemy-realm gamebot's pet that CompanionPvpEngagement.Enemy does not see (never registered with its owner: a
+        /// Theurgist's pets, an Animist's turrets, bombers, ambushers), alive in the player's region.
+        /// </summary>
+        public static bool UnregisteredEnemyPet(GamePlayer leader, GameLiving target) =>
+            target != null && target.IsAlive && target.ObjectState == GameObject.eObjectState.Active &&
+            leader != null && target.CurrentRegionID == leader.CurrentRegionID &&
+            CompanionPvpEngagement.Character(target) == null && EnemyPet(leader, target);
+
+        /// <summary>The kind of <paramref name="target"/>: a pet when <see cref="PetOwner"/> finds its owner gamebot.</summary>
         public static CompanionPetKind Kind(GameLiving target)
         {
-            GameLiving owner = CompanionPvpEngagement.Character(target);
-            bool isPet = owner != null && owner != target;
-            if (!isPet) return CompanionPetKind.NotPet;
+            GameBot owner = PetOwner(target);
+            if (owner == null) return CompanionPetKind.NotPet;
             bool servant = target is NecromancerPet || (target as GameNPC)?.Brain is NecromancerPetBrain;
-            bool necroOwner = owner is GameBot bot && bot.CharacterClass?.ID == (int)eCharacterClass.Necromancer;
+            bool necroOwner = owner.CharacterClass?.ID == (int)eCharacterClass.Necromancer;
             return Kind(true, servant, necroOwner);
         }
 
@@ -109,22 +149,32 @@ namespace DOL.GS
         /// <summary>
         /// The group's focus for <paramref name="threat"/>, an enemy that hit one of the player's group: the enemy itself, the
         /// owner of another class's pet when the group sees him within the bound (<paramref name="defensive"/>: the player's
-        /// /defensive), or null. "Sees": noticed in the group's last look (CompanionRvrEngage.Knows), or in line of sight of the
-        /// player and not stealthed.
+        /// /defensive) and he is not in a safe area or under hostile guards, or null. "Sees": noticed in the group's last look
+        /// (CompanionRvrEngage.Knows), or in line of sight of the player and not stealthed; an owner the group is already on
+        /// (<paramref name="held"/>) is kept out of sight.
         /// </summary>
-        public static GameLiving FocusFor(GamePlayer leader, GameLiving threat, bool defensive)
+        public static GameLiving FocusFor(GamePlayer leader, GameLiving threat, bool defensive, Func<GameLiving, bool> held = null) =>
+            FocusFor(leader, threat, defensive, held, out _);
+
+        /// <param name="ownerSeen">The owner was seen this time (not only held): the hold restarts from now.</param>
+        public static GameLiving FocusFor(GamePlayer leader, GameLiving threat, bool defensive, Func<GameLiving, bool> held,
+            out bool ownerSeen)
         {
+            ownerSeen = false;
             CompanionPetKind kind = Kind(threat);
             if (kind != CompanionPetKind.Other) return threat;
-            GameLiving owner = CompanionPvpEngagement.Character(threat);
+            GameBot owner = PetOwner(threat);
             if (owner == null || !owner.IsAlive || owner.ObjectState != GameObject.eObjectState.Active ||
                 owner.CurrentRegionID != leader.CurrentRegionID || !CompanionPvpEngagement.Enemy(leader, owner))
                 return null;
             int fromPlayer = (int)leader.GetDistanceTo(owner);
             int bound = CompanionRvrEngage.Bound(defensive);
             if (fromPlayer > bound) return null;
-            bool seen = CompanionRvrEngage.Knows(leader, owner) || !owner.IsStealthed && BotSiegeRuntime.Visible(leader, owner);
-            return ForThreat(kind, seen, fromPlayer, bound) == CompanionPetThreatFocus.Owner ? owner : null;
+            bool mayGoFor = CompanionRvrEngage.MayGoFor(leader, owner);
+            if (!mayGoFor) return null;
+            ownerSeen = CompanionRvrEngage.Knows(leader, owner) || !owner.IsStealthed && BotSiegeRuntime.Visible(leader, owner);
+            bool keep = !ownerSeen && !owner.IsStealthed && held?.Invoke(owner) == true;
+            return ForThreat(kind, ownerSeen, fromPlayer, bound, mayGoFor, keep) == CompanionPetThreatFocus.Owner ? owner : null;
         }
     }
 }

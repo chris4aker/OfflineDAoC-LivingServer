@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using DOL.AI.Brain;
+using DOL.GS.Keeps;
 
 namespace DOL.GS
 {
@@ -50,6 +51,8 @@ namespace DOL.GS
             living is GameNPC npc && npc.Brain is IControlledBrain pet && pet.GetLivingOwner() is IGamePlayer;
         public static bool Protected(GameLiving attacker, GameLiving target)
         {
+            // #921: a mezzed enemy keep guard is left alone by the bots of a group on a closed door (KeepDoorGuardControl).
+            if (target is GameKeepGuard guard) return KeepDoorGuardControl.Held(attacker, guard);
             if (!PlayerLike(target) || attacker == null || target.Realm == attacker.Realm || target.Realm == eRealm.None) return false;
             GameBot bot = attacker as GameBot;
             if (bot == null && attacker is GameNPC npc && npc.Brain is IControlledBrain pet) bot = pet.GetLivingOwner() as GameBot;

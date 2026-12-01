@@ -28,11 +28,15 @@ namespace DOL.GS
         // raid still busy) is recalled anyway once nothing is fighting near the player, so roamer chases never drag the
         // raid away. PvE fights keep the normal recall rules.
         // #664: the group pick (bot_companion_rvr_engage) gives every /spawn party the same leash in the #663 places.
+        // #533 step 1: a chase the RvR chase rule ends (anchor, time limit, enemy guards: CompanionRvrEngage.ChaseStop) is
+        // recalled too, even while the player's own area is still fighting.
         public static bool FrontierChaseLeash(GameBot companion) =>
             (CompanionRaid.IsMember(companion) && CompanionPvpEngagement.FrontierRaidAggro(companion.Owner) ||
              CompanionRvrEngage.Applies(companion?.Owner)) &&
             CompanionPvpEngagement.Enemy(companion.Owner, companion.TargetObject as GameLiving) &&
-            !HasCombatNearOwner(companion.Owner);
+            (!HasCombatNearOwner(companion.Owner) ||
+             CompanionRvrEngage.ChaseStop(companion, companion, companion.Owner, companion.TargetObject as GameLiving,
+                 GameLoop.GameLoopTime) != RvrChaseStop.None);
 
         private static bool HasCombatNearOwner(GamePlayer owner) => owner?.Group != null &&
             owner.Group.GetMembersInTheGroup().Any(member => member.IsAlive &&

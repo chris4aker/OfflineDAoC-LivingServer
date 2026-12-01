@@ -486,6 +486,20 @@ public sealed partial class RaidAttempt
         }
     }
 
+    /// <summary>The attempt's raiders (a shared snapshot, rebuilt only after a join; empty once closed). Read by the raid tank
+    /// rule (RaidTanking, #828 step 2); never written through.</summary>
+    public GameLiving[] Raiders
+    {
+        get
+        {
+            lock (_sync) return _closed ? [] : _members ??= [.. _index.Keys];
+        }
+    }
+
+    /// <summary>The live attempt <paramref name="raider"/> is in, or null (#828 step 2: the raid tank rule's raid and boss).</summary>
+    public static RaidAttempt Of(GameLiving raider) =>
+        raider != null && RaidAttemptRows.ByRaider.TryGetValue(raider, out RaidAttempt attempt) ? attempt : null;
+
     public bool IsMember(GameLiving raider)
     {
         lock (_sync) return raider != null && _index.ContainsKey(raider);
@@ -580,6 +594,8 @@ public sealed partial class RaidAttempt
         // #644 parts 3-5: its mechanic fires still open are written with what is known, and it leaves the live list.
         CloseExtras(LivingRows.Now());
         RaidAttemptRows.Unregister(this);
+        // #828 step 2: the raid tank picks of its boss end with it (RaidTanking).
+        RaidTanking.Forget(Boss);
         foreach (GameLiving raider in members)
             RaidAttemptRows.ByRaider.TryRemove(new KeyValuePair<GameLiving, RaidAttempt>(raider, this));
     }

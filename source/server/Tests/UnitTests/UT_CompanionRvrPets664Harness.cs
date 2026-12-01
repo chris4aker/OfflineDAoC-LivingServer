@@ -41,10 +41,10 @@ namespace DOL.GS.Tests
             public RvrFightWorld World;
             public Region Region;
             public StandInPlayer Player;
-            public GameBot Tank, Cleric, Wizard, Owner;
+            public GameBot Tank, Cleric, Wizard, Owner, Merc;
             public GameNPC Pet;
             public BotBrain TankBrain => (BotBrain)Tank.Brain;
-            public IEnumerable<GameBot> Group => new[] { Tank, Cleric, Wizard };
+            public IEnumerable<GameBot> Group => Merc == null ? new[] { Tank, Cleric, Wizard } : new[] { Tank, Cleric, Wizard, Merc };
             public void Dispose()
             {
                 CompanionPvpEngagement.Reset(Player);
@@ -55,7 +55,12 @@ namespace DOL.GS.Tests
 
         /// <param name="ownerClass">The pet's owner: a Cabalist (another class's pet) or a Necromancer.</param>
         /// <param name="ownerDistance">How far east of the player the owner stands.</param>
-        private static Scene Make(eCharacterClass ownerClass, int ownerDistance, ushort regionId = Thidranki, bool switchOn = true)
+        /// <param name="unregistered">The pet's summon never registers it with its owner (a Theurgist's pets, an Animist's
+        /// turrets): only its brain knows the owner. <paramref name="petBrain"/> makes that brain.</param>
+        /// <param name="recordHit">The group hears of the pet's hit (RecordThreat), as the brains do.</param>
+        /// <param name="befriended">A fourth member, a befriended gamebot Mercenary that is no companion (Joins, not Leader).</param>
+        private static Scene Make(eCharacterClass ownerClass, int ownerDistance, ushort regionId = Thidranki, bool switchOn = true,
+            Func<GameLiving, ControlledMobBrain> petBrain = null, bool recordHit = true, bool befriended = false)
         {
             var settings = switchOn ? null : new Dictionary<string, object> { [CompanionRvrEngage.PropertyKey] = false };
             var scene = new Scene { World = new RvrFightWorld(6645, settings) };
@@ -85,6 +90,16 @@ namespace DOL.GS.Tests
             scene.Tank = Join(eCharacterClass.Armsman, "Tank", X + 100, Y);
             scene.Cleric = Join(eCharacterClass.Cleric, "Cleric", X - 200, Y + 150);
             scene.Wizard = Join(eCharacterClass.Wizard, "Wizard", X - 200, Y - 150);
+            if (befriended)
+            {
+                GameBot merc = world.NewBot(eRealm.Albion, eCharacterClass.Mercenary, 22, "Merc", "GroupPve");
+                Assert.That(world.Place(merc, region, X + 50, Y + 200), Is.True, "Merc placed");
+                members.Add(merc);
+                merc.Group = group;
+                Assert.That(merc.EnterPlayerLedGroup(scene.Player), Is.True, "Merc joins the player's group");
+                merc.Brain?.Stop();
+                scene.Merc = merc;
+            }
             scene.Tank.AddAbility(SkillBase.GetAbility(Abilities.Guard, 1), false);
             scene.Tank.AddAbility(SkillBase.GetAbility(Abilities.Protect, 1), false);
             foreach (GameBot bot in scene.Group)
@@ -96,17 +111,24 @@ namespace DOL.GS.Tests
             owner.Brain?.Stop();
             scene.Owner = owner;
             var pet = new GameNPC { Name = $"{ownerClass}Pet", Realm = eRealm.Midgard, Level = 22 };
-            ControlledMobBrain brain = ownerClass == eCharacterClass.Necromancer
-                ? new NecromancerPetBrain(owner) { Body = pet } : new ControlledMobBrain(owner) { Body = pet };
+            ControlledMobBrain brain = petBrain?.Invoke(owner) ?? (ownerClass == eCharacterClass.Necromancer
+                ? new NecromancerPetBrain(owner) : new ControlledMobBrain(owner));
+            brain.Body = pet;
             typeof(GameNPC).GetField("m_ownBrain", Hidden).SetValue(pet, brain);
-            if (owner.ControlledBrain == null)
-                owner.InitControlledBrainArray(1);
-            owner.ControlledBrain = brain;
+            if (petBrain == null)
+            {
+                if (owner.ControlledBrain == null)
+                    owner.InitControlledBrainArray(1);
+                owner.ControlledBrain = brain;
+            }
             Assert.That(world.Place(pet, region, scene.Wizard.X + 60, scene.Wizard.Y), Is.True, "pet placed");
             scene.Pet = pet;
-            Assert.That(CompanionPvpEngagement.Character(pet), Is.SameAs(owner), "the pet resolves to its owner");
+            Assert.That(CompanionPvpEngagement.Character(pet), petBrain == null ? Is.SameAs(owner) : Is.Null,
+                petBrain == null ? "the pet resolves to its owner" : "as in game, the summon never registered it with its owner");
             pet.TargetObject = scene.Wizard;
-            pet.StartAttack(scene.Wizard);
+            // A turret casts rather than swings (TurretPet.StartAttack only targets); the stand-in body swings otherwise.
+            if (petBrain?.Invoke(owner) is not TurretBrain)
+                pet.StartAttack(scene.Wizard);
             var hit = new AttackData
             {
                 Attacker = pet, Target = scene.Wizard, AttackType = AttackData.eAttackType.MeleeOneHand, Interval = 4_000,
@@ -115,7 +137,9 @@ namespace DOL.GS.Tests
             scene.Wizard.attackComponent.AddAttacker(hit);
             world.Tick();
             // The group hears of the hit as the brains do (BotBrain.OnAttackedByEnemy / OnGroupMemberAttacked).
-            Assert.That(CompanionPvpEngagement.RecordThreat(scene.Wizard, scene.Wizard, hit), Is.True, "the hit is the group's threat");
+            if (recordHit)
+                Assert.That(CompanionPvpEngagement.RecordThreat(scene.Wizard, scene.Wizard, hit), Is.EqualTo(petBrain == null),
+                    "a registered pet's hit is the group's threat; an unregistered one's only turns the group on its owner");
             return scene;
         }
 
@@ -182,6 +206,86 @@ namespace DOL.GS.Tests
                 Assert.That(CompanionPvpEngagement.Defending(scene.Cleric, scene.Pet), Is.True, "the pet is the group's threat focus");
                 Assert.That(CompanionPvpEngagement.Defending(scene.Cleric, scene.Owner), Is.False, "not the shade");
                 Assert.That(CompanionRvrEngage.MayFight(scene.Cleric, scene.Pet), Is.True, "every bot of the group fights it");
+            });
+        }
+
+        private static void UnregisteredPetTurnsTheGroupOntoItsOwner(eCharacterClass ownerClass, Func<GameLiving, ControlledMobBrain> brain)
+        {
+            using Scene scene = Make(ownerClass, 1_500, petBrain: brain);
+            ObserveFor(scene, 4);
+            string dbg = ($"DBG {ownerClass}: knowsOwner={CompanionRvrEngage.Knows(scene.Player, scene.Owner)} " +
+                $"focusFor={CompanionRvrPets.FocusFor(scene.Player, scene.Pet, false)?.Name} unreg={CompanionRvrPets.UnregisteredEnemyPet(scene.Player, scene.Pet)} " +
+                $"petActive={scene.Pet.ObjectState} petAlive={scene.Pet.IsAlive} ownerAlive={scene.Owner.IsAlive} mayGo={CompanionRvrEngage.MayGoFor(scene.Player, scene.Owner)} " +
+                $"enemyOwner={CompanionPvpEngagement.Enemy(scene.Player, scene.Owner)} errors={string.Join(" | ", scene.World.Errors)}");
+            GameLiving peel = scene.TankBrain.TryCompanionRvrProtectionTarget(out GameLiving peeled, out _) ? peeled : null;
+            Assert.Multiple(() =>
+            {
+                Assert.That(CompanionRvrPets.PetOwner(scene.Pet), Is.SameAs(scene.Owner), "the owner, through the pet brain");
+                Assert.That(CompanionRvrPets.Kind(scene.Pet), Is.EqualTo(CompanionPetKind.Other));
+                Assert.That(CompanionPvpEngagement.Defending(scene.Cleric, scene.Owner), Is.True, "the group's focus is the owner " + dbg);
+                Assert.That(CompanionRvrEngage.MayFight(scene.Cleric, scene.Pet), Is.False, "the Cleric leaves the pet alone");
+                Assert.That(CompanionRvrEngage.MayFight(scene.Wizard, scene.Pet), Is.True, "the bot being hit fights it");
+                Assert.That(peel, Is.SameAs(scene.Pet), "the tank peels it off the caster");
+                Assert.That(CompanionRvrEngage.MayFight(scene.Tank, scene.Pet), Is.True, "and fights it");
+            });
+        }
+
+        [Test]
+        public void ATheurgistsPetIsCoveredThoughItIsNeverRegisteredWithItsOwner() =>
+            UnregisteredPetTurnsTheGroupOntoItsOwner(eCharacterClass.Theurgist, owner => new TheurgistEarthPetBrain(owner));
+
+        [Test]
+        public void AnAnimistsTurretIsCoveredThoughItIsNeverRegisteredWithItsOwner() =>
+            UnregisteredPetTurnsTheGroupOntoItsOwner(eCharacterClass.Animist, owner => new TurretFNFBrain(owner));
+
+        [Test]
+        public void TheGroupDoesNotTurnOnAnOwnerUnderHostileGuards()
+        {
+            using Scene scene = Make(eCharacterClass.Cabalist, 1_500);
+            RvrFightRehearsal.RehearsalLord guard = RvrFightRehearsal.RehearsalLord.Make(scene.Region);
+            guard.Realm = eRealm.Midgard;
+            guard.Level = 30;
+            Assert.That(scene.World.Place(guard, scene.Region, X + 1_800, Y), Is.True, "a Midgard guard 300 past the owner");
+            guard.Brain?.Stop();
+            ObserveFor(scene, 4);
+            Assert.Multiple(() =>
+            {
+                Assert.That(CompanionRvrPets.FocusFor(scene.Player, scene.Pet, false), Is.Null,
+                    "as the group's own pick: the guards would join");
+                Assert.That(CompanionPvpEngagement.Defending(scene.Cleric, scene.Owner), Is.False, "no focus on the owner");
+                Assert.That(CompanionRvrEngage.MayFight(scene.Wizard, scene.Pet), Is.True, "the Wizard still fights the pet");
+            });
+        }
+
+        [Test]
+        public void TheGroupsOwnPickRanksANecromancersPetAsTheNecro()
+        {
+            // No hit heard, so the group's own pick (Choose / Candidate) decides: the servant ranks as its owner, a caster, and
+            // is nearer the player than the necro himself; ranked as a pet it would lose to him.
+            using Scene scene = Make(eCharacterClass.Necromancer, 1_500, recordHit: false);
+            ObserveFor(scene, 8);
+            string dbg = ($"DBG necro: pick={CompanionRvrEngage.CurrentPick(scene.Player)?.Name} holding={CompanionRvrEngage.Holding(scene.Player)} " +
+                $"knowsPet={CompanionRvrEngage.Knows(scene.Player, scene.Pet)} knowsOwner={CompanionRvrEngage.Knows(scene.Player, scene.Owner)} " +
+                $"fight={CompanionRvrEngage.InEnemyFight(scene.Player)} kind={CompanionRvrPets.Kind(scene.Pet)} mayGoPet={CompanionRvrEngage.MayGoFor(scene.Player, scene.Pet)} " +
+                $"enemyPet={CompanionPvpEngagement.Enemy(scene.Player, scene.Pet)} focused={CompanionPvpEngagement.Focused(scene.Wizard, scene.Pet)} " +
+                $"allowed={GameServer.ServerRules.IsAllowedToAttack(scene.Tank, scene.Pet, true)} visible={BotSiegeRuntime.Visible(scene.Player, scene.Pet)} " +
+                $"available={PlayerLedPullCoordinator.Available(scene.Tank, scene.Player)} order={PlayerGroupOrders.Current(scene.Player)} " +
+                $"choose={CompanionRvrEngage.Choose(scene.Player, false)?.Name} near={scene.Player.GetNPCsInRadius(2500).Count} " +
+                $"leaderTarget={PlayerLedPullCoordinator.FindLeaderTarget(scene.Player)?.Name} joins={CompanionRvrEngage.Joins(scene.Tank, scene.Player)} errors={string.Join(" | ", scene.World.Errors)}");
+            Assert.That(CompanionRvrEngage.CurrentPick(scene.Player), Is.SameAs(scene.Pet), dbg);
+        }
+
+        [Test]
+        public void ABefriendedGamebotThatIsNoCompanionTakesTheOwnerToo()
+        {
+            using Scene scene = Make(eCharacterClass.Cabalist, 1_500, befriended: true);
+            ObserveFor(scene, 4);
+            var pull = (GameLiving)typeof(BotBrain).GetField("_orderedPullTarget", Hidden)!.GetValue(scene.Merc.Brain);
+            Assert.Multiple(() =>
+            {
+                Assert.That(CompanionPvpEngagement.Leader(scene.Merc), Is.Null, "precondition: no companion");
+                Assert.That(CompanionRvrEngage.Joins(scene.Merc, scene.Player), Is.True, "precondition: joins the group's pick");
+                Assert.That(pull, Is.SameAs(scene.Owner), "the whole group's focus, the Merc's too");
             });
         }
 
