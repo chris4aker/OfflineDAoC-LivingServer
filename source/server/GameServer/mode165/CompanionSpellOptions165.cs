@@ -64,6 +64,33 @@ namespace DOL.GS
             savePowerChoice == SavePowerStrict &&
             BotCasterPriority.SavePowerInGroup(casterPowerPercent, targetHealthPercent, true);
 
+        /// <summary>The "Save power" value an earlier build stored as Off (no longer offered; a player's old choice is kept).</summary>
+        public const int SavePowerOff = 1;
+
+        /// <summary>
+        /// Pure (#921 step 3, owner decision 109A, 2026-12-01): a caster or healer companion with an enemy keep door
+        /// targeted casts no damage spell on it while it is below half power, under its "Save power" row. Automatic and
+        /// Strict both save power at a door, and a door is never "finished" under 30% as a monster is; the old stored Off
+        /// keeps casting. Hybrids, walls and every other target are unchanged. Crowd control, buffs and heals are no damage
+        /// spells. The door itself is untouched.
+        /// </summary>
+        public static bool DoorSavesPower(bool playerCompanion, eCharacterClass characterClass, int savePowerChoice,
+            int casterPowerPercent, bool targetIsEnemyDoor, Spell spell) =>
+            playerCompanion && targetIsEnemyDoor && savePowerChoice != SavePowerOff &&
+            (IsCasterClass(characterClass) || HasRoleRow(characterClass)) &&
+            casterPowerPercent < BotCasterPriority.SavePowerBelowPercent && BotCasterPriority.IsDamage(spell);
+
+        /// <summary>An enemy realm's keep door (not a wall, not an ordinary door), as the bot's target.</summary>
+        public static bool IsEnemyKeepDoor(GameObject target, eRealm botRealm) =>
+            target is Keeps.GameKeepDoor door && door.Realm != botRealm;
+
+        /// <summary>The live reader of <see cref="DoorSavesPower(bool, eCharacterClass, int, int, bool, Spell)"/>: hired,
+        /// <c>/spawn</c> and <c>/bot</c> companions; false for gamebots.</summary>
+        public static bool DoorSavesPower(GameBot bot, Spell spell) =>
+            spell != null && bot?.CharacterClass != null && bot.IsPlayerCompanion &&
+            DoorSavesPower(true, (eCharacterClass)bot.CharacterClass.ID, CompanionOptions165.Choice(bot, "savepower"),
+                bot.ManaPercent, IsEnemyKeepDoor(bot.TargetObject, bot.Realm), spell);
+
         /// <summary>Pure: while Strict saves power every damage spell waits - point blank and area damage too. Crowd
         /// control, debuffs, buffs and the pet focus shield are no damage spells.</summary>
         public static bool StrictBlocks(Spell spell, bool strictSaving) => strictSaving && BotCasterPriority.IsDamage(spell);
@@ -79,7 +106,12 @@ namespace DOL.GS
         /// </summary>
         public static bool Blocks(GameBot bot, Spell spell)
         {
-            if (spell == null || bot?.CharacterClass == null || !bot.IsHiredCompanion)
+            if (spell == null || bot?.CharacterClass == null)
+                return false;
+            // #921 step 3 (109A): before the hired-only gate, so /spawn and /bot companions save power on a door too
+            if (DoorSavesPower(bot, spell))
+                return true;
+            if (!bot.IsHiredCompanion)
                 return false;
             var cls = (eCharacterClass)bot.CharacterClass.ID;
             if (MeleeHealRole(bot) && MeleeHealBlocks(spell))

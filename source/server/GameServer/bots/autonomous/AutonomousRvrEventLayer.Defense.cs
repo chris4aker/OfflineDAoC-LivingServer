@@ -358,10 +358,94 @@ namespace DOL.GS
             }
         }
 
+        /// <summary>
+        /// #603 (133A, 134A): what the realm is calling its RvR gamebots to now, for an eight forming. A defence of one of its
+        /// keeps first (a relic keep before an ordinary one, then the latest pressed), else a siege it is mustering or
+        /// fighting, else the open field. <c>CallsPve</c>: the defence also calls the realm's PvE gamebots
+        /// (<see cref="RvrPvePull.Triggers"/>).
+        /// </summary>
+        public readonly record struct RealmCall(RvrEightScope Scope, string EventId, string Place, bool CallsPve);
+
+        /// <summary>The realm's call to arms now (<see cref="RealmCall"/>); the open field when there is none.</summary>
+        public static RealmCall CallToArms(eRealm realm, long now)
+        {
+            if (Events.Count == 0) return default;
+            using (AiProfile.Lock(Sync, AiSystem.LockRvrEvents))
+            {
+                ActiveEvent defence = Events.Values
+                    .Where(e => e.ExpiresTick > now && e.DefenderRealm == realm && RecruitsDefenders(e))
+                    .OrderByDescending(e => e.RelicKeep).ThenByDescending(e => e.LastPressureTick)
+                    .ThenBy(e => e.TargetId, StringComparer.Ordinal).FirstOrDefault();
+                if (defence != null)
+                    return new(defence.RelicKeep ? RvrEightScope.RelicDefence : RvrEightScope.KeepDefence, defence.TargetId,
+                        defence.Target.Name, CallsPve(defence));
+                ActiveEvent siege = Events.Values
+                    .Where(e => e.ExpiresTick > now && e.AttackerRealm == realm && (e.BattleStarted || e.Marching))
+                    .OrderBy(e => e.TargetId, StringComparer.Ordinal).FirstOrDefault();
+                return siege != null ? new(RvrEightScope.Siege, siege.TargetId, siege.Target.Name, false) : default;
+            }
+        }
+
+        /// <summary>Whether a keep event is still running (not ended, not past its deadline).</summary>
+        public static bool IsEventRunning(string targetId, long now)
+        {
+            if (string.IsNullOrEmpty(targetId) || Events.Count == 0) return false;
+            using (AiProfile.Lock(Sync, AiSystem.LockRvrEvents))
+                return Events.TryGetValue(targetId, out ActiveEvent active) && active.ExpiresTick > now;
+        }
+
+        /// <summary>Called under Sync. The attackers of a defence, present or heading there: the attacking realm's recruited
+        /// forces, plus, for a player's attack, the force last seen at the keep (the player's group and the attacking
+        /// realm's other gamebots there).</summary>
+        private static int AttackersOf(ActiveEvent active) =>
+            active.Attackers.Values.Sum() + (active.DefenseReaction ? active.SeenAttackers : 0);
+
+        /// <summary>Called under Sync. #603 (134A): whether this defence calls the defending realm's PvE gamebots: a relic keep
+        /// always, otherwise when the attackers outnumber the defenders present or heading there 2 to 1 or more.</summary>
+        private static bool CallsPve(ActiveEvent active) => RecruitsDefenders(active) &&
+            RvrPvePull.Triggers(active.RelicKeep, AttackersOf(active), active.Defenders.Values.Sum());
+
+        /// <summary>
+        /// Called under Sync. #603 (134A): calls the defending realm's PvE gamebots in <paramref name="nearby"/> (nearest
+        /// first, already passed by <see cref="RvrPvePull.MayPull"/>) to <paramref name="active"/>, one solo force each,
+        /// within the realm's quarter (<paramref name="room"/>) and the defence's own defender cap, and only while the
+        /// defence still calls for them. Returns how many joined; <paramref name="called"/> gets each, for the objective
+        /// switch after the lock.
+        /// </summary>
+        private static int CallPveDefenders(ActiveEvent active, List<(GameBot Bot, double Minutes)> nearby, Dictionary<eRealm, int> room,
+            HashSet<GameBot> taken, List<(GameBot Bot, string EventId, string Place)> called)
+        {
+            eRealm realm = active.DefenderRealm;
+            int left = room.GetValueOrDefault(realm);
+            int cap = active.DefenseReaction ? ResponseCap(true, active.DefenseScale) : SiegeRealmCap(active, realm);
+            int joined = 0;
+            foreach (var (bot, _) in nearby)
+            {
+                if (left <= 0 || !CallsPve(active)) break;
+                if (taken.Contains(bot)) continue;
+                var force = new Force($"rvr-{bot.DatabaseID}", realm, 1, RvrPvePull.RequiredLevel, 0, MemberIds: [bot.DatabaseID]);
+                if (ReleasedForces.ContainsKey(force.GroupId) ||
+                    Events.Values.Any(e => Participants(e, realm).ContainsKey(force.GroupId)) ||
+                    CarrierEvents.Values.Any(c => c.Participants.Values.Any(r => r.ContainsKey(force.GroupId)))) continue;
+                if (!TryJoin(active.Defenders, force, cap)) break;
+                taken.Add(bot);
+                bot.TempProperties.SetProperty("RvrEventForce", force.GroupId);
+                BotDutyLeases.Claim(bot, eDutyLeaseKind.RvrEvent, force.GroupId, DutyLeaseReason.RvrForce, active.Target.Name);
+                called.Add((bot, active.TargetId, active.Target.Name));
+                left--;
+                joined++;
+            }
+            room[realm] = left;
+            return joined;
+        }
+
         public static void PulseDefense(long now)
         {
             if (now < _nextDefensePulse) return;
             _nextDefensePulse = now + 5000;
+            // #603 (134A): PvE gamebots whose defence is over go back to their PvE task (outside the lock: it reads events).
+            AutonomousRvrPvePull.Sweep(now);
+            (string Id, eRealm Realm, ushort Region, int X, int Y)[] pveCalls = [];
             using (AiProfile.Lock(Sync, AiSystem.LockRvrEvents))
             {
                 Expire(now);
@@ -397,6 +481,7 @@ namespace DOL.GS
                         continue;
                     }
                     active.AttackingPlayer = alarm.Player;
+                    active.SeenAttackers = seen;
                     bool grew = !firstAlarm && active.DefenseScale > before;
                     if (firstAlarm || grew)
                     {
@@ -435,17 +520,35 @@ namespace DOL.GS
                     }
                 }
                 if (!Events.Values.Any(RecruitsDefenders)) return;
+                // #603 (134A): the defences that call the realm's PvE gamebots now (checked again after this pulse's RvR recruits).
+                pveCalls = Events.Values.Where(e => IsLatestDefenseFocus(e) && CallsPve(e))
+                    .Select(e => (e.TargetId, e.DefenderRealm, e.Target.RegionId, e.Target.X, e.Target.Y)).ToArray();
             }
 
             // Resolve coordinator IDs BEFORE taking the event lock (the group
             // coordinator consults event state while holding its own lock).
-            var forces = AutonomousBotRegistry.Snapshot()
+            GameBot[] roster = AutonomousBotRegistry.Snapshot();
+            var forces = roster
                 .Where(b => b.IsAutonomousWorldBot && !b.IsTemporaryGroupHelper && !BotDutyLeases.IsSpokenForByPlayer(b) &&
                     b.Level == 50 && b.IsAlive && b.ObjectState == GameObject.eObjectState.Active &&
                     AutonomousObjectiveAssignments.Is(b, eAutonomousObjectiveKind.RvR))
                 .GroupBy(AutonomousBotGroupCoordinator.RvrForceId)
                 .Select(g => new ResponseForce(new Force(g.Key, g.First().Realm, g.First().Group?.MemberCount ?? g.Count(), 50, 0,
                     MemberIds: g.Select(b => b.DatabaseID).ToArray()), g.ToArray())).ToArray();
+            // #603 (134A): the PvE gamebots each calling defence may take (nearest first, within the travel budget) and each
+            // realm's room under its quarter. Read outside the lock; the pull itself is decided under it.
+            var pveNearby = new Dictionary<string, List<(GameBot Bot, double Minutes)>>(StringComparer.Ordinal);
+            var pveRoom = new Dictionary<eRealm, int>();
+            foreach (var call in pveCalls)
+            {
+                if (!pveRoom.ContainsKey(call.Realm))
+                    pveRoom[call.Realm] = RvrPvePull.Room(AutonomousRvrPvePull.OnPve(roster, call.Realm),
+                        AutonomousRvrPvePull.CalledCount(call.Realm));
+                if (pveRoom[call.Realm] > 0)
+                    pveNearby[call.Id] = AutonomousRvrPvePull.Candidates(roster, call.Realm, call.Region, call.X, call.Y);
+            }
+            var pveTaken = new HashSet<GameBot>();
+            var pveCalled = new List<(GameBot Bot, string EventId, string Place)>();
             using (AiProfile.Lock(Sync, AiSystem.LockRvrEvents))
             {
                 foreach (var candidate in forces)
@@ -525,16 +628,32 @@ namespace DOL.GS
                                  !active.DefenseMustering && !active.DefenseMarching)
                             BeginDefenseMuster(active, now);
                     }
+                    // #603 (134A): the realm's RvR gamebots answered first; the PvE gamebots are called only for what is still short.
+                    int pveJoined = pveNearby.TryGetValue(active.TargetId, out var nearbyPve)
+                        ? CallPveDefenders(active, nearbyPve, pveRoom, pveTaken, pveCalled) : 0;
+                    if (pveJoined > 0 && active.DefenseReaction && !active.DefenseMustering && !active.DefenseMarching)
+                        BeginDefenseMuster(active, now, PlayerDefenseMusterMilliseconds);
+                    else if (pveJoined > 0 && !active.DefenseReaction && !active.BattleStarted && SiegeScheduling &&
+                             !active.DefenseMustering && !active.DefenseMarching)
+                        BeginDefenseMuster(active, now);
                     int assigned = active.Attackers.Values.Sum() + active.Defenders.Values.Sum() + active.ThirdRealm.Values.Sum();
                     if (assigned != before)
                     {
                         string detail = $"Reinforcements converging: attackers={active.Attackers.Values.Sum()}, defenders={active.Defenders.Values.Sum()}, third realm={active.ThirdRealm.Values.Sum()}";
                         RealmEventRecords.Progress(active.TargetId, "Battle", detail, assigned,
                             Attendance(active, active.AttackerRealm, now) + Attendance(active, active.DefenderRealm, now) + Attendance(active, OtherRealm(active), now));
-                        DOL.Logging.LoggerManager.Create(typeof(AutonomousRvrEventLayer)).Info($"RVR_REINFORCEMENTS event={active.TargetId} {detail}");
+                        // pveJoined= counts the PvE gamebots called to this defence in this pulse (#603, 134A).
+                        DOL.Logging.LoggerManager.Create(typeof(AutonomousRvrEventLayer)).Info($"RVR_REINFORCEMENTS event={active.TargetId} {detail} pveJoined={pveJoined}");
                     }
                 }
             }
+            // #603 (134A): the called PvE gamebots take the defence's task; one whose state changed meanwhile leaves the force.
+            foreach ((GameBot bot, string eventId, string place) in pveCalled)
+                if (!AutonomousRvrPvePull.TryPull(bot, eventId, place, now))
+                {
+                    bot.TempProperties.RemoveProperty("RvrEventForce");
+                    RemoveForce($"rvr-{bot.DatabaseID}");
+                }
         }
     }
 }

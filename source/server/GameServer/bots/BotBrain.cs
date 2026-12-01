@@ -3710,6 +3710,9 @@ namespace DOL.AI.Brain
             }
             RedirectPetFromControlledTarget(Body.TargetObject as GameLiving);
             MaintainTankPeel();
+            // #828 step 2 (owner 128A): an autonomous raid's tanks hold its boss for the whole raid: his main tank and off-tank
+            // fight him, and the nearest raid tank taunts him back off a non-tank, whatever party it is in (RaidTanking).
+            GameNPC raidHold = BotBody != null ? RaidTanking.Think(BotBody, GameLoop.GameLoopTime) : null;
             // A tethered boss outside its tether is immune: stop hitting it and lead it home (AutonomousTetherReset).
             if (Body.TargetObject is GameNPC tetheredBoss && AutonomousTetherReset.TryHandle(BotBody, tetheredBoss))
                 return;
@@ -3806,7 +3809,8 @@ namespace DOL.AI.Brain
                         CommandPetAttack(Body.TargetObject as GameLiving);
                 }
 
-                if (protectionTarget != null && TryPriorityTaunt(protectionTarget))
+                // A raid tank holding the raid's boss taunts him, not its own party's attacker (RaidTanking).
+                if (protectionTarget != null && raidHold == null && TryPriorityTaunt(protectionTarget))
                 {
                     // An instant taunt (a Paladin's chant taunt) keeps the swing going like any instant; one with a cast
                     // time still stops it (#571 step 5).
@@ -4453,6 +4457,10 @@ namespace DOL.AI.Brain
         private GameLiving FindProtectionTarget()
         {
             if (RvrTacticsProtectionTarget(out GameLiving rvrProtect)) return rvrProtect;
+            // #664 step 3a: in a #663 place a tank of the player's group peels enemy-realm foes in its own order (125A);
+            // only a monster on a groupmate is left to the search below.
+            bool companionPeel = TryCompanionRvrProtectionTarget(out GameLiving companionProtect, out GamePlayer peelLeader);
+            if (companionProtect != null) return companionProtect;
             if (!IsTankClass || Body?.Group == null)
                 return null;
 
@@ -4472,6 +4480,7 @@ namespace DOL.AI.Brain
                 .Where(candidate => candidate?.IsAlive == true &&
                                     candidate.TargetObject is GameLiving victim &&
                                     protectedMembers.Contains(victim) &&
+                                    !(companionPeel && CompanionPvpEngagement.Enemy(peelLeader, candidate)) &&
                                     CanAggroTarget(candidate))
                 .OrderByDescending(candidate => candidate.TargetObject == leader)
                 .ThenByDescending(candidate => candidate.TargetObject is GameBot bot && bot.Brain is BotBrain { IsHealer: true })
