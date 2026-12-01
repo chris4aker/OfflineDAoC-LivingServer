@@ -460,8 +460,12 @@ namespace DOL.GS
                 }
                 // A bot siege whose army was seen marching gathers its defenders before the battle (CallDefendersAtMarch);
                 // attackers and the third realm are recruited only once the battle is on.
+                // #854: among bot sieges, the emptiest defense recruits first. In creation order the older defense took every
+                // free warband on each pulse (rc.3: Dun Bolg, opened 20:12, over Dun Crauchon, opened 22:16 and lost with 2 of 96).
                 foreach (var active in Events.Values.Where(e => RecruitsDefenders(e) && IsLatestDefenseFocus(e))
-                             .OrderByDescending(e => e.LastPressureTick).ToArray())
+                             .OrderByDescending(e => e.LastPressureTick)
+                             .ThenBy(e => e.DefenseReaction ? 0d : RealmEventPolicy.DefenseFill(e.Defenders.Values.Sum(), DefenderCapFor(e)))
+                             .ToArray())
                 {
                     int before = active.Attackers.Values.Sum() + active.Defenders.Values.Sum() + active.ThirdRealm.Values.Sum();
                     // A bot guild's own warbands answer first when its claimed keep is attacked (docs/BOT-GUILDS.md, phase 4).
