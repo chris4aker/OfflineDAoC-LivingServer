@@ -103,7 +103,8 @@ public static class AutonomousRvrPvePull
 
     /// <summary>
     /// Calls one PvE gamebot to the keep event <paramref name="eventId"/> (at <paramref name="place"/>): keeps its PvE task
-    /// and gives it the defence's RvR task. False when it may no longer be called (its state changed since it was chosen).
+    /// and gives it the defence's RvR task. It does not check eligibility again: the caller chose the bot with
+    /// <see cref="Candidates"/> in the same pass. False only when the bot has no record, no event is named, or it is already called.
     /// </summary>
     public static bool TryPull(GameBot bot, string eventId, string place, long now)
     {

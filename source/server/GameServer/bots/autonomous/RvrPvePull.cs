@@ -224,6 +224,14 @@ public static class RvrPvePull
         record.TravelDestination = string.Empty;
     }
 
+    /// <summary>
+    /// Whether a record's task is a defence call (<see cref="AssignmentPrefix"/>) that no live call holds any more: after a
+    /// restart the PvE task it left is gone with the server's memory, so the call ends at once (the bot then draws a PvE task)
+    /// instead of keeping the bot in RvR until its backstop expiry. Pure.
+    /// </summary>
+    public static bool IsOrphanedCall(string assignmentId, bool held) =>
+        !held && assignmentId?.StartsWith(AssignmentPrefix, StringComparison.Ordinal) == true;
+
     /// <summary>A UTC time moved later by <paramref name="away"/> (unchanged when empty or unreadable). Pure.</summary>
     public static string Shifted(string utc, TimeSpan away)
     {

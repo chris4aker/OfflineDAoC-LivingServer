@@ -331,6 +331,7 @@ public static partial class AutonomousBotGroupCoordinator
         foreach (GameBot member in due)
         {
             session.ProcessingAttendanceRemovals = true;
+            session.LeavingCause = "pve_return";
             try
             {
                 session.Group.RemoveMember(member, retainSingleRemainingMember: true);
@@ -338,6 +339,7 @@ public static partial class AutonomousBotGroupCoordinator
             finally
             {
                 session.ProcessingAttendanceRemovals = false;
+                session.LeavingCause = null;
             }
             AutonomousObjectiveAssignments.BeginSoloAfterGroupTask(member, "The defence it was called to has ended");
         }

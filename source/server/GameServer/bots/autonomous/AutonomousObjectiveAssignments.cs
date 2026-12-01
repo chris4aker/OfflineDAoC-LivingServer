@@ -294,7 +294,11 @@ public static class AutonomousObjectiveAssignments
                                                        !string.IsNullOrWhiteSpace(bot.PersistentRecord.ObjectiveAssignmentId) &&
                                                        !groupOwned.Contains(bot) &&
                                                        !AutonomousRvrEventLayer.IsForceCommitted($"rvr-{bot.DatabaseID}", GameLoop.GameLoopTime) &&
-                                                       !HasActiveRvrTenure(bot.PersistentRecord, utcNow))
+                                                       // #603 (134A): a defence call nothing holds any more (a restart lost
+                                                       // it) ends now, not at its backstop expiry: the bot goes back to PvE.
+                                                       (!HasActiveRvrTenure(bot.PersistentRecord, utcNow) ||
+                                                        RvrPvePull.IsOrphanedCall(bot.PersistentRecord.ObjectiveAssignmentId,
+                                                            AutonomousRvrPvePull.IsPulled(bot))))
                 .ToArray();
             foreach (GameBot bot in expiredRvr)
             {

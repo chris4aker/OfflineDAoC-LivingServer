@@ -332,6 +332,39 @@ namespace DOL.UnitTests
         }
 
         [Test]
+        public void ACallLostToARestartEndsAtOnce()
+        {
+            string call = RvrPvePull.AssignmentPrefix + "keep-1-42-1000";
+            Assert.Multiple(() =>
+            {
+                Assert.That(RvrPvePull.IsOrphanedCall(call, held: false), Is.True, "nothing holds it: back to PvE now");
+                Assert.That(RvrPvePull.IsOrphanedCall(call, held: true), Is.False, "a live call runs on");
+                Assert.That(RvrPvePull.IsOrphanedCall("albion-50-7-RvR", held: false), Is.False, "an ordinary RvR tour keeps its tenure");
+                Assert.That(RvrPvePull.IsOrphanedCall("", held: false), Is.False);
+                Assert.That(RvrPvePull.IsOrphanedCall(null, held: false), Is.False);
+            });
+            // The allocation pass ends an orphaned call as an expired RvR task (BeginPveIntermission), whatever its tenure.
+            string assignments = Source("AutonomousObjectiveAssignments.cs");
+            int expired = assignments.IndexOf("GameBot[] expiredRvr = ", StringComparison.Ordinal);
+            int end = assignments.IndexOf(".ToArray();", expired, StringComparison.Ordinal);
+            Assert.That(assignments.Substring(expired, end - expired), Does.Contain(
+                "(!HasActiveRvrTenure(bot.PersistentRecord, utcNow) || RvrPvePull.IsOrphanedCall(bot.PersistentRecord.ObjectiveAssignmentId, " +
+                "AutonomousRvrPvePull.IsPulled(bot))))"));
+        }
+
+        [Test]
+        public void ACalledBotLeavingItsPartyIsLabelledAsAReturn()
+        {
+            string tactics = Source("AutonomousBotGroupCoordinator.RvrTactics.cs");
+            string ended = Source("AutonomousBotGroupCoordinator.GroupEnded.cs");
+            Assert.Multiple(() =>
+            {
+                Assert.That(tactics, Does.Contain("session.LeavingCause = \"pve_return\";"));
+                Assert.That(ended, Does.Contain("string cause = session.LeavingCause ?? (session.ProcessingAttendanceRemovals ? \"no_show\" : GroupEndedLog.LeftCause(bot));"));
+            });
+        }
+
+        [Test]
         public void ShiftedLeavesAnEmptyOrUnreadableTimeAlone() => Assert.Multiple(() =>
         {
             Assert.That(RvrPvePull.Shifted("", TimeSpan.FromMinutes(5)), Is.Empty);
