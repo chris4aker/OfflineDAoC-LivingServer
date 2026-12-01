@@ -16,6 +16,9 @@ namespace DOL.GS
         /// <summary>What the answering bot says when no enemy healer is in sight.</summary>
         public const string NoHealerLine = "I don't see a healer of theirs.";
 
+        /// <summary>The answer to focus outside the #663 places, where the group notices no enemy (review of #937).</summary>
+        public const string FocusOnlyThere = "Focus only works in the frontier, the battlegrounds and Darkness Falls.";
+
         /// <summary>
         /// The healer to focus: the index of the nearest candidate of rank 0 (healers and hybrid healers) that the group
         /// noticed within <paramref name="bound"/> of the player, or -1. A held (mezzed) healer is taken too: the order is

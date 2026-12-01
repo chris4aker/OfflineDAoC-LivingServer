@@ -147,6 +147,47 @@ namespace DOL.GS.Tests
         }
 
         [Test]
+        public void AHealerUnderTheirGuardsIsNotPicked()
+        {
+            // Review of #937: the bots choose this target, so the #664 pick's rule holds: never under hostile guards.
+            using Scene scene = Make(true, (eCharacterClass.Healer, 900));
+            Assert.That(PlayerGroupOrders.FocusTarget(scene.Player), Is.SameAs(scene.Enemies[0]), "control: picked without the guard");
+            RvrFightRehearsal.RehearsalLord guard = RvrFightRehearsal.RehearsalLord.Make(scene.Region);
+            guard.Realm = eRealm.Midgard;
+            guard.Level = 30;
+            Assert.That(scene.World.Place(guard, scene.Region, X + 1_000, Y), Is.True, "guard placed, 100 past the healer");
+            guard.Brain?.Stop();
+            // The region's object index takes the guard in over a few ticks (as the #664 harness's ObserveFor).
+            for (int i = 0; i < 2 * RvrFightWorld.TicksPerSecond; i++)
+                scene.World.Tick();
+            Assert.That(scene.Enemies[0].GetNPCsInRadius(2_100).Contains(guard), Is.True, "precondition: the guard is seen near the healer");
+            string reply = PlayerGroupOrders.Give(scene.Player, GroupOrder.Focus, "command", out bool given);
+            Assert.Multiple(() =>
+            {
+                Assert.That(PlayerGroupOrders.FocusTarget(scene.Player), Is.Null,
+                    $"no pick under the guards (guard alive={guard.IsAlive} state={guard.ObjectState} brain={guard.Brain?.GetType().Name} " +
+                    $"aggro={(guard.Brain as DOL.AI.Brain.IOldAggressiveBrain)?.AggroRange} near={scene.Enemies[0].GetNPCsInRadius(2_100).Contains(guard)})");
+                Assert.That(given, Is.False, reply);
+                Assert.That(PlayerGroupOrders.Current(scene.Player), Is.EqualTo(GroupOrder.None));
+                Assert.That(Engaged(scene), Is.False, "nobody was sent in");
+            });
+        }
+
+        [Test]
+        public void OnDefensiveTheBoundIsAThousand()
+        {
+            using Scene scene = Make(true, (eCharacterClass.Healer, 1_500));
+            Assert.That(PlayerGroupOrders.FocusTarget(scene.Player), Is.SameAs(scene.Enemies[0]), "control: /aggressive's 2,000");
+            CompanionEngagementMode.Set(scene.Player, defensive: true);
+            PlayerGroupOrders.Give(scene.Player, GroupOrder.Focus, "command", out bool given);
+            Assert.Multiple(() =>
+            {
+                Assert.That(given, Is.False, "1,500 is past /defensive's 1,000");
+                Assert.That(PlayerGroupOrders.Current(scene.Player), Is.EqualTo(GroupOrder.None));
+            });
+        }
+
+        [Test]
         public void WithTheSwitchOffFocusIsNoOrder()
         {
             using Scene scene = Make(false, (eCharacterClass.Healer, 800));

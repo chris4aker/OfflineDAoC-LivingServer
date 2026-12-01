@@ -75,6 +75,8 @@ namespace DOL.GS
             if (obeying.Count == 0) return "No bot in your group takes your orders (a bot on /bot hold, /bot stay or passive keeps to that).";
             GameLiving target = null;
             GroupOrder asked = order;
+            if (order == GroupOrder.Focus && !AutonomousWorldBotController.IsBattleground(player))
+                return FocusOnlyThere; // review of #937: say why, as 120A's "only works there"
             if (order == GroupOrder.Focus)
             {
                 // #667 step 3a: the attack order on the healer picked for the player; none in sight, nothing changes.
