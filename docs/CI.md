@@ -66,11 +66,43 @@ The "main: green checks" ruleset requires these six checks before a pull request
 | `navmesh` | pushes to main; pull requests touching `tools/navmesh`, the navmesh test lists, pathfinding, `AutonomousZone*`, the listed test classes or the clean-world rules; by hand | `publish-script`: the navmesh set tool's tests and check, and the packing script in Windows PowerShell 5.1 on a fake install. `navmesh`: once a set is published, the set's hashes, its world checked clean, and the navmesh tests (below). | #684, #687. Not a required check: a cold cache or a slow download never holds up a merge. Skips with a notice while `tools/navmesh/manifest.json` is the placeholder. |
 | `navmesh-publish` | by hand (`version`, `dry_run` on by default, `run_id`); pull requests touching it, `clean_world.py` or the packer, as a dry run | Makes the navmesh set from a fresh Setup install on a runner, checks its world clean (fail closed, twice), reads it back as the navmesh job does, runs the navmesh tests on it, and publishes `navmesh-vN` (main only, dry run off): a pre-release, never Latest, never replaced. | #687. The test step is a report: a failing test is a test to fix, not a reason to withhold the set. Below, "Making a set". |
 | `wayback-fetch` | pushes and pull requests touching `tools/wayback-fetch` | Its tests in Windows PowerShell 5.1 and PowerShell 7, `-RequireE2E` (a missing Python fails). | Sound. |
+| `targeted-tests` | by hand only (`workflow_dispatch`: `ref`, `filter`, `label`) | Nothing: a report for the caller. It builds the server at `ref` and runs `dotnet test --filter <filter>`; the job fails when a test fails or none matched. | #961. Lets agents and reviewers test on GitHub's runners instead of the shared 2-CPU workspace. Below, "Targeted test runs". |
 | `upstream-watch` | weekly, by hand | Lists upstream commits and updates one issue per repo. | A report by design. `gh label create ... \|\| true` only tolerates an existing label. |
 | `branch-cleanup` | by hand (mode `show` by default, or `APPLY`); also callable from another workflow | Its rules' tests (`tools/release/tests/test_branch_cleanup.py`), then `tools/release/branch_cleanup.py`. It classifies each branch as protected, open PR, recent (14 days), merged, replaced or never merged, and writes the list to the run page and the `branch-cleanup-<mode>` artifact. | #645; it replaced the 2026-10-18 one-off `cleanup-branches`. A dry run changes nothing. APPLY first tags each unmerged branch `archive/<branch>`, reads the tag back, then deletes the branch with a lease on its tip. It never deletes a tag. The owner approves the dry run's list before APPLY. A branch it could not archive or delete fails the run. |
 | `installer` | pushes touching `tools/installer/**` and the launcher's update code; by hand; called by `release` | Setup builds; newest-release choice; the launcher's update path; real installs (e2e). | **Release workflow (#618 audit; fixed in #623).** "Pictures of every page" runs both scales, then `tools/installer/check_shots.py` fails the job on a non-zero exit code or a missing page picture, before Setup is uploaded (the pictures are uploaded either way). The `package_release` default is still `v1.0-beta`. **Edited under #618's rule for #680:** `e2e` works in `D:\lstest` (it had about 4 GB to spare on C:), as the `e2e-more` jobs, `update-contract` and `navmesh-publish` already did, and logs free space on every drive at the start and the end of its step (the end too when the tests fail, plus a notice on the run page); its tests and exit code are unchanged. `setup-newest` and `launcher-update` stay on C: (no game download). |
 | `release` | a published release; by hand | Plans, runs `installer`, attaches Setup (real run) or shows what it would (dry run). | **Audited, not edited.** Sound: every check exits 1, and a dry run has a read-only token. |
 | `publish-release` | by hand | Publishes from a build-and-test push run on main whose conclusion is `success`. | **Audited in #618; fixed in #623.** Besides the run's conclusion, "Every required job succeeded" (`publish_release.py check-jobs`) refuses the run unless `server`, `launcher`, `encounter-catalog`, `new-client` and `versions` each concluded `success` in its latest attempt, and (#689) unless the run has `update-contract`'s job (`update-contract / released launcher takes this build`: the jobs API names a called workflow's jobs `<caller> / <job>`) and every such job concluded `success` (`REQUIRED_CALLED`). |
+
+## Targeted test runs
+
+`targeted-tests` (#961; owner, 2026-12-01: option C) runs a filtered server test run on its own Windows runner, so a build
+agent or a reviewer doesn't queue behind the shared workspace's single build lock. It gates nothing: every push still runs
+build-and-test.
+
+- **Run and wait:** `python3 tools/ci/targeted_tests.py --ref <branch or sha> --filter "FullyQualifiedName~UT_Foo"`. It
+  dispatches the workflow, finds the run by a random label, waits, and exits 0 on PASS, 1 when a test failed, 2 when
+  there is no test result to judge (it couldn't start or find the run, an API error, a build failure, a filter that matched
+  nothing, a cancelled or timed-out run). `--no-wait` prints the run id and returns.
+- **By hand:** `gh api -X POST repos/chris4aker/OfflineDAoC-LivingServer/actions/workflows/targeted-tests.yml/dispatches
+  -f ref=main -f 'inputs[ref]=<branch>' -f 'inputs[filter]=<filter>' -f 'inputs[label]=<label>'`. The run's name carries
+  `[<label>]`; its job summary gives the counts and every failing test, and the trx is the `targeted-tests-<run id>`
+  artifact. A filter that matches no test fails.
+- **Builders:** build locally at most once (to compile), then send test runs here. Before marking a pull request ready,
+  run your own mutation check on each rule the PR adds (below).
+- **Reviewers:** no local builds. For a mutation check:
+  1. commit the one-line break on a throwaway branch `tmp/<pr>-<what>` (only `tmp/` branches; never push a break to a
+     real branch);
+  2. `git push origin tmp/<pr>-<what>`, then `python3 tools/ci/targeted_tests.py --ref tmp/<pr>-<what> --filter ...
+     --expect fail` (exit 0: a test failed, so the break is caught; 1: every test passed, so it isn't; 2: no test
+     result, e.g. the break doesn't compile or the filter matched nothing);
+  3. `git push origin --delete tmp/<pr>-<what>`.
+
+  Several breaks can run at once, one branch and one run each. A push to a `tmp/` branch starts no build-and-test
+  (`branches-ignore`), and a `tmp/` branch left behind is an ordinary leftover for `branch-cleanup`.
+- It doesn't apply `.github/ci-excluded-tests.txt`: a filter on one of those classes (they need installed game files)
+  fails or is skipped here as it would on any machine without them.
+- The workflow file must be on `main` to be started; a change to it is tested by starting it from its own branch with
+  `-f ref=<that branch>`.
 
 ## Excluded tests
 
