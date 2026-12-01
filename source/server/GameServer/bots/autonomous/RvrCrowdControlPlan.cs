@@ -70,6 +70,20 @@ public static class RvrCrowdControlPlan
         killTarget is not { } kill || Vector3.DistanceSquared(new Vector3(centre.X, centre.Y, 0), new Vector3(kill.X, kill.Y, 0)) >
         (float)(radius + 50) * (radius + 50);
 
+    /// <summary>#861: the shortest gap between two RVR_CC_ASSIGN recast rows of one bot.</summary>
+    public const long RecastLogMilliseconds = 3_000;
+
+    /// <summary>
+    /// Pure (#861): whether a RVR_CC_ASSIGN row with <paramref name="action"/> is written. Assign, open and opener rows are
+    /// one per job or per fight and always written; recast rows at most once per <see cref="RecastLogMilliseconds"/>,
+    /// on their own clock (before, the assign row set the shared clock and hid the first cast that followed it).
+    /// </summary>
+    public static bool LogsCrowdControlRow(string action, long now, long lastRecastLogAt) =>
+        action != "recast" || now - lastRecastLogAt >= RecastLogMilliseconds;
+
+    /// <summary>Pure (#861): the actions that are a crowd-control cast and stamp the fight's firstCcS (not an assignment).</summary>
+    public static bool StampsFirstCrowdControl(string action) => action is "open" or "recast" or "opener";
+
     /// <summary>The kinds a member can apply to an enemy with these facts, best first: mez, stun, root. Pure.</summary>
     public static RvrControlKind BestKind(in RvrMemberFacts member, in RvrEnemyFacts enemy)
     {
@@ -80,6 +94,25 @@ public static class RvrCrowdControlPlan
         if (member.CanRoot && !enemy.RootImmune)
             return RvrControlKind.Root;
         return RvrControlKind.None;
+    }
+
+    /// <summary>
+    /// #861: how much farther than its spell's range a subject may stand and still count as in reach (the board is up
+    /// to a second old, and the bot closes a little while it thinks).
+    /// </summary>
+    public const int ReachSlack = 100;
+
+    /// <summary>
+    /// Pure (#861): <paramref name="subject"/> stands within <paramref name="member"/>'s crowd-control reach
+    /// (<see cref="RvrMemberFacts.ControlRange"/> plus <see cref="ReachSlack"/>, on the ground plane). An unknown reach
+    /// (0) reaches everyone.
+    /// </summary>
+    public static bool InReach(RvrCombatant member, in RvrMemberFacts facts, RvrCombatant subject)
+    {
+        if (facts.ControlRange <= 0 || member == null || subject == null)
+            return true;
+        long dx = member.X - subject.X, dy = member.Y - subject.Y, reach = facts.ControlRange + ReachSlack;
+        return dx * dx + dy * dy <= reach * reach;
     }
 
     private static bool HeldBy(RvrCombatant enemy) => (enemy.Control & (RvrControlState.Mezzed | RvrControlState.Stunned)) != 0;
@@ -128,9 +161,19 @@ public static class RvrCrowdControlPlan
             if (memberFacts.ControlledSince != 0 && now - memberFacts.ControlledSince >= ReplaceDelay(tier, member.Key, memberFacts.ControlledSince))
                 continue;
             // Held (by this job): kept. Free: kept while the member can still apply something (a resist is cast again).
-            if (!HeldBy(subject) && BestKind(memberFacts, facts.Enemy(subject)) == RvrControlKind.None)
+            bool held = HeldBy(subject);
+            RvrControlKind kind = BestKind(memberFacts, facts.Enemy(subject));
+            if (!held && kind == RvrControlKind.None)
                 continue;
-            jobs.Add(job);
+            // #861: a free subject out of the member's reach is given up when another free subject is in reach (the
+            // controller would otherwise stand idle on a backline healer it cannot reach); with none, the job stands.
+            if (!held && !InReach(member, memberFacts, subject) &&
+                subjects.Exists(other => !ReferenceEquals(other, subject) && !takenSubjects.Contains(other.Living) &&
+                    !HeldBy(other) && InReach(member, memberFacts, other) &&
+                    BestKind(memberFacts, facts.Enemy(other)) != RvrControlKind.None))
+                continue;
+            // A held subject keeps the kind that holds it (its immunity may already run under the monster rule).
+            jobs.Add(held || kind == RvrControlKind.None ? job : job with { Kind = kind });
             busyMembers.Add(member.Living);
             takenSubjects.Add(subject.Living);
         }
@@ -143,6 +186,8 @@ public static class RvrCrowdControlPlan
             if (busyMembers.Contains(member.Living) || memberFacts.ControlledSince != 0)
                 continue;
             RvrCombatant best = null;
+            RvrControlKind bestKind = RvrControlKind.None;
+            bool bestInReach = false;
             double bestScore = double.MinValue;
             foreach (RvrCombatant subject in subjects)
             {
@@ -152,16 +197,20 @@ public static class RvrCrowdControlPlan
                 RvrControlKind kind = BestKind(memberFacts, facts.Enemy(subject));
                 if (kind == RvrControlKind.None)
                     continue;
+                // #861: a subject within the member's reach before any out of it, then by score.
+                bool inReach = InReach(member, memberFacts, subject);
                 double score = kind == RvrControlKind.Root ? RvrTargetPriority.RootScore(subject) : RvrTargetPriority.HoldScore(subject);
-                if (score > bestScore)
+                if (inReach && !bestInReach || inReach == bestInReach && score > bestScore)
                 {
                     best = subject;
+                    bestKind = kind;
+                    bestInReach = inReach;
                     bestScore = score;
                 }
             }
             if (best == null)
                 continue;
-            jobs.Add(new RvrAssignment(member.Living, best.Living, now));
+            jobs.Add(new RvrAssignment(member.Living, best.Living, now) { Kind = bestKind });
             busyMembers.Add(member.Living);
             takenSubjects.Add(best.Living);
         }

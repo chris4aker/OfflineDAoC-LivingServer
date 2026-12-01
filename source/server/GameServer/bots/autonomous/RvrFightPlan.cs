@@ -21,7 +21,14 @@ public enum RvrStance : byte
 }
 
 /// <summary>One job in the plan: <paramref name="Member"/> works on <paramref name="Subject"/> since tick <paramref name="Since"/>.</summary>
-public readonly record struct RvrAssignment(GameLiving Member, GameLiving Subject, long Since);
+public readonly record struct RvrAssignment(GameLiving Member, GameLiving Subject, long Since)
+{
+    /// <summary>
+    /// #861: a crowd-control job's kind, as the planner chose it (RvrCrowdControlPlan.BestKind); None for the other job
+    /// lists. The RVR_CC_ASSIGN assign row logs it, so the row says what the controller was given to cast.
+    /// </summary>
+    public RvrControlKind Kind { get; init; }
+}
 
 /// <summary>
 /// One bot group's open-field fight plan (docs/RVR-FIELD-1.2.md layer 2): who is the main assist and what he called,
@@ -98,6 +105,16 @@ public sealed record RvrFightPlan
             foreach (RvrAssignment job in jobs)
                 if (ReferenceEquals(job.Member, member))
                     return job.Subject;
+        return null;
+    }
+
+    /// <summary>The job <paramref name="member"/> holds in <paramref name="jobs"/>, or null. Pure.</summary>
+    public static RvrAssignment? JobFor(ImmutableArray<RvrAssignment> jobs, GameLiving member)
+    {
+        if (member != null)
+            foreach (RvrAssignment job in jobs)
+                if (ReferenceEquals(job.Member, member))
+                    return job;
         return null;
     }
 }
