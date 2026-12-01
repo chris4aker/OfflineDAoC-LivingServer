@@ -343,6 +343,7 @@ namespace DOL.GS
 						if (!CopyNeedsRepair(fix, copy)) continue;
 						foreach (Change change in fix.Copy)
 							SetCopy(copy, change.Field, change.New);
+						copy.Count = 9;
 						store.SaveCopy(copy);
 						copies++;
 					}
