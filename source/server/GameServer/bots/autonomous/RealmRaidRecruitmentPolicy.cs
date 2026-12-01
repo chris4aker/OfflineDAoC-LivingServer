@@ -206,7 +206,7 @@ public static class RealmRaidRecruitmentPolicy
         {
             AutoSizeReason reason = ReasonOf(result);
             if (reason == AutoSizeReason.NoResult) continue;
-            percent = Math.Clamp((result.SizePercent ?? percent) + StepOf(reason, rules), rules.SmallestPercent, rules.LargestPercent);
+            percent = Math.Clamp(percent + StepOf(reason, rules), rules.SmallestPercent, rules.LargestPercent);
         }
         return percent;
     }
