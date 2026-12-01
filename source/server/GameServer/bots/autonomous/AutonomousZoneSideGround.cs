@@ -19,9 +19,9 @@ namespace DOL.GS;
 /// </summary>
 public static class AutonomousZoneSideGround
 {
-    /// <summary>How far (in plan) the nearest main-ground road anchor may be: the farthest listed crossing of these
-    /// rims lies 11,638 from one (navmesh-v1, the Lough Derg shelf's north end).</summary>
-    public const float EscapeReach = 12_000;
+    /// <summary>How far (in plan) the main-ground road anchors may be: the farthest listed crossing of these rims, the
+    /// Lough Derg shelf's corner at 319584,483392, lies 11,395 from the nearest one, and that one has no way on (navmesh-v1).</summary>
+    public const float EscapeReach = 16_000;
 
     /// <summary>Main-ground anchors tried, nearest first.</summary>
     public const int EscapeCandidates = 4;

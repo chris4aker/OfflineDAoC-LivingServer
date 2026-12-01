@@ -36,6 +36,6 @@ public class UT_SideGroundRule845
             (200, 69468), (207, 69344), (201, 61615), (201, 61834), (204, 41681), (202, 61355), (216, 65664), (205, 1942),
         }));
         Assert.That(AutonomousZoneSideGround.Listed.All(e => e.Region == 200), Is.True);
-        Assert.That(AutonomousZoneSideGround.EscapeReach, Is.LessThanOrEqualTo(12_000), "a bounded search");
+        Assert.That(AutonomousZoneSideGround.EscapeReach, Is.LessThanOrEqualTo(16_000), "a bounded search");
     }
 }
