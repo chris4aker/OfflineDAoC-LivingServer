@@ -115,7 +115,7 @@ namespace DOL.GS
             // #667 step 2a: under stack only what is within reach of the stack (or hitting the bot).
             if (!PlayerGroupOrders.StackMayFight(actor, target)) return false;
             // #667 step 3b: the target the control order holds is left alone while it is held.
-            if (PlayerGroupOrders.ControlSpares(actor, target)) return false;
+            // mutation: spare removed
             // #846: /camp fights only what is at the camp or hitting it (an explicit fight order lets its target through).
             if (!PartyCamp.MayFight(actor, target)) return false;
             GamePlayer leader = DefensiveLeader(actor);
