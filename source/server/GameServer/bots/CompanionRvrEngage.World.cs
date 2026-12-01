@@ -257,12 +257,104 @@ namespace DOL.GS
             if (CompanionEngagementMode.PlayerHolding(leader))
                 return MayFight(true, HitsUs(bot, actor, target), false, false, 0, 0, false, false);
             if (!Applies(leader) || !CompanionPvpEngagement.Enemy(leader, target)) return true;
+            // #533 step 1: the chase leash every RvR bot uses (anchor, time limit, enemy guards).
+            if (ChaseStop(bot, actor, leader, target, GameLoop.GameLoopTime) != RvrChaseStop.None) return false;
             int leash = Leash(CompanionEngagementMode.PlayerDefensive(leader));
             int fromPlayer = target.CurrentRegionID == leader.CurrentRegionID ? leader.GetDistanceTo(target) : int.MaxValue;
             if (fromPlayer <= leash) return true;
             return MayFight(false, HitsUs(bot, actor, target), true, true, fromPlayer, leash,
                 PlayerLedPullCoordinator.FindLeaderTarget(leader) == target || PlayerGroupOrders.Ordered(leader, target),
                 HittingGroup(leader, target));
+        }
+
+        private sealed class Chase
+        {
+            public RvrChaseClock Clock;
+            public GameLiving GaveUp;
+            public long GaveUpUntil;
+            public RvrChaseStop Why;
+        }
+
+        private static readonly ConditionalWeakTable<GameBot, Chase> Chases = new();
+
+        /// <summary>
+        /// #533 step 1: a bot of the player's group after a fleeing enemy-realm foe stops by the same rule as a gamebot
+        /// (<see cref="RvrChaseLeash"/>): past its leash (<see cref="Leash"/>) from its anchor (the group's healers near the
+        /// player, else the player), past an Average chase's time limit, or within reach of an enemy keep's guards. The
+        /// player's own target and an enemy hitting the group are never given up. A chase given up stays given up for
+        /// <see cref="BotBrain.RvrChaseGiveUpMilliseconds"/> unless the foe turns on the group. None: it may go on.
+        /// </summary>
+        public static RvrChaseStop ChaseStop(GameBot bot, GameLiving actor, GamePlayer leader, GameLiving target, long now)
+        {
+            if (bot == null || leader == null || target == null || !target.IsAlive || target.CurrentRegionID != bot.CurrentRegionID ||
+                bot.CurrentRegionID != leader.CurrentRegionID)
+                return RvrChaseStop.None;
+            Chase chase = Chases.GetOrCreateValue(bot);
+            RvrChaseStop stop;
+            lock (chase)
+            {
+                if (ReferenceEquals(chase.GaveUp, target) && now < chase.GaveUpUntil)
+                    return Exempt(bot, actor, leader, target) ? RvrChaseStop.None : chase.Why;
+                // The clock follows the bot's own target only: the gate is also asked about aggro candidates, which must
+                // not restart it.
+                if (!ReferenceEquals(bot.TargetObject, target))
+                    return RvrChaseStop.None;
+                var (anchor, _) = CompanionAnchor(leader, bot);
+                double botFrom = RvrChaseLeash.Distance(anchor, bot.X, bot.Y);
+                double targetFrom = RvrChaseLeash.Distance(anchor, target.X, target.Y);
+                chase.Clock = RvrChaseLeash.Tick(chase.Clock, RvrPartyKey.TargetKey(target), botFrom, targetFrom, target.IsMoving, now);
+                if (!RvrChaseLeash.Outbound(botFrom, targetFrom))
+                    return RvrChaseStop.None;
+                stop = RvrChaseLeash.Decide(botFrom, targetFrom, Leash(CompanionEngagementMode.PlayerDefensive(leader)),
+                    false, chase.Clock.ChaseMilliseconds(now), CompanionChaseLimitMilliseconds,
+                    BotBrain.NearestEnemyKeep(bot, bot.X, bot.Y), BotBrain.NearestEnemyKeep(bot, target.X, target.Y));
+                if (stop == RvrChaseStop.None || Exempt(bot, actor, leader, target))
+                    return RvrChaseStop.None;
+                chase.GaveUp = target;
+                chase.GaveUpUntil = now + BotBrain.RvrChaseGiveUpMilliseconds;
+                chase.Why = stop;
+                chase.Clock = default;
+            }
+            // The group lets its pick go too, so the next look does not send the bot straight back after it.
+            if (Parties.TryGetValue(leader, out Party party))
+                lock (party)
+                    if (party.Pick == target)
+                    {
+                        Drop(leader, party, "chase-" + RvrChaseLeash.Word(stop), CompanionEngagementMode.PlayerDefensive(leader));
+                        party.Pick = null;
+                    }
+            return stop;
+        }
+
+        /// <summary>A companion's chase time limit: an Average gamebot's, not bold.</summary>
+        public static long CompanionChaseLimitMilliseconds => RvrChaseLeash.TimeLimitMilliseconds(RvrSkillTier.Average, 0);
+
+        /// <summary>The player's target, or a foe hitting the group: never given up as a chase.</summary>
+        private static bool Exempt(GameBot bot, GameLiving actor, GamePlayer leader, GameLiving target) =>
+            HitsUs(bot, actor, target) || PlayerLedPullCoordinator.FindLeaderTarget(leader) == target ||
+            PlayerGroupOrders.Ordered(leader, target) || HittingGroup(leader, target);
+
+        /// <summary>
+        /// A companion's chase anchor: the centre of the living healers of the player's group near him (the chaser left
+        /// out), else the player himself.
+        /// </summary>
+        public static (System.Numerics.Vector3 Point, RvrChaseAnchorKind Kind) CompanionAnchor(GamePlayer leader, GameLiving chaser)
+        {
+            var healers = new List<RvrCombatant>(4);
+            if (leader.Group != null)
+                foreach (GameLiving member in leader.Group.GetMembersInTheGroup())
+                {
+                    if (member == null || member == chaser || !member.IsAlive || member.CurrentRegionID != leader.CurrentRegionID ||
+                        !leader.IsWithinRadius(member, BotBrain.GROUP_DEFENSE_ASSIST_RADIUS))
+                        continue;
+                    int classId = member is GamePlayer player ? player.CharacterClass?.ID ?? 0 :
+                        member is GameBot memberBot ? memberBot.CharacterClass?.ID ?? 0 : 0;
+                    if (RvrRoles.For((eCharacterClass)classId) == RvrRole.Healer)
+                        healers.Add(new RvrCombatant { Role = RvrRole.Healer, X = member.X, Y = member.Y, Z = member.Z });
+                }
+            System.Numerics.Vector3? centre = RvrChaseLeash.HealerCentre(healers);
+            return centre.HasValue ? (centre.Value, RvrChaseAnchorKind.Healers)
+                : (new System.Numerics.Vector3(leader.X, leader.Y, leader.Z), RvrChaseAnchorKind.Player);
         }
 
         /// <summary>

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Numerics;
 using System.Reflection;
@@ -564,6 +565,129 @@ namespace DOL.UnitTests
                 Assert.That(RvrEngagement.StopsChasing(1_900, 2_400, 2_000, false), Is.False, "inside the leash");
                 Assert.That(RvrEngagement.StopsChasing(2_100, 1_800, 2_000, false), Is.False, "the enemy is coming back: not a chase");
                 Assert.That(RvrEngagement.StopsChasing(2_100, 2_400, RvrEngagement.ChaseLeash(RvrSkillTier.Average, 1.0), false), Is.False, "bold");
+            });
+        }
+
+        /// <summary>
+        /// #533 step 1, a moving frame: all the fighters of an eight run 2,600 after one runner. The group's centre runs with
+        /// them, so the old leash (measured from it) never ends the chase; the new anchor (the healers who stayed, else the
+        /// point of first contact) does not move, so the leash holds.
+        /// </summary>
+        [Test]
+        public void An_eight_chasing_a_runner_is_held_by_an_anchor_that_does_not_move()
+        {
+            const int Chased = 2_600;
+            RvrFightBoard contact = Board(Eight(), Enemies(1, contact: true));
+            RvrFightPlan plan = RvrChaseLeash.PlanContact(RvrFightPlan.Neutral(T0, RvrGroupState.Empty), contact, T0);
+            Vector3 contactPoint = contact.FriendlyCentroid;
+
+            // The fighters ran; the two clerics stayed where the fight began.
+            List<RvrCombatant> ran = Eight().Select(m => m.Role == RvrRole.Healer ? m : m with { X = m.X + Chased }).ToList();
+            RvrFightBoard later = Board(ran, Enemies(1, x: Chased + 400), T0 + 5_000) with { Plan = plan };
+            // The contact point is kept through the fight (a board in contact within the gap does not move it).
+            RvrFightPlan kept = RvrChaseLeash.PlanContact(plan, later with { Enemies = Enemies(1, x: Chased + 400, contact: true).ToImmutableArray() }, T0 + 5_000);
+
+            // No healer at all (a group of fighters): every member ran, the anchor is where the fight began.
+            List<RvrCombatant> fighters = Eight().Where(m => m.Role != RvrRole.Healer).Select(m => m with { X = m.X + Chased }).ToList();
+            RvrFightBoard noHealers = Board(fighters, Enemies(1, x: Chased + 400), T0 + 5_000) with { Plan = plan };
+
+            int leash = RvrEngagement.ChaseLeash(RvrSkillTier.Average, 0.5);
+            double runnerX = Chased + 400, botX = Chased;
+            Assert.Multiple(() =>
+            {
+                Assert.That(kept.ContactPoint, Is.EqualTo(contactPoint), "the contact point stays put for the fight");
+                // Before #533: measured from the moving centre, the chaser is well inside its leash.
+                double oldFrom = RvrChaseLeash.Distance(later.FriendlyCentroid, (float)botX, 0);
+                Assert.That(RvrEngagement.StopsChasing(oldFrom, RvrChaseLeash.Distance(later.FriendlyCentroid, (float)runnerX, 0), leash, false),
+                    Is.False, "the old centre ran with the chasers");
+
+                var (anchor, kind) = RvrChaseLeash.Anchor(later, null);
+                Assert.That(kind, Is.EqualTo(RvrChaseAnchorKind.Healers));
+                Assert.That(anchor.X, Is.LessThan(100), "the healers' centre stayed");
+                Assert.That(RvrChaseLeash.Decide(RvrChaseLeash.Distance(anchor, (float)botX, 0), RvrChaseLeash.Distance(anchor, (float)runnerX, 0),
+                    leash, false, 0, 15_000), Is.EqualTo(RvrChaseStop.Leash), "past the leash from the healers");
+
+                var (contactAnchor, contactKind) = RvrChaseLeash.Anchor(noHealers, null);
+                Assert.That(contactKind, Is.EqualTo(RvrChaseAnchorKind.Contact));
+                Assert.That(contactAnchor, Is.EqualTo(contactPoint));
+                Assert.That(RvrChaseLeash.Decide(RvrChaseLeash.Distance(contactAnchor, (float)botX, 0),
+                    RvrChaseLeash.Distance(contactAnchor, (float)runnerX, 0), leash, false, 0, 15_000), Is.EqualTo(RvrChaseStop.Leash),
+                    "past the leash from where the fight began");
+
+                // A lone healer is an anchor; without healer or contact point the old centre is the last resort.
+                var cleric = new RvrCombatant { Role = RvrRole.Healer, X = Chased, Living = null };
+                Assert.That(RvrChaseLeash.HealerCentre([cleric]), Is.Not.Null);
+                Assert.That(RvrChaseLeash.Anchor(null, contactPoint, new Vector3(Chased, 0, 0)).Kind, Is.EqualTo(RvrChaseAnchorKind.Contact));
+                Assert.That(RvrChaseLeash.Anchor(null, null, new Vector3(Chased, 0, 0)).Kind, Is.EqualTo(RvrChaseAnchorKind.Centre),
+                    "no healer and no contact yet: the old centre");
+            });
+        }
+
+        /// <summary>#533 step 1: a chase ends inside its tier's time limit even when the whole group, healers too, runs.</summary>
+        [TestCase(RvrSkillTier.Veteran, 0.5, 10_000)]
+        [TestCase(RvrSkillTier.Average, 0.5, 15_000)]
+        [TestCase(RvrSkillTier.Casual, 0.5, 25_000)]
+        [TestCase(RvrSkillTier.Veteran, 1.0, 15_000)]
+        [TestCase(RvrSkillTier.Average, 1.0, 22_500)]
+        [TestCase(RvrSkillTier.Casual, 1.0, 37_500)]
+        public void A_chase_ends_at_the_tier_time_limit(RvrSkillTier tier, double boldness, long expected)
+        {
+            long limit = RvrChaseLeash.TimeLimitMilliseconds(tier, boldness);
+            int leash = RvrEngagement.ChaseLeash(tier, boldness);
+            Assert.That(limit, Is.EqualTo(expected));
+            // The whole group runs, healers too, so the chaser never gets past its leash from the anchor; the runner keeps
+            // gaining on it, and only the clock (counted from the first sample that sees it flee) ends the chase.
+            var clock = default(RvrChaseClock);
+            long stoppedAt = 0;
+            for (long t = 0; t <= 60_000 && stoppedAt == 0; t += 250)
+            {
+                double runnerFrom = 500 + t / 10.0, botFrom = runnerFrom - 300;
+                clock = RvrChaseLeash.Tick(clock, 77, Math.Min(botFrom, leash - 1), runnerFrom, enemyMoving: true, T0 + t);
+                if (RvrChaseLeash.Decide(Math.Min(botFrom, leash - 1), runnerFrom, leash, false, clock.ChaseMilliseconds(T0 + t), limit) ==
+                    RvrChaseStop.Time)
+                    stoppedAt = t;
+            }
+            Assert.That(stoppedAt, Is.GreaterThanOrEqualTo(expected).And.LessThanOrEqualTo(expected + 1_000),
+                "the chase ends at the limit (first flight is seen on the second sample)");
+        }
+
+        [Test]
+        public void The_chase_clock_starts_on_flight_and_stops_when_the_runner_turns()
+        {
+            var clock = RvrChaseLeash.Tick(default, 1, 100, 500, true, T0);
+            Assert.Multiple(() =>
+            {
+                Assert.That(clock.ChaseMilliseconds(T0), Is.Zero, "one sample is no flight yet");
+                clock = RvrChaseLeash.Tick(clock, 1, 100, 600, true, T0 + 500);
+                Assert.That(clock.Since, Is.EqualTo(T0 + 500), "it gained on the anchor while moving: fleeing");
+                Assert.That(RvrChaseLeash.Tick(clock, 1, 100, 700, true, T0 + 600), Is.EqualTo(clock), "sampled at most every 500 ms");
+                RvrChaseClock stood = RvrChaseLeash.Tick(clock, 1, 100, 600, false, T0 + 1_000);
+                Assert.That(stood.Since, Is.EqualTo(T0 + 500), "a short stop keeps the clock");
+                stood = RvrChaseLeash.Tick(stood, 1, 100, 600, false, T0 + 4_000);
+                Assert.That(stood.Since, Is.Zero, "three seconds without flight: no longer a chase");
+                Assert.That(RvrChaseLeash.Tick(clock, 2, 100, 700, true, T0 + 1_000).Since, Is.Zero, "a new target starts a new clock");
+                Assert.That(RvrChaseLeash.Tick(clock, 1, 800, 700, true, T0 + 1_000).LastFleeingAt, Is.EqualTo(T0 + 500),
+                    "a runner nearer the anchor than the chaser is not fleeing");
+            });
+        }
+
+        [Test]
+        public void A_chase_stops_at_once_within_an_enemy_keeps_guards()
+        {
+            int reach = RvrChaseLeash.GuardReach;
+            Assert.Multiple(() =>
+            {
+                Assert.That(reach, Is.EqualTo(2_500));
+                Assert.That(RvrChaseLeash.Decide(500, 800, 2_000, false, 1_000, 15_000, botToEnemyKeep: 9_000, enemyToEnemyKeep: reach - 100),
+                    Is.EqualTo(RvrChaseStop.Guards), "the runner reached its guards");
+                Assert.That(RvrChaseLeash.Decide(500, 800, 2_000, false, 0, 15_000, botToEnemyKeep: reach, enemyToEnemyKeep: 9_000),
+                    Is.EqualTo(RvrChaseStop.Guards), "the chaser is in guard reach");
+                Assert.That(RvrChaseLeash.Decide(500, 800, 2_000, false, 1_000, 15_000, reach + 100, reach + 100), Is.EqualTo(RvrChaseStop.None),
+                    "outside guard reach, inside the leash and the time");
+                Assert.That(RvrChaseLeash.Decide(500, 800, 2_000, true, 1_000, 15_000, 100, 100), Is.EqualTo(RvrChaseStop.None),
+                    "a bot that is hit fights back, guards or not");
+                Assert.That(RvrChaseLeash.Decide(800, 500, 2_000, false, 1_000, 15_000, 100, 100), Is.EqualTo(RvrChaseStop.None),
+                    "the enemy is coming back: a fight at the keep, not a chase");
             });
         }
 
