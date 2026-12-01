@@ -30,7 +30,50 @@ namespace DOL.GS
         /// </summary>
         public const int EnemyClearRadius = 250;
 
-        private static readonly ConcurrentDictionary<GameBot, (GameBot Healer, long Until)> Claims = new();
+        private static readonly ClaimBook<GameBot> Claims = new(healer => healer?.IsAlive == true);
+
+        /// <summary>
+        /// Which healer is raising which corpse (#854). A claim blocks other healers until it runs out, its healer dies, or
+        /// its healer releases it (a raise that did not land). Pure apart from the liveness callback.
+        /// </summary>
+        public sealed class ClaimBook<T> where T : class
+        {
+            private readonly ConcurrentDictionary<T, (T Healer, long Until)> _claims = new();
+            private readonly Func<T, bool> _alive;
+
+            public ClaimBook(Func<T, bool> alive) => _alive = alive;
+
+            /// <summary>Another living healer holds a live claim on this corpse.</summary>
+            public bool IsClaimedByOther(T corpse, T healer, long now) =>
+                corpse != null && _claims.TryGetValue(corpse, out var claim) && !ReferenceEquals(claim.Healer, healer) &&
+                now < claim.Until && _alive(claim.Healer);
+
+            public void Claim(T corpse, T healer, long now)
+            {
+                if (_claims.Count > 4_096) _claims.Clear();
+                _claims[corpse] = (healer, now + ClaimMilliseconds);
+            }
+
+            /// <summary>Frees this healer's claim on the corpse (another healer's claim stays).</summary>
+            public void Release(T corpse, T healer)
+            {
+                if (corpse != null && _claims.TryGetValue(corpse, out var claim) && ReferenceEquals(claim.Healer, healer))
+                    _claims.TryRemove(new(corpse, claim));
+            }
+
+            public void Clear() => _claims.Clear();
+        }
+
+        /// <summary>
+        /// Whether a siege healer may claim this corpse (#854): no other healer's live claim, not a corpse this healer just
+        /// failed to raise, and no group healer of another party holding a reservation on it. Pure.
+        /// </summary>
+        public static bool MaySiegeClaim(bool claimedByOtherHealer, bool backedOff, bool reservedByGroupHealer) =>
+            !claimedByOtherHealer && !backedOff && !reservedByGroupHealer;
+
+        /// <summary>Whether a group healer may reserve this corpse's raise: not while a siege healer of another party holds it
+        /// (#854). Pure.</summary>
+        public static bool MayGroupReserve(bool claimedBySiegeHealer) => !claimedBySiegeHealer;
 
         /// <summary>The bot belongs to the attacking army of a running siege.</summary>
         public static bool IsSiegeAttacker(GameBot bot) =>
@@ -57,27 +100,25 @@ namespace DOL.GS
         public const long BackoffMilliseconds = 15_000;
 
         /// <summary>
-        /// Whether a siege healer may start a raise now. It must not be under fire by the rule that cancels a Resurrect cast
-        /// (<see cref="BotGroupSupport.UnderAttack(bool, long, bool)"/>), and in the battle it must also have gone
-        /// <see cref="QuietMilliseconds"/> without a hit. #854, rc.3 build 1226c04e6f56: the start rule was only the 5 quiet
-        /// seconds, so a healer an enemy had targeted (not hitting it) started the cast, had it cancelled on its next think,
-        /// and claimed the same corpse again 3 s later (Zharette cast on Chloe 61 times). Pure.
+        /// Whether a siege healer may start a raise now. In the battle it must have gone <see cref="QuietMilliseconds"/>
+        /// without a hit, as before. A healer in a group must also not be under fire by the rule that cancels its Resurrect
+        /// cast on the next think (<see cref="BotGroupSupport.UnderAttack(bool, long, bool)"/>, run by
+        /// BotGroupSupport.ContinueResurrection for grouped healers only). A healer with no group has no such cancel, so it
+        /// keeps the old start rule. #854, rc.3 build 1226c04e6f56: a grouped healer an enemy had targeted (not hitting it)
+        /// started the cast, had it cancelled on its next think, and claimed the same corpse again 3 s later (Zharette cast on
+        /// Chloe 61 times). Pure.
         /// </summary>
-        public static bool MayStartRaise(bool fighting, bool interrupted, long millisecondsSinceHit, bool targetedByLivingAttacker) =>
-            !BotGroupSupport.UnderAttack(interrupted, millisecondsSinceHit, targetedByLivingAttacker) &&
+        public static bool MayStartRaise(bool fighting, bool grouped, bool interrupted, long millisecondsSinceHit,
+            bool targetedByLivingAttacker) =>
+            !(grouped && BotGroupSupport.UnderAttack(interrupted, millisecondsSinceHit, targetedByLivingAttacker)) &&
             (!fighting || millisecondsSinceHit >= QuietMilliseconds);
 
         /// <summary>Another living healer holds a live claim on this corpse.</summary>
         public static bool IsClaimedByOther(GameBot corpse, GameBot healer) =>
-            corpse != null && Claims.TryGetValue(corpse, out var claim) && claim.Healer != healer &&
-            GameLoop.GameLoopTime < claim.Until && claim.Healer?.IsAlive == true;
+            Claims.IsClaimedByOther(corpse, healer, GameLoop.GameLoopTime);
 
         /// <summary>Frees a healer's claim on a corpse, so another healer may take it.</summary>
-        public static void Release(GameBot corpse, GameBot healer)
-        {
-            if (corpse != null && Claims.TryGetValue(corpse, out var claim) && claim.Healer == healer)
-                Claims.TryRemove(new(corpse, claim));
-        }
+        public static void Release(GameBot corpse, GameBot healer) => Claims.Release(corpse, healer);
 
         /// <summary>
         /// One healer's memory of its last siege raise (#854). When the healer is free again and the corpse it cast on still
@@ -136,10 +177,10 @@ namespace DOL.GS
                 if (npc is not GameBot dead || dead.IsAlive || dead == healer || dead.Realm != healer.Realm ||
                     !dead.IsAutonomousWorldBot || dead.ObjectState != GameObject.eObjectState.Active)
                     continue;
-                if (Claims.TryGetValue(dead, out var claim) && claim.Healer != healer && now < claim.Until && claim.Healer.IsAlive)
-                    continue;
-                // #854: not a corpse this healer just failed to raise, nor one its own party's healer has reserved.
-                if (skip?.Invoke(dead) == true || BotGroupSupport.IsResurrectionReservedByOther(dead, healer))
+                // #854: not a corpse another healer is raising, nor one this healer just failed to raise, nor one a group
+                // healer of another party has reserved.
+                if (!MaySiegeClaim(Claims.IsClaimedByOther(dead, healer, now), skip?.Invoke(dead) == true,
+                        BotGroupSupport.IsResurrectionReservedByOther(dead, healer)))
                     continue;
                 if (fighting && EnemyNear(dead))
                 {
@@ -155,8 +196,7 @@ namespace DOL.GS
             }
             if (best != null)
             {
-                if (Claims.Count > 4_096) Claims.Clear();
-                Claims[best] = (healer, now + ClaimMilliseconds);
+                Claims.Claim(best, healer, now);
             }
             return best;
         }

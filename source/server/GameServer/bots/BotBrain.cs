@@ -6651,9 +6651,9 @@ namespace DOL.AI.Brain
                 _nextSiegeRaiseScanTick = now + 15_000;
                 return false;
             }
-            // #854: never start a raise that the Resurrect cast's own continue rule (BotGroupSupport.ContinueResurrection) would
-            // cancel on the next think.
-            if (!AutonomousSiegeResurrection.MayStartRaise(fighting, Body.IsBeingInterruptedByOther, now - Body.LastAttackedByEnemyTick,
+            // #854: never start a raise that the Resurrect cast's own continue rule (BotGroupSupport.ContinueResurrection, which
+            // runs for a healer in a group) would cancel on the next think.
+            if (!AutonomousSiegeResurrection.MayStartRaise(fighting, Body.Group != null, Body.IsBeingInterruptedByOther, now - Body.LastAttackedByEnemyTick,
                     Body.attackComponent.AttackerTracker.Attackers.Any(a => a.IsAlive && a.TargetObject == Body)))
             {
                 AutonomousSiegeResurrection.Note(AutonomousSiegeResurrection.Check.UnderAttack);

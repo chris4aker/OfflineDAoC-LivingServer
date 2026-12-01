@@ -232,7 +232,7 @@ namespace DOL.GS
                 if (!HasCorpseLineOfSight(bot, corpse)) continue;
                 if (corpse.TempProperties.GetProperty<GameLiving>("RESURRECT_CASTER") != null) continue;
                 // A siege healer of another party is already raising this corpse (#854).
-                if (corpse is GameBot siegeCorpse && AutonomousSiegeResurrection.IsClaimedByOther(siegeCorpse, bot)) continue;
+                if (!AutonomousSiegeResurrection.MayGroupReserve(corpse is GameBot siegeCorpse && AutonomousSiegeResurrection.IsClaimedByOther(siegeCorpse, bot))) continue;
                 // A player who just said no (to release, or to wait for someone else) isn't asked again for a minute.
                 if (RecentlyDeclined(corpse.TempProperties.GetProperty<long>(DOL.GS.Spells.ResurrectSpellHandler.RESURRECT_DECLINED_AT_PROPERTY),
                         GameLoop.GameLoopTime)) continue;
