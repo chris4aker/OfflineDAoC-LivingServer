@@ -1255,6 +1255,10 @@ namespace DOL.GS
 
         public override void ProcessDeath(GameObject killer)
         {
+            // #862 F3: a relic carrier drops the relic where it falls, before the rest of the death runs. The corpse keeps
+            // its bag and temp properties (RetainCorpseForResurrection), and a gamebot's release is an intentional move, so
+            // without this a dead carrier released with the relic and could still capture it.
+            GameRelic.DropOnCarrierDeath(this);
             // #644: RAID_DEATH when this bot is a raider in a live raid attempt (logging only; read before the death clears anything).
             RaidAttemptRows.NoteDeath(this, killer);
             SetSeatedForClients(false);

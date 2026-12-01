@@ -68,25 +68,32 @@ namespace DOL.GS
             bool picked;
             lock (_custodyLock)
                 picked = PickupCore(player, out refusal);
-            if (!picked && player is GameBot bot)
-                LogBotRefusal(bot, refusal);
+            if (!picked)
+                LogRefusal(player, refusal);
             return picked;
         }
 
         private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, long> _refusalLogged = new();
 
-        /// <summary>A bot's refusal reasons went to its dummy client only; one line per relic and reason per 30 s.</summary>
-        private void LogBotRefusal(GameBot bot, string refusal)
+        /// <summary>
+        /// A refusal and its reason, one line per relic, carrier kind and reason per 30 s. A bot's reasons went to its dummy
+        /// client only; #862 F4: a player's are logged too, so a report of "I can't pick it up" shows which rule said no.
+        /// </summary>
+        private void LogRefusal(GameLiving carrier, string refusal)
         {
-            if (string.IsNullOrEmpty(refusal) || !log.IsInfoEnabled) return;
-            string key = $"{Name}|{refusal}";
+            if (carrier == null || string.IsNullOrEmpty(refusal) || !log.IsInfoEnabled) return;
+            bool isBot = carrier is GameBot;
+            string key = $"{Name}|{(isBot ? "bot" : "player")}|{refusal}";
             long now = GameLoop.GameLoopTime;
             if (_refusalLogged.TryGetValue(key, out long last) && now - last < 30_000 && now >= last) return;
             _refusalLogged[key] = now;
             int onPad = CurrentRelicPad?.GetEnemiesOnPad() ?? 0;
-            log.Info($"RELIC_PICKUP_REFUSED relic=\"{Name}\" bot={bot.Name} realm={GlobalConstants.RealmToName(bot.Realm)} reason={refusal} " +
-                $"onPad={onPad}/{Properties.RELIC_PLAYERS_REQUIRED_ON_PAD} mounted={IsMounted} distance={(int)bot.GetDistanceTo(this)} " +
-                $"region={bot.CurrentRegionID} x={bot.X} y={bot.Y} z={bot.Z}");
+            string where = $"reason={refusal} onPad={onPad}/{Properties.RELIC_PLAYERS_REQUIRED_ON_PAD} mounted={IsMounted} " +
+                $"distance={(int)carrier.GetDistanceTo(this)} region={carrier.CurrentRegionID} x={carrier.X} y={carrier.Y} z={carrier.Z}";
+            if (isBot)
+                log.Info($"RELIC_PICKUP_REFUSED relic=\"{Name}\" bot={carrier.Name} realm={GlobalConstants.RealmToName(carrier.Realm)} carrierKind=bot {where}");
+            else
+                log.Info($"RELIC_PICKUP_REFUSED relic=\"{Name}\" player={carrier.Name} realm={GlobalConstants.RealmToName(carrier.Realm)} carrierKind=player {where}");
         }
 
         private bool PickupCore(GameLiving player, out string refusal)
@@ -178,12 +185,30 @@ namespace DOL.GS
 
             refusal = null;
 
+            // #862 F2: the pickup is all or nothing. The carrier's handlers and timer go in first, while the relic is still
+            // on its pad or on the ground; if either fails, the bag, the carrier and the handlers are put back as they were
+            // (a bot pickup used to throw here after the relic had left the pad, leaving a carrier with no drop on death).
+            CurrentCarrier = player;
+            player.TempProperties.SetProperty(PLAYER_CARRY_RELIC_WEAK, this);
+            try
+            {
+                SetHandlers(player, true);
+                StartPlayerTimer(player);
+            }
+            catch (Exception exception)
+            {
+                UndoFailedPickup(player);
+                refusal = "error";
+                if (log.IsErrorEnabled)
+                    log.Error($"RELIC_PICKUP_FAILED relic=\"{Name}\" carrier={player.Name} bot={player is GameBot} mounted={IsMounted} " +
+                        $"error={exception.GetType().Name}", exception);
+                return false;
+            }
+
             InventoryLogging.LogInventoryAction(this, player, eInventoryActionType.Other, _item.Template, _item.Count);
             if (log.IsInfoEnabled)
                 log.Info($"RELIC_PICKUP relic=\"{Name}\" carrier={player.Name} bot={player is GameBot} mounted={IsMounted} region={CurrentRegionID} x={X} y={Y} z={Z}");
-            CurrentCarrier = player;
-            player.TempProperties.SetProperty(PLAYER_CARRY_RELIC_WEAK, this);
-            OutputOf(player).SendUpdateMaxSpeed();
+            OutputOf(player)?.SendUpdateMaxSpeed();
 
             GameRelicPad stolenFrom = null;
             if (IsMounted)
@@ -198,8 +223,6 @@ namespace DOL.GS
             RemoveFromWorld();
             Realm = 0;
             SaveIntoDatabase();
-            SetHandlers(player, true);
-            StartPlayerTimer(player);
 
             if (_returnRelicTimer != null)
             {
@@ -211,6 +234,30 @@ namespace DOL.GS
             // pad's realm, so the sentinel scaling (RelicGuardManager.Init) was one event late.
             stolenFrom?.NotifyCustody(RelicPadEvent.RelicStolen, player, this);
             return true;
+        }
+
+        /// <summary>#862 F2: undoes a pickup whose handlers or carrier timer failed. The relic never left its pad or the ground.</summary>
+        private void UndoFailedPickup(GameLiving player)
+        {
+            try { SetHandlers(player, false); }
+            catch (Exception exception)
+            {
+                if (log.IsErrorEnabled)
+                    log.Error($"RELIC_PICKUP_FAILED relic=\"{Name}\" step=undo-handlers", exception);
+            }
+            try { StartPlayerTimer(null); }
+            catch (Exception exception)
+            {
+                if (log.IsErrorEnabled)
+                    log.Error($"RELIC_PICKUP_FAILED relic=\"{Name}\" step=undo-timer", exception);
+            }
+            if (player.TempProperties.GetProperty<GameRelic>(PLAYER_CARRY_RELIC_WEAK) == this)
+                player.TempProperties.RemoveProperty(PLAYER_CARRY_RELIC_WEAK);
+            CurrentCarrier = null;
+            IGameInventory inventory = InventoryOf(player);
+            if (inventory != null)
+                lock (inventory.Lock)
+                    inventory.RemoveItem(_item);
         }
 
         public bool RelicPadTakesOver(GameRelicPad pad, bool returning)
@@ -573,23 +620,31 @@ namespace DOL.GS
             return RELIC_EFFECT_INTERVAL;
         }
 
+        /// <summary>Every event that drops the relic from a carrier, whatever kind of carrier it is.</summary>
+        private static readonly DOLEvent[] AllCarrierEvents =
+            [GameLivingEvent.Dying, PlayerInventoryEvent.ItemDropped, GamePlayerEvent.Quit, GamePlayerEvent.StealthStateChanged, GamePlayerEvent.Linkdeath];
+
+        /// <summary>
+        /// #862 F1: the events a carrier's drop handlers listen to. Dying and ItemDropped hold for any carrier; Quit, stealth
+        /// and Linkdeath are a player's events (GamePlayerEvent.IsValidFor is `is GamePlayer`), and registering them on a
+        /// bot threw "Object is not valid for this event type" partway through the pickup. A bot that leaves the world drops
+        /// the relic in GameBot.RemoveFromWorld, and the carrier timer drops it from a stealthed or vanished carrier.
+        /// </summary>
+        public static DOLEvent[] CarrierEvents(GameLiving carrier) =>
+            carrier is GamePlayer ? AllCarrierEvents : [GameLivingEvent.Dying, PlayerInventoryEvent.ItemDropped];
+
         protected virtual void SetHandlers(GameLiving player, bool activate)
         {
             if (activate)
             {
-                GameEventMgr.AddHandler(player, GamePlayerEvent.Quit, new(PlayerAbsence));
-                GameEventMgr.AddHandler(player, GameLivingEvent.Dying, new(PlayerAbsence));
-                GameEventMgr.AddHandler(player, GamePlayerEvent.StealthStateChanged, new(PlayerAbsence));
-                GameEventMgr.AddHandler(player, GamePlayerEvent.Linkdeath, new(PlayerAbsence));
-                GameEventMgr.AddHandler(player, PlayerInventoryEvent.ItemDropped, new(PlayerAbsence));
+                foreach (DOLEvent e in CarrierEvents(player))
+                    GameEventMgr.AddHandler(player, e, new(PlayerAbsence));
             }
             else
             {
-                GameEventMgr.RemoveHandler(player, GamePlayerEvent.Quit, new(PlayerAbsence));
-                GameEventMgr.RemoveHandler(player, GameLivingEvent.Dying, new(PlayerAbsence));
-                GameEventMgr.RemoveHandler(player, GamePlayerEvent.StealthStateChanged, new(PlayerAbsence));
-                GameEventMgr.RemoveHandler(player, GamePlayerEvent.Linkdeath, new(PlayerAbsence));
-                GameEventMgr.RemoveHandler(player, PlayerInventoryEvent.ItemDropped, new(PlayerAbsence));
+                // RemoveHandler checks no event type, so every event comes off whatever the carrier is.
+                foreach (DOLEvent e in AllCarrierEvents)
+                    GameEventMgr.RemoveHandler(player, e, new(PlayerAbsence));
             }
         }
 
@@ -646,6 +701,13 @@ namespace DOL.GS
             CurrentCarrier = null;
             OutputOf(carrier)?.SendUpdateMaxSpeed();
         }
+
+        /// <summary>
+        /// #862 F3: a carrier that dies loses the relic where it falls. The Dying handler does this too; this is the
+        /// explicit call from GameBot.ProcessDeath, so a bot corpse can never carry a relic through its release.
+        /// </summary>
+        public static void DropOnCarrierDeath(GameLiving carrier) =>
+            carrier?.TempProperties?.GetProperty<GameRelic>(PLAYER_CARRY_RELIC_WEAK)?.DropFromCarrier(carrier, "carrier-died");
 
         public static bool IsPlayerCarryingRelic(GameLiving player)
         {
