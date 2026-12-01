@@ -75,6 +75,12 @@ public static class RvrChaseLeash
     public const long SampleMilliseconds = 500;
     /// <summary>A runner that stops moving away for this long is no longer being chased: the clock starts again.</summary>
     public const long ResetMilliseconds = 3_000;
+    /// <summary>
+    /// The group's centre this far from the contact point means the fight moved on: the point is renewed. Twice the
+    /// longest ordinary leash, so a chase (which the leash stops at 2,500 at most from the anchor, a bold bot's aside,
+    /// and which pulls the centre only part of the way) never moves it.
+    /// </summary>
+    public const int ContactRenewDistance = 2 * RvrEngagement.CasualLeash;
     /// <summary>The runner must gain at least this on the anchor between samples to count as moving away.</summary>
     public const double MinimumGain = 10;
 
@@ -130,15 +136,17 @@ public static class RvrChaseLeash
 
     /// <summary>
     /// The plan step (RvrFightPlanner.PlanChaseAnchor): a fight's contact point is where the group's centre stood on its
-    /// first board in contact after <see cref="RvrAssist.NewFightGapMilliseconds"/> without one. It stays put for the
-    /// whole fight, however far the group chases. Pure.
+    /// first board in contact after <see cref="RvrAssist.NewFightGapMilliseconds"/> without one. It stays put through a
+    /// chase; it is renewed when the whole group has moved on more than <see cref="ContactRenewDistance"/> from it (a
+    /// run of fights without a quiet gap, a group that moved its fight elsewhere). Pure.
     /// </summary>
     public static RvrFightPlan PlanContact(RvrFightPlan plan, RvrFightBoard board, long now)
     {
         if (plan == null || board == null || !board.InContact)
             return plan;
         bool newFight = plan.ContactSeenAt == 0 || now - plan.ContactSeenAt > RvrAssist.NewFightGapMilliseconds ||
-                        !plan.ContactPoint.HasValue;
+                        !plan.ContactPoint.HasValue ||
+                        Distance(plan.ContactPoint.Value, board.FriendlyCentroid.X, board.FriendlyCentroid.Y) > ContactRenewDistance;
         return newFight
             ? plan with { ContactPoint = board.FriendlyCentroid, ContactSeenAt = now }
             : plan with { ContactSeenAt = now };
@@ -153,8 +161,8 @@ public static class RvrChaseLeash
     /// <summary>
     /// The next chase clock: a new target starts a new clock; a runner that is moving, further out than the chaser and
     /// gaining on the anchor since the last sample is fleeing (the clock starts on the first such sample); one that has
-    /// not fled for <see cref="ResetMilliseconds"/> is not chased any more (the clock stops). Sampled at most every
-    /// <see cref="SampleMilliseconds"/>. Pure.
+    /// not fled for <see cref="ResetMilliseconds"/> is not chased any more (the clock stops), and neither is one not
+    /// sampled for that long (a gap starts a new chase). Sampled at most every <see cref="SampleMilliseconds"/>. Pure.
     /// </summary>
     public static RvrChaseClock Tick(RvrChaseClock clock, long targetKey, double botFromAnchor, double enemyFromAnchor,
         bool enemyMoving, long now)
@@ -163,6 +171,10 @@ public static class RvrChaseLeash
             clock = new RvrChaseClock(targetKey, 0, 0, 0, enemyFromAnchor);
         else if (now - clock.SampledAt < SampleMilliseconds)
             return clock;
+        else if (now - clock.SampledAt > ResetMilliseconds)
+            // Not sampled for a while (a retreat order, a spell out of combat): whatever ran before is over, so a flight
+            // seen now starts a new chase instead of counting the whole gap.
+            clock = clock with { Since = 0, LastFleeingAt = 0 };
         bool fleeing = clock.SampledAt > 0 && enemyMoving && Outbound(botFromAnchor, enemyFromAnchor) &&
                        enemyFromAnchor >= clock.LastEnemyFrom + MinimumGain;
         long since = clock.Since, lastFleeing = clock.LastFleeingAt;
@@ -179,8 +191,10 @@ public static class RvrChaseLeash
 
     /// <summary>
     /// Whether the chase ends, and why. Not while the chaser is hit or the runner is not outbound (it is coming back: a
-    /// fight, not a chase). Then: within <see cref="GuardReach"/> of an enemy keep (the chaser or the runner), past the
-    /// leash from the anchor, or longer than the time limit. <paramref name="botToEnemyKeep"/> and
+    /// fight, not a chase). Then: on a running chase (the clock started: the runner was seen fleeing) within
+    /// <see cref="GuardReach"/> of an enemy keep (the chaser or the runner); past the leash from the anchor; or a running
+    /// chase longer than the time limit. An enemy standing, or fighting in place, near an enemy keep or tower is never
+    /// a chase: bots near a tower keep their targets, and companions in a keep assault keep the wall defenders. <paramref name="botToEnemyKeep"/> and
     /// <paramref name="enemyToEnemyKeep"/> are the distances to the nearest enemy keep, tower or portal keep
     /// (<see cref="double.MaxValue"/>: none in the region). Pure.
     /// </summary>
@@ -189,14 +203,43 @@ public static class RvrChaseLeash
     {
         if (hit || !Outbound(botFromAnchor, enemyFromAnchor))
             return RvrChaseStop.None;
-        if (Math.Min(botToEnemyKeep, enemyToEnemyKeep) <= GuardReach)
+        bool chasing = chaseMilliseconds > 0;
+        if (chasing && Math.Min(botToEnemyKeep, enemyToEnemyKeep) <= GuardReach)
             return RvrChaseStop.Guards;
         if (botFromAnchor > leash)
             return RvrChaseStop.Leash;
-        if (chaseMilliseconds > 0 && chaseMilliseconds >= timeLimitMilliseconds)
+        if (chasing && chaseMilliseconds >= timeLimitMilliseconds)
             return RvrChaseStop.Time;
         return RvrChaseStop.None;
     }
+
+    /// <summary>
+    /// The flat distances from two points (the chaser <paramref name="a"/>, the runner <paramref name="b"/>) to the
+    /// nearest keep, tower or portal keep held by a realm other than <paramref name="own"/>; a keep of the own realm or
+    /// of no realm (unclaimed) is skipped. <see cref="double.MaxValue"/> when there is none. Pure.
+    /// </summary>
+    public static (double A, double B) NearestEnemyKeep(IEnumerable<(eRealm Realm, int X, int Y)> keeps, eRealm own,
+        float ax, float ay, float bx, float by)
+    {
+        double a = double.MaxValue, b = double.MaxValue;
+        if (keeps == null)
+            return (a, b);
+        foreach ((eRealm realm, int x, int y) in keeps)
+        {
+            if (realm == eRealm.None || realm == own)
+                continue;
+            a = Math.Min(a, Distance(new Vector3(x, y, 0), ax, ay));
+            b = Math.Min(b, Distance(new Vector3(x, y, 0), bx, by));
+        }
+        return (a, b);
+    }
+
+    /// <summary>
+    /// A companion never gives up as a chase: an enemy hitting the bot (or its pet), the player's own target, a target
+    /// the player ordered, or an enemy hitting someone of the player's group. Pure.
+    /// </summary>
+    public static bool CompanionNeverDrops(bool hitsUs, bool playersTarget, bool ordered, bool hittingGroup) =>
+        hitsUs || playersTarget || ordered || hittingGroup;
 
     /// <summary>The log word for a stop (the RVR_CHASE row's <c>why=</c>). Pure.</summary>
     public static string Word(RvrChaseStop stop) => stop switch

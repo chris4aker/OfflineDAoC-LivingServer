@@ -672,7 +672,7 @@ namespace DOL.UnitTests
         }
 
         [Test]
-        public void A_chase_stops_at_once_within_an_enemy_keeps_guards()
+        public void A_running_chase_stops_at_once_within_an_enemy_keeps_guards()
         {
             int reach = RvrChaseLeash.GuardReach;
             Assert.Multiple(() =>
@@ -680,7 +680,7 @@ namespace DOL.UnitTests
                 Assert.That(reach, Is.EqualTo(2_500));
                 Assert.That(RvrChaseLeash.Decide(500, 800, 2_000, false, 1_000, 15_000, botToEnemyKeep: 9_000, enemyToEnemyKeep: reach - 100),
                     Is.EqualTo(RvrChaseStop.Guards), "the runner reached its guards");
-                Assert.That(RvrChaseLeash.Decide(500, 800, 2_000, false, 0, 15_000, botToEnemyKeep: reach, enemyToEnemyKeep: 9_000),
+                Assert.That(RvrChaseLeash.Decide(500, 800, 2_000, false, 500, 15_000, botToEnemyKeep: reach, enemyToEnemyKeep: 9_000),
                     Is.EqualTo(RvrChaseStop.Guards), "the chaser is in guard reach");
                 Assert.That(RvrChaseLeash.Decide(500, 800, 2_000, false, 1_000, 15_000, reach + 100, reach + 100), Is.EqualTo(RvrChaseStop.None),
                     "outside guard reach, inside the leash and the time");
@@ -688,6 +688,122 @@ namespace DOL.UnitTests
                     "a bot that is hit fights back, guards or not");
                 Assert.That(RvrChaseLeash.Decide(800, 500, 2_000, false, 1_000, 15_000, 100, 100), Is.EqualTo(RvrChaseStop.None),
                     "the enemy is coming back: a fight at the keep, not a chase");
+                Assert.That(RvrChaseLeash.Decide(500, 800, 2_000, false, 0, 15_000, 100, 100), Is.EqualTo(RvrChaseStop.None),
+                    "no chase running (the clock never started): no guard stop");
+            });
+        }
+
+        /// <summary>
+        /// Review of #931: an enemy that stands (a healer behind its group, a buffer, a group that has not picked a target)
+        /// near an enemy tower is a fight, not a chase. A gamebot keeps it as its target, however many thinks pass.
+        /// </summary>
+        [Test]
+        public void Gamebots_near_an_enemy_tower_keep_their_normal_targets()
+        {
+            var clock = default(RvrChaseClock);
+            RvrChaseStop worst = RvrChaseStop.None;
+            for (long t = 0; t <= 30_000; t += 250)
+            {
+                // The bot 600 from its healers, the enemy healer 900 out and standing; the tower 1,200 from both.
+                clock = RvrChaseLeash.Tick(clock, 5, 600, 900, enemyMoving: false, T0 + t);
+                RvrChaseStop stop = RvrChaseLeash.Decide(600, 900, 2_000, false, clock.ChaseMilliseconds(T0 + t), 10_000, 1_200, 1_200);
+                if (stop != RvrChaseStop.None)
+                    worst = stop;
+            }
+            Assert.That(worst, Is.EqualTo(RvrChaseStop.None));
+        }
+
+        /// <summary>
+        /// Review of #931: in a player's tower or keep assault, enemy gamebot defenders on the walls stand, or step along
+        /// the wall without gaining on the group's anchor. Companions keep them (the companion gate runs the same Tick and
+        /// Decide: UT_RvrChaseLeash533); only one that runs off is a chase.
+        /// </summary>
+        [Test]
+        public void Companions_in_a_keep_assault_keep_the_wall_defenders()
+        {
+            var clock = default(RvrChaseClock);
+            RvrChaseStop worst = RvrChaseStop.None;
+            long limit = CompanionRvrEngage.CompanionChaseLimitMilliseconds;
+            int leash = CompanionRvrEngage.Leash(false);
+            for (long t = 0; t <= 30_000; t += 250)
+            {
+                // The defender on the wall 200 from the keep, 1,100 from the player; it strafes along the wall (moving, the
+                // distance to the anchor wobbles by a few units without a gain).
+                double defenderFrom = 1_100 + (t / 500 % 2) * 5;
+                clock = RvrChaseLeash.Tick(clock, 9, 700, defenderFrom, enemyMoving: true, T0 + t);
+                RvrChaseStop stop = RvrChaseLeash.Decide(700, defenderFrom, leash, false, clock.ChaseMilliseconds(T0 + t), limit, 600, 200);
+                if (stop != RvrChaseStop.None)
+                    worst = stop;
+            }
+            Assert.That(worst, Is.EqualTo(RvrChaseStop.None), "a wall defender is a fight, not a chase");
+            // The same defender running off from the wall is a chase, and its guards end it at once.
+            clock = RvrChaseLeash.Tick(default, 9, 700, 1_100, true, T0);
+            clock = RvrChaseLeash.Tick(clock, 9, 700, 1_300, true, T0 + 500);
+            Assert.That(RvrChaseLeash.Decide(700, 1_300, leash, false, clock.ChaseMilliseconds(T0 + 750), limit, 600, 200),
+                Is.EqualTo(RvrChaseStop.Guards));
+        }
+
+        [Test]
+        public void A_gap_in_the_samples_starts_a_new_chase()
+        {
+            var clock = RvrChaseLeash.Tick(default, 1, 100, 500, true, T0);
+            clock = RvrChaseLeash.Tick(clock, 1, 100, 600, true, T0 + 500);
+            Assert.That(clock.Since, Is.EqualTo(T0 + 500));
+            // No sample for 8 s (a retreat order, out of combat), then the runner is seen fleeing again.
+            clock = RvrChaseLeash.Tick(clock, 1, 100, 700, true, T0 + 8_500);
+            Assert.Multiple(() =>
+            {
+                Assert.That(clock.Since, Is.EqualTo(T0 + 8_500), "the chase starts at the new sample, not before the gap");
+                Assert.That(clock.ChaseMilliseconds(T0 + 8_500), Is.Zero);
+                Assert.That(RvrChaseLeash.Decide(100, 700, 2_000, false, clock.ChaseMilliseconds(T0 + 8_500), 10_000),
+                    Is.EqualTo(RvrChaseStop.None), "no instant time stop after a gap");
+            });
+        }
+
+        /// <summary>Review of #931: the planner step keeps the contact point through the fight (fails if PlanChaseAnchor is removed).</summary>
+        [Test]
+        public void The_planner_sets_the_contact_point_and_keeps_it_through_the_fight()
+        {
+            List<RvrCombatant> fighters = Eight().Where(m => m.Role != RvrRole.Healer).ToList();
+            RvrFightBoard first = Board(fighters, Enemies(1, contact: true));
+            RvrFightPlan plan1 = RvrFightPlanner.Next(RvrFightPlan.None, first, RvrGroupState.Empty, RvrTacticsSwitches.AllOn, T0);
+            List<RvrCombatant> ran = fighters.Select(m => m with { X = m.X + 1_800 }).ToList();
+            RvrFightBoard second = Board(ran, Enemies(1, x: 2_400, contact: true), T0 + 5_000);
+            RvrFightPlan plan2 = RvrFightPlanner.Next(plan1, second, RvrGroupState.Empty, RvrTacticsSwitches.AllOn, T0 + 5_000);
+            Assert.Multiple(() =>
+            {
+                Assert.That(plan1.ContactPoint, Is.EqualTo(first.FriendlyCentroid), "set on the first board in contact");
+                Assert.That(plan2.ContactPoint, Is.EqualTo(first.FriendlyCentroid), "kept on the next board of the fight");
+                Assert.That(RvrChaseLeash.Anchor(second with { Plan = plan2 }, null).Kind, Is.EqualTo(RvrChaseAnchorKind.Contact));
+                // A quiet gap longer than a fight's, or a group that moved on past ContactRenewDistance, renews the point.
+                RvrFightPlan later = RvrFightPlanner.Next(plan2, second, RvrGroupState.Empty, RvrTacticsSwitches.AllOn,
+                    T0 + 5_000 + RvrAssist.NewFightGapMilliseconds + 1);
+                Assert.That(later.ContactPoint, Is.EqualTo(second.FriendlyCentroid), "a new fight after a quiet gap");
+                List<RvrCombatant> movedOn = fighters.Select(m => m with { X = m.X + RvrChaseLeash.ContactRenewDistance + 500 }).ToList();
+                RvrFightBoard elsewhere = Board(movedOn, Enemies(1, x: RvrChaseLeash.ContactRenewDistance + 1_500, contact: true), T0 + 8_000);
+                RvrFightPlan renewed = RvrFightPlanner.Next(plan2, elsewhere, RvrGroupState.Empty, RvrTacticsSwitches.AllOn, T0 + 8_000);
+                Assert.That(renewed.ContactPoint, Is.EqualTo(elsewhere.FriendlyCentroid), "the fight moved on: the point follows");
+            });
+        }
+
+        [Test]
+        public void Only_keeps_of_another_realm_count_as_enemy_guards()
+        {
+            var keeps = new List<(eRealm, int, int)>
+            {
+                (eRealm.Albion, 100, 0),   // own realm: no guards against us
+                (eRealm.None, 200, 0),     // unclaimed
+                (eRealm.Midgard, 3_000, 0),
+                (eRealm.Hibernia, 0, 4_000),
+            };
+            var (bot, runner) = RvrChaseLeash.NearestEnemyKeep(keeps, eRealm.Albion, 0, 0, 3_000, 500);
+            Assert.Multiple(() =>
+            {
+                Assert.That(bot, Is.EqualTo(3_000).Within(0.5), "the nearest enemy keep, not the own or unclaimed one");
+                Assert.That(runner, Is.EqualTo(500).Within(0.5));
+                Assert.That(RvrChaseLeash.NearestEnemyKeep([(eRealm.Albion, 0, 0)], eRealm.Albion, 0, 0, 0, 0),
+                    Is.EqualTo((double.MaxValue, double.MaxValue)), "no enemy keep in the region");
+                Assert.That(RvrChaseLeash.NearestEnemyKeep(null, eRealm.Albion, 0, 0, 0, 0), Is.EqualTo((double.MaxValue, double.MaxValue)));
             });
         }
 

@@ -299,21 +299,33 @@ namespace DOL.GS
                 // not restart it.
                 if (!ReferenceEquals(bot.TargetObject, target))
                     return RvrChaseStop.None;
-                var (anchor, _) = CompanionAnchor(leader, bot);
+                var (anchor, anchorKind) = CompanionAnchor(leader, bot);
                 double botFrom = RvrChaseLeash.Distance(anchor, bot.X, bot.Y);
                 double targetFrom = RvrChaseLeash.Distance(anchor, target.X, target.Y);
                 chase.Clock = RvrChaseLeash.Tick(chase.Clock, RvrPartyKey.TargetKey(target), botFrom, targetFrom, target.IsMoving, now);
                 if (!RvrChaseLeash.Outbound(botFrom, targetFrom))
                     return RvrChaseStop.None;
-                stop = RvrChaseLeash.Decide(botFrom, targetFrom, Leash(CompanionEngagementMode.PlayerDefensive(leader)),
-                    false, chase.Clock.ChaseMilliseconds(now), CompanionChaseLimitMilliseconds,
-                    BotBrain.NearestEnemyKeep(bot, bot.X, bot.Y), BotBrain.NearestEnemyKeep(bot, target.X, target.Y));
+                long chased = chase.Clock.ChaseMilliseconds(now);
+                int leash = Leash(CompanionEngagementMode.PlayerDefensive(leader));
+                // The keep lookup only on a running chase: a wall defender standing and fighting is no chase.
+                (double botToKeep, double targetToKeep) = chased > 0
+                    ? BotBrain.NearestEnemyKeeps(bot, bot.X, bot.Y, target.X, target.Y)
+                    : (double.MaxValue, double.MaxValue);
+                stop = RvrChaseLeash.Decide(botFrom, targetFrom, leash, false, chased, CompanionChaseLimitMilliseconds,
+                    botToKeep, targetToKeep);
                 if (stop == RvrChaseStop.None || Exempt(bot, actor, leader, target))
                     return RvrChaseStop.None;
                 chase.GaveUp = target;
                 chase.GaveUpUntil = now + BotBrain.RvrChaseGiveUpMilliseconds;
                 chase.Why = stop;
                 chase.Clock = default;
+                // One row per give-up: a bot gives a target up at most once per RvrChaseGiveUpMilliseconds.
+                if (Log.IsInfoEnabled)
+                    Log.Info($"RVR_CHASE who=companion group=\"{leader.Name}\" bot=\"{bot.Name}\" target=\"{target.Name}\" " +
+                             $"why={RvrChaseLeash.Word(stop)} anchor={RvrChaseLeash.Word(anchorKind)} " +
+                             $"fromGroup={(int)botFrom} targetFromGroup={(int)targetFrom} leash={leash} " +
+                             $"chaseS={chased / 1000.0:0.0} limitS={CompanionChaseLimitMilliseconds / 1000.0:0.0} " +
+                             $"keep={(int)Math.Min(Math.Min(botToKeep, targetToKeep), int.MaxValue)} boldness=0.00 skill=Average");
             }
             // The group lets its pick go too, so the next look does not send the bot straight back after it.
             if (Parties.TryGetValue(leader, out Party party))
@@ -329,10 +341,12 @@ namespace DOL.GS
         /// <summary>A companion's chase time limit: an Average gamebot's, not bold.</summary>
         public static long CompanionChaseLimitMilliseconds => RvrChaseLeash.TimeLimitMilliseconds(RvrSkillTier.Average, 0);
 
-        /// <summary>The player's target, or a foe hitting the group: never given up as a chase.</summary>
+        /// <summary>Never given up as a chase (<see cref="RvrChaseLeash.CompanionNeverDrops"/>).</summary>
         private static bool Exempt(GameBot bot, GameLiving actor, GamePlayer leader, GameLiving target) =>
-            HitsUs(bot, actor, target) || PlayerLedPullCoordinator.FindLeaderTarget(leader) == target ||
-            PlayerGroupOrders.Ordered(leader, target) || HittingGroup(leader, target);
+            RvrChaseLeash.CompanionNeverDrops(hitsUs: HitsUs(bot, actor, target),
+                playersTarget: PlayerLedPullCoordinator.FindLeaderTarget(leader) == target,
+                ordered: PlayerGroupOrders.Ordered(leader, target),
+                hittingGroup: HittingGroup(leader, target));
 
         /// <summary>
         /// A companion's chase anchor: the centre of the living healers of the player's group near him (the chaser left

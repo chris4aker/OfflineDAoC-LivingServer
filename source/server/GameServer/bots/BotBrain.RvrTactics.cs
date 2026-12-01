@@ -575,12 +575,11 @@ namespace DOL.AI.Brain
             double targetFrom = RvrChaseLeash.Distance(anchor, target.X, target.Y);
             _rvrChaseClock = RvrChaseLeash.Tick(_rvrChaseClock, RvrPartyKey.TargetKey(target), botFrom, targetFrom, target.IsMoving, now);
             long chased = _rvrChaseClock.ChaseMilliseconds(now);
-            // The keep lookup only for a runner that is outbound: a fight at a keep's foot is not a chase.
+            // The keep lookup only for a running chase: a fight at a keep's foot is not a chase.
             double botToKeep = double.MaxValue, targetToKeep = double.MaxValue;
-            if (RvrChaseLeash.Outbound(botFrom, targetFrom))
+            if (chased > 0 && RvrChaseLeash.Outbound(botFrom, targetFrom))
             {
-                botToKeep = NearestEnemyKeep(bot, bot.X, bot.Y);
-                targetToKeep = NearestEnemyKeep(bot, target.X, target.Y);
+                (botToKeep, targetToKeep) = NearestEnemyKeeps(bot, bot.X, bot.Y, target.X, target.Y);
             }
             RvrChaseStop stop = RvrChaseLeash.Decide(botFrom, targetFrom, leash, false, chased, limit, botToKeep, targetToKeep);
             if (stop == RvrChaseStop.None)
@@ -596,7 +595,7 @@ namespace DOL.AI.Brain
             if (now - _rvrStanceChaseLogAt >= RvrChaseGiveUpMilliseconds && log.IsInfoEnabled)
             {
                 _rvrStanceChaseLogAt = now;
-                log.Info($"RVR_CHASE group={RvrEngagementRuntime.GroupName(bot)} bot=\"{bot.Name}\" target=\"{target.Name}\" " +
+                log.Info($"RVR_CHASE who=gamebot group={RvrEngagementRuntime.GroupName(bot)} bot=\"{bot.Name}\" target=\"{target.Name}\" " +
                          $"why={RvrChaseLeash.Word(stop)} anchor={RvrChaseLeash.Word(anchorKind)} " +
                          $"fromGroup={(int)botFrom} targetFromGroup={(int)targetFrom} leash={leash} " +
                          $"chaseS={chased / 1000.0:0.0} limitS={limit / 1000.0:0.0} " +
@@ -608,33 +607,21 @@ namespace DOL.AI.Brain
         private RvrChaseClock _rvrChaseClock;
 
         /// <summary>
-        /// The flat distance from (<paramref name="x"/>, <paramref name="y"/>) to the nearest keep, tower or portal keep of
-        /// <paramref name="bot"/>'s region held by another realm (its guards); <see cref="double.MaxValue"/> when none.
+        /// The flat distances from the chaser (<paramref name="ax"/>, <paramref name="ay"/>) and the runner
+        /// (<paramref name="bx"/>, <paramref name="by"/>) to the nearest keep, tower or portal keep of
+        /// <paramref name="bot"/>'s region held by another realm (its guards), in one lookup
+        /// (<see cref="RvrChaseLeash.NearestEnemyKeep"/>); <see cref="double.MaxValue"/> when none, or with no server (a
+        /// test world).
         /// </summary>
-        internal static double NearestEnemyKeep(GameLiving bot, int x, int y)
+        internal static (double Bot, double Target) NearestEnemyKeeps(GameLiving bot, int ax, int ay, int bx, int by)
         {
-            double best = double.MaxValue;
-            System.Collections.Generic.ICollection<DOL.GS.Keeps.AbstractGameKeep> keeps;
-            try
-            {
-                keeps = GameServer.KeepManager?.GetKeepsOfRegion(bot.CurrentRegionID);
-            }
-            catch (Exception)
-            {
-                return best; // no keep manager (a test world without a server): no guards to stop at
-            }
+            if (GameServer.Instance == null)
+                return (double.MaxValue, double.MaxValue);
+            var keeps = GameServer.KeepManager?.GetKeepsOfRegion(bot.CurrentRegionID);
             if (keeps == null)
-                return best;
-            foreach (DOL.GS.Keeps.AbstractGameKeep keep in keeps)
-            {
-                if (keep == null || keep.Realm == eRealm.None || keep.Realm == bot.Realm)
-                    continue;
-                double dx = keep.X - x, dy = keep.Y - y;
-                double distance = Math.Sqrt(dx * dx + dy * dy);
-                if (distance < best)
-                    best = distance;
-            }
-            return best;
+                return (double.MaxValue, double.MaxValue);
+            return RvrChaseLeash.NearestEnemyKeep(keeps.Where(keep => keep != null).Select(keep => (keep.Realm, keep.X, keep.Y)),
+                bot.Realm, ax, ay, bx, by);
         }
 
         #endregion
