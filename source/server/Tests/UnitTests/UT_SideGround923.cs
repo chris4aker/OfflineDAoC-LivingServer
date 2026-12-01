@@ -16,7 +16,9 @@ namespace DOL.UnitTests;
 ///   listed or named in <see cref="AutonomousZoneSideGround.NotListed"/> with its reason, and every not-listed area is in the
 ///   seam file (a new mesh build renumbers the areas: this fails, and the sweep is run again);
 /// - trips between main-ground points of all fourteen zones, and from the approach ground the sweep left off (the three camps
-///   on 200:6081, the Darkness Falls entrance's floor), never step onto listed side ground.
+///   on 200:6081, the Darkness Falls entrance's floor), never step onto listed side ground;
+/// - the runtime's ground read (listed crossings, else the nearest road anchor) puts some world rows on main ground onto
+///   listed side ground (Druim Ligen's guards and trainers, camp mobs); a bot standing there is never moved (it walks).
 /// That every listed area (the 8 of #845 and the 20 of #923) is valid on the set and gets a way off from the first, middle and
 /// last crossing of each of its borders is UT_SideGround845's (it reads the whole list).
 /// </summary>
@@ -113,6 +115,101 @@ public class UT_SideGround923
                 Assert.That(nonMain, Does.Contain(area), $"{area.Zone}:{area.Area} (listed) is non-main ground of the seam file");
         });
         Assert.That(_active.Values.Sum(list => list.Length), Is.EqualTo(AutonomousZoneSideGround.Listed.Length), "every entry is on");
+    }
+
+    /// <summary>The Druim Ligen rows (Hibernia's border keep) that the road-anchor read puts on the Connacht east rim
+    /// (207:69404) and the Cruachan Gorge east rim (211:63772), while their navmesh area (navcomp) is main ground (#948's
+    /// review). They must be among the rows checked below.</summary>
+    private static readonly (string Name, Vector3 At)[] DruimLigen =
+    [
+        ("Keep Sentinel", new(334892, 419822, 5696)),
+        ("Keep Sentinel", new(335545, 420531, 5696)),
+        ("Sentinel", new(335039, 419701, 5696)),
+        ("Goulc'hen", new(334809, 421006, 5864)),
+        ("Master Ranger", new(335674, 420366, 5696)),
+        ("Master Ranger", new(335737, 420535, 5696)),
+        ("Master Eldritch", new(335123, 416126, 6672)),
+    ];
+
+    /// <summary>
+    /// A spawn that hangs in the air over the rim: its floor straight below is listed side ground by navmesh area (navcomp:
+    /// the melancholic fairy at 309046,744162,7610 is 519 above 204:73072, the Lough Gur south rim). A bot on that floor is
+    /// on the rim, and its move to main ground is right.
+    /// </summary>
+    private static readonly Vector3[] OverTheRim = [new(309046, 744162, 7610)];
+
+    /// <summary>The floor a bot stands on at a spawn: the spawn's floor, else the floor straight below it (flying spawns).</summary>
+    private static bool StandingFloor(IPathfindingMgr nav, Zone zone, Vector3 at, out Vector3 floor)
+    {
+        if (AutonomousNavigationSurface.TryFloor(nav, zone, at, out floor)) return true;
+        Vector3? below = nav.GetClosestPoint(zone, at with { Z = at.Z - 512 }, 2, 2, 520, nav.DefaultFilters);
+        floor = below ?? at;
+        return below.HasValue && below.Value.Z <= at.Z + 8 &&
+            Vector2.DistanceSquared(new(at.X, at.Y), new(below.Value.X, below.Value.Y)) <= 16;
+    }
+
+    /// <summary>
+    /// The runtime reads a bot's ground from listed crossings, else from its nearest road anchor, not from the navmesh area.
+    /// No world row stands on listed side ground (the sweep, by navmesh area), so a bot on the floor of a Mob, ZonePoint
+    /// target or BindPoint row of region 200 that reads as listed side ground is on main ground and must never be moved:
+    /// the escape finds that it walks to the main-ground floor. The only exception is a spawn hanging over the rim
+    /// (<see cref="OverTheRim"/>), whose floor is the rim itself: it is moved, onto main ground.
+    /// </summary>
+    [Test]
+    public void WorldRowsReadAsSideGroundAreNeverMoved()
+    {
+        IPathfindingMgr nav = PathfindingProvider.LocalPathfindingMgr;
+        var rows = new List<(string Name, Vector3 At)>();
+        void Read(string sql)
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = sql;
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+                rows.Add((r.GetValue(0).ToString(),
+                    new(Convert.ToSingle(r.GetValue(1)), Convert.ToSingle(r.GetValue(2)), Convert.ToSingle(r.GetValue(3)))));
+        }
+        Read("SELECT Name, X, Y, Z FROM Mob WHERE Region = 200");
+        Read("SELECT 'ZonePoint ' || Id, TargetX, TargetY, TargetZ FROM ZonePoint WHERE TargetRegion = 200");
+        Read("SELECT 'BindPoint', X, Y, Z FROM BindPoint WHERE Region = 200");
+        var checkedRows = new List<Vector3>();
+        int noFloor = 0;
+        Assert.Multiple(() =>
+        {
+            foreach (var (name, at) in rows)
+            {
+                Zone zone = ZoneAt(at);
+                if (zone == null) continue;
+                if (!StandingFloor(nav, zone, at, out Vector3 floor))
+                {
+                    if (AutonomousZoneSideGround.At(_active, RegionId, zone, at) != null)
+                    {
+                        noFloor++;
+                        TestContext.Out.WriteLine($"SIDE923 row {name} at={at}: no floor below, reads as side ground; not a bot's spot");
+                    }
+                    continue;
+                }
+                var side = AutonomousZoneSideGround.At(_active, RegionId, zone, floor);
+                if (side == null) continue;
+                checkedRows.Add(at);
+                bool moved = AutonomousZoneSideGround.TryEscapeFloor(_active, nav, RegionId, zone, floor, null, null,
+                    out Vector3 escape, out _);
+                TestContext.Out.WriteLine($"SIDE923 row {name} at={at} floor={floor} reads={side?.Name} ({side?.Area}) moved={moved} to={escape}");
+                if (OverTheRim.Contains(at))
+                {
+                    Assert.That(moved, Is.True, $"{name} at {at}: its floor is the rim; it is moved");
+                    Assert.That(AutonomousZoneRoads.AreaAt(zone, escape), Is.EqualTo(AutonomousZoneSeams.MainArea(RegionId, zone.ID)),
+                        $"{name}: onto main ground");
+                    continue;
+                }
+                Assert.That(moved, Is.False, $"{name} at {at} (floor {floor}) reads as {side?.Name} ({side?.Area}) and would be moved to {escape}");
+            }
+            foreach (var (name, at) in DruimLigen)
+                Assert.That(checkedRows, Does.Contain(at), $"{name} at {at} (Druim Ligen) reads as side ground and is checked");
+            foreach (Vector3 at in OverTheRim)
+                Assert.That(checkedRows, Does.Contain(at), $"{at} is checked");
+        });
+        TestContext.Out.WriteLine($"SIDE923 rows={rows.Count} readAsSide={checkedRows.Count} noFloor={noFloor}");
     }
 
     [Test]

@@ -19,11 +19,15 @@ For every walkable area of the region that the seam file lists on a crossing and
 - coordinate triples in the game code and data on it (--code; each a lead to read, not a verdict);
 - its road anchors and the witness: the anchor nearest the anchors' middle (AutonomousZoneSideGround names one road
   anchor per entry; AutonomousZoneRoads.AreaAt reads an anchor as its own area);
-- its listed crossings per border: the first, middle and last (the samples UT_SideGround923 tests).
+- its listed crossings per border: the first, middle and last (the samples UT_SideGround845.EveryListedAreaGetsAWayOff
+  tests on every listed area).
 
 The verdict "side" needs: not main ground, no world row and no code post on it, a witness, and no more than
---max-main-links crossings straight to main ground. The trips check (no main-ground itinerary step onto it) is the
-navmesh job's (UT_SideGround923.MainGroundTripsNeverStepOntoSideGround) and seam_route_sim.py's.
+--max-main-links listed crossings (from that area's side) straight to main ground. Code posts:
+AutonomousZoneSideGround.cs itself (the list and its witnesses) is skipped, and the known posts in KNOWN_POSTS (repairs
+and avoidance of this ground, not destinations) are reported as notes that don't change the verdict. The trips check
+(no main-ground itinerary step onto it) is the navmesh job's (UT_SideGround923.MainGroundAndApproachTripsNeverStepOntoSideGround)
+and seam_route_sim.py's.
 """
 import argparse, json, math, os, re, sqlite3, sys
 from collections import Counter, defaultdict
@@ -110,22 +114,40 @@ def world_points(db, region):
     return out
 
 
+# Code posts that are not destinations: (file path suffix, reason). Reported as notes; they don't change the verdict.
+KNOWN_POSTS = [
+    ('bots/autonomous/AutonomousRouteHotspotRepair.cs', "#845: the September edge-167 source repair (no longer resolves, #838)"),
+    ('bots/autonomous/AutonomousZoneItinerary.cs', "#845: TryNextStepCore's 201/202>203 staging, which keeps trips off the Connacht rim"),
+]
+SKIPPED_FILES = ('AutonomousZoneSideGround.cs',)   # the list itself: each entry's witness stands on its own area
+
 TRIPLE = re.compile(r'(?<![\d.])(\d{5,6})(?:\.\d+)?f?\s*,\s*(\d{5,6})(?:\.\d+)?f?\s*,\s*(-?\d{2,5})(?:\.\d+)?f?(?![\d.])')
+# Keyed JSON objects ({"x": 1, "y": 2, "z": 3}) and C# assignments (X = 1; Y = 2; Z = 3 or X = 1, Y = 2, Z = 3).
+KEYED = re.compile(r'"x"\s*:\s*(-?\d{5,6})(?:\.\d+)?\s*,\s*"y"\s*:\s*(-?\d{5,6})(?:\.\d+)?\s*,\s*"z"\s*:\s*(-?\d{2,5})', re.I)
+ASSIGNED = re.compile(r'\bX\s*=\s*(\d{5,6})(?:\.\d+)?f?\s*[;,]\s*Y\s*=\s*(\d{5,6})(?:\.\d+)?f?\s*[;,]\s*Z\s*=\s*(-?\d{2,5})')
 
 
 def code_points(root):
     for dirpath, _, files in os.walk(root):
         for name in files:
-            if not name.endswith(('.cs', '.json')):
+            if not name.endswith(('.cs', '.json')) or name in SKIPPED_FILES:
                 continue
             path = os.path.join(dirpath, name)
             try:
                 text = open(path, encoding='utf-8', errors='replace').read()
             except OSError:
                 continue
-            for m in TRIPLE.finditer(text):
-                line = text.count('\n', 0, m.start()) + 1
-                yield f'{os.path.relpath(path, root)}:{line}', float(m.group(1)), float(m.group(2)), float(m.group(3))
+            for pattern in (TRIPLE, KEYED, ASSIGNED):
+                for m in pattern.finditer(text):
+                    line = text.count('\n', 0, m.start()) + 1
+                    yield f'{os.path.relpath(path, root)}:{line}', float(m.group(1)), float(m.group(2)), float(m.group(3))
+
+
+def known_post(where):
+    for suffix, why in KNOWN_POSTS:
+        if where.split(':')[0].replace(os.sep, '/').endswith(suffix):
+            return why
+    return None
 
 
 class Meshes:
@@ -179,7 +201,7 @@ def sweep(set_dir, region, code_root, max_main_links):
     candidates = sorted(n for n in adj if not is_main(main, n))
     cand = set(candidates)
 
-    hits = defaultdict(list)
+    hits, notes = defaultdict(list), defaultdict(list)
     for kind, key, x, y, z in world_points(db, region):
         zone = zone_at(zones, x, y)
         if zone is None:
@@ -194,7 +216,8 @@ def sweep(set_dir, region, code_root, max_main_links):
                 continue
             a = meshes.area(zone, x, y, z, tolerance=160)
             if (zone, a) in cand:
-                hits[(zone, a)].append(dict(kind='code', key=where, x=x, y=y, z=z))
+                why = known_post(where)
+                (notes if why else hits)[(zone, a)].append(dict(kind='code', key=where, x=x, y=y, z=z, **({'why': why} if why else {})))
 
     anchors = defaultdict(list)
     for zid, zr in roads['zones'].items():
@@ -221,7 +244,7 @@ def sweep(set_dir, region, code_root, max_main_links):
         report['areas'].append(dict(
             area=f'{node[0]}:{node[1]}', zone=node[0], id=node[1], crossings=len(crossings[node]),
             neighbours={f'{m[0]}:{m[1]}': n for m, n in sorted(adj[node].items())}, main_links=main_links,
-            points=hits.get(node, []), anchors=len(anchors.get(node, [])), witness=w,
+            points=hits.get(node, []), notes=notes.get(node, []), anchors=len(anchors.get(node, [])), witness=w,
             samples=samples(crossings[node]), verdict='side' if not reasons else 'not listed', why=reasons))
     return report
 
@@ -231,9 +254,9 @@ def main():
     ap.add_argument('--set', required=True, help='an unpacked navmesh set (navmesh/, world/)')
     ap.add_argument('--region', type=int, default=200)
     ap.add_argument('--code', help='game code and data to scan for coordinate posts (source/server/GameServer)')
-    ap.add_argument('--max-main-links', type=int, default=2,
-                    help="an area with more crossings straight to main ground is approach ground, not a trap (#845's "
-                         "network links are single crossings: 2 listed samples)")
+    ap.add_argument('--max-main-links', type=int, default=1,
+                    help="an area with more listed crossings (from its side) straight to main ground is approach ground, "
+                         "not a trap (#845's network links are single crossings)")
     ap.add_argument('--out', help='write the JSON report here')
     a = ap.parse_args()
     report = sweep(a.set, a.region, a.code, a.max_main_links)
@@ -251,6 +274,8 @@ def main():
               f"{'; '.join(area['why'])}")
         for p in area['points'][:5]:
             print(f"      {p['kind']} {p['key']} at {p['x']:.0f},{p['y']:.0f},{p['z']:.0f}")
+        for p in area['notes']:
+            print(f"      note: {p['key']} at {p['x']:.0f},{p['y']:.0f},{p['z']:.0f} ({p['why']})")
 
 
 if __name__ == '__main__':
