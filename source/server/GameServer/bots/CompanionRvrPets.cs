@@ -170,7 +170,7 @@ namespace DOL.GS
             int fromPlayer = (int)leader.GetDistanceTo(owner);
             int bound = CompanionRvrEngage.Bound(defensive);
             if (fromPlayer > bound) return null;
-            bool mayGoFor = CompanionRvrEngage.MayGoFor(leader, owner);
+            bool mayGoFor = true; // MUTATION
             if (!mayGoFor) return null;
             ownerSeen = CompanionRvrEngage.Knows(leader, owner) || !owner.IsStealthed && BotSiegeRuntime.Visible(leader, owner);
             bool keep = !ownerSeen && !owner.IsStealthed && held?.Invoke(owner) == true;
