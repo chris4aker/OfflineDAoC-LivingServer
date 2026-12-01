@@ -10,7 +10,7 @@ rows marked **ships**, and removes the fields listed under *Dropped* (they could
 bot's, a guild's or an account's name, or free text). How a field is judged: `tools/grafana/privacy.py`;
 the reviewed exceptions: `tools/grafana/row-policy.json`.
 
-- Rows in code: **801**; pending (#625, not on main yet): **0**; shipped by the pipeline: **768**.
+- Rows in code: **802**; pending (#625, not on main yet): **0**; shipped by the pipeline: **769**.
 - *Frequency* is filled where the code or the policy states it; `-` means per event, not stated.
 - *Written in* names the files (search them for the marker); *Meaning* is the comment above the first writing site,
   cut to its first sentence.
@@ -571,6 +571,7 @@ the reviewed exceptions: `tools/grafana/row-policy.json`.
 | `REALM_EXPEDITION_REGROUP_REFUSED` | server.log | **ships** | `bots/autonomous/RealmRaidDungeonRoute.cs` | `by`, `destination`, `front`, `hold`, `musterBy`, `reason`, `region`, `target` | `target` | - | - |
 | `REALM_EXPEDITION_REGROUP_THREATENED` | server.log | **ships** | `bots/autonomous/RealmRaidDungeonRoute.cs` | `at`, `boss`, `distance`, `reason`, `region`, `regroup`, `target` | `target` | - | - |
 | `REALM_EXPEDITION_RESPAWNS_LEFT` | server.log | **ships** | `bots/autonomous/RealmRaidDungeonRoute.cs` | `at`, `candidates`, `keptRespawned`, `left`, `nearest`, `reason`, `region`, `walk` | `nearest` | - | - |
+| `REALM_EXPEDITION_RETURNERS_HELD` | server.log | **ships** | `bots/autonomous/RealmRaidDungeonRoute.cs` | `attempt`, `fromSpawn`, `held`, `muster`, `reason`, `region`, `returners`, `target`, `tether` | `target` | - | Returners start or stop waiting at the muster for the open attempt's boss (outside its tether), #850. |
 | `REALM_EXPEDITION_ROUTE_BLOCKED` | server.log | **ships** | `bots/autonomous/RealmRaidDungeonRoute.cs` | `at`, `front`, `nearest`, `reason`, `region`, `remaining` | `nearest` | - | - |
 | `REALM_EXPEDITION_ROUTE_GATE` | server.log | **ships** | `bots/autonomous/AutonomousRealmRaid.cs` | `event`, `into`, `living`, `past`, `reason`, `region` | - | - | - |
 | `REALM_EXPEDITION_ROUTE_GATE_EMPTY` | server.log | **ships** | `bots/autonomous/RealmRaidDungeonRoute.cs` | `gates`, `reason`, `region` | - | - | - |
@@ -625,7 +626,7 @@ the reviewed exceptions: `tools/grafana/row-policy.json`.
 | `REALM_RAID_PLAYTEST_START` | server.log | **ships** | `bots/autonomous/AutonomousRealmRaid.cs` | `event`, `focus`, `hub`, `required`, `reserved`, `size` | - | - | - |
 | `REALM_RAID_RELEASE_POST` | server.log | **ships** | `bots/autonomous/AutonomousRealmRaid.cs` | `at`, `bot`, `enemies`, `event`, `id`, `post`, `reason`, `region` | `bot` | - | The party post outside the frontier is today's release: |
 | `REALM_RAID_REPLACEMENT` | server.log | **ships** | `bots/autonomous/AutonomousBotGroupCoordinator.ForcedRaid.cs` | `bot`, `event`, `group`, `position`, `region`, `role`, `size` | `bot` | - | - |
-| `REALM_RAID_RETURN_GATHER` | server.log | **ships** | `bots/autonomous/AutonomousRealmRaid.cs` | `dragon`, `event`, `fallen`, `outside`, `waiting` | `event` | - | - |
+| `REALM_RAID_RETURN_GATHER` | server.log | **ships** | `bots/autonomous/AutonomousRealmRaid.cs` | `dragon`, `event`, `fallen`, `held`, `outside`, `waiting` | `event` | - | - |
 | `REALM_RAID_RETURN_NOT_HELD` | server.log | **ships** | `bots/autonomous/AutonomousRealmRaid.cs` | `backInFight`, `event`, `fallen`, `outside`, `reason`, `thrownFar` | - | - | - |
 | `REALM_RAID_RETURN_WAVE` | server.log | **ships** | `bots/autonomous/AutonomousRealmRaid.ReturnWalk.cs`<br>`bots/autonomous/AutonomousRealmRaid.cs` | `at`, `atStep`, `called`, `catching`, `closest`, `core`, `dragon`, `event`, `fallen`, `from`, `goal`, `health`, `helpers`, `helps`, `inside`, `joined`, `kills`, `kills_at_step`, `level`, `living`, `members`, `middle`, `minutes`, `monster`, `most`, `mustering`, `near`, `needed`, `of`, `outside`, `parties`, `reached`, `reason`, `respawned`, `sent`, `standing`, `step`, `step_at`, `steps`, `stuck_in_s`, `target`, `together`, `waited_s`, `waiting`, `waiting_s`, `walk`, `wave` | `event`, `goal`, `target` | - | Sweep 6d (G-5): in a fight too, not only while the raid musters. |
 | `REALM_RAID_SCHEDULED` | server.log | **ships** | `bots/autonomous/AutonomousRealmRaid.Call.cs`<br>`bots/autonomous/AutonomousRealmRaid.cs` | `after`, `event`, `forced`, `nextMinutes`, `online`, `realm`, `recruitCap`, `required` | - | - | - |
