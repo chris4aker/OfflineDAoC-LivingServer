@@ -200,7 +200,7 @@ public static class AutonomousPartyReplacement
     }
 
     /// <summary>The claim flags an ask must not carry over from the bot's own state when they are not true of the party.</summary>
-    public static List<string> AskWithoutFlags(IReadOnlyCollection<string> flags)
+    public static List<string> AskWithoutFlags(List<string> flags)
     {
         var without = new List<string>();
         foreach (string flag in new[] { "replacing", "last_seat", "asked_before", "long_session", "at_camp" })
