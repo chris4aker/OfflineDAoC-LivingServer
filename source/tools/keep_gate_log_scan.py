@@ -13,8 +13,8 @@ It counts, per keep:
 * RVR_KEEP_ROUTE_FAILED and RVR_KEEP_ROUTE_RESTART (keep travel): a keep route that found no way in (by target=);
 * a bot of another realm than the keep's gate-holder standing inside the keep while its gate is standing and shut. Only
   BG_STORM_TRACE carries all of that (the bot's spot at=, the lord's spot lordAt= and the gate it storms,
-  gate=<id>@x,y,z alive= state=); a stormer is counted "inside" when it stands nearer the lord than the gate does, by
-  more than 150 (the wall's depth). Other RvR rows carry no gate state, so they can't show it.
+  gate=<id>@x,y,z alive= state=); a stormer is counted "inside" when it stands past the gate toward the lord by more
+  than 150 (the wall's depth), within the keep's footprint along that axis (inside_shut_gate). Other RvR rows carry no gate state, so they can't show it.
 
 Without --world the keeps are named by what the rows carry (rvr-keep-N, the door id and region). With --world (a world
 database, opened read only) door ids and rvr-keep-N are named after their keep: a door belongs to the nearest keep of
@@ -49,6 +49,8 @@ TAGS = ("PATH_CLOSED_DOOR_HOLD", "RVR_KEEP_ROUTE_FAILED", "RVR_KEEP_ROUTE_RESTAR
 GATE_RE = re.compile(r"\bgate=(-?\d+)@(-?\d+),(-?\d+),(-?\d+) alive=(\w+) state=(\w+)")
 KEEP_ID_RE = re.compile(r"rvr-keep-(\d+)")
 WALL_DEPTH = 150.0
+INSIDE_HALF_WIDTH = 600.0
+INSIDE_BEYOND_LORD = 300.0
 KEEP_REACH = 2500
 EXAMPLES = 3
 LOG_GLOBS = ("server*.log*", "warn*.log*", "error*.log*")
@@ -164,17 +166,30 @@ class Keep:
 
 
 def inside_shut_gate(fields: dict, message: str) -> bool | None:
-    """A BG_STORM_TRACE sample: True when the bot stands inside the keep (nearer the lord than the gate by more than the
-    wall) while the gate it storms is standing and shut; None when the row carries no gate."""
+    """A BG_STORM_TRACE sample: True when the bot stands inside the keep while the gate it storms is standing and shut;
+    None when the row carries no gate.
+
+    "Inside" is measured along the gate-to-lord axis: past the gate by more than the wall's depth, no farther than the
+    lord plus INSIDE_BEYOND_LORD, and no farther off the axis than INSIDE_HALF_WIDTH. It is a sign to look at, not proof:
+    a wall that bends can still put an outside spot within the band. A plain "nearer the lord than the gate" counted bots walking round a battleground keep's
+    outside wall: those keeps' outer gates stand about 2,200 from the lord (rc.3: four rows at Dun Abermenai and Dun
+    Murdaigean, every one 1,689-4,089 from the gate at the gate's ground height)."""
     m = GATE_RE.search(message)
     at, lord = pcl.point(fields.get("at")), pcl.point(fields.get("lordAt"))
     if not m or at is None or lord is None:
         return None
     gate = (float(m.group(2)), float(m.group(3)))
     alive, state = m.group(5).lower() == "true", m.group(6)
-    gate_to_lord = math.hypot(gate[0] - lord[0], gate[1] - lord[1])
-    bot_to_lord = math.hypot(at[0] - lord[0], at[1] - lord[1])
-    return alive and state == "Closed" and bot_to_lord < gate_to_lord - WALL_DEPTH
+    if not alive or state != "Closed":
+        return False
+    ax, ay = lord[0] - gate[0], lord[1] - gate[1]
+    gate_to_lord = math.hypot(ax, ay)
+    if gate_to_lord <= WALL_DEPTH:
+        return False
+    bx, by = at[0] - gate[0], at[1] - gate[1]
+    along = (bx * ax + by * ay) / gate_to_lord
+    off_axis = abs(bx * ay - by * ax) / gate_to_lord
+    return WALL_DEPTH < along <= gate_to_lord + INSIDE_BEYOND_LORD and off_axis <= INSIDE_HALF_WIDTH
 
 
 def scan(paths: list[Path], world: World, year: int = 2026) -> tuple[dict[str, Keep], dict]:

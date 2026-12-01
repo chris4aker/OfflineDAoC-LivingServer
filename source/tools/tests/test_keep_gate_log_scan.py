@@ -106,6 +106,28 @@ class KeepGateLogScanTests(unittest.TestCase):
         storm = json.loads(text)["keeps"][0]
         self.assertEqual((storm["inside_while_gate_shut"], storm["storm_samples"]), (0, 3))
 
+    def test_a_stormer_round_the_outside_wall_is_not_inside(self):
+        # rc.3 (1226c04e6f56): the four rows the first scan counted as inside. Battleground outer gates stand about
+        # 2,200 from the lord, so "nearer the lord than the gate" took bots walking round the wall for intruders.
+        rows = [
+            ('Dun Abermenai', 'at=32184,39319,3724', 'lordAt=32880,37637,4937', 'gate=253000301@33849,39604,3737'),
+            ('Dun Abermenai', 'at=31326,36413,3322', 'lordAt=32880,37637,4937', 'gate=253000301@33849,39604,3737'),
+            ('Dun Abermenai', 'at=34170,37587,3722', 'lordAt=32880,37637,4937', 'gate=253000301@33849,39604,3737'),
+            ('Dun Murdaigean', 'at=33386,39942,3659', 'lordAt=33901,38869,4937', 'gate=251000302@32698,37833,3720'),
+        ]
+        lines = []
+        for minute, (keep, at, lord, gate) in enumerate(rows):
+            lines.append(line(minute, f'BG_STORM_TRACE bot=Szabys realm=Hibernia keep="{keep}" step=closed-gate wave=0s '
+                                      f'pending=False {at} toLord=2000 {lord} {gate} alive=True state=Closed '
+                                      f'toGate=2000 moving=True path=PathFound dest=1,2,3 inCombat=False target='))
+        lines.append(line(9, STORM_INSIDE))
+        log = self.write("server.log", lines)
+        _, text = self.run_tool(log, "--json")
+        inside = {k["keep"]: k["inside_while_gate_shut"] for k in json.loads(text)["keeps"]}
+        self.assertEqual(inside.get("Dun Abermenai"), 0)
+        self.assertEqual(inside.get("Dun Murdaigean"), 0)
+        self.assertEqual(inside.get("Thidranki Faste"), 1, "a stormer past the gate, near the lord, is still inside")
+
     def test_a_warning_in_server_and_warn_log_counts_once_and_rotations_are_read(self):
         rotated = self.write("server.log.2026-11-30.0", [line(0, FAILED_ROUTE, "WRN")])
         self.write("server.log", [line(1, RESTART, "WRN")])
