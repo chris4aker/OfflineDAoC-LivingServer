@@ -2148,6 +2148,8 @@ namespace DOL.GS
             GameRelic carriedRelic = bot.TempProperties.GetProperty<GameRelic>(GameRelic.PLAYER_CARRY_RELIC_WEAK);
             if (carriedRelic?.CurrentCarrier == bot)
                 return RelicCarrierTurn(bot, carriedRelic);
+            if (HandedRelicEscortTurn(bot))
+                return true;
             // Home defense first: a warband committed to an attack (mustering, marching or at the siege) re-plans when
             // its own realm's keep calls it home. The rally, march and siege paths below return before any re-plan, so
             // the check runs here (2026-10-20: Hlidskialf Faste fell with no Albion defense while Albion's army
@@ -2301,7 +2303,9 @@ namespace DOL.GS
                     {
                         bot.StopMovingOnPath();
                         bot.StopMoving();
-                        escorted.TryPickup(bot);
+                        // #862 1A: a real player of the realm beside a fresh drop gets the first 20 s at it.
+                        if (!RelicCourtesy.BotYieldsDroppedRelic(bot, escorted, GameLoop.GameLoopTime))
+                            escorted.TryPickup(bot);
                     }
                     else TravelRvrObjective(bot, _rvrDestination);
                     SetRvrStatus(bot, "Recovering dropped relic", escorted.Name, "Recovering the real dropped item for the realm");

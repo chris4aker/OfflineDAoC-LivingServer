@@ -37,10 +37,15 @@ namespace DOL.GS
         public GameRelicPad CurrentRelicPad { get; private set; }
         public GameLiving CurrentCarrier { get; private set; }
         private readonly object _custodyLock = new();
-        private static IGameInventory InventoryOf(GameLiving living) => (living as IGamePlayer)?.Inventory;
-        private static IPacketLib OutputOf(GameLiving living) => (living as IGamePlayer)?.Out;
+        // #862: a GamePlayer is not an IGamePlayer (only GameBot implements it), so reading only IGamePlayer here refused
+        // every real player's pickup as "not-a-player", silently, since 1.2: no player could ever lift a relic.
+        private static bool CanCarry(GameLiving living) => living is GamePlayer or IGamePlayer;
+        private static IGameInventory InventoryOf(GameLiving living) => living is GamePlayer player ? player.Inventory : (living as IGamePlayer)?.Inventory;
+        private static IPacketLib OutputOf(GameLiving living) => living is GamePlayer player ? player.Out : (living as IGamePlayer)?.Out;
         public bool IsMounted => CurrentRelicPad != null;
         public static int ReturnRelicInterval => Properties.RELIC_RETURN_TIME * 1000;
+        /// <summary>When the relic last fell to the ground (game loop time; 0 if it never has). #862 1A: bots yield it for 20 s.</summary>
+        public long DroppedAtTick => _timeRelicOnGround;
 
         public GameRelic() : base()
         {
@@ -96,10 +101,12 @@ namespace DOL.GS
                 log.Info($"RELIC_PICKUP_REFUSED relic=\"{Name}\" player={carrier.Name} realm={GlobalConstants.RealmToName(carrier.Realm)} carrierKind=player {where}");
         }
 
-        private bool PickupCore(GameLiving player, out string refusal)
+        /// <param name="handover">#862 2A: the relic was just handed over by its carrier beside the player (RelicCourtesy), who
+        /// stood within the handover reach of the carrier rather than the pickup reach of the relic.</param>
+        private bool PickupCore(GameLiving player, out string refusal, bool handover = false)
         {
             refusal = "not-a-player";
-            if (player is not IGamePlayer || InventoryOf(player) == null)
+            if (!CanCarry(player) || InventoryOf(player) == null)
                 return false;
 
             // A carried relic is out of the world. One that is in the world with a carrier still recorded is a broken
@@ -118,7 +125,7 @@ namespace DOL.GS
             if (ObjectState != eObjectState.Active)
                 return false;
 
-            if (!player.IsWithinRadius(this, WorldMgr.INTERACT_DISTANCE))
+            if (!handover && !player.IsWithinRadius(this, WorldMgr.INTERACT_DISTANCE))
             {
                 refusal = "too-far";
                 OutputOf(player)?.SendMessage($"{GetName(0, true)} is too far away.", eChatType.CT_System, eChatLoc.CL_SystemWindow);
@@ -258,6 +265,72 @@ namespace DOL.GS
             if (inventory != null)
                 lock (inventory.Lock)
                     inventory.RemoveItem(_item);
+        }
+
+        /// <summary>
+        /// #862 2A: the carrying bot hands the relic to a player of its realm who asked for it (right-click). The checks come
+        /// first, so a refused handover changes nothing; the relic then leaves the bot through the ordinary drop and reaches
+        /// the player through the ordinary pickup, so the player's own handlers and carrier timer run. The player is told
+        /// why a refusal happened.
+        /// </summary>
+        public bool HandOver(GameLiving from, GameLiving to, int reach, out string refusal)
+        {
+            bool given;
+            lock (_custodyLock)
+            {
+                refusal = HandOverRefusal(from, to, reach);
+                given = refusal == null;
+                if (given)
+                {
+                    Realm = eRealm.None;
+                    PlayerLoosesRelic(true);
+                    if (!PickupCore(to, out refusal, handover: true))
+                    {
+                        given = false;
+                        // The player's pickup said no after all: the bot takes the relic back, as it was.
+                        PickupCore(from, out _, handover: true);
+                    }
+                }
+            }
+            if (given)
+            {
+                if (log.IsInfoEnabled)
+                    log.Info($"RELIC_HANDOVER relic=\"{Name}\" bot={from.Name} player={to.Name} realm={GlobalConstants.RealmToName(to.Realm)} " +
+                        $"region={to.CurrentRegionID} x={to.X} y={to.Y} z={to.Z}");
+                return true;
+            }
+            if (from != null && to != null)
+            {
+                OutputOf(to)?.SendMessage(RelicCourtesy.RefusalText(refusal, from, this), eChatType.CT_System, eChatLoc.CL_SystemWindow);
+                if (log.IsInfoEnabled)
+                    log.Info($"RELIC_HANDOVER_REFUSED relic=\"{Name}\" bot={from.Name} player={to.Name} reason={refusal} " +
+                        $"distance={(int)to.GetDistanceTo(from)}");
+            }
+            return false;
+        }
+
+        /// <summary>Why the carrier can't hand the relic to this player now, or null when it can (#862 2A).</summary>
+        private string HandOverRefusal(GameLiving from, GameLiving to, int reach)
+        {
+            if (from == null || to == null || from == to || CurrentCarrier != from)
+                return "not-carrier";
+            if (!CanCarry(to) || InventoryOf(to) == null)
+                return "not-a-player";
+            if (!from.IsAlive)
+                return "carrier-dead";
+            if (to.Realm != from.Realm)
+                return "other-realm";
+            if (!to.IsAlive)
+                return "dead";
+            if (!to.IsWithinRadius(from, reach))
+                return "too-far";
+            if (to.TempProperties.GetProperty<GameRelic>(PLAYER_CARRY_RELIC_WEAK) != null)
+                return "carrying-another";
+            if (to.IsStealthed)
+                return "stealthed";
+            if (InventoryOf(to).FindFirstEmptySlot(eInventorySlot.FirstBackpack, eInventorySlot.LastBackpack) == eInventorySlot.Invalid)
+                return "backpack-full";
+            return null;
         }
 
         public bool RelicPadTakesOver(GameRelicPad pad, bool returning)

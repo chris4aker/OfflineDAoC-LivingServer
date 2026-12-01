@@ -76,9 +76,64 @@ public sealed class UT_RelicBotCustody
         public override int Z => RealZ;
     }
 
+    /// <summary>A packet lib that keeps the system messages sent to the player and does nothing else.</summary>
+    public class MessageLib : DispatchProxy
+    {
+        public readonly System.Collections.Generic.List<string> Messages = [];
+        protected override object Invoke(MethodInfo targetMethod, object[] args)
+        {
+            if (targetMethod.Name == "SendMessage" && args.Length > 0 && args[0] is string text)
+                Messages.Add(text);
+            return targetMethod.ReturnType.IsValueType && targetMethod.ReturnType != typeof(void)
+                ? Activator.CreateInstance(targetMethod.ReturnType) : null;
+        }
+    }
+
+    /// <summary>A real player (GamePlayer) with a bag, a client account and a packet lib that records messages.</summary>
+    private sealed class Asker : GamePlayer
+    {
+        private Asker() : base(null, null) { }
+        public GameClient Connection;
+        public IPacketLib Lib;
+        public bool Alive = true;
+        public override GameClient Client => Connection;
+        public override IPacketLib Out => Lib;
+        public override bool IsAlive => Alive;
+        public override bool IsStealthed => false;
+        public override eRealm Realm { get; set; }
+        public override IControlledBrain ControlledBrain { get; set; }
+        public System.Collections.Generic.List<string> Messages => ((MessageLib)(object)Lib).Messages;
+    }
+
+    private Asker NewPlayer(eRealm realm, int x)
+    {
+        var player = (Asker)RuntimeHelpers.GetUninitializedObject(typeof(Asker));
+        typeof(GameLiving).GetField("<TempProperties>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(player, new PropertyCollection());
+        foreach (string name in new[] { "_objectInRadiusCachesLock", "_objectsInRadiusCaches" })
+        {
+            var field = typeof(GameObject).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!;
+            field.SetValue(player, Activator.CreateInstance(field.FieldType));
+        }
+        player.Connection = (GameClient)RuntimeHelpers.GetUninitializedObject(typeof(GameClient));
+        player.Connection.Account = new DbAccount { Name = "test", PrivLevel = 1 };
+        player.Lib = DispatchProxy.Create<IPacketLib, MessageLib>();
+        player.Inventory = new BotInventory();
+        player.CurrentRegion = _region;
+        player.X = x; player.Y = 1000; player.Z = 100;
+        player.Realm = realm;
+        player.ObjectState = GameObject.eObjectState.Active;
+        _cleanup.Add(player);
+        return player;
+    }
+
     [SetUp]
     public void SetUp()
     {
+        RelicCourtesy.ResetForTests();
+        _said.Clear();
+        _previousSpeak = RelicCourtesy.Speak;
+        RelicCourtesy.Speak = (bot, line) => _said.Add(line);
         RvrEventTestState.Clear();
         _previousServer = GameServer.Instance;
         _previousLanguage = DOL.GS.ServerProperties.Properties.SERV_LANGUAGE;
@@ -92,9 +147,14 @@ public sealed class UT_RelicBotCustody
         _region = new Region(new RegionData { Id = 100, Name = "Relic custody test", Description = "Relic custody test", Mobs = [] });
     }
 
+    private readonly System.Collections.Generic.List<string> _said = [];
+    private Action<GameBot, string> _previousSpeak;
+
     [TearDown]
     public void TearDown()
     {
+        RelicCourtesy.Speak = _previousSpeak;
+        RelicCourtesy.ResetForTests();
         foreach (GameObject o in _cleanup)
         {
             if (o is Relic relic) relic.StopTimers();
@@ -303,5 +363,154 @@ public sealed class UT_RelicBotCustody
             Assert.That(second.Inventory.AllItems, Is.Empty);
             Assert.That(relic.CarrierTimer, Is.Null);
         });
+    }
+
+    // ---------------------------------------------------------------- 1A and 2A (owner, 2026-11-29; flow confirmed 81A)
+
+    [Test]
+    public void PlayerInteractsWithCarrierBot_SameRealm_TakesRelic()
+    {
+        var relic = NewRelic<Relic>();
+        var bot = NewBot(eRealm.Albion);
+        Assert.That(relic.TryPickup(bot), Is.True);
+        var player = NewPlayer(eRealm.Albion, 1200);   // 200 away: beyond the ground pickup's reach, within the handover's
+        Assert.That(bot.Interact(player), Is.True);
+        Assert.Multiple(() =>
+        {
+            Assert.That(relic.CurrentCarrier, Is.SameAs(player), "The relic went to the player through the normal pickup.");
+            Assert.That(GameRelic.IsPlayerCarryingRelic(player), Is.True);
+            Assert.That(GameRelic.IsPlayerCarryingRelic(bot), Is.False);
+            Assert.That(player.Inventory.AllItems, Does.Contain(ItemOf(relic)));
+            Assert.That(bot.Inventory.AllItems, Does.Not.Contain(ItemOf(relic)));
+            Assert.That(relic.ObjectState, Is.EqualTo(GameObject.eObjectState.Inactive));
+            Assert.That(relic.CarrierTimerStarts, Is.EqualTo(2), "The player's own carrier timer runs.");
+            Assert.That(relic.CarrierTimer?.Owner, Is.SameAs(player));
+            Assert.That(_said, Has.Count.EqualTo(1));
+            Assert.That(RelicCourtesy.HandoverLines, Does.Contain(_said[0]));
+            Assert.That(RelicCourtesy.EscortedCarrier(bot, out GameRelic escorted), Is.SameAs(player), "The bot escorts the player.");
+            Assert.That(escorted, Is.SameAs(relic));
+        });
+        // The player's handlers are the player's: dying drops it.
+        player.Alive = false;
+        Die(player);
+        Assert.That(relic.CurrentCarrier, Is.Null);
+        Assert.That(RelicCourtesy.EscortedCarrier(bot, out _), Is.Null, "The escort ends when the player no longer carries it.");
+    }
+
+    [Test]
+    public void PlayerInteracts_OtherRealmOrTooFar_Refused()
+    {
+        var relic = NewRelic<Relic>();
+        var bot = NewBot(eRealm.Albion);
+        Assert.That(relic.TryPickup(bot), Is.True);
+
+        var enemy = NewPlayer(eRealm.Midgard, 1100);
+        Assert.That(bot.Interact(enemy), Is.True);
+        Assert.That(relic.CurrentCarrier, Is.SameAs(bot));
+        Assert.That(enemy.Messages.Last(), Does.Contain("own realm"));
+
+        var far = NewPlayer(eRealm.Albion, 1300);       // 300 away
+        Assert.That(relic.HandOver(bot, far, RelicCourtesy.HandoverRadius, out string refusal), Is.False);
+        Assert.That(refusal, Is.EqualTo("too-far"));
+        Assert.That(bot.Interact(far), Is.True);
+        Assert.That(far.Messages.Last(), Does.Contain("too far"));
+
+        var dead = NewPlayer(eRealm.Albion, 1100);
+        dead.Alive = false;
+        Assert.That(relic.HandOver(bot, dead, RelicCourtesy.HandoverRadius, out refusal), Is.False);
+        Assert.That(refusal, Is.EqualTo("dead"));
+
+        var near = NewPlayer(eRealm.Albion, 1100);
+        bot.Alive = false;
+        Assert.That(relic.HandOver(bot, near, RelicCourtesy.HandoverRadius, out refusal), Is.False);
+        Assert.That(refusal, Is.EqualTo("carrier-dead"));
+        bot.Alive = true;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(relic.CurrentCarrier, Is.SameAs(bot), "Every refusal leaves the bot carrying.");
+            Assert.That(bot.Inventory.AllItems, Does.Contain(ItemOf(relic)));
+            Assert.That(relic.CarrierTimerStarts, Is.EqualTo(1), "A refused handover never drops or re-picks the relic.");
+            Assert.That(_said, Is.Empty);
+            Assert.That(RelicCourtesy.EscortedCarrier(bot, out _), Is.Null);
+        });
+    }
+
+    [Test]
+    public void HiredCompanionCarrier_InteractHandsOverBeforeDialog()
+    {
+        // GameBot.Interact asks for the relic before the hired companion's hire window or any chat menu: a carrier hands
+        // over and returns at once, whatever kind of bot it is (a hired companion, a /raid companion, a gamebot).
+        var relic = NewRelic<Relic>();
+        var companion = NewBot(eRealm.Hibernia);
+        Assert.That(relic.TryPickup(companion), Is.True);
+        var player = NewPlayer(eRealm.Hibernia, 1050);
+        Assert.That(RelicCourtesy.TryHandOver(companion, player), Is.True);
+        Assert.That(relic.CurrentCarrier, Is.SameAs(player));
+        // A bot with no relic leaves the interact to its usual path.
+        Assert.That(RelicCourtesy.TryHandOver(companion, NewPlayer(eRealm.Hibernia, 1050)), Is.False);
+    }
+
+    [Test]
+    public void BotYieldsDroppedRelic_WhenPlayerOfRealmNearby()
+    {
+        var relic = NewRelic<Relic>();
+        var carrier = NewBot(eRealm.Albion);
+        Assert.That(relic.TryPickup(carrier), Is.True);
+        carrier.Alive = false;
+        Die(carrier);                                   // the relic falls
+        Assert.That(relic.CurrentCarrier, Is.Null);
+        // The game loop doesn't run in a unit test (its time is 0); give the drop a time.
+        typeof(GameRelic).GetField("_timeRelicOnGround", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(relic, 100_000L);
+        long dropped = relic.DroppedAtTick;
+        Assert.That(dropped, Is.EqualTo(100_000L));
+        var bot = NewBot(eRealm.Albion);
+        var friend = NewPlayer(eRealm.Albion, 1100);
+        var enemy = NewPlayer(eRealm.Midgard, 1100);
+        Assert.Multiple(() =>
+        {
+            Assert.That(RelicCourtesy.BotYieldsDroppedRelic(bot, relic, dropped + 5_000, [friend]), Is.True,
+                "A real player of the realm near a fresh drop gets it first.");
+            Assert.That(RelicCourtesy.BotYieldsDroppedRelic(bot, relic, dropped + 5_000, [enemy]), Is.False);
+            Assert.That(RelicCourtesy.BotYieldsDroppedRelic(bot, relic, dropped + 5_000, []), Is.False, "No player: first come.");
+            Assert.That(RelicCourtesy.BotYieldsDroppedRelic(bot, relic, dropped + RelicCourtesy.YieldMilliseconds, [friend]), Is.False,
+                "After 20 s the bots take it.");
+        });
+        friend.Alive = false;
+        Assert.That(RelicCourtesy.BotYieldsDroppedRelic(bot, relic, dropped + 5_000, [friend]), Is.False, "A dead player can't take it.");
+        Assert.Multiple(() =>
+        {
+            Assert.That(RelicCourtesy.BotYields(mounted: true, playerOfRealmNear: true, droppedAt: 1, now: 2), Is.False,
+                "A relic on a shrine keeps the chosen-carrier rule.");
+            Assert.That(RelicCourtesy.BotYields(false, true, 0, 5_000), Is.False, "A relic that never fell is not a drop.");
+            Assert.That(RelicCourtesy.BotYields(false, true, 10_000, 29_999), Is.True);
+            Assert.That(RelicCourtesy.BotYields(false, true, 10_000, 30_000), Is.False);
+        });
+    }
+
+    [Test]
+    public void RealPlayer_PicksUpRelicDroppedByBot()
+    {
+        // A GamePlayer is not an IGamePlayer: the pickup refused every real player as "not-a-player", silently, since 1.2.
+        var relic = NewRelic<Relic>();
+        var bot = NewBot(eRealm.Albion);
+        Assert.That(relic.TryPickup(bot), Is.True);
+        bot.Alive = false;
+        Die(bot);
+        var player = NewPlayer(eRealm.Albion, 1100);
+        Assert.That(relic.TryPickup(player, out string refusal), Is.True, $"refused: {refusal}");
+        Assert.Multiple(() =>
+        {
+            Assert.That(relic.CurrentCarrier, Is.SameAs(player));
+            Assert.That(player.Inventory.AllItems, Does.Contain(ItemOf(relic)));
+            Assert.That(relic.CarrierTimer?.Owner, Is.SameAs(player));
+        });
+        var otherRelic = NewRelic<Relic>();
+        Assert.That(otherRelic.TryPickup(player, out refusal), Is.False);
+        Assert.That(refusal, Is.EqualTo("carrying-another"));
+        Assert.That(player.Messages, Does.Contain("You are already carrying a relic."), "A player is told why.");
+        player.X = 1100;
+        Assert.That(relic.RelicPadTakesOver(HomePadOf(eRealm.Albion), false), Is.True, "The player caps it at the home shrine.");
+        Assert.That(player.Inventory.AllItems, Does.Not.Contain(ItemOf(relic)));
     }
 }

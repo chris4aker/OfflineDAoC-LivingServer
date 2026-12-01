@@ -3499,6 +3499,10 @@ namespace DOL.GS
         /// <summary>Right-clicking your own hired companion opens the hire window on its roster row.</summary>
         public override bool Interact(GamePlayer player)
         {
+            // #862 2A: a bot that carries a relic is asked for it first, before any hire window or chat menu: a player of
+            // its realm beside it takes the relic, anyone else is told why not (RelicCourtesy).
+            if (RelicCourtesy.TryHandOver(this, player))
+                return true;
             if (player != null && IsHiredCompanion &&
                 HiredCompanions165.RosterOf(player).FirstOrDefault(h => h.BotId == DatabaseID) is { } hired)
             {

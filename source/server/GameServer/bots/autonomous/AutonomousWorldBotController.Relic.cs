@@ -221,7 +221,9 @@ public sealed partial class AutonomousWorldBotController
                 continue;
             if (!relic.IsMounted)
             {
-                if (Math.Abs(relic.Z - bot.Z) <= 400) return relic;
+                // #862 1A: a real player of the bot's realm near a freshly dropped relic gets the first 20 s at it.
+                if (Math.Abs(relic.Z - bot.Z) <= 400 && !RelicCourtesy.BotYieldsDroppedRelic(bot, relic, GameLoop.GameLoopTime))
+                    return relic;
                 continue;
             }
             if (relic.Realm == bot.Realm || Math.Abs(relic.Z - bot.Z) > ShrineFloorHeight ||
@@ -230,6 +232,29 @@ public sealed partial class AutonomousWorldBotController
             if (HasShrineWalk(bot, relic)) return relic;
         }
         return null;
+    }
+
+    /// <summary>
+    /// #862 2A: after handing its relic to a player, the bot escorts that player while they carry it: it stays within 450 of
+    /// them and fights what comes (any enemy in reach is the normal turn's). False when it escorts nobody or has a fight.
+    /// </summary>
+    private bool HandedRelicEscortTurn(GameBot bot)
+    {
+        GamePlayer carrier = RelicCourtesy.EscortedCarrier(bot, out GameRelic relic);
+        if (carrier == null)
+            return false;
+        _rvrDestination = new CampDestination(RelicObjectiveId(relic), $"active {relic.Name}", carrier.CurrentZone?.Description ?? "frontier",
+            carrier.CurrentRegionID, carrier.X, carrier.Y, carrier.Z, 1, false, true);
+        if (bot.InCombat || FindRvrTarget(bot) != null)
+            return false;
+        SetRvrStatus(bot, "Escorting relic", relic.Name, carrier.Name);
+        if (bot.IsWithinRadius(carrier, 450))
+        {
+            bot.StopMovingOnPath();
+            bot.StopMoving();
+            return true;
+        }
+        return TravelRvrObjective(bot, _rvrDestination);
     }
 
     /// <summary>A walk from the bot onto the relic's floor that no shut enemy door blocks (checked every 3 s per bot).</summary>
