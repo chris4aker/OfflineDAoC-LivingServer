@@ -159,7 +159,7 @@ namespace DOL.UnitTests
             {
                 Assert.That(heals, Does.Contain("bool powerTriage = UpdatePowerTriage(IsHealer && InRaidPowerFight(raidSupport, bossFight));"));
                 Assert.That(heals, Does.Contain("if (powerTriage && spellTarget != null && !RaidHealerPower.MayHeal(true, spellTarget.HealthPercent))"));
-                Assert.That(heals, Does.Contain("periodPicks && !powerTriage"), "no heal over time on a tank in triage");
+                Assert.That(heals, Does.Contain("numEmergency == 0 && !powerTriage && partyInFight"), "no heal over time on a tank in triage");
                 // the gate sits after every patient override and before the cures and the casting
                 Assert.That(heals.IndexOf("RaidHealerPower.MayHeal", StringComparison.Ordinal),
                     Is.GreaterThan(heals.IndexOf("GreenKnightOtherPatient", StringComparison.Ordinal)));

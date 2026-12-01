@@ -6482,7 +6482,7 @@ namespace DOL.AI.Brain
 
             // B4: a heal over time on the tank as a fight wears it down (below 90%, before it needs a heal), never moving
             // or stopping the healer: the tank already in range, a cast-time one only on a healer standing free.
-            if (spellToCast == null && periodPicks && !powerTriage && numEmergency == 0 && partyInFight && !BotBody.IsCasting &&
+            if (spellToCast == null && periodPicks && numEmergency == 0 && !powerTriage && partyInFight && !BotBody.IsCasting &&
                 BotBody.HealOverTime is Spell preHot && CheckHealSpell(preHot) &&
                 BotHealTriage165.PreHotHealerFree(preHot.IsInstantCast, Body.IsAttacking, Body.IsMoving))
             {
