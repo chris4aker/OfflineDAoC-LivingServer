@@ -171,7 +171,7 @@ public static class RealmRaidRecruitmentPolicy
     /// +10 a loss, 0 no result.</summary>
     public static int StepOf(AutoSizeReason reason, SizingRules rules) => reason switch
     {
-        AutoSizeReason.Win => -rules.WinTrimPercent,
+        AutoSizeReason.Win => -2 * rules.WinTrimPercent,
         AutoSizeReason.WinWithSpecialForces => rules.SpecialForcesWinAddPercent,
         AutoSizeReason.Loss => rules.LossAddPercent,
         _ => 0,
