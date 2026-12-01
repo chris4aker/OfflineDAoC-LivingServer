@@ -77,9 +77,11 @@ namespace DOL.GS
         /// <param name="Held">Mesmerized, stunned or rooted (Queen Kula's frost circle): it can't walk, which is no stall.</param>
         /// <param name="Danger">On a way out: a monster of its <see cref="ExitRoute.Avoid"/> is about to notice the bot (within
         /// its aggro range and a margin) or fights it (Behemoth in Legion's hall: his hit kills).</param>
+        /// <param name="AvoidOnWay">On a way out: true when the walk from the first point to the second passes within a
+        /// monster to avoid's aggro range and <see cref="ExitPassMargin"/> of where it stands now (#860 item 4). Null: none.</param>
         public readonly record struct Observation(long Now, bool Alive, Vector3 Position, Vector3 ReturnPoint, bool UnderAttack,
             bool Released, bool AtFight, Func<Vector3, Vector3, bool> Corridor, bool Held = false, Vector3? HazardEscape = null,
-            bool Danger = false);
+            bool Danger = false, Func<Vector3, Vector3, bool> AvoidOnWay = null);
 
         /// <summary>A walk back held by crowd control ends in the fallback this long after it started at the latest.</summary>
         public const int MaximumHeldWalkMilliseconds = 300_000;
@@ -294,6 +296,7 @@ namespace DOL.GS
             p.Stage = Stage.Exiting;
             p.Leg = 0;
             p.Deadline = o.Now + Math.Max(MinimumWalkMilliseconds, p.Exit.MaxMilliseconds);
+            p.HardDeadline = p.Deadline + ExitWaitMaxMilliseconds;
             return StartLeg(p, o);
         }
 
@@ -304,7 +307,50 @@ namespace DOL.GS
                 return StartRecall(p, o, p.Leg == 0 ? "no path to the way out" : "no path along the way out");
             p.NextProgressCheck = o.Now + ProgressWindowMilliseconds;
             p.DistanceAtCheck = Vector3.Distance(o.Position, leg);
-            return new(OrderKind.Walk, leg, Reason: p.Exit.How);
+            return WaitForTheWay(p, o, leg, p.DistanceAtCheck) ?? new Order(OrderKind.Walk, leg, Reason: p.Exit.How);
+        }
+
+        /// <summary>A monster to avoid within this of the rest of a leg (beyond its aggro range) makes the bot wait (#860 item 4).
+        /// Behemoth roams 200 around his spawn (world database), and the way down passes his spawn 548 off: with him at home the
+        /// way is clear (548 &gt; 500 + 40), and with him roamed toward it the bot waits instead of walking into his reach.</summary>
+        public const int ExitPassMargin = 40;
+
+        /// <summary>The way out's time bound stretches by at most this for waits on a monster to avoid (#860 item 4).</summary>
+        public const int ExitWaitMaxMilliseconds = 60_000;
+
+        public const string ExitWaitReason = "waits for a monster to avoid to move off the way out";
+
+        /// <summary>
+        /// The rest of the leg passes a monster to avoid where it stands now (pure, #860 item 4): the bot stops where it is,
+        /// which is outside his reach (else <see cref="Observation.Danger"/> recalled it), and walks on once he has moved off
+        /// the way. The way out's bound stretches for the wait, up to <see cref="ExitWaitMaxMilliseconds"/>; still blocked
+        /// after that, it is recalled. Null when the way is clear.
+        /// </summary>
+        private static Order? WaitForTheWay(Plan p, Observation o, Vector3 leg, float d)
+        {
+            if (o.AvoidOnWay == null || !o.AvoidOnWay(o.Position, leg)) return null;
+            if (o.Now >= p.HardDeadline) return StartRecall(p, o, "a monster to avoid stayed on the way out");
+            float rest = d;
+            for (int i = p.Leg + 1; i < p.Exit.Legs.Length; i++) rest += Vector3.Distance(p.Exit.Legs[i - 1], p.Exit.Legs[i]);
+            p.Deadline = Math.Min(p.HardDeadline, Math.Max(p.Deadline, o.Now + WalkBudget(rest)));
+            p.NextProgressCheck = o.Now + ProgressWindowMilliseconds;
+            p.DistanceAtCheck = d;
+            return new Order(OrderKind.Hold, Reason: ExitWaitReason);
+        }
+
+        /// <summary>The walk from <paramref name="from"/> to <paramref name="to"/> passes within <paramref name="aggroRange"/>
+        /// and <see cref="ExitPassMargin"/> of a monster at <paramref name="monster"/> (pure, #860 item 4).</summary>
+        public static bool PassesNear(Vector3 from, Vector3 to, Vector3 monster, int aggroRange) =>
+            DistanceToSegment(monster, from, to) <= Math.Max(0, aggroRange) + ExitPassMargin;
+
+        /// <summary>The distance from <paramref name="point"/> to the segment <paramref name="a"/>-<paramref name="b"/> (pure).</summary>
+        public static float DistanceToSegment(Vector3 point, Vector3 a, Vector3 b)
+        {
+            Vector3 ab = b - a;
+            float length = ab.LengthSquared();
+            if (length <= 0) return Vector3.Distance(point, a);
+            float t = Math.Clamp(Vector3.Dot(point - a, ab) / length, 0f, 1f);
+            return Vector3.Distance(point, a + t * ab);
         }
 
         /// <summary>One turn on the way out (pure).</summary>
@@ -312,7 +358,6 @@ namespace DOL.GS
         {
             // A monster to avoid is about to notice it (Behemoth's hit kills): recalled at once, not after the usual 5 s.
             if (o.Danger) return RecallNow(p, o, "too near a monster to avoid on the way out");
-            if (o.Now >= p.Deadline) return StartRecall(p, o, "the way out took too long");
             Vector3 leg = p.Exit.Legs[p.Leg];
             float d = Vector3.Distance(o.Position, leg);
             if (d <= ExitLegRadius)
@@ -327,6 +372,9 @@ namespace DOL.GS
                 p.Leg++;
                 return StartLeg(p, o);
             }
+            // #860 item 4: he stands on the rest of this leg; wait for him to move off it rather than walk into his reach.
+            if (WaitForTheWay(p, o, leg, d) is Order wait) return wait;
+            if (o.Now >= p.Deadline) return StartRecall(p, o, "the way out took too long");
             if (o.Held)
             {
                 p.NextProgressCheck = o.Now + ProgressWindowMilliseconds;
@@ -559,8 +607,11 @@ namespace DOL.GS
                             r.Plan.Kind == DisplacementKind.Barrier && !(boss is { IsAlive: true } && boss.CurrentRegionID == bot.CurrentRegionID &&
                                                                         boss.ObjectState == GameObject.eObjectState.Active);
             bool danger = r.Plan.Stage == Stage.Exiting && r.Plan.Exit != null && InDanger(bot, r.Plan.Exit.Avoid);
+            string[] avoid = r.Plan.Exit?.Avoid;
+            Func<Vector3, Vector3, bool> avoidOnWay = r.Plan.Exit != null && avoid is { Length: > 0 }
+                ? (from, to) => AvoidOnWay(bot, avoid, from, to) : null;
             return new Observation(GameLoop.GameLoopTime, bot.IsAlive, position, ReturnPoint(bot, r.Event), UnderAttack(bot),
-                released, atFight, (from, to) => HasPath(bot, from, to), IsHeld(bot), HazardEscapeFor(bot), danger);
+                released, atFight, (from, to) => HasPath(bot, from, to), IsHeld(bot), HazardEscapeFor(bot), danger, avoidOnWay);
         }
 
         private static bool Execute(GameBot bot, Record r, Order order)
@@ -590,6 +641,10 @@ namespace DOL.GS
                     Land(bot, r, order);
                     return true;
                 case OrderKind.Walk:
+                    // #860 item 4: across Behemoth's hall at a sprint while endurance lasts (period: "keep endurance up so the
+                    // ported can sprint to the portal").
+                    if (r.Plan.Stage == Stage.Exiting && !bot.IsSprinting && bot.EndurancePercent > 10 && bot.Sprint(true))
+                        bot.StartEnduranceRegeneration();
                     if (!bot.IsMovingOnPath || Vector3.Distance(r.LastWalkTarget, order.Point) > 200)
                     {
                         r.LastWalkTarget = order.Point;
@@ -649,10 +704,23 @@ namespace DOL.GS
                 if (nav.TrySnapToMesh(zone, ref snapped, 300)) to = snapped;
             }
             bot.StopMoving();
+            if (bot.IsSprinting) bot.Sprint(false);
             bool moved = bot.MoveInRegion(bot.CurrentRegionID, (int)Math.Round(to.X), (int)Math.Round(to.Y), (int)Math.Round(to.Z), bot.Heading, true);
             if (Log.IsInfoEnabled)
                 Log.Info($"EPIC_DISPLACEMENT_PORTAL bot=\"{bot.Name}\" encounter={r.Event.Encounter} to={(int)to.X},{(int)to.Y},{(int)to.Z} " +
                          $"after={GameLoop.GameLoopTime - r.Event.At}ms moved={(moved ? "yes" : "no")}");
+        }
+
+        /// <summary>A live monster of <paramref name="avoid"/> stands on the walk from <paramref name="from"/> to
+        /// <paramref name="to"/> (#860 item 4: <see cref="PassesNear"/> its aggro range and the margin).</summary>
+        private static bool AvoidOnWay(GameBot bot, string[] avoid, Vector3 from, Vector3 to)
+        {
+            int reach = (int)Math.Min(8_000, Vector3.Distance(from, to) + 1_000);
+            foreach (GameNPC npc in bot.GetNPCsInRadius((ushort)reach))
+                if (npc != null && npc.IsAlive && Array.IndexOf(avoid, npc.GetType().Name) >= 0 &&
+                    PassesNear(from, to, new Vector3(npc.X, npc.Y, npc.Z), (npc.Brain as StandardMobBrain)?.AggroRange ?? 500))
+                    return true;
+            return false;
         }
 
         /// <summary>A monster of <paramref name="avoid"/> is about to notice the bot, or fights it.</summary>
@@ -679,6 +747,7 @@ namespace DOL.GS
                 if (nav.TrySnapToMesh(zone, ref snapped, 300)) to = snapped;
             }
             bot.StopMoving();
+            if (bot.IsSprinting) bot.Sprint(false);
             bool moved = bot.MoveInRegion(bot.CurrentRegionID, (int)Math.Round(to.X), (int)Math.Round(to.Y), (int)Math.Round(to.Z), bot.Heading, true);
             if (Log.IsInfoEnabled)
                 Log.Info($"EPIC_DISPLACEMENT_RECALLED bot=\"{bot.Name}\" encounter={r.Event.Encounter} reason=\"{r.Plan.Reason}\" " +

@@ -324,6 +324,56 @@ namespace DOL.UnitTests
             tracker.End("wipe", 3, 1, 1, 0, 50, 40, 5_020_000);
         }
 
+        // ---- #860 item 5: RAID_DEATH's mechanic= from the mechanic's own hit ---------------------------------------------
+
+        [Test]
+        public void TheDeathsMechanicIsTheRecentMechanicHitElseTheActiveSignals()
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(RaidAttemptRows.DeathMechanic("soulBlast", 1_000, 4_000, "-"), Is.EqualTo("soulBlast"), "a measure-only hit 3 s before");
+                Assert.That(RaidAttemptRows.DeathMechanic("soulBlast", 1_000, 1_000 + RaidAttemptRows.LastHitMilliseconds, "-"),
+                    Is.EqualTo("soulBlast"), "at the edge of the last-hit window");
+                Assert.That(RaidAttemptRows.DeathMechanic("soulBlast", 1_000, 1_001 + RaidAttemptRows.LastHitMilliseconds, "-"),
+                    Is.EqualTo("-"), "too long ago");
+                Assert.That(RaidAttemptRows.DeathMechanic(null, 0, 5_000, "messengers"), Is.EqualTo("messengers"),
+                    "no mechanic hit: the boss's active signals, as before (Golestandt's messengers)");
+                Assert.That(RaidAttemptRows.DeathMechanic("glare", 4_000, 5_000, "messengers"), Is.EqualTo("glare"),
+                    "the mechanic that hit it wins over a signal merely in force");
+                Assert.That(RaidAttemptRows.DeathMechanic("copy Air", 4_000, 5_000, null), Is.EqualTo("copy_Air"), "a token");
+                Assert.That(RaidAttemptRows.DeathMechanic(null, 0, 5_000, null), Is.EqualTo("-"));
+            });
+        }
+
+        [Test]
+        public void ARaiderKilledAfterAMeasureOnlyHitNamesItInItsDeathRow()
+        {
+            Boss boss = NewBoss();
+            Bot a = At(100), b = At(2_000);
+            var tracker = new RaidAttemptTracker("darkness-albion", "dungeon", 64);
+            tracker.Begin(boss, 1, [a, b], [a, b], 5_000_000, -1);
+            LivingRowsTestKit.SetTime(5_010_000);
+            EncounterSignals.Measure(boss, "soulBlast", null, 500, false, 2_000, 0, 5_010_000);
+            Assert.That(EncounterSignals.Active(boss, 5_012_000), Is.Empty, "a measure-only signal is never active");
+            LivingRowsTestKit.SetTime(5_012_000);
+            RaidAttemptRows.PulseLive(5_012_000);
+            RaidAttemptRows.NoteHit(a, new AttackData { Attacker = boss, Target = a, AttackType = AttackData.eAttackType.Spell, Damage = 700 });
+            RaidAttemptRows.NoteHit(b, new AttackData { Attacker = boss, Target = b, AttackType = AttackData.eAttackType.MeleeOneHand, Damage = 90 });
+            LivingRowsTestKit.SetTime(5_015_000);
+            a.Alive = false;
+            RaidAttemptRows.NoteDeath(a, boss);
+            b.Alive = false;
+            RaidAttemptRows.NoteDeath(b, boss);
+            List<string> deaths = Rows(RaidAttemptRows.DeathMarker);
+            Assert.That(deaths, Has.Count.EqualTo(2));
+            Assert.Multiple(() =>
+            {
+                Assert.That(F(deaths[0], "mechanic"), Is.EqualTo("soulBlast"), "build 1226c04e: '-' on all of Legion's deaths");
+                Assert.That(F(deaths[1], "mechanic"), Is.EqualTo("-"), "his melee is no mechanic");
+            });
+            tracker.End("wipe", 2, 2, 2, 0, 50, 40, 5_020_000);
+        }
+
         [Test]
         public void ARaisedSignalIsCalledAndAFireStillOpenAtTheEndIsWritten()
         {
