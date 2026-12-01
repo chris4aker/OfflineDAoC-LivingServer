@@ -80,7 +80,6 @@ namespace DOL.GS
 			}
 			lock (Lock)
 			{
-				UpdateCrossingDoors();
 			}
 			if (log.IsInfoEnabled)
 				log.Info($"KEEP_GATE_SEAL on={ServerProperties.Properties.KEEP_GATE_SEAL} widened={widened} addedPolys={added} " +
