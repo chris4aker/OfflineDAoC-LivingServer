@@ -15,6 +15,7 @@
   "name_free_rows": {
     "FORK_BUILD": "build name, commit and server switches only (ForkBuildInfo.Describe); name= is the build's name",
     "BG_POPULATION": "#625 rule: no player or account names; counts and kinds only (LivingRows.cs)",
+    "RVR_VOICE_EVENT": "#604: subject= and caller= are kinds (player, bot, pet), subjectId= a gamebot's database id (0 for a player); no names (RvrFightVoice.Describe)",
     "CAST_INTERRUPT": "#625 rule: caster= and attacker= are kinds (LivingRows.Kind), never names",
     "CC_BREAK": "#625 rule: target=, breaker= and caster= are kinds (LivingRows.Kind)",
     "BG_TARGET_PICK": "#625 rule: target= is a pick kind (LivingRows.PickKind)",
@@ -126,6 +127,7 @@
     "RVR_DECIDE": "one per change of an RvR decision, within the RvR record's minute budget",
     "RVR_CONTACT_SHADOW": "once a minute per realm, when a fight board of that realm listed an enemy in the minute (#529)",
     "RVR_CONTACT_UNKNOWN": "at most 20 a minute per realm: the first listed-but-unknown listing of a group-enemy pair in the shadow's minute (#529)",
+    "RVR_VOICE_EVENT": "change-only: one per callable fight event of a bot group's fight board (inc, assist, kill, rez, control, oom, retreat, regroup), at most one per group, region and kind per 5 s; skipped= counts the rest (#604)",
     "RVR_CONTACT_SHADOW_FAILED": "the shadow's first failure, then every 1,000th (warn; the board is still built) (#529)",
     "CHAT_LINE": "every chat line a player can see from bots, and every line the player says",
     "FORK_BUILD": "once at server start",
