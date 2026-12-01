@@ -17,8 +17,8 @@ namespace DOL.GS
     ///    its level (Prima's group chapter: the defensive Armsman, Warrior, Hero or Thane tanks and guards with a shield;
     ///    with another tank present the offensive one takes the two-hander);
     /// 4. the set it has trained more (both sets stay equipped): with a shield it trained to half its level, the
-    ///    two-hander only when its line is trained above both the one-hand line and Shields, or, for a two-handed
-    ///    build, when its line is at least the one-hand line and Shields is not clearly above it (#879);
+    ///    two-hander only when its line is trained above both the one-hand line and Shields; where the lines are close
+    ///    (owner 92A, #879) a gamebot's two-handed build keeps its two-hander and a companion takes the shield;
     /// 5. its build, as before.
     /// With bot_weapon_set_rules off each call site keeps its old rule.
     ///
@@ -76,7 +76,8 @@ namespace DOL.GS
         /// level counts for the weapon-and-shield set (<see cref="TrainedSet(int, int, bool, bool, int, int, bool)"/>), so
         /// a tank specced for sword and shield no longer takes the two-hander on equal weapon lines or a two-hand line
         /// trained a little above its one-hander, while a two-handed build (<paramref name="twoHandedBuild"/>, the
-        /// template's or era build's declared set) keeps its two-hander where the lines are close.
+        /// template's or era build's declared set) keeps its two-hander where the lines are close. Owner 92A: only an
+        /// autonomous gamebot's build does; a companion (<see cref="IsCompanion"/>) follows what it trained.
         /// </summary>
         public static bool? TrainedSet(GameBot bot, bool twoHandedBuild)
         {
@@ -89,8 +90,14 @@ namespace DOL.GS
                 return null;
             bool shield = leftHand != null && leftHand.Object_Type == (int)eObjectType.Shield;
             return TrainedSet(TrainedSpec(bot, twoHand), TrainedSpec(bot, rightHand), leftHand != null && !shield,
-                shield, shield ? bot.GetBaseSpecLevel(Specs.Shields) : 0, bot.Level, twoHandedBuild);
+                shield, shield ? bot.GetBaseSpecLevel(Specs.Shields) : 0, bot.Level, twoHandedBuild, IsCompanion(bot));
         }
+
+        /// <summary>
+        /// A companion: a /spawn or /raid helper or /bot companion (not a world bot), or a hired companion. Every other bot
+        /// is an autonomous gamebot (the same split as the companions' spec lines, #879 91A).
+        /// </summary>
+        public static bool IsCompanion(GameBot bot) => bot != null && (!bot.IsAutonomousWorldBot || bot.IsHiredCompanion);
 
         /// <summary>Pure: the trained-set rule on the weapon lines alone (no trained shield).</summary>
         public static bool? TrainedSet(int twoHandSpec, int rightHandSpec, bool dualWieldSet) =>
@@ -103,13 +110,18 @@ namespace DOL.GS
         /// the polearm; one with Polearm 44, Slash 39, Shields 50 takes the shield). A two-handed build keeps its declared
         /// two-hander while its two-hand line is at least its one-hand line and Shields is close to it
         /// (<see cref="ShieldCloseToTwoHand"/>): the era build paladin-chants-shld-2h, Two Handed 39, Slash 31, Shields 42.
-        /// Otherwise the weapon lines decide.
+        /// Owner 92A (2026-12-01): that is a gamebot's rule. A <paramref name="companion"/> follows what it trained: it
+        /// takes the two-hander only when its two-hand line is above its one-hand line and Shields is clearly below the
+        /// two-hand line (<see cref="ShieldClearlyBelowTwoHand"/>); with Shields close to it or above it, the shield
+        /// (Shields 50 against Two Handed 44, or 42 against 44). Otherwise the weapon lines decide.
         /// </summary>
         public static bool? TrainedSet(int twoHandSpec, int rightHandSpec, bool dualWieldSet, bool shieldInLeftHand,
-            int shieldSpec, int level, bool twoHandedBuild = false)
+            int shieldSpec, int level, bool twoHandedBuild = false, bool companion = false)
         {
             if (!dualWieldSet && shieldInLeftHand && ShieldTrainedForGuard(shieldSpec, level))
             {
+                if (companion)
+                    return twoHandSpec > rightHandSpec && ShieldClearlyBelowTwoHand(shieldSpec, twoHandSpec);
                 if (twoHandedBuild && twoHandSpec >= rightHandSpec && ShieldCloseToTwoHand(shieldSpec, twoHandSpec))
                     return true;
                 return twoHandSpec > rightHandSpec && twoHandSpec > shieldSpec;
@@ -124,6 +136,12 @@ namespace DOL.GS
         /// Where it is close, a two-handed build's declared set decides; Shields 50 against Two Handed 30 is not close.
         /// </summary>
         public static bool ShieldCloseToTwoHand(int shieldSpec, int twoHandSpec) => shieldSpec * 5 <= twoHandSpec * 6 + 10;
+
+        /// <summary>
+        /// Pure (#879, owner 92A): Shields is clearly below the two-hand line, more than a tenth below it (42 against 50
+        /// is; 42 against 44 and 50 against 44 are not). A companion takes the two-hander only then.
+        /// </summary>
+        public static bool ShieldClearlyBelowTwoHand(int shieldSpec, int twoHandSpec) => shieldSpec * 10 < twoHandSpec * 9;
 
         /// <summary>The points the bot trained in the weapon's line (base spec, without item bonuses).</summary>
         private static int TrainedSpec(GameBot bot, DbInventoryItem weapon)

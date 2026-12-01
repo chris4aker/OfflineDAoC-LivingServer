@@ -18,8 +18,8 @@ namespace DOL.GS.Tests
     public class UT_WeaponSetShields879
     {
         private static bool? Set(int twoHand, int oneHand, int shields, int level = 50, bool shield = true, bool dualWield = false,
-            bool build = false) =>
-            W.TrainedSet(twoHand, oneHand, dualWield, shield, shields, level, build);
+            bool build = false, bool companion = false) =>
+            W.TrainedSet(twoHand, oneHand, dualWield, shield, shields, level, build, companion);
 
         [Test]
         public void ASwordAndShieldSpecTakesTheShield() => Assert.Multiple(() =>
@@ -71,6 +71,45 @@ namespace DOL.GS.Tests
             Assert.That(Set(31, 39, 42, build: true), Is.False, "the one-hand line above the two-hand line: the shield");
             Assert.That(W.ShieldCloseToTwoHand(42, 39), Is.True);
             Assert.That(W.ShieldCloseToTwoHand(50, 30), Is.False);
+        });
+
+        /// <summary>
+        /// Owner 92A (2026-12-01): a companion (/spawn, /raid, /bot or hired) follows what it trained. With Shields close to
+        /// its two-hand line or above it, the shield, whatever its template declares; only Shields clearly below the
+        /// two-hand line leaves it the two-hander.
+        /// </summary>
+        [Test]
+        public void ACompanionFollowsWhatItTrained() => Assert.Multiple(() =>
+        {
+            Assert.That(Set(44, 39, 50, build: true, companion: true), Is.False, "Shields 50 against Two Handed 44: the shield");
+            Assert.That(Set(44, 39, 50, build: false, companion: true), Is.False);
+            Assert.That(Set(39, 31, 42, build: true, companion: true), Is.False,
+                "a companion trained like paladin-chants-shld-2h: the shield (a gamebot keeps the two-hander)");
+            Assert.That(Set(44, 39, 42, build: true, companion: true), Is.False, "Shields 42 close to Large Weapons 44: the shield");
+            Assert.That(Set(50, 50, 50, build: true, companion: true), Is.False,
+                "a respecced Midgard companion (one Sword line, Shields 50): the shield, not the template's two-hander");
+            Assert.That(Set(50, 39, 42, build: true, companion: true), Is.True, "Polearm 50 well above Shields 42: the polearm");
+            Assert.That(Set(50, 34, 20, companion: true), Is.True, "Shields not trained to half its level: the weapon lines");
+            Assert.That(Set(30, 40, 10, companion: true), Is.False);
+            Assert.That(W.ShieldClearlyBelowTwoHand(42, 50), Is.True);
+            Assert.That(W.ShieldClearlyBelowTwoHand(42, 44), Is.False);
+            Assert.That(W.ShieldClearlyBelowTwoHand(50, 44), Is.False);
+        });
+
+        [Test]
+        public void TheSameTrainingAGamebotKeepsItsBuild() => Assert.Multiple(() =>
+        {
+            Assert.That(Set(39, 31, 42, build: true, companion: false), Is.True, "gamebot paladin-chants-shld-2h: the two-hander");
+            Assert.That(Set(44, 39, 42, build: true, companion: false), Is.True);
+            Assert.That(Set(44, 39, 50, build: true, companion: false), Is.True, "close enough for its declared build");
+            Assert.That(Set(44, 39, 50, build: false, companion: false), Is.False, "no two-handed build: the shield");
+        });
+
+        [Test]
+        public void AHiredCompanionsReadiedSetStillWins() => Assert.Multiple(() =>
+        {
+            Assert.That(W.Choose(eActiveWeaponSlot.TwoHanded, false, Set(44, 39, 50, companion: true), false), Is.True);
+            Assert.That(W.Choose(eActiveWeaponSlot.Standard, false, Set(50, 39, 20, companion: true), true), Is.False);
         });
 
         /// <summary>
@@ -130,7 +169,9 @@ namespace DOL.GS.Tests
             Assert.That(body, Does.Contain("bool shield = leftHand != null && leftHand.Object_Type == (int)eObjectType.Shield;"));
             Assert.That(body, Does.Contain(
                 "return TrainedSet(TrainedSpec(bot, twoHand), TrainedSpec(bot, rightHand), leftHand != null && !shield,\n" +
-                "                shield, shield ? bot.GetBaseSpecLevel(Specs.Shields) : 0, bot.Level, twoHandedBuild);"));
+                "                shield, shield ? bot.GetBaseSpecLevel(Specs.Shields) : 0, bot.Level, twoHandedBuild, IsCompanion(bot));"));
+            Assert.That(source, Does.Contain(
+                "public static bool IsCompanion(GameBot bot) => bot != null && (!bot.IsAutonomousWorldBot || bot.IsHiredCompanion);"));
             Assert.That(source, Does.Contain("GuardDuty(bot), TrainedSet(bot, twoHandedBuild), twoHandedBuild)"));
         }
 
