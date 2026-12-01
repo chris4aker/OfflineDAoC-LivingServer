@@ -61,10 +61,6 @@ namespace DOL.AI.Brain
             catch (System.Exception) { return 100; }
         }
 
-        /// <summary>
-        /// In a raid fight a Minstrel or Bard switches to its power-regeneration song while a healer of its party (the song's
-        /// audience) is under 90% power. False when it already plays it, knows none, or the fight is no raid fight.
-        /// </summary>
         /// <summary>The type of the class song the performer plays now (the song code's own pulse test), or null.</summary>
         private eSpellType? ActivePerformerSongType() =>
             Body.effectListComponent.GetPulseEffects()
@@ -72,23 +68,25 @@ namespace DOL.AI.Brain
                     effect.SpellHandler?.Spell is Spell activeSpell && activeSpell.IsPulsing &&
                     !activeSpell.IsHarmful && IsMaintainableClassBuff(activeSpell))?.SpellHandler.Spell.SpellType;
 
-        private bool RaidPowerSongDue(GameBot bot, eSpellType? activeType)
+        /// <summary>
+        /// In a raid fight a Minstrel or Bard switches to its power-regeneration song while a healer of its party (the song's
+        /// audience) is under 90% power. False when the fight is no raid fight (checked first, so other fights do no more work),
+        /// it already plays the song, or it knows none.
+        /// </summary>
+        private bool RaidPowerSongDue(GameBot bot)
         {
-            if (activeType == eSpellType.PowerRegenBuff || bot.Group == null)
+            if (bot.Group == null || !InRaidPowerFight(AutonomousRealmRaid.HasSharedSupport(bot), RaidPowerBossFight()) ||
+                ActivePerformerSongType() == eSpellType.PowerRegenBuff)
                 return false;
             eSpellType[] known = (bot.MiscSpells ?? []).Concat(bot.InstantMiscSpells ?? [])
                 .Where(spell => spell != null && spell.IsPulsing && !spell.IsHarmful && spell.Level <= bot.Level &&
                                 IsMaintainableClassBuff(spell))
                 .Select(spell => spell.SpellType).Distinct().ToArray();
-            if (!known.Contains(eSpellType.PowerRegenBuff))
-                return false;
             bool healerShort = RaidHealerPower.HealerShortForSong(bot.Group.GetMembersInTheGroup()
                 .Where(member => member != null && member.IsAlive && member.CurrentRegionID == bot.CurrentRegionID &&
                                  bot.IsWithinRadius(member, 2000))
                 .Select(member => (IsPowerHealer(member), SafePowerPercent(member))));
-            // the raid check last: it reads the raid's roster under its lock
-            return healerShort && RaidHealerPower.FightSong(
-                InRaidPowerFight(AutonomousRealmRaid.HasSharedSupport(bot), RaidPowerBossFight()), healerShort, known) is not null;
+            return RaidHealerPower.FightSong(true, healerShort, known) is not null;
         }
 
         /// <summary>

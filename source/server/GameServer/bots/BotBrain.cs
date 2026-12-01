@@ -2681,7 +2681,7 @@ namespace DOL.AI.Brain
                                     !IsUnderImmediateMeleePressure();
             // #860 item 6: in a raid or epic fight a Minstrel or Bard switches to its power-regeneration song while a healer of its
             // party is short of power (RaidHealerPower); every other fight keeps the song it held, as before.
-            bool raidPowerSong = immediateCombat && !minstrelAtRange && RaidPowerSongDue(bot, ActivePerformerSongType());
+            bool raidPowerSong = immediateCombat && !minstrelAtRange && RaidPowerSongDue(bot);
             if (immediateCombat && !minstrelAtRange && !raidPowerSong)
             {
                 // A combat song (not the speed song) plays on through the fight; a grouped performer whose song needs
@@ -6329,11 +6329,15 @@ namespace DOL.AI.Brain
             }
 
             // #860 item 6: a healer in power triage heals only a raider under 50%: the turn's pick if it is one, else the most hurt
-            // patient in reach if that is one, else none. Cures and resurrection are not heals and are unchanged.
-            if (powerTriage && spellTarget != null && !RaidHealerPower.MayHeal(true, spellTarget.HealthPercent))
+            // patient in reach if that is one and the Green Knight's hold (#412) does not leave it be, else none. Cures and
+            // resurrection are not heals and are unchanged.
+            RaidHealerPower.TriageChoice triageChoice = !powerTriage || spellTarget == null ? RaidHealerPower.TriageChoice.Pick :
+                RaidHealerPower.TriagePatient(spellTarget.HealthPercent, mostHurt?.IsAlive == true ? (int?)mostHurt.HealthPercent : null,
+                    mostHurt != null && EpicEncounterTactics.GreenKnightHoldsHeal(BotBody, mostHurt));
+            if (triageChoice != RaidHealerPower.TriageChoice.Pick)
             {
                 RaidHealerPowerLog.Held(Body, GameLoop.GameLoopTime);
-                if (mostHurt != null && mostHurt.IsAlive && RaidHealerPower.MayHeal(true, mostHurt.HealthPercent))
+                if (triageChoice == RaidHealerPower.TriageChoice.MostHurt)
                 {
                     spellTarget = mostHurt;
                     numNeedHealing = Math.Max(1, numNeedHealing);

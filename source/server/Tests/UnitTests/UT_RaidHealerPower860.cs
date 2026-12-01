@@ -75,6 +75,20 @@ namespace DOL.UnitTests
             }
         }
 
+        [Test]
+        public void InTriageTheMostHurtIsHealedUnlessTheGreenKnightsHoldLeavesItBe()
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(P.TriagePatient(45, 30, false), Is.EqualTo(P.TriageChoice.Pick), "the pick is under 50%");
+                Assert.That(P.TriagePatient(70, 40, false), Is.EqualTo(P.TriageChoice.MostHurt), "not idle while one is under 50%");
+                Assert.That(P.TriagePatient(70, 40, true), Is.EqualTo(P.TriageChoice.None),
+                    "#412: a raider a tree hits is left to 35%, also in triage");
+                Assert.That(P.TriagePatient(70, 50, false), Is.EqualTo(P.TriageChoice.None), "nobody under 50%");
+                Assert.That(P.TriagePatient(70, null, false), Is.EqualTo(P.TriageChoice.None), "no patient in reach");
+            });
+        }
+
         // ---- 2. songs ------------------------------------------------------------------------------------------------------
 
         [Test]
@@ -158,12 +172,16 @@ namespace DOL.UnitTests
             Assert.Multiple(() =>
             {
                 Assert.That(heals, Does.Contain("bool powerTriage = UpdatePowerTriage(IsHealer && InRaidPowerFight(raidSupport, bossFight));"));
-                Assert.That(heals, Does.Contain("if (powerTriage && spellTarget != null && !RaidHealerPower.MayHeal(true, spellTarget.HealthPercent))"));
+                Assert.That(heals, Does.Contain("RaidHealerPower.TriagePatient(spellTarget.HealthPercent, mostHurt?.IsAlive == true ? (int?)mostHurt.HealthPercent : null, mostHurt != null && EpicEncounterTactics.GreenKnightHoldsHeal(BotBody, mostHurt));"),
+                    "the fallback keeps the Green Knight's hold (#412)");
+                Assert.That(heals, Does.Contain("if (triageChoice == RaidHealerPower.TriageChoice.MostHurt) { spellTarget = mostHurt;"),
+                    "the most-hurt fallback");
+                Assert.That(heals, Does.Contain("if (mostHurt == null || member.HealthPercent < mostHurt.HealthPercent) mostHurt = member;"));
                 Assert.That(heals, Does.Contain("numEmergency == 0 && !powerTriage && partyInFight"), "no heal over time on a tank in triage");
                 // the gate sits after every patient override and before the cures and the casting
-                Assert.That(heals.IndexOf("RaidHealerPower.MayHeal", StringComparison.Ordinal),
+                Assert.That(heals.IndexOf("RaidHealerPower.TriagePatient", StringComparison.Ordinal),
                     Is.GreaterThan(heals.IndexOf("GreenKnightOtherPatient", StringComparison.Ordinal)));
-                Assert.That(heals.IndexOf("RaidHealerPower.MayHeal", StringComparison.Ordinal),
+                Assert.That(heals.IndexOf("RaidHealerPower.TriagePatient", StringComparison.Ordinal),
                     Is.LessThan(heals.IndexOf("TryRaidCurePoison(", StringComparison.Ordinal)));
             });
         }
@@ -175,7 +193,7 @@ namespace DOL.UnitTests
             string power = Source("source/server/GameServer/bots/BotBrain.RaidHealerPower.cs");
             Assert.Multiple(() =>
             {
-                Assert.That(brain, Does.Contain("bool raidPowerSong = immediateCombat && !minstrelAtRange && RaidPowerSongDue(bot, ActivePerformerSongType());"));
+                Assert.That(brain, Does.Contain("bool raidPowerSong = immediateCombat && !minstrelAtRange && RaidPowerSongDue(bot);"));
                 Assert.That(brain, Does.Contain("if (immediateCombat && !minstrelAtRange && !raidPowerSong)"));
                 Assert.That(brain, Does.Contain("eSpellType? wanted = raidPowerSong ? eSpellType.PowerRegenBuff :"));
                 string spells = Between(brain, "public virtual bool CheckSpells(eCheckSpellType type)", "if (!casted && type == eCheckSpellType.Defensive)");

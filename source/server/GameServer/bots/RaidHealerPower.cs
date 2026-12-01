@@ -48,6 +48,15 @@ namespace DOL.GS
         /// <summary>Whether a healer may heal this patient: always outside triage, in triage only under 50% health. Pure.</summary>
         public static bool MayHeal(bool triage, int patientHealthPercent) => !triage || patientHealthPercent < TriagePatientBelowPercent;
 
+        public enum TriageChoice { Pick, MostHurt, None }
+
+        /// <summary>Whom a healer in triage heals this turn: the turn's pick when it is under 50%; else the most hurt patient in
+        /// reach when that one is under 50% and no hold leaves it be (the Green Knight's, #412); else none. Pure.</summary>
+        public static TriageChoice TriagePatient(int pickHealthPercent, int? mostHurtHealthPercent, bool mostHurtHeld) =>
+            MayHeal(true, pickHealthPercent) ? TriageChoice.Pick :
+            mostHurtHealthPercent is int hurt && MayHeal(true, hurt) && !mostHurtHeld ? TriageChoice.MostHurt :
+            TriageChoice.None;
+
         /// <summary>The song a performer holds in a raid fight: its power-regeneration song while a healer of its party is short of
         /// power, else null (it keeps the song it holds). Pure.</summary>
         public static eSpellType? FightSong(bool raidFight, bool healerShortOfPower, ICollection<eSpellType> available) =>
