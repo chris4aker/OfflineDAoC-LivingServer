@@ -25,6 +25,9 @@ namespace DOL.GS
         /// </summary>
         public static SeededRandomScope SeededScope(int seed) => new(new Random(seed));
 
+        /// <summary>This thread's generator while a <see cref="SeededScope"/> is open, otherwise null (see BotRandom).</summary>
+        internal static Random SeededGenerator => _seeded;
+
         public readonly struct SeededRandomScope : IDisposable
         {
             private readonly Random _previous;
