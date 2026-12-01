@@ -43,7 +43,7 @@ namespace DOL.GS
         public readonly record struct RezCorpse(bool Healer, int Distance, bool HeldByOther, bool Offered);
 
         /// <summary>122A's order: a healer before anyone else, then the nearer. Pure.</summary>
-        public static bool RezBefore(in RezCorpse a, in RezCorpse b) => a.Healer != b.Healer ? a.Healer : a.Distance < b.Distance;
+        public static bool RezBefore(in RezCorpse a, in RezCorpse b) => a.Distance < b.Distance;
 
         /// <summary>The corpse this rezzer takes: the first by <see cref="RezBefore"/> that no other rezzer of the order holds
         /// and that has no raise offered yet; -1: none. Pure.</summary>
