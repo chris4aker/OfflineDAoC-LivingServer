@@ -441,7 +441,7 @@ the reviewed exceptions: `tools/grafana/row-policy.json`.
 | `EPIC_TACTIC_BOT` | server.log | **ships** | `bots/autonomous/EpicEncounterTactics.cs` | `action`, `bot`, `encounter`, `reason`, `region`, `target`, `to` | `bot`, `target`, `to` | - | - |
 | `EPIC_TACTIC_ERRAND` | server.log | **ships** | `bots/autonomous/EpicEncounterTactics.Errands.cs` | `at`, `boss`, `bot`, `bots`, `cleared`, `dist`, `goal`, `job`, `moving`, `party`, `reason`, `replots`, `stage`, `to` | `bot`, `party` | - | - |
 | `EPIC_TACTIC_RESCUE` | server.log | **ships** | `bots/autonomous/EpicEncounterTactics.Tuscaran.cs` | `boss`, `guardians`, `team` | `team` | - | - |
-| `EPIC_TACTIC_TAUNT` | server.log | **ships** | `bots/autonomous/EpicEncounterTactics.SummonersHall.cs` | `boss`, `dist`, `held`, `inReach`, `spell`, `style`, `tank`, `target` | - | - | - |
+| `EPIC_TACTIC_TAUNT` | server.log | **ships** | `bots/autonomous/EpicEncounterTactics.SummonersHall.cs` | `boss`, `dist`, `held`, `inReach`, `rule`, `spell`, `style`, `tank`, `target` | - | - | - |
 | `ERA_BUILDS_INVALID` | server.log | **ships** | `bots/autonomous/EraBuildsStartup.cs` | `build`, `class`, `reason` | - | - | - |
 | `ERA_BUILDS_LOADED` | server.log | **ships** | `bots/autonomous/EraBuildsStartup.cs` | `classShares` | - | - | - |
 | `ERA_BUILD_ASSIGNED` | server.log | **ships** | `bots/EraLifetimeBuild.cs` | `bot`, `build`, `class`, `draw`, `id`, `jitter`, `label`, `level`, `role` | `bot` | - | - |
