@@ -25,6 +25,28 @@ public enum RvrScopeRefusal : byte
 }
 
 /// <summary>
+/// #600 step 1: the fight profile <see cref="RvrTacticsScope.ProfileOf(in RvrScopeFacts)"/> gives a bot. The group-tactics
+/// plan acts only on a profile that is on (<see cref="RvrTacticsSwitches.ProfileOn"/>). Until #600 steps 2-4 build their
+/// profiles, only <see cref="Field"/> is on, so each other profile keeps today's rules.
+/// </summary>
+public enum RvrTacticsProfile : byte
+{
+    /// <summary>The plan never acts: not a gamebot (companions, helpers), a realm raid (the raid AI owns it), a siege
+    /// engine operator, a relic carrier, or a duty the rule does not name.</summary>
+    Off = 0,
+    /// <summary>The open field: a free gamebot, a bot-only group session, or an RvR marcher not yet at its objective.</summary>
+    Field,
+    /// <summary>A battleground keep assault: gathering for the wave, at the rally or storming (#600 step 2, owner 105A).</summary>
+    Battleground,
+    /// <summary>A committed siege fighter at its keep (#600 step 3, owner 106A).</summary>
+    KeepAttack,
+    /// <summary>A committed keep defender at its keep (#600 step 3, owner 106A).</summary>
+    KeepDefense,
+    /// <summary>A gamebot in a group a real player leads or is in (#600 step 4, owner 107A: the player is main assist).</summary>
+    PlayerGroup,
+}
+
+/// <summary>
 /// What <see cref="RvrTacticsScope"/> needs to know about one bot, as plain values (no game world), so the rule can be
 /// unit-tested. <see cref="RvrTacticsScope.FactsOf"/> reads them from a gamebot.
 /// </summary>
@@ -50,6 +72,11 @@ public readonly record struct RvrScopeFacts
     /// engagement radius of its target keep. A column still marching to the keep is not at it (work package 1).
     /// </summary>
     public bool AtObjective { get; init; }
+    /// <summary>
+    /// #600: the bot's objective is to defend a keep (AutonomousRvrDefense.IsCommittedDefender). With
+    /// <see cref="AtObjective"/> it gives the keep-defence profile, and without this flag the keep-attack profile.
+    /// </summary>
+    public bool ObjectiveDefender { get; init; }
     /// <summary>The bot holds a siege engine job (BotSiegeRuntime.Assigned).</summary>
     public bool SiegeOperator { get; init; }
     /// <summary>The bot carries a relic.</summary>
@@ -66,6 +93,8 @@ public readonly record struct RvrScopeFacts
 /// battleground keep assault, a group a player leads or is in, a companion, a committed keep defender or siege fighter,
 /// a siege engine operator or a relic carrier: those keep today's rules in 1.2. The lease part mirrors
 /// <see cref="AutonomousRvrPerception.MayAnswerCall"/>. The rule is pure; <see cref="FactsOf"/> reads the game.
+/// #600 step 1: the scope also gives each bot a fight profile (<see cref="ProfileOf(in RvrScopeFacts)"/>), and
+/// <see cref="Allows(GameBot)"/> asks whether that profile is on. Only the field profile is on until #600 steps 2-4.
 /// </summary>
 public static class RvrTacticsScope
 {
@@ -89,8 +118,39 @@ public static class RvrTacticsScope
         return AutonomousRvrPerception.MayAnswerCall(facts.Duty) ? RvrScopeRefusal.None : RvrScopeRefusal.OtherDuty;
     }
 
-    /// <summary>Whether the open-field tactics may act on a bot with these facts. Pure.</summary>
-    public static bool Allows(in RvrScopeFacts facts) => Refusal(facts) == RvrScopeRefusal.None;
+    /// <summary>
+    /// #600 step 1: the bot's fight profile. Realm raids, relic carriers and siege operators are
+    /// <see cref="RvrTacticsProfile.Off"/>, whoever is in the group. A group with a player in it is
+    /// <see cref="RvrTacticsProfile.PlayerGroup"/>, then come a battleground assault and a committed bot at its keep.
+    /// The profile is <see cref="RvrTacticsProfile.Field"/> exactly when <see cref="Refusal(in RvrScopeFacts)"/> is None.
+    /// Pure.
+    /// </summary>
+    public static RvrTacticsProfile ProfileOf(in RvrScopeFacts facts)
+    {
+        if (OffWhateverTheGroup(facts) || facts.OnRealmRaid)
+            return RvrTacticsProfile.Off;
+        if (facts.PlayerLedGroup || facts.PlayerInGroup || BotDutyLeaseRules.IsPlayerKind(facts.Duty))
+            return RvrTacticsProfile.PlayerGroup;
+        if (facts.BattlegroundAssault || facts.Duty == eDutyLeaseKind.BattlegroundWave)
+            return RvrTacticsProfile.Battleground;
+        if (facts.AtObjective)
+            return facts.ObjectiveDefender ? RvrTacticsProfile.KeepDefense : RvrTacticsProfile.KeepAttack;
+        return AutonomousRvrPerception.MayAnswerCall(facts.Duty) ? RvrTacticsProfile.Field : RvrTacticsProfile.Off;
+    }
+
+    /// <summary>Off from the bot's own facts, before any group lookup: not a gamebot, a raid lease, a relic, a siege job.</summary>
+    private static bool OffWhateverTheGroup(in RvrScopeFacts facts) =>
+        !facts.AutonomousGamebot || facts.Companion || facts.Duty == eDutyLeaseKind.RealmRaid || facts.RelicCarrier ||
+        facts.SiegeOperator;
+
+    /// <summary>Whether the plan acts on this profile under these switches (<see cref="RvrTacticsSwitches.ProfileOn"/>). Pure.</summary>
+    public static bool Acts(RvrTacticsProfile profile, in RvrTacticsSwitches switches) => switches.ProfileOn(profile);
+
+    /// <summary>
+    /// Whether the tactics may act on a bot with these facts: its profile (<see cref="ProfileOf(in RvrScopeFacts)"/>) is
+    /// on under the server's switches. With only the field profile on, that is the open field.
+    /// </summary>
+    public static bool Allows(in RvrScopeFacts facts) => Acts(ProfileOf(facts), RvrTacticsSwitches.Current);
 
     /// <summary>
     /// The same rule from plain values, for callers that hold them already (and for tests). Pure.
@@ -105,8 +165,20 @@ public static class RvrTacticsScope
             AtObjective = atObjective, SiegeOperator = siegeOperator, RelicCarrier = relicCarrier,
         });
 
-    /// <summary>Whether the open-field tactics may act on this gamebot now (reads the game; see <see cref="FactsOf"/>).</summary>
-    public static bool Allows(GameBot bot) => Refusal(bot) == RvrScopeRefusal.None;
+    /// <summary>Whether the tactics may act on this gamebot now: its profile is on (reads the game; see <see cref="ProfileOf(GameBot)"/>).</summary>
+    public static bool Allows(GameBot bot) => Acts(ProfileOf(bot), RvrTacticsSwitches.Current);
+
+    /// <summary>
+    /// #600 step 1: this gamebot's fight profile now. Reads the bot's own flags, lease and properties first, and the group,
+    /// raid and battleground lookups only when those leave the profile open.
+    /// </summary>
+    public static RvrTacticsProfile ProfileOf(GameBot bot)
+    {
+        if (bot?.IsAutonomousWorldBot != true || bot.IsTemporaryGroupHelper || bot.IsHiredCompanion)
+            return RvrTacticsProfile.Off;
+        RvrScopeFacts own = OwnFactsOf(bot);
+        return OffWhateverTheGroup(own) ? RvrTacticsProfile.Off : ProfileOf(WithGroupFacts(own, bot));
+    }
 
     /// <summary>
     /// Why the tactics leave this gamebot alone now, or None. Reads the game in two steps, cheapest first: the bot's own
@@ -136,6 +208,7 @@ public static class RvrTacticsScope
         PlayerLedGroup = bot.IsPlayerLedGroup,
         Duty = BotDutyLeases.KindOf(bot),
         AtObjective = RvrAtObjective.Of(bot),
+        ObjectiveDefender = AutonomousRvrDefense.IsCommittedDefender(bot),
         SiegeOperator = BotSiegeRuntime.Assigned(bot),
         RelicCarrier = GameRelic.IsPlayerCarryingRelic(bot),
     };
@@ -279,7 +352,39 @@ public readonly record struct RvrTacticsSwitches
     /// <summary>rvr_bot_stealth_openers (work package 6).</summary>
     public bool StealthOpeners { get; init; }
 
-    /// <summary>Every switch on: a default install.</summary>
+    // #600 step 1: one switch per fight profile beyond the field. Each stays off, with no server property yet, until its
+    // step builds the profile's behaviour (step 2 battleground, step 3 keep attack and defence, step 4 the player's group).
+    // That step adds its property, on by default (owner 105A, 106A, 107A), and reads it in Current.
+
+    /// <summary>The battleground profile (#600 step 2).</summary>
+    public bool BattlegroundProfile { get; init; }
+    /// <summary>The keep-attack profile (#600 step 3).</summary>
+    public bool KeepAttackProfile { get; init; }
+    /// <summary>The keep-defence profile (#600 step 3).</summary>
+    public bool KeepDefenseProfile { get; init; }
+    /// <summary>The player's-group profile (#600 step 4).</summary>
+    public bool PlayerGroupProfile { get; init; }
+
+    /// <summary>
+    /// Whether the plan acts on a bot of this profile. The field is always in scope: its master switch and its
+    /// work-package switches are read where they act, as before #600. <see cref="RvrTacticsProfile.Off"/> never is.
+    /// </summary>
+    public bool ProfileOn(RvrTacticsProfile profile) => profile switch
+    {
+        RvrTacticsProfile.Field => true,
+        RvrTacticsProfile.Battleground => BattlegroundProfile,
+        RvrTacticsProfile.KeepAttack => KeepAttackProfile,
+        RvrTacticsProfile.KeepDefense => KeepDefenseProfile,
+        RvrTacticsProfile.PlayerGroup => PlayerGroupProfile,
+        _ => false,
+    };
+
+    /// <summary>
+    /// The switch set a plan for this profile runs on: these switches when the profile is on, else every switch off.
+    /// </summary>
+    public RvrTacticsSwitches For(RvrTacticsProfile profile) => ProfileOn(profile) ? this : AllOff;
+
+    /// <summary>Every switch on: a default install. The profiles not yet built (#600 steps 2-4) are not in it.</summary>
     public static RvrTacticsSwitches AllOn => new()
     {
         FieldTactics = true, PerceptionBots = true, GroupLookers = true, Assist = true, CrowdControlPlan = true,
