@@ -594,6 +594,8 @@ public sealed partial class RaidAttempt
         // #644 parts 3-5: its mechanic fires still open are written with what is known, and it leaves the live list.
         CloseExtras(LivingRows.Now());
         RaidAttemptRows.Unregister(this);
+        // #828 step 2: the raid tank picks of its boss end with it (RaidTanking).
+        RaidTanking.Forget(Boss);
         foreach (GameLiving raider in members)
             RaidAttemptRows.ByRaider.TryRemove(new KeyValuePair<GameLiving, RaidAttempt>(raider, this));
     }

@@ -174,6 +174,13 @@ namespace DOL.GS
                 Log.Info($"EPIC_RANGED_ADDS boss=\"{boss.Name}\" region={boss.CurrentRegionID} health={boss.HealthPercent} alive={alive}");
         }
 
+        /// <summary>Tests: whether <paramref name="group"/> is an add party, as the raid's pick would say (no raid needed).</summary>
+        public static void SetAddPartyForTests(Group group, bool addParty, long now)
+        {
+            if (group == null) return;
+            lock (AddPartyCache) AddPartyCache[group] = (addParty, now);
+        }
+
         public static void ResetAddPartiesForTests()
         {
             lock (AddPartyCache) AddPartyCache.Clear();

@@ -23,7 +23,11 @@ namespace DOL.GS
     /// <item>when his target is not a tank, the <b>nearest raid tank</b> within <see cref="Reach"/> taunts him back (taunt
     /// spell where its class has one, else its taunt style) and fights him, whatever party it is in.</item>
     /// </list>
-    /// Picked once a second per boss. Bosses with their own taunt rule are left to it (<see cref="OwnRule"/>).
+    /// Picked once a second per boss, and again as soon as his target changes. <b>Tactics win</b> (the review of #940): a
+    /// tank his tactic sends to another monster, stands off him or forbids to hit him (Kvasir's cold carriers, the Air
+    /// primal's melee, the Fire primal's melee in his trail, Spindler Broodmother's add parties) is not picked, and the next
+    /// tank takes the job (<see cref="EpicEncounterTactics.TacticLetsHold"/>). Bosses with their own taunt rule are left to it
+    /// (<see cref="OwnRule"/>).
     /// <b>Autonomous gamebots in autonomous raids only:</b> companions, a player's own group and real players are never
     /// picked and never moved. No boss, hit point, damage, aggro or threat rule changes: only what the raid's tanks do.
     /// </summary>
@@ -37,9 +41,6 @@ namespace DOL.GS
 
         /// <summary>The picks are made again this often per boss.</summary>
         public const long PickMilliseconds = 1_000;
-
-        /// <summary>A tank's turn on the boss counts as held this long (EpicEncounterTactics.TryHandle reads it the same turn).</summary>
-        public const long HoldMemoryMilliseconds = 1_000;
 
         public enum Duty { None, Main, Off, Taunt }
 
@@ -118,8 +119,8 @@ namespace DOL.GS
 
         // ---- the picks ---------------------------------------------------------------------------------------------------
 
-        private static readonly Dictionary<GameNPC, (long Tick, Pick Pick)> Picks = new(ReferenceEqualityComparer.Instance);
-        private static readonly Dictionary<GameLiving, (GameNPC Boss, long Tick)> Holds = new(ReferenceEqualityComparer.Instance);
+        /// <summary>Each boss's picks, when they were made and his target then (a new target: picked again).</summary>
+        private static readonly Dictionary<GameNPC, (long Tick, GameObject Target, Pick Pick)> Picks = new(ReferenceEqualityComparer.Instance);
 
         /// <summary>The boss's last picks (tests and diagnostics), or the empty pick.</summary>
         public static Pick PickOf(GameNPC boss)
@@ -130,14 +131,13 @@ namespace DOL.GS
         public static void ResetForTests()
         {
             lock (Picks) Picks.Clear();
-            lock (Holds) Holds.Clear();
         }
 
-        /// <summary>The bot held <paramref name="boss"/> for the raid this turn (<see cref="Think"/>).</summary>
-        public static bool Holding(GameLiving bot, GameNPC boss, long now)
+        /// <summary>The boss's raid attempt ended (RaidAttempt.Close): his picks go with it.</summary>
+        public static void Forget(GameNPC boss)
         {
-            if (bot == null || boss == null) return false;
-            lock (Holds) return Holds.TryGetValue(bot, out var h) && ReferenceEquals(h.Boss, boss) && now - h.Tick < HoldMemoryMilliseconds;
+            if (boss == null) return;
+            lock (Picks) Picks.Remove(boss);
         }
 
         private static bool CanHold(GameBot b, GameNPC boss) =>
@@ -147,20 +147,24 @@ namespace DOL.GS
         private static Pick PickFor(RaidAttempt attempt, GameNPC boss, long now)
         {
             Pick previous = default;
+            GameObject target = boss.TargetObject;
             lock (Picks)
             {
                 if (Picks.TryGetValue(boss, out var hit))
                 {
-                    if (now - hit.Tick < PickMilliseconds && now >= hit.Tick) return hit.Pick;
+                    // A stale taunter never taunts him off a tank he turned to since (the review of #940).
+                    if (now - hit.Tick < PickMilliseconds && now >= hit.Tick && ReferenceEquals(hit.Target, target)) return hit.Pick;
                     previous = hit.Pick;
                 }
             }
-            List<GameBot> tanks = attempt.Raiders.OfType<GameBot>().Where(b => CanHold(b, boss)).ToList();
+            // Tactics win: a tank his tactic sends elsewhere, stands off or forbids to hit him is not picked.
+            List<GameBot> tanks = attempt.Raiders.OfType<GameBot>()
+                .Where(b => CanHold(b, boss) && EpicEncounterTactics.TacticLetsHold(b, boss, now)).ToList();
             int[] order = BotGroupRoles.RankTanks(tanks.Select(b => BotGroupRoles.IsShieldTank(b)).ToArray(),
                 tanks.Select(b => (int)b.Level).ToArray(), -1);
             GameLiving[] ranked = order.Select(i => (GameLiving)tanks[i]).ToArray();
             var (main, off) = Assign(previous.Main, previous.Off, ranked);
-            GameLiving his = boss.TargetObject as GameLiving;
+            GameLiving his = target as GameLiving;
             GameLiving taunter = his is { IsAlive: true }
                 ? Taunter<GameLiving>(his, EpicEncounterTactics.IsTankLiving(his), tanks.Select(b => ((GameLiving)b, (float)boss.GetDistanceTo(b))))
                 : null;
@@ -168,7 +172,7 @@ namespace DOL.GS
             lock (Picks)
             {
                 if (Picks.Count > 64) Picks.Clear();
-                Picks[boss] = (now, pick);
+                Picks[boss] = (now, target, pick);
             }
             return pick;
         }
@@ -198,11 +202,6 @@ namespace DOL.GS
                 {
                     bot.TargetObject = boss;
                     brain.AddToAggroList(boss, 1_000);
-                }
-                lock (Holds)
-                {
-                    if (Holds.Count > 1_024) Holds.Clear();
-                    Holds[bot] = (boss, now);
                 }
                 if (Taunts(duty, ReferenceEquals(his, bot)))
                     EpicEncounterTactics.LogTaunt(bot, boss, brain.TauntForEncounter(boss), null, RuleName(duty));

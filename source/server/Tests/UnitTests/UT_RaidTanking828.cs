@@ -3,6 +3,7 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using DOL.AI.Brain;
+using DOL.Database;
 using DOL.GS.Tests.Rehearsal;
 using NUnit.Framework;
 
@@ -12,7 +13,10 @@ namespace DOL.GS.Tests
     /// #828 step 2 (owner 128A): raid tanks hold every raid boss for the whole raid (RaidTanking). Pure rules (the main tank
     /// and off-tank and the hand-over on a death, the taunter, the duties, the bosses left to their own rule, which bots may
     /// be picked) and the wiring through the real BotBrain.AttackMostWanted in the fight harness: a three-party raid on a
-    /// boss with no catalog tactic, the boss on another party's healer. Autonomous gamebots only. Tests only.
+    /// boss with no catalog tactic, the boss on another party's healer. The review of #940: tactics win (Kvasir's cold
+    /// carriers, the Air primal's melee and Spindler Broodmother's add party are never picked), the taunter is picked again
+    /// when his target changes, the off-tank takes over when the main tank dies, and an ended attempt's picks go. Autonomous
+    /// gamebots only. Tests only.
     /// </summary>
     [TestFixture, NonParallelizable]
     public sealed class UT_RaidTanking828
@@ -24,12 +28,33 @@ namespace DOL.GS.Tests
         [OneTimeSetUp]
         public void Logging() => DOL.Logging.LoggerManager.InitializeWithExplicitLibrary(null, DOL.Logging.LogLibrary.None);
 
-        [SetUp, TearDown]
-        public void Reset()
+        private System.Func<int, Spell> _itemSpell;
+        private bool _kvasirColdHeal;
+
+        [SetUp]
+        public void Remember()
+        {
+            _itemSpell = EpicEncounterTactics.ItemSpell;
+            _kvasirColdHeal = EpicEncounterMechanics.AllowKvasirColdHeal;
+            Reset();
+        }
+
+        [TearDown]
+        public void Restore()
+        {
+            EpicEncounterTactics.ItemSpell = _itemSpell;
+            EpicEncounterMechanics.AllowKvasirColdHeal = _kvasirColdHeal;
+            Reset();
+        }
+
+        private static void Reset()
         {
             RaidTanking.ResetForTests();
             RaidAttemptRows.ResetForTests();
+            EpicEncounterTactics.ResetAddPartiesForTests();
         }
+
+        private static readonly PropertyInfo Clock = typeof(GameLoop).GetProperty(nameof(GameLoop.GameLoopTime));
 
         private static GameLiving Living() => (GameLiving)RuntimeHelpers.GetUninitializedObject(typeof(GameBot));
 
@@ -111,6 +136,23 @@ namespace DOL.GS.Tests
             Assert.That(RaidTanking.MayTank(true, false, false), Is.False, "not a tank");
         }
 
+        [Test]
+        public void TheTacticWinsOverTheHold()
+        {
+            var boss = (GameNPC)RuntimeHelpers.GetUninitializedObject(typeof(GameNPC));
+            var add = (GameNPC)RuntimeHelpers.GetUninitializedObject(typeof(GameNPC));
+            var A = EpicEncounterTactics.BotAction.Retarget;
+            Assert.That(EpicEncounterTactics.LetsHold(default, boss, false), Is.True, "no opinion");
+            Assert.That(EpicEncounterTactics.LetsHold(new(A, boss, null, "the boss"), boss, false), Is.True, "sent to him");
+            Assert.That(EpicEncounterTactics.LetsHold(new(A, add, null, "his add"), boss, false), Is.False, "sent elsewhere");
+            Assert.That(EpicEncounterTactics.LetsHold(new(EpicEncounterTactics.BotAction.StandOff, boss, null, "off him"), boss, false), Is.False);
+            Assert.That(EpicEncounterTactics.LetsHold(new(EpicEncounterTactics.BotAction.LeadHome, boss, null, "home"), boss, false), Is.True,
+                "leading him home is holding him");
+            Assert.That(EpicEncounterTactics.LetsHold(new(EpicEncounterTactics.BotAction.Reposition, boss, null, "out of a hazard"), boss, false),
+                Is.True, "a step that keeps it on him");
+            Assert.That(EpicEncounterTactics.LetsHold(default, boss, true), Is.False, "must not hit him");
+        }
+
         // ---- the harness: the real brain -----------------------------------------------------------------------------------
 
         private sealed class Raid
@@ -120,11 +162,26 @@ namespace DOL.GS.Tests
             public GameBot[] Tanks;
             public GameBot[] Healers;
             public Dictionary<GameBot, GameNPC> Adds = new();
+            public Region Region;
+            public Group[] Parties;
+            public RaidAttemptTracker Tracker;
         }
 
-        private static GameNPC Monster(RvrFightWorld world, Region region, string name, byte level, int x, int y)
+        /// <summary>Plain monsters under the type names the rules are keyed by (DungeonRulesFor, the catalog's For): the real
+        /// scripts load world templates in AddToWorld, which CI has not got.</summary>
+        private sealed class Kvasir : GameNPC { }
+        private sealed class AirPrimal : GameNPC { }
+        private sealed class WaterPrimal : GameNPC { }
+        private sealed class SpindlerBroodmother : GameNPC { }
+        private sealed class SBAdds : GameNPC { }
+
+        private static GameNPC Monster(RvrFightWorld world, Region region, string name, byte level, int x, int y) =>
+            Monster<GameNPC>(world, region, name, level, x, y);
+
+        private static GameNPC Monster<TNpc>(RvrFightWorld world, Region region, string name, byte level, int x, int y)
+            where TNpc : GameNPC, new()
         {
-            var npc = new GameNPC { Name = name, Level = level, Realm = eRealm.None };
+            var npc = new TNpc { Name = name, Level = level, Realm = eRealm.None };
             Assert.That(world.Place(npc, region, x, y), Is.True, name + " placed");
             return npc;
         }
@@ -133,11 +190,13 @@ namespace DOL.GS.Tests
         /// Three bot-only parties of an autonomous raid around a boss with no catalog tactic, in one live raid attempt. Four
         /// tanks (so at least one has no duty); each was hit a moment ago by its own add, so its own choice is that add.
         /// </summary>
-        private static Raid Make()
+        private static Raid Make() => Make<GameNPC>("a raid boss");
+
+        private static Raid Make<TBoss>(string bossName, System.Action<Raid> before = null) where TBoss : GameNPC, new()
         {
             var world = new RvrFightWorld(828, RvrFightRehearsal.Repeatable);
             Region region = world.AddRegion(PveRegion, PveRegion, "#828 raid floor (rehearsal)");
-            var raid = new Raid { World = world };
+            var raid = new Raid { World = world, Region = region };
             GameBot Bot(eCharacterClass c, byte level, string name, int x, int y)
             {
                 GameBot bot = world.NewBot(eRealm.Albion, c, level, name, "GroupPve");
@@ -157,12 +216,16 @@ namespace DOL.GS.Tests
                 Bot(eCharacterClass.Cleric, 50, "HealerB", X - 500, Y + 200),
                 Bot(eCharacterClass.Cleric, 50, "HealerC", X - 300, Y - 200),
             ];
-            world.Form(new List<GameLiving> { raid.Tanks[0], raid.Healers[0] });
-            world.Form(new List<GameLiving> { raid.Tanks[1], raid.Healers[1] });
-            world.Form(new List<GameLiving> { raid.Tanks[2], raid.Tanks[3], raid.Healers[2] });
-            raid.Boss = Monster(world, region, "a raid boss", 65, X, Y);
+            raid.Parties =
+            [
+                world.Form(new List<GameLiving> { raid.Tanks[0], raid.Healers[0] }),
+                world.Form(new List<GameLiving> { raid.Tanks[1], raid.Healers[1] }),
+                world.Form(new List<GameLiving> { raid.Tanks[2], raid.Tanks[3], raid.Healers[2] }),
+            ];
+            raid.Boss = Monster<TBoss>(world, region, bossName, 65, X, Y);
             for (int i = 0; i < raid.Tanks.Length; i++)
                 raid.Adds[raid.Tanks[i]] = Monster(world, region, "an add", 50, raid.Tanks[i].X + 120, Y + 150);
+            before?.Invoke(raid);
             world.Tick(); // the zones file what was placed
 
             foreach (GameBot tank in raid.Tanks)
@@ -174,7 +237,8 @@ namespace DOL.GS.Tests
                 brain.ForceAddToAggroList(add, 500);
             }
             GameLiving[] raiders = [.. raid.Tanks, .. raid.Healers];
-            new RaidAttemptTracker("test-828", "dungeon", 0).Begin(raid.Boss, PveRegion, raiders, raiders, world.Now, -1);
+            raid.Tracker = new RaidAttemptTracker("test-828", "dungeon", 0);
+            raid.Tracker.Begin(raid.Boss, PveRegion, raiders, raiders, world.Now, -1);
             return raid;
         }
 
@@ -249,7 +313,164 @@ namespace DOL.GS.Tests
             {
                 raid.Boss.TargetObject = null;
                 Assert.That(Choice(raid.Tanks[0]), Is.Not.SameAs(raid.Boss), "before the pull nobody walks in early");
-                Assert.That(RaidTanking.Holding(raid.Tanks[0], raid.Boss, raid.World.Now), Is.False);
+                Assert.That(RaidTanking.PickOf(raid.Boss), Is.EqualTo(default(RaidTanking.Pick)), "nothing picked");
+            }
+        }
+
+        private static void Think(Raid raid)
+        {
+            foreach (GameBot tank in raid.Tanks)
+                RaidTanking.Think(tank, raid.World.Now);
+        }
+
+        private static void AssertNeverPicked(RaidTanking.Pick pick, IEnumerable<GameBot> barred, string why)
+        {
+            foreach (GameBot bot in barred)
+            {
+                Assert.That(pick.Main, Is.Not.SameAs(bot), bot.Name + " is not the main tank: " + why);
+                Assert.That(pick.Off, Is.Not.SameAs(bot), bot.Name + " is not the off-tank: " + why);
+                Assert.That(pick.Taunter, Is.Not.SameAs(bot), bot.Name + " does not taunt: " + why);
+            }
+        }
+
+        private const int ColdDdId = 9_828;
+
+        [Test]
+        public void KvasirsColdCarriersNeverHoldHimAndAnotherTankDoes()
+        {
+            EpicEncounterMechanics.AllowKvasirColdHeal = true;
+            var cold = new Spell(new DbSpell
+            {
+                SpellID = ColdDdId, Type = eSpellType.DirectDamage.ToString(), Target = "Enemy", Damage = 95,
+                DamageType = (int)eDamageType.Cold, Range = 1500
+            }, 50);
+            EpicEncounterTactics.ItemSpell = id => id == ColdDdId ? cold : null;
+            Raid raid = Make<Kvasir>("Icelord Kvasir", r =>
+            {
+                // TankA (the nearest, top ranked): a cold poison on its weapon. TankB: a cold reactive proc on its armor.
+                Assert.That(r.Tanks[0].ActiveWeapon, Is.Not.Null, "TankA is armed");
+                r.Tanks[0].ActiveWeapon.PoisonSpellID = ColdDdId;
+                var plate = GameInventoryItem.Create(new DbItemTemplate
+                {
+                    Id_nb = "ut828-cold-plate", Name = "Cold proc plate", Level = 50, Object_Type = (int)eObjectType.Plate,
+                    Item_Type = (int)eInventorySlot.TorsoArmor, ProcSpellID = ColdDdId, Condition = 50000, MaxCondition = 50000,
+                    Durability = 50000, MaxDurability = 50000, Quality = 100, AllowedClasses = "0",
+                });
+                Assert.That(r.Tanks[1].Inventory.AddItem(eInventorySlot.TorsoArmor, plate), Is.True, "TankB wears it");
+            });
+            using (raid.World)
+            {
+                raid.Boss.TargetObject = raid.Healers[2];
+                Assert.Multiple(() =>
+                {
+                    Assert.That(EpicEncounterTactics.MeleeForbidden(raid.Tanks[0], raid.Boss), Is.True, "TankA's weapon heals him");
+                    Assert.That(EpicEncounterTactics.ArmorProcForbidden(raid.Tanks[1], raid.Boss), Is.True, "TankB's armor heals him");
+                    Assert.That(EpicEncounterTactics.TacticLetsHold(raid.Tanks[0], raid.Boss, raid.World.Now), Is.False);
+                    Assert.That(EpicEncounterTactics.TacticLetsHold(raid.Tanks[1], raid.Boss, raid.World.Now), Is.False);
+                    Assert.That(EpicEncounterTactics.TacticLetsHold(raid.Tanks[2], raid.Boss, raid.World.Now), Is.True, "a clean tank");
+                });
+                Think(raid);
+                RaidTanking.Pick pick = RaidTanking.PickOf(raid.Boss);
+                AssertNeverPicked(pick, raid.Tanks.Take(2), "cold heals Kvasir");
+                Assert.That(pick.Main, Is.Not.Null, "a clean tank holds him");
+                Assert.That(pick.Off, Is.Not.Null, "and another is his off-tank");
+                Assert.That(pick.Taunter, Is.SameAs(raid.Tanks[2]), "the nearest clean tank taunts him off the healer");
+                Assert.That(raid.Tanks[0].TargetObject, Is.Not.SameAs(raid.Boss), "the cold weapon is not sent onto him");
+                Assert.That(raid.Tanks[1].TargetObject, Is.Not.SameAs(raid.Boss), "nor the cold armor");
+            }
+        }
+
+        [Test]
+        public void TheAirPrimalsMeleeTanksGoToTheOtherPrimalNotOnTheFlyer()
+        {
+            Raid raid = Make<AirPrimal>("Corrupt Air Primal", r => Monster<WaterPrimal>(r.World, r.Region, "Corrupt Water Primal", 65, X - 400, Y + 400));
+            using (raid.World)
+            {
+                raid.Boss.TargetObject = raid.Healers[2];
+                Think(raid);
+                RaidTanking.Pick pick = RaidTanking.PickOf(raid.Boss);
+                AssertNeverPicked(pick, raid.Tanks, "melee can't reach the flyer: the tactic sends them to the Water primal");
+                foreach (GameBot tank in raid.Tanks)
+                    Assert.That(tank.TargetObject, Is.Not.SameAs(raid.Boss), tank.Name);
+            }
+        }
+
+        [Test]
+        public void SpindlerBroodmothersAddPartyTankStaysOnHerNewborns()
+        {
+            Raid raid = Make<SpindlerBroodmother>("Spindler Broodmother", r =>
+            {
+                Monster<SBAdds>(r.World, r.Region, "a newborn", 50, X - 200, Y - 300);
+                // Party A (the nearest, top ranked tank) is her add party; B and C are not.
+                EpicEncounterTactics.SetAddPartyForTests(r.Parties[0], true, r.World.Now);
+                EpicEncounterTactics.SetAddPartyForTests(r.Parties[1], false, r.World.Now);
+                EpicEncounterTactics.SetAddPartyForTests(r.Parties[2], false, r.World.Now);
+            });
+            using (raid.World)
+            {
+                raid.Boss.TargetObject = raid.Healers[2];
+                Assert.That(EpicEncounterTactics.TacticLetsHold(raid.Tanks[0], raid.Boss, raid.World.Now), Is.False, "the add party's tank");
+                Think(raid);
+                RaidTanking.Pick pick = RaidTanking.PickOf(raid.Boss);
+                AssertNeverPicked(pick, raid.Tanks.Take(1), "the add party keeps her newborns off");
+                Assert.That(pick.Main, Is.Not.Null, "another tank holds her");
+                Assert.That(pick.Taunter, Is.SameAs(raid.Tanks[1]), "the nearest tank outside the add party taunts her");
+            }
+        }
+
+        [Test]
+        public void TheTaunterIsPickedAgainWhenHisTargetChanges()
+        {
+            Raid raid = Make();
+            using (raid.World)
+            {
+                raid.Boss.TargetObject = raid.Healers[2];
+                Think(raid);
+                Assert.That(RaidTanking.PickOf(raid.Boss).Taunter, Is.SameAs(raid.Tanks[0]));
+                // The same moment, he turns to a tank: no stale taunter takes him off it.
+                raid.Boss.TargetObject = raid.Tanks[1];
+                Think(raid);
+                Assert.That(RaidTanking.PickOf(raid.Boss).Taunter, Is.Null, "picked again: on a tank, nobody taunts");
+            }
+        }
+
+        [Test]
+        public void TheOffTankTakesOverWhenTheMainTankDies()
+        {
+            Raid raid = Make();
+            using (raid.World)
+            {
+                raid.Boss.TargetObject = raid.Healers[2];
+                Think(raid);
+                RaidTanking.Pick before = RaidTanking.PickOf(raid.Boss);
+                Assert.That(before.Main, Is.Not.Null);
+                Assert.That(before.Off, Is.Not.Null);
+                var main = (GameBot)before.Main;
+                var off = (GameBot)before.Off;
+                main.Health = 0;
+                Assert.That(main.IsAlive, Is.False, "the main tank fell");
+                Clock.SetValue(null, raid.World.Now + RaidTanking.PickMilliseconds + 100);
+                Think(raid);
+                RaidTanking.Pick after = RaidTanking.PickOf(raid.Boss);
+                Assert.That(after.Main, Is.SameAs(off), "the off-tank is the main tank now");
+                Assert.That(after.Off, Is.Not.Null.And.Not.SameAs(main).And.Not.SameAs(off), "a new off-tank");
+                Assert.That(RaidTanking.DutyOf(off, after), Is.Not.EqualTo(RaidTanking.Duty.None));
+                Assert.That(off.TargetObject, Is.SameAs(raid.Boss), "and it holds him");
+            }
+        }
+
+        [Test]
+        public void AnEndedAttemptTakesItsPicksWithIt()
+        {
+            Raid raid = Make();
+            using (raid.World)
+            {
+                raid.Boss.TargetObject = raid.Healers[2];
+                Think(raid);
+                Assert.That(RaidTanking.PickOf(raid.Boss).Main, Is.Not.Null);
+                raid.Tracker.End("stopped", raid.Tanks.Length + raid.Healers.Length, -1, -1, -1, -1, -1, raid.World.Now);
+                Assert.That(RaidTanking.PickOf(raid.Boss), Is.EqualTo(default(RaidTanking.Pick)), "forgotten with the attempt");
+                Assert.That(RaidTanking.Think(raid.Tanks[0], raid.World.Now), Is.Null, "no live attempt: nobody is moved");
             }
         }
     }

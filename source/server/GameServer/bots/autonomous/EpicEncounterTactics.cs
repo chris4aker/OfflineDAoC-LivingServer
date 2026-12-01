@@ -1703,9 +1703,7 @@ namespace DOL.GS
         {
             // A blast about to land near the bot comes first, whatever it fights (Xanxicar's stomp kills anything within 2,500).
             if (ThinkBlast(bot)) return true;
-            if (bot?.IsAutonomousWorldBot != true || bot.IsPlayerLedGroup ||
-                For(target) == null && !IsTacticPart(target) && !HasWaveTwoRule(bot, target, GameLoop.GameLoopTime) && !IsHeldByLegionsReach(target) && !HasDungeonRule(target) &&
-                !IsCryptLordCourt(target))
+            if (bot?.IsAutonomousWorldBot != true || bot.IsPlayerLedGroup || !HasTacticFor(bot, target, GameLoop.GameLoopTime))
                 return false;
             IReadOnlyList<GameNPC> live = Nearby(target);
             WatchHome(target, live, GameLoop.GameLoopTime);
@@ -1737,9 +1735,7 @@ namespace DOL.GS
                 // It fights him on (the brain attacks its target): no walk off him this turn.
                 if (held) return false;
             }
-            // #828 step 2: a raid tank holding the raid's boss this turn (RaidTanking: main tank, off-tank or taunter) stays
-            // on him the same way; a stand-off or a lead home still wins.
-            else if (RaidTanking.Holding(bot, target, GameLoop.GameLoopTime) && TauntHolds(advice, target)) return false;
+
             // In a room whose door is barred while its fight is on (Caer Sidi's horsemen), every spot stays inside it.
             if (advice.StandAt is Vector3 sent) advice = advice with { StandAt = KeepInsideFor(advice.Target ?? target, sent) };
             // The party's call for what it plays: the rule's own (Advice.Call) or the one for its reason's tag (mech_*).
@@ -1784,6 +1780,40 @@ namespace DOL.GS
                 default:
                     return false;
             }
+        }
+
+        /// <summary>A tactic of the encounter applies to a raider on <paramref name="target"/> (TryHandle's gate): a catalog
+        /// tactic, a part of one, an epic wave 2 rule, Legion's reach, a dungeon rule or the Crypt Lord's court.</summary>
+        public static bool HasTacticFor(GameBot bot, GameNPC target, long now) =>
+            target != null && (For(target) != null || IsTacticPart(target) || HasWaveTwoRule(bot, target, now) || IsHeldByLegionsReach(target) ||
+                               HasDungeonRule(target) || IsCryptLordCourt(target));
+
+        /// <summary>
+        /// The boss's tactic lets this raider hold him (pure; #828 step 2, the review of #940: tactics win over the raid
+        /// tank rule). Not when a rule forbids it to hit him (<paramref name="mustNotHit"/>), sends it to another monster (his
+        /// newborns, another primal, Kvasir's add for a cold carrier, the adds that shield him) or stands it off him. A move
+        /// that keeps it on him (a hazard step, a spread spot, a lead home) still lets it hold.
+        /// </summary>
+        public static bool LetsHold(Advice advice, GameNPC boss, bool mustNotHit) =>
+            !mustNotHit && advice.Action switch
+            {
+                BotAction.Retarget => advice.Target == null || advice.Target == boss,
+                BotAction.StandOff => false,
+                _ => true,
+            };
+
+        /// <summary>
+        /// The boss's tactic lets <paramref name="bot"/> hold him now (<see cref="LetsHold"/>): a dungeon rule's must-not-hit,
+        /// and what the tactic would tell it if it fought him. Every other boss lets every tank hold him. Called by the raid
+        /// tank rule's pick (RaidTanking, at most once a second per boss), never for a bot that isn't an autonomous tank.
+        /// </summary>
+        public static bool TacticLetsHold(GameBot bot, GameNPC boss, long now)
+        {
+            if (bot == null || boss == null) return false;
+            if (MustNotHit(bot, boss)) return false;
+            if (!HasTacticFor(bot, boss, now)) return true;
+            Advice advice = Decide(bot, boss, Nearby(boss), PartyIndex(bot), CanShootFlyers(bot), now);
+            return LetsHold(advice, boss, false);
         }
 
         /// <summary>One line per bot and decision kind a minute, and at most one a second overall.</summary>
