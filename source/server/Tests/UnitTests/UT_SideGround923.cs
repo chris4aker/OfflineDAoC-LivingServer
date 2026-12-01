@@ -157,7 +157,7 @@ public class UT_SideGround923
             return true;
         }
         // No floor under the spawn (a seam between two meshes' areas): the nearest floor around it, where it stands and roams.
-        Vector3? nearest = nav.GetClosestPoint(zone, at, 256, 256, 512, nav.DefaultFilters);
+        Vector3? nearest = null; // mutation: no nearest-floor fallback (must fail)
         floor = nearest ?? at;
         return nearest.HasValue;
     }
