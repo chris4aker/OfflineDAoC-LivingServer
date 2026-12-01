@@ -113,7 +113,7 @@ namespace DOL.GS
         /// <summary>A raider fights <paramref name="target"/>: if its tactic has a curers' post, it is on.</summary>
         private static void WatchPartyPosts(GameNPC target, long now)
         {
-            if (For(target) is { CurerPostSpacing: > 0 } && target.InCombat) PostWatch[target] = now;
+            if (!Probing && For(target) is { CurerPostSpacing: > 0 } && target.InCombat) PostWatch[target] = now;
         }
 
         /// <summary>The floor posts around <paramref name="center"/>: the ring's candidates that have floor, are far enough
@@ -148,6 +148,7 @@ namespace DOL.GS
             {
                 if (PostRings.TryGetValue(boss, out var ring) && !PostsNeedAnchor(ring.Anchor, at, now - ring.Tick)) return ring.Posts;
                 Vector3[] posts = FloorPosts(boss, at, spacing);
+                if (Probing) return posts;
                 if (PostRings.Count > 64) PostRings.Clear();
                 PostRings[boss] = (at, posts, now);
                 Log.Info($"EPIC_PARTY_POSTS boss=\"{boss.Name}\" region={boss.CurrentRegionID} anchor={(int)at.X},{(int)at.Y},{(int)at.Z} " +
@@ -284,6 +285,7 @@ namespace DOL.GS
             Vector3? curer = tactic.CurerPostSpacing > 0 && PartyPosts(boss, tactic.CurerPostSpacing, now) is { Length: > 0 } c ? c[0] : null;
             Vector3[] floor = FloorSpots(boss, at, SpreadRing(at, spacing, rings), rings.Min() - PartyPostFloorSnap);
             Vector3[] posts = PickSpreadPosts(floor, spacing, curer);
+            if (Probing) return posts;
             lock (SpreadRings)
             {
                 if (SpreadRings.Count > 64) SpreadRings.Clear();
