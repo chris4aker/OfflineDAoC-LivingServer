@@ -53,6 +53,8 @@ namespace DOL.UnitTests
             public override bool IsAlive => !Dead;
         }
         public sealed class FornfrusenenShard : Add { }
+        public sealed class MyrddraxisSecondHead : Add { }
+        public sealed class SummonerRoesia : Boss { }
         public sealed class ExplodeUndead : Add { }
         public sealed class SummonedSacrifice : Add { }
         public sealed class ShadeOfAelfgar : Add { }
@@ -330,6 +332,7 @@ namespace DOL.UnitTests
             for (long now = 1_000; now <= 30_000 && last != T.ErrandOrder.Done; now += 1_000)
                 last = T.StepErrand(stuck, new T.ErrandObservation(now, true, boss, boss, 2, false, true)); // never moves
             Assert.That((last, stuck.Reason, stuck.Cleared), Is.EqualTo((T.ErrandOrder.Done, "no progress on the way", false)));
+            Assert.That(stuck.Replots, Is.EqualTo(T.ErrandMaxReplots), "#860: it asked for a new path before it gave up");
             var over = T.StartErrandPlan(T.VifilRescue, null, boss, 0);
             Assert.That(T.StepErrand(over, new T.ErrandObservation(1_000, true, boss, boss, 2, false, BossFighting: false)), Is.EqualTo(T.ErrandOrder.Done));
             var dead = T.StartErrandPlan(T.VifilRescue, null, boss, 0);
@@ -505,6 +508,122 @@ namespace DOL.UnitTests
             Assert.That(T.AwayFrom(new(900, 0, 0), Vector3.Zero, 800), Is.Null);
             Assert.That(T.IsMagicDealer(Runemaster) && T.IsMagicDealer((int)eCharacterClass.Eldritch) && !T.IsMagicDealer(Warrior) &&
                         !T.IsMagicDealer(Healer) && !T.IsMagicDealer((int)eCharacterClass.Thane), Is.True);
+        }
+        // ---- #860: tactics that logged without acting (rc.3 PC log) ------------------------------------------------------
+
+        [Test]
+        public void ATauntNeedsNoSpreadAndIsOnForMyrddraxisRoesiaAndAidon()
+        {
+            foreach (string boss in new[] { "Myrddraxis", "SummonerRoesia", "AidonTheArchwizard", "Torst", "LurfosHerald" })
+                Assert.That(T.TauntOn(T.For(boss), 0), Is.True, boss);
+            Assert.That(T.For("Myrddraxis").SpreadRadius, Is.Zero, "no spread, and still a taunt");
+            Assert.That(T.TauntOn(T.For("GrandSummonerGovannon"), 0), Is.False, "Govannon in his own form: no taunt");
+            Assert.That(T.TauntOn(T.For("GrandSummonerGovannon"), 636), Is.True, "his demon form");
+            Assert.That(T.TauntOn(T.For("Jailer"), 0), Is.False);
+            Assert.That(T.TauntOn(null, 0), Is.False);
+        }
+
+        [Test]
+        public void ATankOnAHeadCountsForTheBodysTauntAndTheBodyIsTheTauntBoss()
+        {
+            var body = Npc<Myrddraxis>(32302, 32221, 15635);
+            var head = Npc<MyrddraxisSecondHead>(32384, 31942, 15931);
+            var other = Npc<Raider>(32000, 32000, 15635);
+            GameNPC[] live = [body, head];
+            T.Tactic t = T.For(body);
+            Assert.That(T.FightsBossOrAdd(body, body, t), Is.True);
+            Assert.That(T.FightsBossOrAdd(head, body, t), Is.True, "rc.3: every tank was on a head, so none was asked");
+            Assert.That(T.FightsBossOrAdd(other, body, t), Is.False);
+            Assert.That(T.FightsBossOrAdd(null, body, t), Is.False);
+            Assert.That(T.TauntBossOf(head, live), Is.SameAs(body), "the head's tank is asked for the body's taunt");
+            Assert.That(T.TauntBossOf(body, live), Is.SameAs(body));
+            Assert.That(T.TauntBossOf(Npc<Jailer>(0, 0, 0), live), Is.Null, "no taunt tactic");
+        }
+
+        [Test]
+        public void TheTauntingTankStaysOnHimUnlessItMustStandOff()
+        {
+            var boss = Npc<Myrddraxis>(0, 0, 0);
+            var head = Npc<MyrddraxisSecondHead>(300, 0, 0);
+            Vector3 spot = new(500, 0, 0);
+            Assert.That(T.TauntHolds(new T.Advice(T.BotAction.Retarget, head, null, "adds in order"), boss), Is.True,
+                "a move to the adds would leave its taunt unswung");
+            Assert.That(T.TauntHolds(new T.Advice(T.BotAction.Reposition, boss, spot, "spread: melee behind \"Torst\""), boss), Is.True,
+                "rc.3: the spread step stopped its attack");
+            Assert.That(T.TauntHolds(new T.Advice(T.BotAction.Retarget, boss, null, "the boss"), boss), Is.False, "already on him");
+            Assert.That(T.TauntHolds(new T.Advice(T.BotAction.Reposition, boss, spot, "cast: out of \"Shroud\""), boss), Is.False,
+                "a cast step-out still comes first");
+            Assert.That(T.TauntHolds(new T.Advice(T.BotAction.StandOff, boss, spot, "fight at home"), boss), Is.False);
+            Assert.That(T.TauntHolds(new T.Advice(T.BotAction.LeadHome, boss, null, "lead home"), boss), Is.False);
+            Assert.That(T.TauntHolds(default, boss), Is.False);
+        }
+
+        [Test]
+        public void AHealerNotOnTheBossStepsOutOfTheSpreadAroundHisTarget()
+        {
+            Vector3 boss = new(0, 0, 0), anchor = new(150, 0, 0), healer = new(350, 40, 0);
+            Vector3? spot = T.StandingSpreadSpot(healer, boss, anchor, 400, atRange: true, holdsBoss: false, isAnchor: false);
+            Assert.That(spot, Is.Not.Null, "rc.3: healers (their target a friend) never reached the spread step");
+            Assert.That(Vector2.Distance(new(spot.Value.X, spot.Value.Y), new(anchor.X, anchor.Y)), Is.GreaterThan(400 + T.SpreadMargin),
+                "outside his 400 around his target");
+            Assert.That(T.StandingSpreadSpot(healer, boss, anchor, 400, true, holdsBoss: true, false), Is.Null, "his target's party holds him");
+            Assert.That(T.StandingSpreadSpot(anchor, boss, anchor, 400, true, false, isAnchor: true), Is.Null);
+            Assert.That(T.StandingSpreadSpot(healer, boss, anchor, 400, atRange: false, false, false), Is.Null, "melee can't");
+            Assert.That(T.StandingSpreadSpot(new(1_000, 0, 0), boss, anchor, 400, true, false, false), Is.Null, "already clear");
+        }
+
+        [Test]
+        public void ARaiderTheSpreadMovedCountsAsSentOutForTenSeconds()
+        {
+            T.ResetSpreadForTests();
+            try
+            {
+                var torst = Npc<Raider>(0, 0, 0);
+                var other = Npc<Raider>(0, 0, 0);
+                var bot = (GameBot)RuntimeHelpers.GetUninitializedObject(typeof(GameBot));
+                Assert.That(T.WasSentOut(bot, torst, 1_000), Is.False);
+                T.NoteSpreadSent(bot, torst, 1_000);
+                Assert.That(T.WasSentOut(bot, torst, 1_000 + T.SpreadSentMilliseconds), Is.True, "rc.3: sentOut=0 in all 110 landings");
+                Assert.That(T.WasSentOut(bot, other, 2_000), Is.False);
+                Assert.That(T.WasSentOut(bot, torst, 1_001 + T.SpreadSentMilliseconds), Is.False);
+            }
+            finally { T.ResetSpreadForTests(); }
+        }
+
+        [Test]
+        public void TheRescueGoesOnAJailNotAtThePull()
+        {
+            Assert.That(T.RescueDue(lastJail: 0, now: 30_000, inCombat: true, guardsAlive: true), Is.False,
+                "rc.3: all 9 errands started at the pull, before the first jail");
+            Assert.That(T.RescueDue(40_000, 41_000, true, true), Is.True);
+            Assert.That(T.RescueDue(40_000, 41_000, true, guardsAlive: false), Is.False);
+            Assert.That(T.RescueDue(40_000, 41_000, inCombat: false, true), Is.False);
+            Assert.That(T.RescueDue(40_000, 40_000 + T.JailRescueWindowMilliseconds + 1, true, true), Is.False, "an old jail");
+            var vifil = Npc<Jailer>(27074, 61280, 10351);
+            T.ForgetJails();
+            Assert.That(T.LastJailOf(vifil), Is.Zero);
+            T.NoteJail(vifil, 43_000);
+            Assert.That(T.LastJailOf(vifil), Is.EqualTo(43_000));
+            T.ForgetJails();
+        }
+
+        [Test]
+        public void AStalledErrandAsksForANewPathOnceThenWalksOn()
+        {
+            Vector3 boss = new(27074, 61280, 10351), at = boss;
+            var plan = T.StartErrandPlan(T.VifilRescue, null, at, 0);
+            T.ErrandOrder o = T.ErrandOrder.Walk;
+            long now = 1_000;
+            for (; now <= 12_000; now += 1_000) // stuck for the first window
+                o = T.StepErrand(plan, new T.ErrandObservation(now, true, at, boss, 2, false, true));
+            Assert.That((o, plan.Replots, plan.ReplotDue), Is.EqualTo((T.ErrandOrder.Walk, 1, true)), "a new path, not the end");
+            plan.ReplotDue = false;
+            for (; now <= 150_000 && plan.Stage == T.ErrandStage.Going; now += 1_000)
+            {
+                at += Vector3.Normalize(T.VifilGuardSpot - at) * 180;
+                o = T.StepErrand(plan, new T.ErrandObservation(now, true, at, boss, 2, false, true));
+            }
+            Assert.That(plan.Stage, Is.EqualTo(T.ErrandStage.Clearing), "the new path took it to the guards");
         }
     }
 }

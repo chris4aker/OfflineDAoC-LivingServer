@@ -136,9 +136,11 @@ namespace DOL.UnitTests
         {
             Assert.That(EpicEncounterTactics.Catalog, Has.Exactly(1).Matches<EpicEncounterTactics.Tactic>(t => t.MeleeRing > 0));
             // Living Server 1.2: Torst (he jumps to a random raider after rooting his target), Lurfos's taunt-back, and the Green
-            // Knight (he drops his aggro for a healer every 40-60 s).
+            // Knight (he drops his aggro for a healer every 40-60 s). 1.2.3 (#860, rc.3 PC log: healers held their threat 66%,
+            // 65% and 53% of the time): Myrddraxis, Summoner Roesia and Aidon, with no spread.
             Assert.That(EpicEncounterTactics.Catalog.Where(t => t.TanksTaunt).Select(t => t.Boss),
-                Is.EquivalentTo(new[] { "GrandSummonerGovannon", "Torst", "LurfosHerald", "OFGreenKnight" }));
+                Is.EquivalentTo(new[] { "GrandSummonerGovannon", "Torst", "LurfosHerald", "OFGreenKnight", "Myrddraxis",
+                    "SummonerRoesia", "AidonTheArchwizard" }));
             foreach (var t in EpicEncounterTactics.Catalog)
                 if (t.Boss == "GrandSummonerGovannon")
                 {
