@@ -983,12 +983,13 @@ public static partial class AutonomousRvrEventLayer
     /// #854: a warband defending one keep of its realm answers another of its realm's keeps whose siege has begun and whose
     /// defense is under half its cap, while the defense it leaves keeps at least half its own (RealmEventPolicy.
     /// DefenderBreaksOffToDefend, the thresholds of the owner's home-defense-first rule of 2026-10-20). A player-attack
-    /// defense keeps its own redirect rule (CanRedirectDefense) and is neither a source nor a target here. A relic keep's
-    /// defense never sends help (owner, 2026-12-01, 89A: RealmEventPolicy.DefenseSendsHelp) but can still receive it.
+    /// defense keeps its own redirect rule (CanRedirectDefense) and is neither a source nor a target here. A keep that holds
+    /// a relic right now never sends help (owner, 2026-12-01, 89A: RealmEventPolicy.DefenseSendsHelp), read live on every
+    /// call so it follows relics as they move; any keep, one holding a relic included, can still receive help.
     /// </summary>
     private static ActiveEvent OtherDefenseTarget(ActiveEvent defense, eRealm realm, int memberCount) =>
         !SiegeScheduling || defense.DefenseReaction || defense.DefenderRealm != realm ||
-        !RealmEventPolicy.DefenseSendsHelp(defense.RelicKeep) ? null : Events.Values
+        !RealmEventPolicy.DefenseSendsHelp(MountedRelicsAt(defense.Target)) ? null : Events.Values
             .Where(active => active != defense && active.DefenderRealm == realm && !active.DefenseReaction && active.BattleStarted)
             .OrderBy(active => active.Defenders.Values.Sum())
             .FirstOrDefault(active => RealmEventPolicy.DefenderBreaksOffToDefend(active.Defenders.Values.Sum(), DefenderCapFor(active),
@@ -2038,6 +2039,24 @@ public static partial class AutonomousRvrEventLayer
     private static bool OnCooldown(string targetId, long nowTick) => Cooldowns.TryGetValue(targetId, out long until) && until > nowTick;
 
     /// <summary>Whether the relic keep holds a relic that belongs to this realm (a retake target).</summary>
+    /// <summary>
+    /// The relics mounted at <paramref name="keep"/> right now, of any realm (HoldsRelicOf without its realm filter): in the
+    /// keep's region and within AutonomousRelicShrine.PadKeepRadius of it. #854, 89A. A field so a test can fix it.
+    /// </summary>
+    private static Func<LiveObjective, int> MountedRelicsAt = CountMountedRelicsAt;
+
+    private static int CountMountedRelicsAt(LiveObjective keep)
+    {
+        if (keep == null) return 0;
+        int count = 0;
+        foreach (GameRelic relic in RelicMgr.GetRelics() ?? [])
+            if (relic != null && relic.IsMounted && relic.CurrentRegionID == keep.RegionId &&
+                Math.Abs(relic.X - keep.X) <= AutonomousRelicShrine.PadKeepRadius &&
+                Math.Abs(relic.Y - keep.Y) <= AutonomousRelicShrine.PadKeepRadius)
+                count++;
+        return count;
+    }
+
     private static bool HoldsRelicOf(LiveObjective relicKeep, eRealm realm)
     {
         foreach (GameRelic relic in RelicMgr.GetRelics())

@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using DOL.GS;
@@ -18,9 +19,13 @@ namespace DOL.GS.Tests;
 [TestFixture, NonParallelizable]
 public class UT_DefenseSplit854
 {
+    private object _mountedRelicsAt;
+
     [SetUp]
     public void SetUp()
     {
+        _mountedRelicsAt ??= MountedRelicsField.GetValue(null);
+        RelicsMountedAt(); // no relics unless a test mounts one
         RvrEventTestState.Clear();
         L.StagedAssault = true;
         L.SiegeScheduling = true;
@@ -29,6 +34,7 @@ public class UT_DefenseSplit854
     [TearDown]
     public void TearDown()
     {
+        MountedRelicsField.SetValue(null, _mountedRelicsAt);
         RvrEventTestState.Clear();
         L.StagedAssault = true;
         L.SiegeScheduling = true;
@@ -150,49 +156,98 @@ public class UT_DefenseSplit854
     }
 
     // Owner, 2026-12-01 (89A): a keep that holds a relic keeps its full defence and never sends help; it can still receive it.
-    [TestCase(false, true, TestName = "An ordinary keep's defense may send help")]
-    [TestCase(true, false, TestName = "A relic keep's defense never sends help")]
-    public void TheRelicKeepSendsNoHelpRule(bool relicKeep, bool sends) =>
-        Assert.That(RealmEventPolicy.DefenseSendsHelp(relicKeep), Is.EqualTo(sends));
+    [TestCase(0, true, TestName = "A keep with no relic mounted may send help")]
+    [TestCase(1, false, TestName = "A keep holding a relic never sends help")]
+    [TestCase(2, false, TestName = "A keep holding two relics never sends help")]
+    public void TheRelicHolderSendsNoHelpRule(int mountedRelics, bool sends) =>
+        Assert.That(RealmEventPolicy.DefenseSendsHelp(mountedRelics), Is.EqualTo(sends));
+
+    private static FieldInfo MountedRelicsField =>
+        typeof(L).GetField("MountedRelicsAt", BindingFlags.Static | BindingFlags.NonPublic);
+
+    /// <summary>Fixes the live relic count: these keep ids hold one mounted relic each, every other keep none.</summary>
+    private static void RelicsMountedAt(params string[] keepIds) =>
+        MountedRelicsField.SetValue(null, new Func<L.LiveObjective, int>(keep => keep != null && keepIds.Contains(keep.Id) ? 1 : 0));
 
     private static void MakeRelicKeep(object active) => active.GetType().GetField("RelicKeep").SetValue(active, true);
 
-    [Test]
-    public void ARelicKeepIsNeverASourceOfHelp()
+    /// <summary>Dun Bolg as a relic keep held by 168 defenders, the mover among them: well over half the relic cap (180), so
+    /// #901's rule alone moves the mover to the empty Dun Crauchon.</summary>
+    private (L.LiveObjective Bolg, L.LiveObjective Crauchon, L.LiveObjective[] All, long Now, L.Force Mover) WellHeldRelicKeep()
     {
         var (bolg, crauchon, all, now) = TwoSieges();
         MakeRelicKeep(Event(bolg.Id));
-        var stayer = new L.Force("hib-relic-stayer", eRealm.Hibernia, 8, 50, 1);
+        var mover = new L.Force("hib-relic-mover", eRealm.Hibernia, 8, 50, 1);
         var held = Defenders(Event(bolg.Id));
         for (int i = 0; i < 20; i++) held[$"hib-{i}"] = 8;
-        held[stayer.GroupId] = 8; // 168, well over half the relic cap: an ordinary keep this full would send the warband
+        held[mover.GroupId] = 8;
+        return (bolg, crauchon, all, now, mover);
+    }
 
-        Assert.That(L.HomeDefenseCalls(stayer.GroupId, eRealm.Hibernia, 8), Is.False, "the relic keep's defense is never called away");
+    [Test]
+    public void AKeepHoldingARelicNeverSendsHelp()
+    {
+        var (bolg, crauchon, all, now, stayer) = WellHeldRelicKeep();
+        RelicsMountedAt(bolg.Id);
+
+        Assert.That(L.HomeDefenseCalls(stayer.GroupId, eRealm.Hibernia, 8), Is.False, "a relic holder's defense is never called away");
         var plan = L.ChooseOrJoin(stayer, all, now + 1, 0);
         Assert.Multiple(() =>
         {
-            Assert.That(plan?.TargetId, Is.EqualTo(bolg.Id), "stays at the relic keep");
+            Assert.That(plan?.TargetId, Is.EqualTo(bolg.Id), "stays at the keep holding the relic");
             Assert.That(Defenders(Event(bolg.Id)).ContainsKey(stayer.GroupId), Is.True);
             Assert.That(Defenders(Event(crauchon.Id)).ContainsKey(stayer.GroupId), Is.False);
-            Assert.That(Defenders(Event(bolg.Id)).Count, Is.EqualTo(21), "the relic keep keeps its full defence");
+            Assert.That(Defenders(Event(bolg.Id)).Count, Is.EqualTo(21), "the keep keeps its full defence");
         });
     }
 
     [Test]
-    public void ARelicKeepCanStillReceiveHelp()
+    public void ARelicKeepWithNoRelicStillSendsHelp()
     {
-        var (bolg, crauchon, all, now) = TwoSieges();
-        MakeRelicKeep(Event(crauchon.Id));
-        var mover = new L.Force("hib-relic-mover", eRealm.Hibernia, 8, 50, 1);
-        var held = Defenders(Event(bolg.Id));
-        for (int i = 0; i < 12; i++) held[$"hib-{i}"] = 8;
-        held[mover.GroupId] = 8; // 104 at the ordinary keep, 0 at the relic keep
+        // The keep is a relic keep (its fixed type), but its relic has been taken: 89A is about the relic, not the type.
+        var (bolg, crauchon, all, now, mover) = WellHeldRelicKeep();
+        RelicsMountedAt();
 
-        Assert.That(L.HomeDefenseCalls(mover.GroupId, eRealm.Hibernia, 8), Is.True, "the relic keep calls the warband");
+        Assert.That(L.HomeDefenseCalls(mover.GroupId, eRealm.Hibernia, 8), Is.True);
         var plan = L.ChooseOrJoin(mover, all, now + 1, 0);
         Assert.Multiple(() =>
         {
-            Assert.That(plan?.TargetId, Is.EqualTo(crauchon.Id), "an ordinary keep sends help to the relic keep");
+            Assert.That(plan?.TargetId, Is.EqualTo(crauchon.Id), "sends help under #901's rule");
+            Assert.That(Defenders(Event(crauchon.Id)).ContainsKey(mover.GroupId), Is.True);
+            Assert.That(Defenders(Event(bolg.Id)).ContainsKey(mover.GroupId), Is.False);
+        });
+    }
+
+    [Test]
+    public void TheRelicCheckFollowsTheRelic()
+    {
+        // Read live on every call: while the relic is mounted the warband stays; once it is carried off, it may go.
+        var (bolg, crauchon, all, now, mover) = WellHeldRelicKeep();
+        RelicsMountedAt(bolg.Id);
+        Assert.That(L.HomeDefenseCalls(mover.GroupId, eRealm.Hibernia, 8), Is.False, "relic mounted");
+        RelicsMountedAt();
+        Assert.That(L.HomeDefenseCalls(mover.GroupId, eRealm.Hibernia, 8), Is.True, "relic taken");
+        Assert.That(L.ChooseOrJoin(mover, all, now + 1, 0)?.TargetId, Is.EqualTo(crauchon.Id));
+    }
+
+    [Test]
+    public void AKeepHoldingARelicCanStillReceiveHelp()
+    {
+        // The rule limits sources only: a keep holding a relic is still a target. A change that also dropped relic holders
+        // as targets fails here.
+        var (bolg, crauchon, all, now) = TwoSieges();
+        MakeRelicKeep(Event(crauchon.Id));
+        RelicsMountedAt(crauchon.Id);
+        var mover = new L.Force("hib-relic-helper", eRealm.Hibernia, 8, 50, 1);
+        var held = Defenders(Event(bolg.Id));
+        for (int i = 0; i < 12; i++) held[$"hib-{i}"] = 8;
+        held[mover.GroupId] = 8; // 104 at the ordinary keep, 0 at the keep holding the relic
+
+        Assert.That(L.HomeDefenseCalls(mover.GroupId, eRealm.Hibernia, 8), Is.True, "the relic holder calls the warband");
+        var plan = L.ChooseOrJoin(mover, all, now + 1, 0);
+        Assert.Multiple(() =>
+        {
+            Assert.That(plan?.TargetId, Is.EqualTo(crauchon.Id), "an ordinary keep sends help to the keep holding a relic");
             Assert.That(Defenders(Event(crauchon.Id)).ContainsKey(mover.GroupId), Is.True);
             Assert.That(Defenders(Event(bolg.Id)).ContainsKey(mover.GroupId), Is.False);
         });
