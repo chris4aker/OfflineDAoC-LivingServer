@@ -305,7 +305,7 @@ namespace DOL.GS
             }
             foreach (GameDoorBase door in doors)
             {
-                float margin = KeepGateSeal.Reach(door.DoorId);
+                float margin = -1e9f;
                 if (door.X < min.X - margin || door.X > max.X + margin || door.Y < min.Y - margin || door.Y > max.Y + margin ||
                     door.Z < min.Z - KeepGateSeal.CrossingHeight || door.Z > max.Z + KeepGateSeal.CrossingHeight)
                     continue;
