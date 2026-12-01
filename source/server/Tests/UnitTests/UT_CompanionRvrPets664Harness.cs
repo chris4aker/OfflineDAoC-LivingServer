@@ -9,7 +9,7 @@ namespace DOL.GS.Tests
 {
     /// <summary>
     /// #664 step 3b in the fight harness (RvrFightWorld, #520 / #605), as steps 1 and 3a set the scene: a stand-in player
-    /// (an Armsman) and real gamebots befriended into his group (a shield tank, a Cleric, a Wizard) in Thidranki (region 252),
+    /// (an Armsman) and real gamebots befriended into his group (a shield tank, a Cleric, a Wizard), made /spawn helpers, in Thidranki (region 252),
     /// against an enemy Midgard pet that swings at the Wizard while its owner stands off. The group thinks through
     /// CompanionPvpEngagement.Observe only (brains stopped), with certain perception rolls. Owner decision 126C: the group
     /// kills a Necromancer's pet; for any other pet its focus goes to the owner in sight within the bound, and only the bot
@@ -76,6 +76,10 @@ namespace DOL.GS.Tests
                 members.Add(bot);
                 bot.Group = group;
                 Assert.That(bot.EnterPlayerLedGroup(scene.Player), Is.True, $"{name} joins the player's group");
+                // A /spawn helper of the player (the threat memory, CompanionPvpEngagement.RecordThreat, is the companions').
+                typeof(GameBot).GetProperty(nameof(GameBot.IsAutonomousWorldBot))!.SetValue(bot, false);
+                typeof(GameBot).GetProperty(nameof(GameBot.IsTemporaryGroupHelper))!.SetValue(bot, true);
+                typeof(GameBot).GetProperty(nameof(GameBot.Owner))!.SetValue(bot, scene.Player);
                 return bot;
             }
             scene.Tank = Join(eCharacterClass.Armsman, "Tank", X + 100, Y);
@@ -111,7 +115,7 @@ namespace DOL.GS.Tests
             scene.Wizard.attackComponent.AddAttacker(hit);
             world.Tick();
             // The group hears of the hit as the brains do (BotBrain.OnAttackedByEnemy / OnGroupMemberAttacked).
-            CompanionPvpEngagement.RecordThreat(scene.Wizard, scene.Wizard, hit);
+            Assert.That(CompanionPvpEngagement.RecordThreat(scene.Wizard, scene.Wizard, hit), Is.True, "the hit is the group's threat");
             return scene;
         }
 
