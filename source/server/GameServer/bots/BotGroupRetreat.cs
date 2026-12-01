@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Immutable;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Threading;
@@ -48,6 +49,47 @@ namespace DOL.GS
             public Vector3 Point { get; init; }
             public long Until { get; init; }
             public string Reason { get; init; } = string.Empty;
+            /// <summary>
+            /// #533 step 2: the walk to <see cref="Point"/> the RvR planner found (waypoints ending at the point; empty: path
+            /// straight to it). Only the RvR stance's orders carry one.
+            /// </summary>
+            public ImmutableArray<Vector3> Route { get; init; } = [];
+            /// <summary>
+            /// #533 step 2: the members ask for a path again every <see cref="RepathMilliseconds"/>, moving or not, instead
+            /// of one route request and then a straight walk. The RvR stance's orders set it; a PvE RUN does not.
+            /// </summary>
+            public bool Repath { get; init; }
+        }
+
+        /// <summary>#533 step 2: how often a member of a re-pathing retreat asks for a path again.</summary>
+        public const long RepathMilliseconds = 3_000;
+
+        /// <summary>What a running member does with its legs this think (<see cref="NextMove"/>).</summary>
+        public enum Move : byte
+        {
+            /// <summary>Nothing new: arrived, still moving on a one-route run, or not yet time.</summary>
+            Stay,
+            /// <summary>Ask for a path (a route request).</summary>
+            Path,
+            /// <summary>Walk straight on (no route request).</summary>
+            Walk,
+        }
+
+        /// <summary>
+        /// Pure: a running member's next step. Arrived or before <paramref name="nextMoveAt"/>: stay. A re-pathing run
+        /// (#533 step 2, the RvR retreat) asks for a path every <see cref="RepathMilliseconds"/>, moving or not. Any other
+        /// run keeps today's rule: while it moves, stay; once stopped, a path while route requests are left, else a
+        /// straight walk.
+        /// </summary>
+        public static Move NextMove(bool arrived, bool moving, long now, long nextMoveAt, bool repath, int routesLeft)
+        {
+            if (arrived || now < nextMoveAt)
+                return Move.Stay;
+            if (repath)
+                return Move.Path;
+            if (moving)
+                return Move.Stay;
+            return routesLeft > 0 ? Move.Path : Move.Walk;
         }
 
         private static readonly ConditionalWeakTable<Group, Order> Orders = new();
@@ -105,13 +147,19 @@ namespace DOL.GS
         /// </summary>
         public static Vector3 SafePoint(Vector3 here, Vector3? bind, Vector3? campSafe, Vector3 monsters, Vector3 fallback)
         {
-            if (bind is { } stone && Away(here, stone, monsters) &&
-                Vector2.DistanceSquared(Flat(here), Flat(stone)) <= (float)SafeBindReach * SafeBindReach)
+            if (bind is { } stone && SafeBind(here, stone, monsters))
                 return stone;
             if (campSafe is { } spot && Away(here, spot, monsters))
                 return spot;
             return fallback;
         }
+
+        /// <summary>Pure: a bindstone a losing bot may run to: within <see cref="SafeBindReach"/> and away from the enemy.</summary>
+        public static bool SafeBind(Vector3 here, Vector3 stone, Vector3 monsters) =>
+            Away(here, stone, monsters) && Vector2.DistanceSquared(Flat(here), Flat(stone)) <= (float)SafeBindReach * SafeBindReach;
+
+        /// <summary>Pure: the way to <paramref name="to"/> leads away from the enemy (at least a right angle off the line to it).</summary>
+        public static bool LeadsAway(Vector3 here, Vector3 to, Vector3 monsters) => Away(here, to, monsters);
 
         private static Vector2 Flat(Vector3 v) => new(v.X, v.Y);
 

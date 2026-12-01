@@ -252,15 +252,18 @@ public static class RvrEngagementRuntime
             return;
         Vector3 fight = board.FriendlyCentroid;
         Vector3 enemies = board.EnemyCentroid ?? fight;
-        Vector3 point = BotGroupRetreat.SafePoint(fight,
-            BotGroupRetreat.NearestBind(board.RegionId, (int)fight.X, (int)fight.Y, board.Realm), null, enemies,
-            BotGroupRetreat.RetreatPoint(fight, null, enemies));
+        // #533 step 2: to the nearest friendly keep, portal keep or own milegate the planner walks to, else back the way the
+        // group came, else the bind, else straight away; the members path again every 3 s along the route
+        RvrRetreatChoice choice = RvrRetreatPoint.ChooseFor(bot, board.RegionId, board.Realm, fight, enemies);
+        Vector3 point = choice.Point;
         var order = new BotGroupRetreat.Order
         {
             Region = board.RegionId,
             Point = point,
             Until = now + RvrEngagement.MaxRetreatMilliseconds,
             Reason = $"{OrderReasonPrefix}{reason} odds={sizeUp.Odds:0.00}",
+            Route = choice.Route,
+            Repath = true,
         };
         lock (runtime.Lock)
         {
@@ -292,7 +295,8 @@ public static class RvrEngagementRuntime
             Log.Info($"RVR_RETREAT group={GroupName(bot)} realm={GlobalConstants.RealmToName(board.Realm)} region={board.RegionId} " +
                      $"reason=\"{reason}\" odds={sizeUp.Odds:0.00} read={sizeUp.PerceivedOdds:0.00} friendly=\"{sizeUp.Friendly}\" " +
                      $"enemy=\"{sizeUp.Enemy}\" skill={plan.SkillTier} runners={runners} holdouts={holdouts} slowestMs={slowest} " +
-                     $"to={board.RegionId}:{(int)point.X},{(int)point.Y} relayedTo={relayed} relay={relay} relayed={relayedHere}" +
+                     $"to={board.RegionId}:{(int)point.X},{(int)point.Y} toKind={choice.KindName} toName=\"{choice.Name}\" " +
+                     $"routePoints={choice.Route.Length} routesTried={choice.RoutesTried} relayedTo={relayed} relay={relay} relayed={relayedHere}" +
                      (relayFrom != null ? $" from={relayFrom}" : string.Empty) + $" fight={RvrFights.IdOf(bot)}");
         RvrDecide.Event(bot, "plan", "flee", $"{board.RegionId}:{(int)point.X},{(int)point.Y}",
             relayedHere ? "flee.stanceRelayed" : "flee.stance", reason);

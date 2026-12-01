@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Numerics;
 using DOL.GS;
 
@@ -10,7 +11,8 @@ namespace DOL.AI.Brain
     /// A party member under its party's RUN order, a solo gamebot bailing out of a fight it is losing badly, and a hired
     /// healer whose player died in a lost fight all stop fighting, drop their targets, put their pets on follow, sprint,
     /// use an escape realm ability and run to the plan's point. Routes: one request when the run starts (a party member
-    /// may ask once more if it stopped short); a straight walk otherwise. Performers keep their speed song up.
+    /// may ask once more if it stopped short); a straight walk otherwise. An RvR stance retreat (#533 step 2) asks again
+    /// every 3 s instead, waypoint by waypoint along the planner's route. Performers keep their speed song up.
     /// A solo caster also takes one straight step back after a root or snare lands on its own monster (owner O3: solo
     /// only, at most once per 20 s, no route request).
     /// </summary>
@@ -36,6 +38,11 @@ namespace DOL.AI.Brain
         private long _nextRetreatSpeedTick;
         private List<(IControlledBrain Brain, eAggressionState State)> _retreatPets;
         private Vector3 _lastPeacePosition;
+        private ushort _lastPeaceRegion;
+        private bool _hasPeacePosition;
+        private ImmutableArray<Vector3> _retreatRoute = [];
+        private int _retreatWaypoint;
+        private bool _retreatRepath;
         private bool _soloBailUsedThisFight;
         private long _nextSoloBailLook;
         private long _nextSurviveLook;
@@ -65,6 +72,8 @@ namespace DOL.AI.Brain
             if (!bot.InCombat && !bot.IsAttacking)
             {
                 _lastPeacePosition = new(bot.X, bot.Y, bot.Z);
+                _lastPeaceRegion = bot.CurrentRegionID;
+                _hasPeacePosition = true;
                 _soloBailUsedThisFight = false;
             }
             // The party RUN reads the group's fight board (AutonomousBotGroupCoordinator.CheckGroupRun only peeks at it,
@@ -78,6 +87,8 @@ namespace DOL.AI.Brain
             long id;
             Vector3 point;
             string kind;
+            ImmutableArray<Vector3> route = [];
+            bool repath = false;
             BotGroupRetreat.Order order = bot.IsAutonomousWorldBot && !bot.IsPlayerLedGroup && !bot.IsTemporaryGroupHelper
                 ? BotGroupRetreat.Active(bot.Group, now)
                 : null;
@@ -87,6 +98,8 @@ namespace DOL.AI.Brain
                 id = order.Id;
                 point = order.Point;
                 kind = "party";
+                route = order.Route;
+                repath = order.Repath;
             }
             else if (CurrentPersonalRetreat(bot, now) is { } personal)
             {
@@ -101,9 +114,19 @@ namespace DOL.AI.Brain
             }
 
             if (id != _activeRetreatId)
-                BeginRetreat(bot, id, point, kind);
+                BeginRetreat(bot, id, point, kind, route, repath);
             KeepRetreating(bot, point, now);
             return true;
+        }
+
+        /// <summary>
+        /// #533 step 2: where this bot last stood out of combat in <paramref name="region"/> (the way its group came), for
+        /// the RvR retreat point. False when it has not stood still out of combat in that region since it logged in.
+        /// </summary>
+        public bool TryLastPeacePosition(ushort region, out Vector3 point)
+        {
+            point = _lastPeacePosition;
+            return _hasPeacePosition && _lastPeaceRegion == region;
         }
 
         private PersonalRetreat CurrentPersonalRetreat(GameBot bot, long now)
@@ -236,11 +259,15 @@ namespace DOL.AI.Brain
             return false;
         }
 
-        private void BeginRetreat(GameBot bot, long id, Vector3 point, string kind)
+        private void BeginRetreat(GameBot bot, long id, Vector3 point, string kind, ImmutableArray<Vector3> route = default,
+            bool repath = false)
         {
             EndRetreat();
             _activeRetreatId = id;
             _activeRetreatKind = kind;
+            _retreatRoute = route.IsDefault ? [] : route;
+            _retreatRepath = repath;
+            _retreatWaypoint = RvrRetreatPoint.NextWaypoint(_retreatRoute, 0, new Vector3(bot.X, bot.Y, bot.Z));
             if (bot.IsRecoveryResting)
                 bot.WakeRecoveryRest();
             DropTheFight(bot);
@@ -258,12 +285,17 @@ namespace DOL.AI.Brain
             // losing to an enemy realm (RvrRealmActives.TryVanishOnRetreat)
             if (kind != "survive")
                 RvrRealmActives.TryVanishOnRetreat(bot);
-            // one route request when the run starts; a party member may ask once more if it stops short
+            // one route request when the run starts; a party member may ask once more if it stops short (an RvR stance
+            // retreat asks again every 3 s: BotGroupRetreat.NextMove)
             _retreatRoutesLeft = kind == "party" ? 1 : 0;
-            _nextRetreatMoveTick = GameLoop.GameLoopTime + 3_000;
+            _nextRetreatMoveTick = GameLoop.GameLoopTime + BotGroupRetreat.RepathMilliseconds;
             bot.StopFollowing();
-            bot.PathTo(point, bot.MaxSpeed);
+            bot.PathTo(RetreatTarget(point), bot.MaxSpeed);
         }
+
+        /// <summary>The point a running member heads for now: the route's current waypoint, else the plan's point.</summary>
+        private Vector3 RetreatTarget(Vector3 point) =>
+            _retreatRoute.IsDefaultOrEmpty ? point : _retreatRoute[Math.Clamp(_retreatWaypoint, 0, _retreatRoute.Length - 1)];
 
         private void DropTheFight(GameBot bot)
         {
@@ -284,12 +316,18 @@ namespace DOL.AI.Brain
             if (!bot.IsSprinting && bot.EndurancePercent > 10 && bot.Sprint(true))
                 bot.StartEnduranceRegeneration();
             TryRetreatSpeed(bot, now);
-            if (bot.IsWithinRadius(new Point3D((int)point.X, (int)point.Y, (int)point.Z), 250) || bot.IsMoving ||
-                now < _nextRetreatMoveTick)
+            if (!_retreatRoute.IsDefaultOrEmpty)
+                _retreatWaypoint = RvrRetreatPoint.NextWaypoint(_retreatRoute, _retreatWaypoint, new Vector3(bot.X, bot.Y, bot.Z));
+            bool arrived = bot.IsWithinRadius(new Point3D((int)point.X, (int)point.Y, (int)point.Z), 250);
+            BotGroupRetreat.Move move = BotGroupRetreat.NextMove(arrived, bot.IsMoving, now, _nextRetreatMoveTick, _retreatRepath,
+                _retreatRoutesLeft);
+            if (move == BotGroupRetreat.Move.Stay)
                 return;
-            _nextRetreatMoveTick = now + 3_000;
-            if (_retreatRoutesLeft-- > 0)
-                bot.PathTo(point, bot.MaxSpeed);
+            _nextRetreatMoveTick = now + BotGroupRetreat.RepathMilliseconds;
+            if (!_retreatRepath)
+                _retreatRoutesLeft--;
+            if (move == BotGroupRetreat.Move.Path)
+                bot.PathTo(RetreatTarget(point), bot.MaxSpeed);
             else
                 bot.WalkTo(point, bot.MaxSpeed);   // no route request: straight on
         }
@@ -326,6 +364,9 @@ namespace DOL.AI.Brain
             if (_activeRetreatId == 0)
                 return;
             _activeRetreatId = 0;
+            _retreatRoute = [];
+            _retreatRepath = false;
+            _retreatWaypoint = 0;
             GameBot bot = BotBody;
             if (_retreatPets != null)
                 foreach ((IControlledBrain brain, eAggressionState state) in _retreatPets)
