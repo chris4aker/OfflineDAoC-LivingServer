@@ -641,10 +641,6 @@ namespace DOL.GS
                     Land(bot, r, order);
                     return true;
                 case OrderKind.Walk:
-                    // #860 item 4: across Behemoth's hall at a sprint while endurance lasts (period: "keep endurance up so the
-                    // ported can sprint to the portal").
-                    if (r.Plan.Stage == Stage.Exiting && !bot.IsSprinting && bot.EndurancePercent > 10 && bot.Sprint(true))
-                        bot.StartEnduranceRegeneration();
                     if (!bot.IsMovingOnPath || Vector3.Distance(r.LastWalkTarget, order.Point) > 200)
                     {
                         r.LastWalkTarget = order.Point;
@@ -704,7 +700,6 @@ namespace DOL.GS
                 if (nav.TrySnapToMesh(zone, ref snapped, 300)) to = snapped;
             }
             bot.StopMoving();
-            if (bot.IsSprinting) bot.Sprint(false);
             bool moved = bot.MoveInRegion(bot.CurrentRegionID, (int)Math.Round(to.X), (int)Math.Round(to.Y), (int)Math.Round(to.Z), bot.Heading, true);
             if (Log.IsInfoEnabled)
                 Log.Info($"EPIC_DISPLACEMENT_PORTAL bot=\"{bot.Name}\" encounter={r.Event.Encounter} to={(int)to.X},{(int)to.Y},{(int)to.Z} " +
@@ -747,7 +742,6 @@ namespace DOL.GS
                 if (nav.TrySnapToMesh(zone, ref snapped, 300)) to = snapped;
             }
             bot.StopMoving();
-            if (bot.IsSprinting) bot.Sprint(false);
             bool moved = bot.MoveInRegion(bot.CurrentRegionID, (int)Math.Round(to.X), (int)Math.Round(to.Y), (int)Math.Round(to.Z), bot.Heading, true);
             if (Log.IsInfoEnabled)
                 Log.Info($"EPIC_DISPLACEMENT_RECALLED bot=\"{bot.Name}\" encounter={r.Event.Encounter} reason=\"{r.Plan.Reason}\" " +
