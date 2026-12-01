@@ -212,7 +212,7 @@ public static class RealmRaidRecruitmentPolicy
     }
 
     /// <summary>The attempts the rolling win rate of the auto-size row is over.</summary>
-    public const int RollingAttempts = 6;
+    public const int RollingAttempts = 7;
 
     /// <summary>One move of a raid row's auto-size (REALM_RAID_AUTOSIZE, #858): the size before and after a raid's result,
     /// why, and the wins in its last <see cref="RollingAttempts"/> counted results.</summary>
