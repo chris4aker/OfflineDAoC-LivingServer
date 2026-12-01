@@ -294,7 +294,7 @@ namespace DOL.GS
         /// </summary>
         private void NoteCrossingRuleDoors(PathBuffer pathBuffer, Vector3 position, WrappedPathfindingNode[] nodes, int nodeCount)
         {
-            GameDoorBase[] doors = KeepGateSeal.CrossingDoors(Owner.CurrentRegionID);
+            GameDoorBase[] doors = [];
             if (doors.Length == 0 || pathBuffer.Nodes.Count == 0 || nodeCount <= 0)
                 return;
             Vector3 min = position, max = position;
