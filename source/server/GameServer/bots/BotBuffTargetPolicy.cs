@@ -125,7 +125,7 @@ namespace DOL.GS
             _ => 1,
         };
 
-        // ---- #571 step 4 (True165 1ed3b24, GPL-3.0, "veteran buffing"): the buff decisions of a companion or a bot in a real
+        // ---- #571 step 4 ("veteran buffing"): the buff decisions of a companion or a bot in a real
         // player's group. Autonomous gamebots outside one keep the #491 rules above.
 
         /// <summary>
@@ -140,7 +140,7 @@ namespace DOL.GS
             caster != null && UsesPlayerGroupRules(caster.IsPlayerCompanion, caster.IsPlayerLedGroup, caster.Group?.MemberCount ?? 0);
 
         /// <summary>The buffs that only help a class that swings a weapon: base strength, haste, endurance regen, damage
-        /// adds and weapon procs (True165 <c>PartyBuffHelps</c> and Q14). Str/con is not one: its constitution helps everyone.</summary>
+        /// adds and weapon procs. Str/con is not one: its constitution helps everyone.</summary>
         public static bool IsWeaponBuff(eSpellType type) => type is
             eSpellType.StrengthBuff or eSpellType.CombatSpeedBuff or eSpellType.HasteBuff or eSpellType.EnduranceRegenBuff or
             eSpellType.DamageAdd or eSpellType.OffensiveProc;
@@ -177,10 +177,10 @@ namespace DOL.GS
         }
 
         /// <summary>
-        /// The player-group order a buffer casts in when it can't cast everything (True165 <c>VeteranBuffSpellRank</c>),
+        /// The player-group order a buffer casts in when it can't cast everything,
         /// higher first: endurance and power regen; the spec buffs (str/con, dex/qui, spec AF); base constitution and
         /// dexterity; acuity and haste; base strength; everything else; base AF last. Spec AF stays with the spec buffs, as
-        /// in #491 (True165 ranks it with everything else). Pure.
+        /// in #491. Pure.
         /// </summary>
         public static int PlayerGroupPriority(eSpellType type) => type switch
         {
@@ -203,6 +203,24 @@ namespace DOL.GS
         /// <summary>A pet's rank: after every character (pets after players and bots).</summary>
         public const int PetTargetRank = 9;
 
+        /// <summary>
+        /// #879 (pets buffed before players): <see cref="PetTargetRank"/> puts pets last for one buff, but the upkeep goes
+        /// buff by buff, so once every character had the top buff a pet took it (and its concentration) before a character
+        /// got the next one. In a player's group (<see cref="UsesPlayerGroupRules(GameBot)"/>) a pet now takes a buff only
+        /// when no character within reach still lacks a buff this caster can give it. A group buff (one cast for everyone)
+        /// and every other caster are unchanged; the caster's own pet-only spells never come here. Pure.
+        /// </summary>
+        public static bool PetMayTake(TargetKind kind, eSpellTarget spellTarget, bool playerGroupRules, bool characterStillMissing) =>
+            kind != TargetKind.Pet || spellTarget == eSpellTarget.GROUP || !playerGroupRules || !characterStillMissing;
+
+        /// <summary>
+        /// The buffs <see cref="PetMayTake"/> waits for: the caster's own realm and group buffs it is level for, not
+        /// pulsing (a chant covers everyone at once), not harmful and not a speed buff (cast only for travel).
+        /// </summary>
+        public static bool CountsForCharacters(Spell spell, int casterLevel) =>
+            spell != null && !spell.IsHarmful && !spell.IsPulsing && spell.Level <= casterLevel &&
+            spell.SpellType != eSpellType.SpeedEnhancement && spell.Target is eSpellTarget.REALM or eSpellTarget.GROUP;
+
         /// <summary>By job: tanks 0, melee 1, healers 2, casters 3 (period groups buffed the tank first). Pure.</summary>
         public static int RoleRank(eCharacterClass characterClass, eClassType classType) => BotPartyRoles.For(characterClass) switch
         {
@@ -216,14 +234,14 @@ namespace DOL.GS
             BotPartyRoles.For(characterClass) == BotPartyRole.Support || classType == eClassType.ListCaster;
 
         /// <summary>
-        /// The buffs Automatic gives spell users first (True165 <c>VeteranBuffTargetRank</c>): base dexterity (it speeds
-        /// casting, <c>GameLiving.ScaleCastTime</c>) and power regen. True165 adds dex/qui; here it stays front line first
+        /// The buffs Automatic gives spell users first: base dexterity (it speeds
+        /// casting, <c>GameLiving.ScaleCastTime</c>) and power regen. Dex/qui stays front line first
         /// (#491) until the owner decides (#571).
         /// </summary>
         public static bool SpellUsersFirstOnAutomatic(eSpellType type) => type is eSpellType.DexterityBuff or eSpellType.PowerRegenBuff;
 
         /// <summary>
-        /// Who a player-group buffer buffs first, lower first (True165 <c>VeteranBuffTargetRank</c>): by job (<see cref="RoleRank"/>)
+        /// Who a player-group buffer buffs first, lower first: by job (<see cref="RoleRank"/>)
         /// on Front line first, spell users first on Casters and healers first, and on Automatic spell users first only for
         /// <see cref="SpellUsersFirstOnAutomatic"/>. Pets come last; a target of no known class ranks with melee. Pure.
         /// </summary>
@@ -254,7 +272,7 @@ namespace DOL.GS
         public const int BaseBuffKeeperMinimumRange = 350;
 
         /// <summary>
-        /// Whether a groupmate bot really keeps a base buff for this buffer (True165 <c>BaseBuffLeftToGroupmate</c>): it can
+        /// Whether a groupmate bot really keeps a base buff for this buffer: it can
         /// afford the concentration, is within reach of the buffer, and, in a player's group, isn't fighting (it buffs
         /// only out of a fight). The range part is a shared fix for every bot: a healer left behind kept the buff and nobody
         /// cast it. Pure.
