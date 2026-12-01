@@ -173,7 +173,7 @@ public static class RealmRaidRecruitmentPolicy
     {
         AutoSizeReason.Win => -rules.WinTrimPercent,
         AutoSizeReason.WinWithSpecialForces => rules.SpecialForcesWinAddPercent,
-        AutoSizeReason.Loss => rules.LossAddPercent,
+        AutoSizeReason.Loss => rules.LossAddPercent / 2,
         _ => 0,
     };
 
