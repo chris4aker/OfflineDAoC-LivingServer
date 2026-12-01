@@ -4,9 +4,8 @@ using DOL.GS.ServerProperties;
 namespace DOL.GS
 {
     /// <summary>
-    /// The Living Server switch for hired companions (owner 2026-11-16). The hired companions are ported from
-    /// shadowofze's True 1.65 v0.7 (f68cc75), via True165, GPL-3.0, where every rule checked Classic165Mode.IsOn (its
-    /// whole world mode). Here they check <see cref="IsOn"/> instead, and no other True 1.65 rule comes with them: XP,
+    /// The Living Server switch for hired companions (owner 2026-11-16). Every hired
+    /// companion rule checks <see cref="IsOn"/>, not a whole-world mode, and no other world rule comes with them: XP,
     /// death penalty, freeshard command locks and the rest stay as they are.
     ///
     /// Owner rule (2026-11-16): Living Server features default on for installer users, so the switch is True by default.

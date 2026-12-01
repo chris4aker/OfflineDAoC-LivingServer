@@ -4,8 +4,8 @@ using DOL.GS.CraftingEconomy;
 namespace DOL.GS
 {
     /// <summary>
-    /// Crafting 2.0 WP6: True165's ItemValue165 (shadowofze, 32a88e0, 145bdee, via True165, GPL-3.0) as the
-    /// <see cref="IPriceIndex"/> floor, fair and ask, outside True165's 1.65 mode switch. With bot_crafters off it answers
+    /// Crafting 2.0 WP6: ItemValue165 as the
+    /// <see cref="IPriceIndex"/> floor, fair and ask. With bot_crafters off it answers
     /// exactly as WP0's fallback does (today's merchant appraisal and listing valuation), so registering it changes
     /// nothing until the switch is on. WP5 adds demand per band (the Observe calls) by wrapping or replacing it; it is
     /// registered only while no other package has registered an index.
@@ -14,7 +14,7 @@ namespace DOL.GS
     /// <item>Fair: ItemValue165.Fair (the 1.65 level/slot/quality curve for gear, 0.9 x shelf for merchant stock, crafted at
     /// least 1.1 x its materials).</item>
     /// <item>Ask: ItemValue165.Ask with the disposition as the seller's mood, between its ask floor and ceiling.</item>
-    /// <item>Bid, the most a bot pays: Fair x (1 + mood), the mood kept to True165's -5%..+15%, never under Floor.</item>
+    /// <item>Bid, the most a bot pays: Fair x (1 + mood), the mood kept to -5%..+15%, never under Floor.</item>
     /// </list>
     /// </summary>
     public sealed class ItemValuePriceIndex : IPriceIndex

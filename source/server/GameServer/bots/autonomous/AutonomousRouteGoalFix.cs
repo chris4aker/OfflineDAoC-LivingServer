@@ -7,8 +7,8 @@ using DOL.Logging;
 
 namespace DOL.GS;
 
-// Route give-up fixes ported from stefanrows/OfflineDAoC (0.314-0.328, docs/NAVMESH_HOTSPOTS.md): most give-ups
-// there were bad goals (off the mesh, or behind a gate the bot may not pass), not bad meshes.
+// Route give-up fixes (docs/NAVMESH_HOTSPOTS.md): most give-ups
+// were bad goals (off the mesh, or behind a gate the bot may not pass), not bad meshes.
 
 /// <summary>
 /// A goal outside the server's 32/32/64 Detour pick box is moved to the nearest floor of its own zone, only after a
@@ -35,7 +35,7 @@ public static class AutonomousGoalSnap
     /// <summary>The path query's own pick box (LocalPathfindingMgr's default half extents).</summary>
     public const float NormalHorizontal = 32f;
     public const float NormalVertical = 64f;
-    /// <summary>Wider boxes, in order. Never larger: 512/512/2048 crashed the Detour host in stefanrows' probe.</summary>
+    /// <summary>Wider boxes, in order. Never larger: 512/512/2048 crashed the Detour host in a probe.</summary>
     public static readonly (float Horizontal, float Vertical)[] WideBoxes = [(96f, 512f), (256f, 1024f)];
 
     public static bool NeedsConnectionCheck(Vector3 goal, Vector3 snapped, Vector3 bot) =>
@@ -267,7 +267,7 @@ public static class AutonomousFailedGoalMemory
 /// <summary>
 /// The capital relocation after repeated failures helps a bot stuck on a cut-off patch of mesh. It does not help
 /// when the bot stands on connected ground and the goal is off the mesh (six bots shuttled Connacht - Tir na Nog
-/// on one such goal in stefanrows' log).
+/// on one such goal in one log).
 /// </summary>
 public static class AutonomousPocketEscapeRule
 {

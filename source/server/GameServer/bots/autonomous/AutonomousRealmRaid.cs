@@ -1923,12 +1923,11 @@ namespace DOL.GS
         private static bool Up(GameNPC npc) => npc != null && npc.IsAlive && !npc.IsRespawning && npc.ObjectState == GameObject.eObjectState.Active;
 
         /// <summary>The finals in the world from the start (Tuscaran's King and Queen; Caer Sidi's Apocalypse and Galladoria's
-        /// Olcasgean appear or wake only during the fight, so only the event's boss object is watched there).
-        /// From Offline DAoC True 1.65 (shadowofze).</summary>
+        /// Olcasgean appear or wake only during the fight, so only the event's boss object is watched there).</summary>
         public static string[] StandingFinals(Definition definition) => definition.Region == 160 ? definition.FinalTypes : [definition.BossType];
 
         // Tuscaran opened when the King was up although the Queen was respawning; the raid then killed him and waited for
-        // her (True 1.65 epic-bosses T5). Every standing final must be up.
+        // her (epic-bosses T5). Every standing final must be up.
         private static bool StandingFinalsUp(string id)
         {
             Definition definition = Definitions.FirstOrDefault(d => d.Id == id);
@@ -1939,7 +1938,7 @@ namespace DOL.GS
         }
 
         /// <summary>
-        /// Caer Sidi (True 1.65 epic-bosses B2): the event was refused while the encounter had picked its challenger, which
+        /// Caer Sidi (epic-bosses B2): the event was refused while the encounter had picked its challenger, which
         /// stays set until 60 minutes after Apocalypse dies, so a raid that failed after waking the horsemen locked the event
         /// until a restart. A waiting or wounded horseman, or Apocalypse, is an ordinary target for the next raid; only the
         /// encounter's own respawn after Apocalypse died keeps it closed.
@@ -2337,8 +2336,8 @@ namespace DOL.GS
         }
 
         /// <summary>
-        /// Under the raid lock, each pulse of a started dragon raid: the return wave of RealmRaidReturnWave for a dragon (from
-        /// zomboden/OfflineDAoC-True165's AutonomousRealmRaid.Reinforcements.cs, adapted). A dragon raider who falls releases to
+        /// Under the raid lock, each pulse of a started dragon raid: the return wave of RealmRaidReturnWave for a dragon.
+        /// A dragon raider who falls releases to
         /// a bind in the dragon's region and walked back alone into the fight; now, like a dungeon raider, it waits at its
         /// party's staging post on the ring and goes back in with a wave. Never while the raid regroups after a wipe (the
         /// regroup gathers everyone at the ring already).

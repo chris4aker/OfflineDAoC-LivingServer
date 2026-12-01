@@ -11,8 +11,8 @@ using NUnit.Framework;
 namespace DOL.UnitTests
 {
     /// <summary>
-    /// Crafting 2.0 WP5: realm quartermaster commissions (written new) and True165's milestone sets (CraftOrders165,
-    /// f6dbe48, GPL-3.0, adapted to the board), on the same fixture as the board. Tests only.
+    /// Crafting 2.0 WP5: realm quartermaster commissions (written new) and the milestone sets (on the board),
+    /// on the same fixture as the board. Tests only.
     /// </summary>
     public partial class UT_AutonomousBotCraftingOrders
     {
@@ -251,7 +251,7 @@ namespace DOL.UnitTests
 
         #endregion
 
-        #region Milestone sets (True165)
+        #region Milestone sets
 
         [Test]
         public void MilestonesAreTwentyThirtyAndForty()

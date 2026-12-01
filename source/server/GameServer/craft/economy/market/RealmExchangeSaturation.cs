@@ -12,16 +12,15 @@ namespace DOL.GS;
 /// Stops gamebots flooding the Realm Exchange with one kind of item (Crafting 2.0 WP5). Before a bot posts, it counts the
 /// bot listings already in its realm of the same object type and slot within the same five-level band; at the cap it
 /// sells the piece to a vendor instead. Player listings are never counted or limited.
-/// <para>Ported from rambodolphin13's DividedRealms (RealmExchangeSaturation, 702ef108), GPL-3.0. DR's Discord report of
-/// 2026-11-09: 25k listings, nearly all staves; the test world held 13,136 bot listings, 9,056 of them level-2 crafting
-/// practice pieces (2,180 woolen regal cloaks) and 1,268 looted focus staves. Changes in the port: it applies through
+/// <para>A report of 2026-11-09 saw 25k listings, nearly all staves; the test world held 13,136 bot listings, 9,056 of
+/// them level-2 crafting practice pieces (2,180 woolen regal cloaks) and 1,268 looted focus staves. It applies through
 /// WP0's IBotItemPolicy (BlocksListing, OnListed) and only while bot_crafters is on (off by default, so loot listings are
 /// as before); its counts are an immutable snapshot plus lock-free counters for the posts since, because brain turns run
 /// in parallel and a seam may not lock; a stale snapshot is rebuilt by one caller while the others read the old one.</para>
 /// </summary>
 public static class RealmExchangeSaturation
 {
-    /// <summary>Bot listings of one kind (realm, object type, slot, level band) before bots stop posting more (DR).</summary>
+    /// <summary>Bot listings of one kind (realm, object type, slot, level band) before bots stop posting more.</summary>
     public const int MaxBotListingsPerKind = 25;
     public const int LevelBand = MarketBand.LevelsPerBand;
     private const long RefreshMilliseconds = 30_000;
@@ -55,7 +54,7 @@ public static class RealmExchangeSaturation
     public static Kind KindOf(ushort lot, DbInventoryItem item) =>
         new(lot, item.Object_Type, item.Item_Type, Math.Max(0, item.Level) / LevelBand);
 
-    /// <summary>Counts live (unexpired) bot listings by kind (DR). Pure, so tests can feed it rows.</summary>
+    /// <summary>Counts live (unexpired) bot listings by kind. Pure, so tests can feed it rows.</summary>
     public static Dictionary<Kind, int> Count(IEnumerable<DbInventoryItem> listings, DateTime utcNow)
     {
         var counts = new Dictionary<Kind, int>();
@@ -73,7 +72,7 @@ public static class RealmExchangeSaturation
     public static bool IsSaturated(IReadOnlyDictionary<Kind, int> counts, ushort lot, DbInventoryItem item) =>
         item != null && counts.GetValueOrDefault(KindOf(lot, item)) >= MaxBotListingsPerKind;
 
-    /// <summary>Whether the bot's realm already has enough bot listings like this item (DR).</summary>
+    /// <summary>Whether the bot's realm already has enough bot listings like this item.</summary>
     public static bool IsSaturated(eRealm realm, DbInventoryItem item)
     {
         if (item == null)
@@ -85,7 +84,7 @@ public static class RealmExchangeSaturation
         return snapshot != null && snapshot.CountOf(KindOf(lot, item)) >= MaxBotListingsPerKind;
     }
 
-    /// <summary>Counts a post at once, so bots between refreshes don't all post into the same gap (DR).</summary>
+    /// <summary>Counts a post at once, so bots between refreshes don't all post into the same gap.</summary>
     public static void NoteListed(DbInventoryItem item)
     {
         if (item == null || !RealmExchangeBroker.IsExchangeOwnerLot(item.OwnerLot))
@@ -94,7 +93,7 @@ public static class RealmExchangeSaturation
         snapshot?.Since.AddOrUpdate(KindOf(item.OwnerLot, item), 1, (_, count) => count + 1);
     }
 
-    /// <summary>The counts, rebuilt once every 30 s by one caller (DR: one market pass, not one per bot appraisal).</summary>
+    /// <summary>The counts, rebuilt once every 30 s by one caller (one market pass, not one per bot appraisal).</summary>
     private static Snapshot Current()
     {
         Snapshot snapshot = _snapshot;

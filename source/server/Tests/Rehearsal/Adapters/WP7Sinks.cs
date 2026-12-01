@@ -8,8 +8,8 @@ namespace DOL.GS.Tests.Rehearsal.Adapters
 {
     /// <summary>
     /// Crafting 2.0 WP7's part of the rehearsal, on WP7's pure code: gear wear by the player's formula
-    /// (<see cref="GameInventoryItem.ConditionLoss"/>, never below 70%), True165's repair errand below 88% and repair of
-    /// everything below 90% at the smith's price under the scenario's player_upkeep (<see cref="BotGearWear"/>), True165's
+    /// (<see cref="GameInventoryItem.ConditionLoss"/>, never below 70%), the repair errand below 88% and repair of
+    /// everything below 90% at the smith's price under the scenario's player_upkeep (<see cref="BotGearWear"/>), the
     /// heal-draught rule (<see cref="BotPotions.HealDraughtsWanted"/> with its reserve), paid poison vials for assassins
     /// (<see cref="BotPoisonSupply.RestockCount"/>, <see cref="BotPoisonSupply.VialsPrice"/>), the luxury budget
     /// (<see cref="BotLuxury.Budget"/>) and the money-supply governor (<see cref="SinkGovernor.Ratio"/> and

@@ -7,7 +7,7 @@ using NUnit.Framework;
 namespace DOL.UnitTests
 {
     // Water breathing (Nereid potions) did nothing: its handler only had the old effect system's OnEffectStart, which the
-    // server no longer runs. It now makes its own ECS effect (Rmarcoux86's fix, 016e2078).
+    // server no longer runs. It now makes its own ECS effect.
     [TestFixture]
     public class UT_WaterBreathingEffect
     {

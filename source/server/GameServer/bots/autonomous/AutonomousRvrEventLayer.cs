@@ -143,8 +143,8 @@ public static partial class AutonomousRvrEventLayer
     public const long CampaignRetryMaximumMilliseconds = 30 * 60_000;
     /// <summary>
     /// A campaign ends after this long without progress (a sentinel keep taken), not six hours after it began (relic
-    /// audit 2026-10-31, L1: every step is a full muster, march and siege, 1-2 hours in True 1.65, and at least four of
-    /// the six sentinel keeps must fall). Scaled with the True 1.65 travel time.
+    /// audit 2026-10-31, L1: every step is a full muster, march and siege, 1-2 hours, and at least four of
+    /// the six sentinel keeps must fall). Scaled with the travel time.
     /// </summary>
     public static long CampaignIdleMilliseconds => 6 * 60 * 60_000L;
     /// <summary>A campaign whose last three steps took no sentinel keep (or lost them again) gives up.</summary>
@@ -1721,8 +1721,7 @@ public static partial class AutonomousRvrEventLayer
     /// <summary>
     /// True while the last live-clock pass is under <see cref="ExpireIntervalMilliseconds"/> old. Before the first pass
     /// (<c>long.MinValue</c>) <c>now - last</c> overflowed to a negative number, so every live call returned early and
-    /// muster deadlines, the march after them, repels and the four-hour cap never ran on the live clock (found by
-    /// stefanrows/OfflineDAoC 0.345.0).
+    /// muster deadlines, the march after them, repels and the four-hour cap never ran on the live clock.
     /// </summary>
     public static bool ExpireThrottled(long nowTick, long lastTick) =>
         lastTick != long.MinValue && nowTick >= lastTick && nowTick - lastTick < ExpireIntervalMilliseconds;

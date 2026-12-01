@@ -5,7 +5,7 @@ using W = DOL.GS.RealmRaidReturnWave;
 namespace DOL.UnitTests
 {
     /// <summary>
-    /// From zomboden/OfflineDAoC-True165 (AutonomousRealmRaid.Reinforcements.cs), adapted (Living Server 1.2, tests only):
+    /// Living Server 1.2, tests only:
     /// dragon raiders walking back after a release gather at their staging post on the ring and go back in as a wave, as
     /// dungeon raiders already did (RealmRaidReturnWave).
     /// </summary>

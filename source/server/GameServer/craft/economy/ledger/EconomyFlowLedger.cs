@@ -7,9 +7,8 @@ using System.Threading;
 namespace DOL.GS.CraftingEconomy
 {
     /// <summary>
-    /// The coin-flow half of the economy ledger (Crafting 2.0 WP2), ported from shadowofze's BotMoneyLedger165
-    /// (a8c793e, df86f9f), via True165, GPL-3.0: every gamebot AddMoney / TrySpend is summed by kind, in and out with a
-    /// count, at the cost of a few Interlocked adds. What changed in the port: it is WP0's <see cref="IEconomyFlowSink"/>
+    /// The coin-flow half of the economy ledger (Crafting 2.0 WP2): every gamebot AddMoney / TrySpend is summed by
+    /// kind, in and out with a count, at the cost of a few Interlocked adds. It is WP0's <see cref="IEconomyFlowSink"/>
     /// (so no call site names a kind; <see cref="EconomyFlowClassifier"/> does), the sums are per realm and per level
     /// band, the Exchange's committed sales are counted from <see cref="EconomySeams.SaleCommitted"/> (transfers and the
     /// tax), callers that could not be classified are listed by name, and the hourly line is written by

@@ -4,9 +4,9 @@ using System.Collections.Generic;
 namespace DOL.GS
 {
     /// <summary>
-    /// Port of zomboden/OfflineDAoC-True165 d2fc3fe3d (its veteran review M2, 2026-11-11): spec-aware group roles, worked
+    /// Veteran review M2 (2026-11-11): spec-aware group roles, worked
     /// out once when a gamebot party forms. Living Server takes the ranking and uses it where its party code chooses: the
-    /// healer slots, the main tank and the puller. True165's per-group role sheet (only the main tank sets the kill
+    /// healer slots, the main tank and the puller. The per-group role sheet (only the main tank sets the kill
     /// target, the off-tank owns the peels) builds on its BotBrain.MainAssist, which Living Server doesn't have; it is
     /// left for later.
     /// Period groups asked for a shield tank as main tank and puller, a Rejuvenation Cleric or Mending Healer in the healer

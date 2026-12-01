@@ -9,7 +9,7 @@ namespace DOL.GS.Tests.Rehearsal.Adapters
 {
     /// <summary>
     /// A stand-in for bot crafting until WP4 lands, built only on what WP0 already has: <see cref="CraftRules"/> (the craft
-    /// maths, verbatim copies of today's), <see cref="BotCraftingSkills"/> (DividedRealms' skill format) and the recipe
+    /// maths, verbatim copies of today's), <see cref="BotCraftingSkills"/> (the skill format) and the recipe
     /// fixture. Runs only in scenarios with <c>bot_crafters</c> on. A Crafter-type gamebot spends each town break at a
     /// station: it buys a recipe's materials from a merchant (only recipes whose materials merchants sell), crafts at
     /// today's player pace (time, chance to make, chance to gain, quality), wears a crafted piece when it is an upgrade,

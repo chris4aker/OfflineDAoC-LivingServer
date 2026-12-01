@@ -58,7 +58,7 @@
     <Compile Include="../../server/CoreBase/Network/UpnpNat.cs" Link="Friends/UpnpNat.cs" />
     <Compile Include="../../server/GameServer/packets/Client/168/HostPassword.cs" Link="Friends/HostPassword.cs" />
     <EmbeddedResource Include="../../server/GameServer/bots/autonomous/data/lore/**/*.json" LogicalName="DAoCLivingServer/lore/%(RecursiveDir)%(Filename)%(Extension)" />
-    <!-- Character passport (from rambodolphin13/DividedRealms): taking a character to a friend's world, by the same rules as
+    <!-- Character passport: taking a character to a friend's world, by the same rules as
          the server's Passport Desk. -->
     <Compile Include="../DAoCLivingServer.Passport/PassportDatabase.cs" Link="Passport/PassportDatabase.cs" />
     <Compile Include="../DAoCLivingServer.Passport/PassportEngine.cs" Link="Passport/PassportEngine.cs" />

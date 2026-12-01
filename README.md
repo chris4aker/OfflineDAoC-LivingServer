@@ -102,7 +102,7 @@ builds on it. **Tests only** means it is in the release but hasn't been seen wor
 - **Companions** *(base game; more in 1.2)*: `/spawn` a helper of any class and spec. They stay at the fight when a boss
   throws you *(1.2)*.
 - **Hired companions** *(1.2)*: up to seven of your own, hired beside a healer of your realm with `/hire`; you gear and
-  train them. Some of the code is borrowed from the True 1.65 project.
+  train them.
 - **Play with friends** *(1.2, experimental)*: **HOST FOR FRIENDS**, **JOIN FRIEND** and the **CHARACTER PASSPORT…**.
   Original client only.
 

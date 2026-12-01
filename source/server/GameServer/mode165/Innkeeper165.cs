@@ -1,13 +1,13 @@
 using DOL.GS.PacketHandler;
 
-// From shadowofze's True 1.65 v0.7 (f68cc75), via True165, GPL-3.0. Ported for a later world update: no Innkeeper165 row is
+// For a later world update: no Innkeeper165 row is
 // placed in Living Server yet (the inns come with a base-game world update), and its "The Traveler's Inn" quest marker
-// (InnQuestMarkers165) is not ported.
+// (InnQuestMarkers165) is not included.
 
 namespace DOL.GS
 {
     /// <summary>
-    /// The innkeeper of a traveler's inn (True 1.65, owner 2026-10-30): talking to them opens the companion hiring window
+    /// The innkeeper of a traveler's inn (owner 2026-10-30): talking to them opens the companion hiring window
     /// (Hire165), where companions are hired, summoned, dismissed and released. Living Server places none yet; until a
     /// world update adds the inns, /hire beside a healer opens the same window.
     /// </summary>

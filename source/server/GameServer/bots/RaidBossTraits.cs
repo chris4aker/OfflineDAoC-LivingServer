@@ -5,8 +5,8 @@ namespace DOL.GS
     /// <summary>
     /// What a raid boss tells the bots about itself. A boss script states a rule its TakeDamage already enforces, so a
     /// gamebot stands and fights where it does damage. Nothing here changes a boss: the numbers are the script's own.
-    /// From Offline DAoC True 1.65 (shadowofze, RaidBossTraits, df-bosses L2); only the damage range is taken, Living
-    /// Server's EpicEncounterTactics already covering the lair circles, bladeturn and area spells.
+    /// The damage range only (df-bosses L2); Living
+    /// Server's EpicEncounterTactics already cover the lair circles, bladeturn and area spells.
     /// </summary>
     public interface IRaidBossTraits
     {

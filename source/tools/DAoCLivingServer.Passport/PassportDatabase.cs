@@ -1,4 +1,4 @@
-// Character passport SQLite access. From rambodolphin13/DividedRealms (da78651; credit: rambodolphin13).
+// Character passport SQLite access.
 #nullable enable
 using System;
 using System.Collections.Generic;

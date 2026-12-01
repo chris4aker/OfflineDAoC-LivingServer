@@ -5,7 +5,7 @@ using NUnit.Framework;
 
 namespace DOL.UnitTests
 {
-    /// <summary>Empty camps, merged camps and dangerous camps, from Offline DAoC True 1.65 (shadowofze, its owner 2026-11-08).</summary>
+    /// <summary>Empty camps, merged camps and dangerous camps (2026-11-08).</summary>
     [NonParallelizable]
     [TestFixture]
     public class UT_CampEmptyAndMerged

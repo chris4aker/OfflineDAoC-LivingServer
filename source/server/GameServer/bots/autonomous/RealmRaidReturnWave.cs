@@ -10,8 +10,8 @@ namespace DOL.GS;
 /// to the raid's hub and walks back; alone it meets every monster that has come back on the way to the muster deep
 /// inside. Owner's PC, 2026-11-12: after a wipe the muster stayed empty for 20 minutes in six dungeons and the encounter
 /// was set aside. Now the raiders outside the dungeon wait at their party's staging by the way in, as before the raid
-/// went in, and enter as a wave. A few stragglers walk straight in, and nobody waits long. Dragon raids too (1.2, from
-/// True165): a raider who released waits at its party's staging post on the ring and goes back in with a wave.
+/// went in, and enter as a wave. A few stragglers walk straight in, and nobody waits long. Dragon raids too (1.2):
+/// a raider who released waits at its party's staging post on the ring and goes back in with a wave.
 /// </summary>
 public static class RealmRaidReturnWave
 {
@@ -123,7 +123,7 @@ public static class RealmRaidReturnWave
 
     public enum Step { Open, Gather, Go }
 
-    // ---- dragon raids (from zomboden/OfflineDAoC-True165, AutonomousRealmRaid.Reinforcements.cs, adapted) -----------------
+    // ---- dragon raids -----------------------------------------------------------------------------------------------------
 
     /// <summary>A dragon raider farther than this from the lair (beyond the staging ring, 3,600-6,100 out) is not with the
     /// raid: it is on its way back.</summary>

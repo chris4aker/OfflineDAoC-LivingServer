@@ -4,8 +4,8 @@ using DOL.AI.Brain;
 namespace DOL.GS
 {
     /// <summary>
-    /// Port of zomboden/OfflineDAoC-True165 e4d2498ca and 927018e (raid parties are one side).
-    /// One fight per monster (True165 owner 2026-11-05: "make it so gamebots stop attacking same mobs and sharing xp from mobs.
+    /// Raid parties are one side.
+    /// One fight per monster (2026-11-05: "make it so gamebots stop attacking same mobs and sharing xp from mobs.
     /// bots shouldnt attack mobs that other bots are fighting unless they are in the same group"). A gamebot that pulls
     /// a monster claims it for itself or its group for 30 s (enough to reach it and land the first blow); after that
     /// the monster's attackers say whose it is. Another gamebot outside that group leaves it alone - claimed, hit by a

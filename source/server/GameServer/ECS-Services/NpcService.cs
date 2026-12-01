@@ -26,7 +26,7 @@ namespace DOL.GS
         {
             ProcessPostedActionsParallel();
             // Living Server 1.2, AI_PROFILE: the serial planning below runs on the game loop before any brain thinks;
-            // its time and each step's are measured (the idea of one scope around it is lometur's fleet scope, #137).
+            // its time and each step's are measured (one scope around it, #137).
             long serialStart = AiProfile.Timestamp();
             using (AiProfile.Scope(AiSystem.SerialBrainRegistry))
                 AutonomousBotRegistry.PrepareBrainTick();

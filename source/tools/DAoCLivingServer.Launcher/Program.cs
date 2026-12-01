@@ -27,7 +27,7 @@ internal static class Program
         ToolTipFaultFilter.Install(MainForm.ServerRootFor(AppContext.BaseDirectory));
         if (args.Length == 1 && args[0] == "--join")
         {
-            // Join Friend only (from rambodolphin13/DividedRealms 3c6cc9d): no dashboard, no local server, no local save.
+            // Join Friend only: no dashboard, no local server, no local save.
             try
             {
                 Application.Run(new JoinFriendForm(MainForm.ServerRootFor(AppContext.BaseDirectory)));

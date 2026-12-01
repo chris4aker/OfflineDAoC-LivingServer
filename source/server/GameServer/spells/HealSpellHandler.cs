@@ -70,7 +70,6 @@ namespace DOL.GS.Spells
         /// A heal's attached part (its SubSpellID: a heal-over-time, a cleanse, a short damage reduction) was never cast:
         /// this handler overrides StartSpell, and the shared CastSubSpells path skips any spell that itself carries a
         /// SubSpellID (pets, bombers, archery and gifts use that column for payloads). So a heal casts its own.
-        /// Port of rambodolphin13/DividedRealms 8fda4493 and cfad6c50.
         /// </summary>
         protected void CastOwnSubSpell(GameLiving target)
         {

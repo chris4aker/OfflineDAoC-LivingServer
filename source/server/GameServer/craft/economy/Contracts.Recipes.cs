@@ -16,7 +16,7 @@ namespace DOL.GS.Crafting
 
     /// <summary>
     /// A valid recipe as pure data, for planners and the rehearsal. <see cref="Recipe"/> is the server's own object when
-    /// the catalog was built from the world (DividedRealms' code works on it), null in the rehearsal.
+    /// the catalog was built from the world (the code works on it), null in the rehearsal.
     /// </summary>
     public sealed record CraftRecipeInfo(string RecipeId, eCraftingSkill Skill, int Level, string ProductId, string ProductName,
         int ObjectType, int ItemType, int ProductLevel, int Realm, bool Unique, bool Stackable, IReadOnlyList<CraftMaterial> Materials)
@@ -35,7 +35,7 @@ namespace DOL.GS.Crafting
 
     /// <summary>
     /// Every valid recipe of the world, indexed (WP1 implements it as RecipeCatalog, built once in the background with
-    /// case-insensitive key matching, ported from DividedRealms' AutonomousBotCrafting.BuildCatalog, 93c25b69; the
+    /// case-insensitive key matching; the
     /// survey found the "19% broken" recipes were a case-sensitive audit). Thread-safe for readers once loaded.
     /// </summary>
     public interface IRecipeCatalog
@@ -49,7 +49,7 @@ namespace DOL.GS.Crafting
     }
 
     /// <summary>
-    /// Where crafting happens in the loaded world (DividedRealms' catalog kept these with the recipes): masters, stations
+    /// Where crafting happens in the loaded world (the catalog kept these with the recipes): masters, stations
     /// and the merchants who sell each material. WP1's catalog implements it and logs it as CRAFT_WORLD_AUDIT.
     /// </summary>
     public interface ICraftWorldIndex

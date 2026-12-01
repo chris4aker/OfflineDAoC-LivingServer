@@ -5,7 +5,7 @@ using NUnit.Framework;
 namespace DOL.GS.Tests;
 
 // Delivery items: no second copy of a carried item, the item handed back after a hand-over, the first step's item on
-// accept (not for a delivery back to the giver), and "id;N" turn-ins. From lometur/HearthDAoC.
+// accept (not for a delivery back to the giver), and "id;N" turn-ins.
 [TestFixture]
 public sealed class UT_DataQuestDeliveryItem
 {

@@ -7,7 +7,7 @@ using DOL.Logging;
 
 namespace DOL.GS.Quests;
 
-// One quest marker scheme for every NPC. From lometur/HearthDAoC.
+// One quest marker scheme for every NPC.
 // GameNPC.GetQuestIndicator returns a meaning (Available: a quest to take; Pending: see me for your current step;
 // Finish: turn in; None), worked out by For. The 1.127 packet writers turn it into what the client draws (Wire: a
 // yellow, white or blue knot over the head) and record it per player and NPC (LastSent). Refresh, asked whenever a

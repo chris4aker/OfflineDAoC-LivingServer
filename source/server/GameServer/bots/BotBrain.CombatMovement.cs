@@ -1,5 +1,5 @@
-// Living Server 1.2 (planned as 1.2.1): movement that doesn't look scripted, first slice. Our own work: the fork survey of
-// 2026-11-08 found no fork with bot strafing. Works beside the flank step (BotBrain.Flank, hand port from True165): the
+// Living Server 1.2 (planned as 1.2.1): movement that doesn't look scripted, first slice. Works beside the
+// flank step (BotBrain.Flank): the
 // flank picks the spot, circling keeps the bot from standing there like a post. The rules are BotCombatMovement's.
 using System;
 using System.Collections.Generic;

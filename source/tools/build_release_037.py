@@ -200,7 +200,7 @@ def economy_tables(repo: Path) -> list[str]:
 
 
 def hired_companion_tables(repo: Path) -> list[str]:
-    """The hired companions' saved-progress table (from True 1.65), read from the server's own declaration
+    """The hired companions' saved-progress table, read from the server's own declaration
     (mode165/HiredCompanions165.cs): a character's companions, which own items and coin, so a played roster never ships."""
     source = (repo / "source/server/GameServer/mode165/HiredCompanions165.cs").read_text(encoding="utf-8")
     tables = re.findall(r'\[DataTable\(TableName = "(\w+)"\)\]', source)

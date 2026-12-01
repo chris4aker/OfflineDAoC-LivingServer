@@ -48,7 +48,7 @@ namespace DOL.GS
             if (spec == null || spec.WeaponOneType == 0 && spec.WeaponTwoType == 0)
                 return HasConfiguredWeaponProficiency(bot, item);
             // A hired companion's gear is its player's choice: any weapon its class can use, as for a player of that class
-            // (True 1.65, owner 2026-11-01); the build's weapon plan is only for what gamebots buy.
+            // (owner 2026-11-01); the build's weapon plan is only for what gamebots buy.
             if (bot.IsHiredCompanion)
                 return HasConfiguredWeaponProficiency(bot, item);
 
@@ -108,7 +108,7 @@ namespace DOL.GS
             if (slot is eInventorySlot.RightHandWeapon or eInventorySlot.LeftHandWeapon &&
                 (item.Item_Type == Slot.TWOHAND || item.Hand == 1)) return false;
             if (slot == eInventorySlot.TwoHandWeapon && item.Item_Type != Slot.TWOHAND) return false;
-            // a hired companion's hands are its player's choice (True 1.65): the left-axe plan binds gamebots only
+            // a hired companion's hands are its player's choice: the left-axe plan binds gamebots only
             bool leftAxePlan = bot.BotSpec?.SpecType == eSpecType.LeftAxe && !bot.IsHiredCompanion;
             if (slot == eInventorySlot.LeftHandWeapon && leftAxePlan)
                 return item.Object_Type is (int)eObjectType.Axe or (int)eObjectType.LeftAxe;

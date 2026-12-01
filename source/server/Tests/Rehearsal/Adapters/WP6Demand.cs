@@ -10,12 +10,12 @@ namespace DOL.GS.Tests.Rehearsal.Adapters
     /// Crafting 2.0 WP6 in the economy rehearsal: the package's pure code against the in-memory world. Runs only in
     /// scenarios with <c>bot_crafters</c> on.
     /// <list type="bullet">
-    /// <item>The world's upgrade rule becomes the template-aware set score (<see cref="BotGearSet"/>: True165's caps, the
+    /// <item>The world's upgrade rule becomes the template-aware set score (<see cref="BotGearSet"/>: the caps, the
     /// quality term at 50), as AutonomousBotEconomy.TryGetEquipmentUpgrade decides with the switch on. A rehearsal agent
     /// has no class, so every typed bonus weighs 3 (the rehearsal's items carry untyped bonuses anyway).</item>
     /// <item>At each task break the gear check (<see cref="BotGearPipeline.FindGaps"/>) and, for an ungrouped agent, the
     /// gap's purchase from its realm's listings within 80% of its purse, ranked as the server ranks it.</item>
-    /// <item>A gap with nothing listed is a want-to-buy the agent would post: counted, with whether DividedRealms' quote
+    /// <item>A gap with nothing listed is a want-to-buy the agent would post: counted, with whether the quote
     /// for the nearest fixture recipe fits half its purse. No order is placed (the board is WP5's; its adapter places
     /// them).</item>
     /// <item>The no-undress check on the set: an agent's set score never falls between its task breaks (the score only

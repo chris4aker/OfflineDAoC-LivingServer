@@ -6,7 +6,7 @@ namespace DAoCLivingServer.Launcher;
 
 /// <summary>
 /// The client Join Friend starts: this game's original client (connect.exe, login port 10300). The new client is not
-/// supported yet. Hand port from rambodolphin13/DividedRealms 3c6cc9d (the fork's modern 1.130 client is left out).
+/// supported yet, nor is a modern 1.130 client.
 /// </summary>
 public sealed record JoinClient(string ClientDirectory, string Connector, int LoginPort)
 {
@@ -31,8 +31,8 @@ public sealed record JoinClient(string ClientDirectory, string Connector, int Lo
 }
 
 /// <summary>
-/// Input checks and the reachability probe behind the Join Friend window. Hand port from rambodolphin13/DividedRealms
-/// (3c6cc9d, 6f22a7a, af1fcf8), Living Server 1.2, without the Character passport.
+/// Input checks and the reachability probe behind the Join Friend window
+/// (Living Server 1.2), without the Character passport.
 /// </summary>
 public static class JoinFriend
 {

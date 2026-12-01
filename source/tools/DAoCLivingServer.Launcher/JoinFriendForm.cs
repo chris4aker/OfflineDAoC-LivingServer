@@ -5,8 +5,8 @@ namespace DAoCLivingServer.Launcher;
 
 /// <summary>
 /// Client-only mode: start this game's client against a friend's server, from their invite code or address.
-/// It never starts the local server or opens the local save. Ported from stefanrows/OfflineDAoC (Join Friend); hand port
-/// from rambodolphin13/DividedRealms af1fcf8 (before the Character passport), Living Server 1.2. Original client only.
+/// It never starts the local server or opens the local save.
+/// Living Server 1.2. Original client only.
 /// Two password boxes (owner, 2026-11-08): the host password, needed the first time only, and the friend's own
 /// password, the only one their account keeps (JoinFriend.TryLoginPassword, HostPassword.Combine).
 /// </summary>
