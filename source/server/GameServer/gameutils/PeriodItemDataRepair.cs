@@ -196,7 +196,7 @@ namespace DOL.GS
 
 		private static Fix ClearCharge(string id, int spell, int charges) =>
 			new(id, "charge names a missing spell", Unreferenced,
-				MissingSpell(Field.SpellID, spell), To(Field.Charges, charges, 0), To(Field.MaxCharges, charges, 0));
+				MissingSpell(Field.SpellID, spell), To(Field.Charges, charges, 0), To(Field.MaxCharges, charges, 0)) { Copy = [To(Field.Charges, charges, 0)] };
 
 		private static Fix Wearable(string id, int slot, string source, params Change[] more) =>
 			new(id, "quest gear the quest tells you to wear", "Allakhazam walkthrough, " + source,
