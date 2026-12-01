@@ -241,7 +241,10 @@ public sealed partial class AutonomousWorldBotController
         {
             if (target.IsStealthed)
             {
-                if (context.Rules.Stealth && PerceiveStealthed(bot, target, context, now, interval, reactionDelay))
+                // #856: the scan's stealth rule (StealthNotice), not the field rules' flag: a bot outside the tactics' scope
+                // (a raid, a battleground assault, a relic carrier...) has RvrFieldRules.None, so its scan let a stealther
+                // through and then never rolled for it.
+                if (context.StealthNotice && PerceiveStealthed(bot, target, context, now, interval, reactionDelay))
                     engage.Add(target);
                 continue;
             }
