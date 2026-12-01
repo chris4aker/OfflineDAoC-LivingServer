@@ -3,7 +3,13 @@ using DOL.GS.RealmAbilities;
 
 namespace DOL.GS.ServerRules
 {
-    /// <summary>What the "see a stealther" rule needs to know about the one looking and the one hidden (plain values).</summary>
+    /// <summary>
+    /// What the "see a stealther" rule needs to know about the one looking and the one hidden (plain values).
+    /// <paramref name="Vanish"/> is the 1.65 Vanish (AtlasOF_Vanish, <c>eEffect.Vanish</c>): since #840 (owner answer 74A) it
+    /// changes nothing here, since after its instant hide the ordinary stealth rules apply; it is kept so the rule states
+    /// that. <paramref name="SuperStealth"/> is the later New Frontiers Vanish (the old-list <c>VanishEffect</c>, not in the
+    /// 1.65 class tables): no one sees it, not even True Sight.
+    /// </summary>
     public readonly record struct StealthLook(
         int ObserverLevel,
         int StealthSpec,
@@ -14,7 +20,8 @@ namespace DOL.GS.ServerRules
         bool Camouflage = false,
         bool Vanish = false,
         int ObserverStealthBonus = 0,
-        bool TargetArcher = false);
+        bool TargetArcher = false,
+        bool SuperStealth = false);
 
     /// <summary>Which sense lets a monster or guard uncover a stealther (the base server's uncover timer).</summary>
     public enum UncoverSense : byte
@@ -148,7 +155,8 @@ namespace DOL.GS.ServerRules
 
         /// <summary>
         /// A monster's uncover radius: 125 + 20 per level above the hider's stealth spec, plus 125 with Detect Hidden when the
-        /// hider has none and no Camouflage or Vanish; never under 126. Pure.
+        /// hider has none and no Camouflage or New Frontiers Vanish (<paramref name="hiderVanish"/>: the old-list
+        /// <c>VanishEffect</c>; the 1.65 Vanish leaves the ordinary rule, #840); never under 126. Pure.
         /// </summary>
         public static double UncoverRadius(int npcLevel, double stealthSpec, bool npcDetectHidden, bool hiderDetectHidden,
             bool hiderCamouflage, bool hiderVanish)
@@ -202,7 +210,9 @@ namespace DOL.GS.ServerRules
             double stealth = hider.GetModifiedSpecLevel(Specs.Stealth);
             bool hiderDetectHidden = hider.HasAbility(Abilities.DetectHidden);
             bool camouflage = hider.effectListComponent.ContainsEffectForEffectType(eEffect.Camouflage);
-            bool vanish = hider.effectListComponent.ContainsEffectForEffectType(eEffect.Vanish);
+            // #840 (owner answer 74A): after the 1.65 Vanish's instant hide the ordinary rules apply, so a monster or guard
+            // close by can still uncover it (only hits don't). Only the New Frontiers VanishEffect keeps its old exception.
+            bool vanish = hider is GamePlayer superStealth && superStealth.EffectList.GetOfType<VanishEffect>() != null;
             foreach (GameNPC npc in hider.GetNPCsInRadius(UncoverSearchRadius))
             {
                 if (npc == hider || !MayUncover(npc) || !GameServer.ServerRules.IsAllowedToAttack(npc, hider, true))
@@ -255,14 +265,15 @@ namespace DOL.GS.ServerRules
             targetArcher ? (int)(SeeHiddenPre162(stealthSpec) * SeeHidden162Share(observerLevel, stealthSpec)) : SeeHiddenPre162(stealthSpec);
 
         /// <summary>
-        /// How far a player character sees this stealther (the player case of GamePlayer.CanDetect): 0 through Vanish;
+        /// How far a player character sees this stealther (the player case of GamePlayer.CanDetect): 0 through the New
+        /// Frontiers Vanish (<see cref="StealthLook.SuperStealth"/>); the 1.65 Vanish changes nothing (#840, owner answer 74A);
         /// (level - stealth) x 20 + 125, or x 50 + 250 with Detect Hidden when the hider has none and no Camouflage; at least
         /// See Hidden's range against an archer or Minstrel without Camouflage; plus the looker's stealth-detection bonus;
         /// never beyond 1,900. True Sight (no cap) and group-mates are the caller's. Pure.
         /// </summary>
         public static int SeeRange(in StealthLook look)
         {
-            if (look.Vanish)
+            if (look.SuperStealth)
                 return 0;
             int stealthLevel = Math.Min(50, Math.Max(0, look.StealthSpec));
             int levelDiff = Math.Max(0, look.ObserverLevel - stealthLevel);
@@ -273,6 +284,29 @@ namespace DOL.GS.ServerRules
                 range = Math.Max(range, SeeHiddenRange(look.ObserverLevel, stealthLevel, look.TargetArcher));
             range += look.ObserverStealthBonus;
             return Math.Clamp(range, 0, SeeHardCap);
+        }
+
+        /// <summary>
+        /// True Sight ("Detect all hidden characters for 60 seconds", AtlasOF_TrueSight) sees this stealther: every one, a
+        /// stealther under the 1.65 Vanish included (#840, owner answer 74A; the pre-New Frontiers realm ability list gives
+        /// neither ability an exception). Only the New Frontiers Vanish hides from it. Pure.
+        /// </summary>
+        public static bool TrueSightSees(in StealthLook look) => !look.SuperStealth;
+
+        /// <summary>How far True Sight reaches: no cap (the hard cap does not apply to it); visibility limits it.</summary>
+        public const int TrueSightReach = int.MaxValue;
+
+        /// <summary>
+        /// The one "does a player character see this stealther" rule, for the player looking at a player and at a gamebot
+        /// (GamePlayer.CanDetect) alike: on True Sight, <see cref="TrueSightReach"/> unless <see cref="TrueSightSees"/> says
+        /// no; otherwise <see cref="SeeRange"/>; -1 (never) through the New Frontiers Vanish. Group-mates, the own realm and
+        /// game masters are the caller's. Pure.
+        /// </summary>
+        public static int SeeReach(in StealthLook look, bool observerTrueSight)
+        {
+            if (look.SuperStealth)
+                return -1;
+            return observerTrueSight && TrueSightSees(look) ? TrueSightReach : SeeRange(look);
         }
 
         /// <summary>The facts of <paramref name="observer"/> looking at the stealthed <paramref name="target"/> (reads the game).</summary>
@@ -288,10 +322,10 @@ namespace DOL.GS.ServerRules
                 _ => false,
             },
             Camouflage: target.effectListComponent.ContainsEffectForEffectType(eEffect.Camouflage),
-            Vanish: target.effectListComponent.ContainsEffectForEffectType(eEffect.Vanish) ||
-                target is GamePlayer vanisher && vanisher.EffectList.GetOfType<VanishEffect>() != null,
+            Vanish: target.effectListComponent.ContainsEffectForEffectType(eEffect.Vanish),
             ObserverStealthBonus: observer.BaseBuffBonusCategory[eProperty.Skill_Stealth],
-            TargetArcher: IsArcher(target));
+            TargetArcher: IsArcher(target),
+            SuperStealth: target is GamePlayer vanisher && vanisher.EffectList.GetOfType<VanishEffect>() != null);
 
         /// <summary>The archer classes 1.62's See Hidden cut names: Scout, Hunter, Ranger.</summary>
         public static bool IsArcher(GameLiving living) =>
