@@ -131,6 +131,12 @@ public sealed class RaiderTotals
     public long DealtBoss, DealtAdds, Took, Healed, Overheal;
     public int Cc, Interrupts;
     public bool PowerOut;
+
+    /// <summary>#828 step 1: taunts that landed on the boss (a taunt spell, or a taunt style's proc; detaunts are not counted).</summary>
+    public int Taunts;
+
+    /// <summary>#828 step 1: how long the boss held this raider as its target (from RAID_THREAT's changes, and to the attempt's end).</summary>
+    public long HeldMs;
 }
 
 public static partial class RaidAttemptRows
@@ -243,13 +249,33 @@ public static partial class RaidAttemptRows
         return null;
     }
 
-    /// <summary>A hit on a monster (diagnostics): the raider's damage dealt, and a taunt on a boss.</summary>
+    /// <summary>A hit on a monster (diagnostics): the raider's damage dealt, and a taunt spell on a boss.</summary>
     private static void NoteMonsterHit(GameLiving victim, AttackData ad)
     {
         RaidAttempt attempt = RaiderAttempt(ad.Attacker, out GameLiving raider);
         if (attempt != null) attempt.NoteDealt(raider, victim, ad.Damage + ad.CriticalDamage);
         if (ad.SpellHandler is TauntSpellHandler && victim is GameNPC npc && ByBoss.TryGetValue(npc, out RaidAttempt bossAttempt))
             bossAttempt.NoteTaunt(raider ?? ad.Attacker, LivingRows.Now());
+    }
+
+    /// <summary>
+    /// #828 step 1: a taunt style's proc landed (StyleTaunt.OnDirectEffect, a positive value only: a detaunt is not a taunt) on
+    /// <paramref name="target"/>. On a live attempt's boss it is a taunt like a taunt spell's: it explains the boss's next target
+    /// change (RAID_THREAT why=taunt) and counts in the taunter's RAID_ROLE_TOTALS taunts=. Diagnostics switch; logging only.
+    /// </summary>
+    public static void NoteStyleTaunt(GameLiving taunter, GameLiving target)
+    {
+        if (ByBoss.IsEmpty || taunter == null || target is not GameNPC npc || !RaidDiagnosticRows.On) return;
+        try
+        {
+            if (!ByBoss.TryGetValue(npc, out RaidAttempt bossAttempt)) return;
+            RaiderAttempt(taunter, out GameLiving raider);
+            bossAttempt.NoteTaunt(raider ?? taunter, LivingRows.Now());
+        }
+        catch
+        {
+            // Logging only.
+        }
     }
 
     /// <summary>A heal (HealSpellHandler.HealTarget): healed and overheal of a raider healer (diagnostics).</summary>
@@ -355,9 +381,9 @@ public static partial class RaidAttemptRows
     /// <summary>One raider as the role totals see it.</summary>
     public readonly record struct RaiderLine(string Role, string Class, RaiderTotals Totals, int Deaths);
 
-    /// <summary>What a RAID_ROLE_TOTALS row says.</summary>
+    /// <summary>What a RAID_ROLE_TOTALS row says (#828 step 1: taunts and heldMs, at the end).</summary>
     public sealed record RoleTotalsFacts(string Attempt, string Role, int Raiders, long DealtBoss, long DealtAdds, long Took, long Healed,
-        long Overheal, int Deaths, int Cc, int Interrupts, int PowerOuts, string Classes);
+        long Overheal, int Deaths, int Cc, int Interrupts, int PowerOuts, string Classes, int Taunts = 0, long HeldMs = 0);
 
     public static readonly string[] Roles = ["tank", "healer", "buffer", "attacker"];
 
@@ -380,20 +406,22 @@ public static partial class RaidAttemptRows
             rows.Add(new RoleTotalsFacts(attempt, role, mine.Length, mine.Sum(r => r.Totals?.DealtBoss ?? 0),
                 mine.Sum(r => r.Totals?.DealtAdds ?? 0), mine.Sum(r => r.Totals?.Took ?? 0), mine.Sum(r => r.Totals?.Healed ?? 0),
                 mine.Sum(r => r.Totals?.Overheal ?? 0), mine.Sum(r => r.Deaths), mine.Sum(r => r.Totals?.Cc ?? 0),
-                mine.Sum(r => r.Totals?.Interrupts ?? 0), mine.Count(r => r.Totals?.PowerOut == true), classes));
+                mine.Sum(r => r.Totals?.Interrupts ?? 0), mine.Count(r => r.Totals?.PowerOut == true), classes,
+                mine.Sum(r => r.Totals?.Taunts ?? 0), mine.Sum(r => r.Totals?.HeldMs ?? 0)));
         }
         return rows.ToArray();
     }
 
     /// <summary>
     /// <c>RAID_ROLE_TOTALS attempt= role= raiders= dealtBoss= dealtAdds= took= healed= overheal= deaths= cc= interrupts= powerOuts=
-    /// classes=</c>. Pure.
+    /// classes= taunts= heldMs=</c>. Pure. taunts and heldMs (#828 step 1) come last, so a reader of the older rows still reads these.
     /// </summary>
     public static string FormatRoleTotals(RoleTotalsFacts f) =>
         string.Create(CultureInfo.InvariantCulture,
             $"{RoleTotalsMarker} attempt={Token(f.Attempt)} role={Token(f.Role)} raiders={f.Raiders} dealtBoss={f.DealtBoss} " +
             $"dealtAdds={f.DealtAdds} took={f.Took} healed={f.Healed} overheal={f.Overheal} deaths={f.Deaths} cc={f.Cc} " +
-            $"interrupts={f.Interrupts} powerOuts={f.PowerOuts} classes={Token(f.Classes)}");
+            $"interrupts={f.Interrupts} powerOuts={f.PowerOuts} classes={Token(f.Classes)} taunts={Math.Max(0, f.Taunts)} " +
+            $"heldMs={Math.Max(0, f.HeldMs)}");
 }
 
 /// <summary>RAID_MECHANIC_FIRE's ears: the signals the raid AI reacts to and the measure-only ones (#644 part 3).</summary>
@@ -469,7 +497,7 @@ public sealed partial class RaidAttempt
         {
             if (raider == null || _totals == null || !_totals.TryGetValue(raider, out RaiderTotals t)) return null;
             return new RaiderTotals { DealtBoss = t.DealtBoss, DealtAdds = t.DealtAdds, Took = t.Took, Healed = t.Healed, Overheal = t.Overheal,
-                Cc = t.Cc, Interrupts = t.Interrupts, PowerOut = t.PowerOut };
+                Cc = t.Cc, Interrupts = t.Interrupts, PowerOut = t.PowerOut, Taunts = t.Taunts, HeldMs = t.HeldMs };
         }
     }
 
@@ -538,13 +566,22 @@ public sealed partial class RaidAttempt
             if (!_closed && _index.ContainsKey(raider)) TotalsLocked(raider).PowerOut = true;
     }
 
+    /// <summary>A taunt (spell or style) on the boss (diagnostics): the next target change's why, and the raider's taunts.</summary>
     internal void NoteTaunt(GameLiving taunter, long now)
     {
         lock (_sync)
         {
             _tauntBy = taunter;
             _tauntAt = now;
+            if (taunter != null && !_closed && _index.ContainsKey(taunter)) TotalsLocked(taunter).Taunts++;
         }
+    }
+
+    /// <summary>#828 step 1 (under the lock): the boss held <paramref name="holder"/> until now; a raider's own sum (pets and others none).</summary>
+    private void AddHeldLocked(GameLiving holder, long since, long now)
+    {
+        if (holder == null || now <= since || !_index.ContainsKey(holder)) return;
+        TotalsLocked(holder).HeldMs += now - since;
     }
 
     // ---- RAID_ROLE_TOTALS ------------------------------------------------------------------------------------------------
@@ -711,6 +748,7 @@ public sealed partial class RaidAttempt
             if (_threatSeen && ReferenceEquals(target, _threatTarget)) return;
             previous = _threatTarget;
             since = _threatSeen ? _threatSince : Start;
+            AddHeldLocked(previous, since, now);
             _threatSeen = true;
             _threatTarget = target;
             _threatSince = now;
@@ -736,6 +774,12 @@ public sealed partial class RaidAttempt
         {
             open = _fires?.ToArray() ?? [];
             _fires?.Clear();
+            // #828 step 1: the boss's last target held it to the end (RAID_ROLE_TOTALS heldMs; diagnostics only, as PulseThreat).
+            if (_threatSeen)
+            {
+                AddHeldLocked(_threatTarget, _threatSince, now);
+                _threatSince = now;
+            }
         }
         foreach (Fire f in open)
         {

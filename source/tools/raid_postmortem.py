@@ -238,10 +238,14 @@ def role_totals(attempt) -> list[str]:
         return []
     rows = [[f.get("role", "-"), f.get("raiders", "-"), f.get("dealtBoss", "-"), f.get("dealtAdds", "-"), f.get("took", "-"),
              f.get("healed", "-"), f.get("overheal", "-"), f.get("deaths", "-"), f.get("cc", "-"), f.get("interrupts", "-"),
-             f.get("powerOuts", "-"), (f.get("classes") or "-").replace(",", ", ")] for _, f in attempt.roles]
-    return ["", "## Roles at the end", "", "Classes: class:raiders/dealt/healed.", "",
+             f.get("powerOuts", "-"), f.get("taunts", "-"),
+             "-" if count(f.get("heldMs")) is None else mmss(count(f.get("heldMs")) // 1000),
+             (f.get("classes") or "-").replace(",", ", ")] for _, f in attempt.roles]
+    return ["", "## Roles at the end", "",
+            "Taunts: taunt spells and taunt styles on the boss. Held: how long the boss fought the role's raiders. Both '-' in "
+            "logs before #828. Classes: class:raiders/dealt/healed.", "",
             table(["Role", "Raiders", "Dealt boss", "Dealt adds", "Took", "Healed", "Overheal", "Deaths", "CC", "Interrupts",
-                   "Power-outs", "Classes"], rows)]
+                   "Power-outs", "Taunts", "Held", "Classes"], rows)]
 
 
 def timeline(attempt) -> list[str]:
