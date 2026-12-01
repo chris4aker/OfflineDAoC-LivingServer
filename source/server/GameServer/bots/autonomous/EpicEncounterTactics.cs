@@ -1689,8 +1689,8 @@ namespace DOL.GS
             // A blast about to land near the bot comes first, whatever it fights (Xanxicar's stomp kills anything within 2,500).
             if (ThinkBlast(bot)) return true;
             if (bot?.IsAutonomousWorldBot != true || bot.IsPlayerLedGroup ||
-                For(target) == null && !IsTacticPart(target) && !HasWaveTwoRule(bot, target, GameLoop.GameLoopTime) && !HasDungeonRule(target) &&
-                !IsCryptLordCourt(target) && !IsHeldByLegionsReach(target))
+                For(target) == null && !IsTacticPart(target) && !HasWaveTwoRule(bot, target, GameLoop.GameLoopTime) && !IsHeldByLegionsReach(target) && !HasDungeonRule(target) &&
+                !IsCryptLordCourt(target))
                 return false;
             IReadOnlyList<GameNPC> live = Nearby(target);
             WatchHome(target, live, GameLoop.GameLoopTime);
