@@ -1,5 +1,5 @@
 {
- "title": "rc.4 PC checklist (everything merged since v1.2.3-rc.3, #870-#925)",
+ "title": "rc.4 PC checklist (everything merged since v1.2.3-rc.3, #870-#929)",
  "build": "1.2.3",
  "sources": {
   "503": "https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/503",
@@ -818,12 +818,12 @@
   {
    "issue": 603,
    "list": 503,
-   "steps": "#916 #918 (94A-97B)",
+   "steps": "#916 #918 #926 (94A-100A)",
    "open": "The other realms' make-ups and the played hour are open.",
    "checks": [
     {
      "id": "603-ice-bomb",
-     "look": "RVR_PARTY_FORMED template=ice-bomb-albion (about 1 Albion eight in 10)",
+     "look": "RVR_PARTY_FORMED template=ice-bomb-albion: about 1 Albion eight in 10 (#916 #918 #926)",
      "rows": [
       {
        "tag": "RVR_PARTY_FORMED",
@@ -832,14 +832,21 @@
        }
       }
      ],
-     "count": [
+     "share": [
       {
        "tag": "RVR_PARTY_FORMED",
        "where": {
-        "realm": "Albion"
-       }
+        "realm": "Albion",
+        "kind": "Eight"
+       },
+       "part": {
+        "template": "ice-bomb-albion"
+       },
+       "max_pct": 30,
+       "min_rows": 20
       }
-     ]
+     ],
+     "also": "The roll is 10% of Albion eights, and the realised share stays under it when the pool lacks the classes (#918's seeded test). The 30% bar is loose: it flags only a runaway. Read the share against about 10%."
     }
    ]
   },
@@ -973,7 +980,7 @@
   {
    "issue": 879,
    "list": 476,
-   "steps": "#903 #904 #905",
+   "steps": "#903 #904 #905 #919 #920",
    "bots": "companions",
    "checks": [
     {
@@ -982,7 +989,9 @@
      "in_game": [
       "Buffers buff every group member, then the pets.",
       "A companion trained in shield uses its shield set.",
-      "A companion's spec-line spells match its trained spec level (/hire spec <n>)."
+      "A companion's spec-line spells match its trained spec level (/hire spec <n>).",
+      "Enchanter, Cabalist and Spiritmaster companions cast their timed damage shields in a fight (#919).",
+      "A Runemaster companion keeps the group bladeturn up in a fight (#920)."
      ]
     }
    ]
@@ -1004,14 +1013,40 @@
   {
    "issue": 847,
    "list": 476,
-   "steps": "#912",
+   "steps": "#912 #927",
    "checks": [
     {
      "id": "847-name",
      "look": "No player-visible '0.37': Setup's step labels and READ ME FIRST.txt",
      "in_game": [
-      "The test install's Setup steps and READ ME FIRST.txt name DAoC - Living Server with no 0.37."
+      "The test install's Setup steps and READ ME FIRST.txt name DAoC - Living Server with no 0.37.",
+      "The launcher and the game show no old fork names in the three relabelled places (#927)."
      ]
+    }
+   ]
+  },
+  {
+   "issue": 828,
+   "list": 476,
+   "steps": "#928 step 1 (diagnostics)",
+   "checks": [
+    {
+     "id": "828-taunt-counts",
+     "look": "RAID_ROLE_TOTALS taunts>0 and heldMs= per role (written only with raid_diagnostic_rows on)",
+     "rows": [
+      {
+       "tag": "RAID_ROLE_TOTALS",
+       "where": {
+        "taunts": ">0"
+       }
+      }
+     ],
+     "count": [
+      {
+       "tag": "RAID_ROLE_TOTALS"
+      }
+     ],
+     "also": "Diagnostics: the rows exist only when the test install has raid_diagnostic_rows on (off in a Setup install; the GM plan's section 1 asks the owner). With it off this line is NOT SEEN, as expected."
     }
    ]
   }

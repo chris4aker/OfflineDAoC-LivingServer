@@ -12,23 +12,55 @@ Results from this session are **in-game results for build rc.4 only**. Report th
 
 ## 0. Safety rules (read first, keep all night)
 
-**Where:**
-- **Test install only.** Install rc.4 in its own test folder (RELEASE-TRAIN.md, tier 2), never over the main game
-  (`C:\Games\LivingServer`).
-  - Before every step, check that the launcher's title and folder are the test folder's.
-  - Only one server can use port 10300. Ask the owner before stopping his main server.
-- **The character is a GM on that test install.** Tick the launcher's **Make Me a GM** with the server stopped. It
-  applies to this PC's own account only. Use a new level-50 character of the realm under test, made for this session.
+**Permission gate (AGENTS.md, "Don't start or deploy without permission"):**
+- **Ask the owner first, in this session, for each of these:**
+  - installing rc.4 into the test folder;
+  - starting or stopping the test folder's server;
+  - turning on **Make Me a GM** (the server must be stopped for it);
+  - any change to the test world's settings (section 1, step 3).
+- Note each go-ahead in the session notes: the time and what was allowed. Without one, wait and ask.
+- **Never touch the owner's main install**: not its server, not its launcher, not its files.
+- Only one server can use port 10300. If another server holds it, stop and ask; never stop it yourself.
 
-**Never type these.** They change or delete world data, or other characters:
-- World building and editing: `/keep`, `/keepguard`, `/keepcomponent`, `/door`, `/mob`, `/npc`, `/object`,
-  `/merchant`, `/path`, `/zonepoint`, `/teleport`, `/siegeweapon`, `/gmrelic`, `/gmrelicpad`, `/removehouse`,
-  `/item`, `/clearinventory`.
-- Server control: `/serverproperties`, `/shutdown`, `/freeze`, `/plvl`, `/account`, `/refresh`, `/unloadxmldb`,
+**Where:**
+- **Test install only.** rc.4 goes in its own test folder (RELEASE-TRAIN.md, tier 2), never over the main install.
+  - Before every step, check that the launcher's title and folder are the test folder's.
+- **The character is a GM on that test install.** **Make Me a GM** applies to this PC's own account only. Use a new
+  level-50 character of the realm under test, made for this session.
+
+**Allowlist: type only these commands.** They are exactly the ones this plan uses:
+- **Moving and watching:** `/tele`, `/fly`, `/gmstealth`, `/gloc`, `/online`, `/relics`, `/mobs`.
+- **Your group:**
+  - `/spawn`, `/disband`, `/camp`, `/follow`, `/buff`;
+  - `/order` (attack, assist, hold, regroup, camp, follow, rally);
+  - `/hire` with `list` or `spec` only, which open read-only windows.
+- **Marking:** `/rvrodd`, `/odd`.
+- **Raids:** `/epictest` with `list`, `status`, and `start <event> era` under owner decision 136A (below and
+  scenario 5).
+- **Your own character, read-only:** `/player info`, `/player location`.
+- **Any other command, GM or not, needs the owner's go-ahead first**, even one that looks harmless.
+
+**Never type these** (examples of what the allowlist already excludes; they edit the world or the database, grant
+abilities, or act on other characters):
+- **World building and editing:**
+  - `/keep`, `/keepguard`, `/keepcomponent`, `/door`, `/mob`, `/npc`, `/object`, `/merchant`, `/path`;
+  - `/zonepoint`, `/teleport`, `/siegeweapon`, `/gmrelic`, `/gmrelicpad`, `/minorelic`, `/removehouse`;
+  - `/addbind`, `/addhookpoint`, `/area`, `/zone`, `/zonebonus`, `/weather`;
+  - `/genuniques`, `/setsalvage`, `/xmob`, `/mobfaction`, `/spammob`, `/item`, `/clearinventory`.
+- **Abilities, skills and stats:** `/cast`, `/heal`, `/harm`, `/resetability`, `/speclock`, `/crafting`, `/speed`,
+  `/level`.
+- **Other characters and accounts:** `/player` (except `info` and `location`), `/jump`, `/ban`, `/mute`, `/kick`.
+- **Server control:** `/serverproperties`, `/shutdown`, `/freeze`, `/plvl`, `/account`, `/refresh`, `/unloadxmldb`,
   `/code`, `/dfowner`, `/fixnpcspawn`.
-- `/player` (except `/player info` and `/player location`), `/harm`, `/speed`, `/level`, `/jump <name> to jail`.
-- `/epictest` with `reset`, `stop`, `sweep`, `familiarity`, `latecall`, `gather` or `front`.
-- `/epictest start` only where scenario 5 allows it.
+- **`/epictest`** with `reset`, `stop`, `sweep`, `familiarity`, `latecall`, `gather` or `front`.
+
+**Owner decision 136A (2026-12-01, on #934):**
+- `/epictest start <event> era` is allowed only when that raid doesn't start on its own within an hour of the
+  session start.
+- One forced raid at a time, and never with `reset` or `stop`.
+- The plan uses the plain form, without `nohub`. That form moves the raid's reserved bots to its realm's hub first, where
+  a raid musters, so the muster, the travel and the regroups the rc.4 checks read run as in a natural raid.
+  `nohub` would leave the raiders scattered, and the muster rows wouldn't be comparable.
 
 **Play is fine.** Picking up a relic, fighting, grouping and summoning helpers are play: the test is about them.
 
@@ -61,13 +93,24 @@ Get-Content $log -Wait -Tail 0 | Select-String 'GROUP_CAMP|GROUP_RALLY|RELIC_|Cr
 Change the pattern for each scenario. Ctrl+C stops it. Note each confirming row's time. A bot's name in a row
 (`bot=`, `carrier=`) is the `/tele <name>` target.
 
+**Stop the live tail (Ctrl+C) before the overnight park.** `Get-Content -Wait` can hold `server.log` open across the
+midnight archive. Overnight, use a one-shot read instead:
+`Select-String -Path $log -Pattern 'SERVER_MEMORY' | Select-Object -Last 1`.
+
 ## 1. Before the session (15 min)
 
 1. Note the build: the first `FORK_BUILD` line of `server.log` (name `1.2.3`, the rc.4 commit) and the clock time.
 2. Population: the launcher's **+ Lv.50** in each realm (Ctrl: +100) to field RvR and raids, and **+ Lv.20** for
    Thidranki. Size it to the PC (start small).
-3. Log in. Type `/gloc`, `/online` and `/relics`, and take a screenshot of the replies.
-4. Type `/gmstealth off` and make sure `/fly` is off. The scenarios say when to use each.
+3. **Raid diagnostics (#828, for the taunt counts), with the owner's go-ahead:**
+   - The `RAID_ROLE_TOTALS ... taunts= heldMs=` rows are written only with the server property `raid_diagnostic_rows`
+     on. It is off in a Setup install; #644 decision c says on in test runs, never in player installs.
+   - **Recommended for this test install: on.** It is logging only and changes no fight.
+   - Main turns it on with the test server stopped, as `docs/RAID-ATTEMPT-ROWS.md` ("The diagnostics switch") says, and
+     notes it.
+   - If the owner says no, leave it off: the checklist's `828-taunt-counts` line then reads NOT SEEN, which is expected.
+4. Log in. Type `/gloc`, `/online` and `/relics`, and take a screenshot of the replies.
+5. Type `/gmstealth off` and make sure `/fly` is off. The scenarios say when to use each.
 
 **Checkpoint A:** a screenshot of the character in game, and the `FORK_BUILD` line noted.
 
@@ -126,7 +169,7 @@ Steps:
 4. Carrying the relic, walk it toward your realm's relic keep with the escort. Capturing it is play, and allowed on the
    test install. If you have to stop, let it drop (die, or walk away from the escort) rather than use any GM command.
 
-**Never:** `/gmrelic` or `/gmrelicpad`. `/gmstealth` and `/fly` must be off: a stealthed character can't carry a relic.
+**Never:** a GM relic command (section 0, "Never type these"). `/gmstealth` and `/fly` must be off: a stealthed character can't carry a relic.
 
 **Screenshots:** the glowing carrier, the backpack with the relic, the hand-over line.
 
@@ -188,8 +231,9 @@ Steps:
 
 Steps:
 1. `/epictest status` lists the running raids, and `/epictest list` every raid and its event id. Both only read.
-2. If none of these raids starts on its own within an hour of the session start, the agent may start one:
-   `/epictest start <event> era` (the period size). Only one at a time; never two at once; never `reset` or `stop`.
+2. If none of these raids starts on its own within an hour of the session start, the agent may start one (owner
+   decision 136A, section 0): `/epictest start <event> era` (the period size, without `nohub`). Only one at a time;
+   never `reset` or `stop`.
    Note the time and the event: the result is a test-world raid, not a natural one.
 3. Go to a raider: `/tele <a raider's name>` (from `RAID_` or `REALM_EXPEDITION_` rows, or `/epictest status`), then
    `/fly`. Stay out of the boss's room: hover above or behind the muster.
@@ -244,11 +288,14 @@ Steps:
 3. **Weapon sets:** a tank trained in shield fights with its shield set; dual wielders and two-handers keep theirs.
    Screenshot each companion's weapons in a fight.
 4. **Spec spells:** a hired companion's spec-line spells match its trained spec. `/hire list`, then `/hire spec <n>`
-   shows it; compare with the spells it casts in a fight.
-5. **Savage** (Midgard only: skip on an Albion or Hibernian character): `/spawn savage`. Fight 15 minutes in the
+   shows it (a read-only window: Esc closes it); compare with the spells it casts in a fight.
+5. **Damage shields (#919):** an Enchanter (Hibernia), Cabalist (Albion) or Spiritmaster (Midgard) companion casts
+   its timed damage shield on the group in a fight, and a Runemaster keeps the group bladeturn up. Screenshot the
+   effect icons.
+6. **Savage** (Midgard only: skip on an Albion or Hibernian character): `/spawn savage`. Fight 15 minutes in the
    frontier. **Watch:** it never vanishes.
    **Log:** no `Critical error encountered in NpcService` line.
-6. `/disband`.
+7. `/disband`.
 
 ### Scenario 8. Kill messages (15 min) - #528, #925
 
@@ -291,12 +338,15 @@ Steps:
 From the repository, on a copy of the test folder's logs (in time order, oldest first):
 
 ```powershell
-python source\tools\rc_checklist.py <copy>\server.log.2026-12-01.0 <copy>\server.log --checklist rc4
+python source\tools\rc_checklist.py <copy>\server.2026-12-01.0.log <copy>\server.log --checklist rc4
 python source\tools\rc_checklist.py <copy>\server.log --checklist rc4 --brief
 python source\tools\rc_checklist.py <copy>\server.log --checklist rc4 --json > rc4-result.json
 python source\tools\rc_checklist.py <copy>\server.log --checklist rc3
 ```
 
+- Give every file of the run, archives first, in time order (`server.2026-12-01.0.log`, `server.2026-12-01.1.log`,
+  then `server.log`). Only the first file has the `FORK_BUILD` line; a file that doesn't open with a server start is
+  read as the same run, so the overnight hours, the memory growth and the raid joins carry across midnight.
 - `--checklist rc4` reads rc.4's items. The rc.3 list (the default) still covers the rc.3 items that haven't been seen
   yet.
 - `--build <commit>` picks the rc.4 run if the log holds another build too.

@@ -24,9 +24,11 @@ What a result means:
 
 Logs are split by server process and FORK_BUILD as played_check_log.py splits them, reusing its line parsing and its
 masking of player names. Each build (name and commit) is judged on its own and never mixed with another; by default
-the builds named as the checklist's build (1.2.3), or the ones --build picks by name or commit prefix. Give several
-server.log files in time order (every checklist row, Debug ones such as AUTONOMOUS_AREA_HUNT included, is written to
-server.log): each file is split on its own. Logs stay out of git (AGENTS.md).
+the builds named as the checklist's build (1.2.3), or the ones --build picks by name or commit prefix. Give the
+server.log files of a run in time order, archives first (every checklist row, Debug ones such as AUTONOMOUS_AREA_HUNT
+included, is written to server.log; detail.log is not a server.log): a file that doesn't open with a server start
+goes on with the previous file's run, its build and its clock, as route_recovery_report.py reads them. Logs stay out
+of git (AGENTS.md).
 
 Exit code: 0 a report was made, 2 nothing to judge (no FORK_BUILD for the build asked).
 """
@@ -438,11 +440,18 @@ class Section:
 
 
 def read_sections(paths, tags: set, year: int) -> list[Section]:
+    """One section per server run. The files are given in time order: the server archives server.log daily and above
+    100 MB (logconfig.xml), so only a run's first file has its FORK_BUILD, and a file that doesn't open with a server
+    start ("Current directory is:") goes on with the previous file's section: its build, its start (growth's warm-up)
+    and its join keys. One clock runs across the files, so --year is the first file's year. A first file with no run
+    before it stays a section of its own, with no build (not judged)."""
     sections = []
+    clock = pcl.Clock(year)
+    sec = None
     for path in paths:
-        clock = pcl.Clock(year)
-        sec = Section(path, 1)
-        sections.append(sec)
+        if sec is None:
+            sec = Section(path, 1)
+            sections.append(sec)
         with open(path, encoding="utf-8", errors="replace") as handle:
             for line_no, raw in enumerate(handle, 1):
                 head = pcl.parse_head(raw.lstrip("﻿") if line_no == 1 else raw)
@@ -591,7 +600,8 @@ def print_report(data, blocks, unjudged, out=None, brief=False):
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("logs", nargs="+", type=Path, help="server.log files, in time order")
+    ap.add_argument("logs", nargs="+", type=Path,
+                    help="server.log files in time order, archives first (server.2026-12-01.0.log, then server.log)")
     ap.add_argument("--build", help="a FORK_BUILD name or commit prefix (default: the checklist's build)")
     ap.add_argument("--checklist", type=checklist_path, default=CHECKLIST,
                     help="a checklist name (rc3, rc4: source/tools/<name>-checklist.json) or a path; default rc3")
