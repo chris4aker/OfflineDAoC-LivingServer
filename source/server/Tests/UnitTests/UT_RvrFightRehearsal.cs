@@ -191,7 +191,13 @@ namespace DOL.UnitTests
                 Assert.That(result.PrTimerMs, Is.GreaterThan(29 * 60_000L), "and went on its 30-minute timer");
                 Assert.That(result.SecondRaisedByPr, Is.False, "once a fight: the second death waits for an ordinary rez");
                 Assert.That(result.Vanished, Is.True, $"the Infiltrator vanished beside two enemies: {result.Row}");
-                Assert.That(result.EnemySeeRange, Is.Zero, "no enemy's stealth rule sees it");
+                // #840 (owner answer 74A): after the instant hide the ordinary rules apply, True Sight included
+                Assert.That(result.EnemySeeRange, Is.GreaterThan(0).And.EqualTo(result.OrdinarySeeRange),
+                    "an enemy's see range is the ordinary one: Vanish no longer zeroes it");
+                Assert.That(result.BotTrueSightChanceOnVanished, Is.EqualTo(1), "a gamebot on True Sight sees the vanished Infiltrator");
+                Assert.That(result.PlayerTrueSightReachOnVanished, Is.EqualTo(DOL.GS.ServerRules.StealthRules.TrueSightReach),
+                    "a player on True Sight sees it too");
+                Assert.That(result.PlayerReachOnVanished, Is.EqualTo(result.OrdinarySeeRange), "without True Sight, the ordinary range");
                 Assert.That(result.HiddenAfterHit, Is.True, "a hit leaves it hidden");
                 Assert.That(result.VanishEndedOnUnhide, Is.True, "its own unhide ends Vanish");
                 // the brain's wiring (fails if BeginRetreat stops calling TryVanishOnRetreat, or the idle unhide forgets Vanish)

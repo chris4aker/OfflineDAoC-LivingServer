@@ -2373,7 +2373,9 @@ namespace DOL.GS
         /// <summary>
         /// #531 step 2c-2: Vanish hides the bot at once, "regardless of action state or in-combat timer" (AtlasOF_Vanish),
         /// so even beside an enemy, which <see cref="Stealth"/> refuses. A relic carrier still cannot hide, and a running
-        /// song still prevents it. True when the bot is hidden.
+        /// song still prevents it. After the hide the ordinary stealth rules apply (#840): hits don't uncover it while Vanish
+        /// runs (GameLiving.OnAttackedByEnemy), but an enemy close enough, on True Sight, or a monster's uncover can find it.
+        /// True when the bot is hidden.
         /// </summary>
         public bool VanishHide()
         {
@@ -2389,11 +2391,11 @@ namespace DOL.GS
                 IsOnHorse = false;
             Flags |= eFlags.STEALTH;
             OnMaxSpeedChange();
-            // Gone from every enemy player at once: under Vanish only True Sight sees it (GamePlayer.CanDetect). The Vanish
-            // effect starts right after this, so the rule is written out here rather than asked of CanDetect.
+            // Gone from every enemy player who cannot detect it, as a stealthing player is (GamePlayer.CanDetect): Vanish is
+            // the instant hide, and after it the ordinary stealth rules apply, True Sight included (#840, owner answer 74A).
+            // A player close enough to see it by those rules keeps seeing it.
             foreach (GamePlayer viewer in GetPlayersInRadius(WorldMgr.VISIBILITY_DISTANCE))
-                if (viewer.Realm != Realm && !(Group != null && viewer.Group == Group) && (viewer.Client?.Account?.PrivLevel ?? 1) <= 1 &&
-                    !viewer.effectListComponent.ContainsEffectForEffectType(eEffect.TrueSight))
+                if (!viewer.CanDetect(this))
                     viewer.Out.SendObjectRemove(this);
             StartStealthUncoverAction();
             return true;

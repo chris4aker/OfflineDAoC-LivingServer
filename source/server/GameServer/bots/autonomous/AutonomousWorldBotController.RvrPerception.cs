@@ -429,13 +429,13 @@ public sealed partial class AutonomousWorldBotController
             _ => false,
         },
         Camouflage: target.effectListComponent.ContainsEffectForEffectType(eEffect.Camouflage),
-        Vanish: target.effectListComponent.ContainsEffectForEffectType(eEffect.Vanish) ||
-            target is GamePlayer vanisher && vanisher.EffectList.GetOfType<VanishEffect>() != null,
+        Vanish: target.effectListComponent.ContainsEffectForEffectType(eEffect.Vanish),
         ObserverStealthBonus: bot.BaseBuffBonusCategory[eProperty.Skill_Stealth],
         ObserverInCombatWithOther: bot.InCombat && bot.TargetObject != target,
         LineOfSight: lineOfSight,
         TargetArcher: DOL.GS.ServerRules.StealthRules.IsArcher(target),
-        ObserverTrueSight: bot.effectListComponent.ContainsEffectForEffectType(eEffect.TrueSight));
+        ObserverTrueSight: bot.effectListComponent.ContainsEffectForEffectType(eEffect.TrueSight),
+        SuperStealth: target is GamePlayer vanisher && vanisher.EffectList.GetOfType<VanishEffect>() != null);
 
     /// <summary>
     /// A stealthed enemy in line of sight (the scan cast the ray): engaged once noticed by the close-range stealth rule
