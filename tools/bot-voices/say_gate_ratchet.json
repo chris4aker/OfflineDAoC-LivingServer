@@ -8,6 +8,7 @@
     "bots/BotGroupInvite.cs": 9,
     "bots/BotManager.cs": 2,
     "bots/CompanionRaidSiege.cs": 2,
+    "bots/GameBotDeathMessages.cs": 1,
     "bots/PlayerLedPullCoordinator.cs": 1,
     "bots/autonomous/AutonomousBeggars.cs": 2,
     "bots/autonomous/AutonomousBotChatCoordinator.cs": 16,
