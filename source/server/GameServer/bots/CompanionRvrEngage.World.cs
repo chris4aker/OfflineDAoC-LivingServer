@@ -138,6 +138,9 @@ namespace DOL.GS
             return Hits(target, actor) || actor != bot && Hits(target, bot) || pet != null && pet != actor && Hits(target, pet);
         }
 
+        /// <summary>#846: <paramref name="enemy"/> is hitting <paramref name="victim"/> (<see cref="Hits"/>), for the camp's gate.</summary>
+        internal static bool HitsLiving(GameLiving enemy, GameLiving victim) => enemy != null && Hits(enemy, victim);
+
         /// <summary><paramref name="enemy"/> is hitting <paramref name="victim"/>: it just hit the victim (<see cref="NoteHit"/>),
         /// it is among the victim's attackers, or it has the victim targeted and is attacking or casting.</summary>
         private static bool Hits(GameLiving enemy, GameLiving victim) =>

@@ -35,6 +35,7 @@ COMMON HELPER AND COMPANION COMMANDS
 There is no /spawn 40 or /spawn 80 raid-size command.
 /aggressive and /defensive control how your helpers and companions engage; /hold makes your group only defend itself.
 /order attack, assist, hold or regroup orders your group in a fight (or say the word alone in /group).
+/camp makes your party bots hold the spot you stand on; /follow or /camp off ends it. /order rally brings stuck or lost party bots to you.
 /hire beside a healer of your realm hires and manages your companions; /hire help lists every /hire word.
 /grind, /tc and /disband are documented in their registrations below.
 Fresh accounts are normal players; the launcher GM option is OFF by default.

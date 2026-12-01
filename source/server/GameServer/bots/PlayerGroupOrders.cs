@@ -7,6 +7,13 @@ namespace DOL.GS
     /// <summary>A fight order the player gives his group (#667). <see cref="None"/>: no order, the standing stance rules.</summary>
     public enum GroupOrder : byte { None = 0, Attack, Assist, Hold, Regroup }
 
+    /// <summary>
+    /// #846 / #898: a call that moves the group rather than ordering its fight: <see cref="Camp"/> (hold this spot),
+    /// <see cref="Follow"/> (break camp and follow) and <see cref="Rally"/> (come to me, the stuck and lost moved out of
+    /// combat). <see cref="None"/>: not one of these.
+    /// </summary>
+    public enum PartyCall : byte { None = 0, Camp, Follow, Rally }
+
     /// <summary>What the order's end rule needs to know about the group now (pure input).</summary>
     /// <param name="SawFight">Someone of the group near the player has been in combat since the order was given.</param>
     /// <param name="InFight">Someone of the group near the player is in combat now.</param>
@@ -74,6 +81,18 @@ namespace DOL.GS
             ["back to me"] = GroupOrder.Regroup, ["fall back to me"] = GroupOrder.Regroup,
         };
 
+        // #846 / #898: the words of the calls that move the group, as a whole line too.
+        private static readonly Dictionary<string, PartyCall> CallWords = new(StringComparer.Ordinal)
+        {
+            ["camp"] = PartyCall.Camp, ["camp here"] = PartyCall.Camp, ["make camp"] = PartyCall.Camp,
+            ["follow"] = PartyCall.Follow, ["follow me"] = PartyCall.Follow, ["break camp"] = PartyCall.Follow,
+            ["rally"] = PartyCall.Rally, ["rally on me"] = PartyCall.Rally, ["rally to me"] = PartyCall.Rally,
+        };
+
+        /// <summary>The call this whole line gives (camp, follow, rally), or <see cref="PartyCall.None"/>. Pure.</summary>
+        public static PartyCall ParseCall(string line) =>
+            CallWords.TryGetValue(Normalize(line), out PartyCall call) ? call : PartyCall.None;
+
         /// <summary>The words <c>/order</c> lists, one per order.</summary>
         public static readonly IReadOnlyList<(string Word, string Does)> Help =
         [
@@ -81,6 +100,14 @@ namespace DOL.GS
             ("assist", "fight only your fight, and switch when you switch"),
             ("hold", "only defend themselves (as /hold) until the fight ends; healers keep healing"),
             ("regroup", "break off and come back to you"),
+        ];
+
+        /// <summary>#846 / #898: the calls that move the group, which <c>/order</c> lists after the fight orders.</summary>
+        public static readonly IReadOnlyList<(string Word, string Does)> CallHelp =
+        [
+            ("camp", "hold the spot you stand on: defend themselves, heal, and fight what you bring back (until follow)"),
+            ("follow", "break camp and follow you again (also /follow or /camp off)"),
+            ("rally", "come to you; out of combat a stuck or far bot is moved to you (30 s cooldown)"),
         ];
 
         /// <summary>The line as the word table reads it: lower case, single spaces, without end punctuation. Pure.</summary>
