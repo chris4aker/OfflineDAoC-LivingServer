@@ -32,7 +32,7 @@ namespace DOL.GS.Tests.Rehearsal
     ///   (<see cref="RvrFightKits"/>): heals, a direct-damage nuke, the crowd controllers' mez; the handlers are the server's;
     /// - the server settings: every ServerProperty at its shipped (attribute) default, plus what a scenario sets;
     /// - the frontier scan and the coordinator: see <see cref="RvrFightScan"/> (the controller's scan is private, needs a
-    ///   navmesh and rolls Random.Shared, so the rehearsal scans with the same public rule and seeded rolls).
+    ///   navmesh and rolls BotRandom, so the rehearsal scans with the same public rule and seeded rolls).
     /// The world never writes to disk and restores every static it changed when disposed.
     /// </summary>
     public sealed class RvrFightWorld : IDisposable

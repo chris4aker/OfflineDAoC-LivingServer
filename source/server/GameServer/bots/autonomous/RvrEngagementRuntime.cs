@@ -376,7 +376,7 @@ public static class RvrEngagementRuntime
         {
             if (!RvrEngagement.RelayReaches(board.RegionId, from, BodyOf(other)))
                 continue;
-            if (RvrEngagement.RelayTo(stance, now, Random.Shared.NextDouble(), sender) is not { } relay)
+            if (RvrEngagement.RelayTo(stance, now, BotRandom.NextDouble(), sender) is not { } relay)
                 continue;
             RvrFightBoards.UpdateState(other, state => state.WithEngagement(f => f with { Relay = relay }));
             told++;

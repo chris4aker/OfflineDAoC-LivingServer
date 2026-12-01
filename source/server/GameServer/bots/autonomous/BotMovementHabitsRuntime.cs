@@ -229,7 +229,7 @@ public static class BotMovementHabitsRuntime
         long id = bot.DatabaseID > 0 ? bot.DatabaseID : bot.ObjectID;
         if (!BotMovementHabits.Overshoots(TierOf(bot), id, Interlocked.Increment(ref _arrivals), Vector2.Distance(from, to)))
             return null;
-        Vector2 past = BotMovementHabits.OvershootSpot(from, to, BotMovementHabits.OvershootDistance(Random.Shared.NextDouble()));
+        Vector2 past = BotMovementHabits.OvershootSpot(from, to, BotMovementHabits.OvershootDistance(BotRandom.NextDouble()));
         Vector3[] legs = ProveLegs(bot, spot, BotMovementHabits.Legs(to, past));
         if (legs.Length == 0 || Vector2.Distance(new(legs[^1].X, legs[^1].Y), to) < BotMovementHabits.OvershootMinimum ||
             accept != null && !accept(legs[^1]))
@@ -250,7 +250,7 @@ public static class BotMovementHabitsRuntime
                 return 0;
             if (bot.IsMoving || Vector2.Distance(new(bot.X, bot.Y), new(state.Past.X, state.Past.Y)) > 12)
                 return 250;
-            AutonomousLivingServer.Later(bot, (int)BotMovementHabits.StepBackDelay(Random.Shared.NextDouble()),
+            AutonomousLivingServer.Later(bot, (int)BotMovementHabits.StepBackDelay(BotRandom.NextDouble()),
                 () => Volatile.Read(ref state.Done) == 0 && !bot.IsMoving, () => StepBack(bot));
             return 0;
         }, 250);
@@ -482,7 +482,7 @@ public static class BotMovementHabitsRuntime
         foreach (GameNPC npc in bot.GetNPCsInRadius((ushort)(BotKeepWallSpots.MaxFromAnchor * 2)))
             if (npc is GameBot other && other != bot && Waits.TryGetValue(other, out WaitState theirs) && theirs.WallSpot is Vector3 at)
                 taken.Add(new(at.X, at.Y));
-        int index = BotKeepWallSpots.Choose(candidates, new(anchor.X, anchor.Y), taken, Random.Shared.NextDouble());
+        int index = BotKeepWallSpots.Choose(candidates, new(anchor.X, anchor.Y), taken, BotRandom.NextDouble());
         if (index < 0)
             return null;
         Vector3 floor = candidates[index].Floor;
@@ -549,7 +549,7 @@ public static class BotMovementHabitsRuntime
         if (WallStillAllowed(bot, state.Keep))
             return;
         state.Standing = true;
-        AutonomousLivingServer.Later(bot, (int)BotKeepWallSpots.StandDelay(Random.Shared.NextDouble()), () => bot.IsSeatedByHabit,
+        AutonomousLivingServer.Later(bot, (int)BotKeepWallSpots.StandDelay(BotRandom.NextDouble()), () => bot.IsSeatedByHabit,
             () =>
             {
                 bot.StandFromHabit();
