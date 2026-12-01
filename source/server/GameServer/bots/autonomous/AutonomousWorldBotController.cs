@@ -6146,6 +6146,7 @@ namespace DOL.GS
             string escapeName;
             bool shortHop = false;   // one of the three audited local escapes below (not a raid front or a capital)
             bool listedNudge = false;   // #532 step 1a: a listed pocket's own floor, taken in place of the capital
+            bool sideNudge = false;   // #845: listed side ground's nearest main-ground floor, taken in place of the capital
             // 2026-10-16 (owner's session, Camelot Hills): Haroorwin failed the same route every 7 seconds for minutes,
             // each failure an 800-query, 2-9 second AI turn that froze the server (rubberbanding). Every escape was a short
             // hop beside the pocket and reset the failure count, so it never reached the real relocation. Repeated
@@ -6200,7 +6201,14 @@ namespace DOL.GS
                 // failure instead of after several.
                 bool walledPocket = bot.CurrentZone is Zone pocketZone &&
                     AutonomousZonePockets.Contains(pocketZone.ID, current.X, current.Y, current.Z);
-                if (_terminalRouteFailuresInPocket < AutonomousRouteRecoveryPolicy.FailuresBeforeSafeRelocation && !walledPocket)
+                // #845: listed side ground (a rim joined to the main ground only far away) is left at the first failure for
+                // the nearest main-ground road anchor of its zone, unless the goal is on side ground too or the bot can
+                // walk to that anchor. Without such a floor the bot recovers as before.
+                Vector3 sideFloor = default;
+                bool sideGround = !walledPocket && bot.CurrentZone is Zone sideZone &&
+                    AutonomousZoneSideGround.TryEscapeFloor(PathfindingProvider.Instance, bot.CurrentRegionID, sideZone, current,
+                        goal, goal is { } sideGoal ? bot.CurrentRegion?.GetZone((int)sideGoal.X, (int)sideGoal.Y) : null, out sideFloor);
+                if (_terminalRouteFailuresInPocket < AutonomousRouteRecoveryPolicy.FailuresBeforeSafeRelocation && !walledPocket && !sideGround)
                     return false;
                 // #532 step 1a: a bot the gate covers in a listed pocket with real floor within reach takes that floor (the
                 // same one TryLeaveListedPocket nudges it to) as a move within the region, never the capital. The gate below
@@ -6213,6 +6221,13 @@ namespace DOL.GS
                     escape = pocketFloor;
                     escapeName = bot.CurrentZone?.Description ?? $"region {escapeRegion}";
                     listedNudge = true;
+                }
+                else if (sideGround)
+                {
+                    escapeRegion = bot.CurrentRegionID;
+                    escape = sideFloor;
+                    escapeName = bot.CurrentZone?.Description ?? $"region {escapeRegion}";
+                    sideNudge = true;
                 }
                 else
                 {
@@ -6257,7 +6272,7 @@ namespace DOL.GS
             // is taken back, so waiting never climbs to the capital move; the bot stands for the hold and then tries again.
             if (escapeRegion == bot.CurrentRegionID &&
                 AutonomousRvrUnseenMove.Holds(bot, escape,
-                    listedNudge ? "listed_pocket_escape" : shortHop ? "pocket_hop" : "pocket_escape"))
+                    listedNudge ? "listed_pocket_escape" : sideNudge ? "side_ground_escape" : shortHop ? "pocket_hop" : "pocket_escape"))
             {
                 HoldPocketEscape(bot, now, escapeName);
                 return true;
@@ -6286,7 +6301,8 @@ namespace DOL.GS
                      $"to={escapeRegion}:{(int)escape.X},{(int)escape.Y},{(int)escape.Z} " +
                      $"terminalFailures={_terminalRouteFailuresInPocket} sameEscapes={sameEscapes} " +
                      $"camp=\"{_camp?.Id}\" target=\"{_camp?.MonsterName}\"" +
-                     (goal is { } aim ? $" goal={(int)aim.X},{(int)aim.Y},{(int)aim.Z}" : string.Empty));
+                     (goal is { } aim ? $" goal={(int)aim.X},{(int)aim.Y},{(int)aim.Z}" : string.Empty) +
+                     (sideNudge ? " ground=side" : string.Empty));
             ResetRouteOrderState();
             // A short hop keeps the pocket's failure count (the bot comes back to the same spot); a real relocation clears it.
             if (!localHopsLeft || escapeRegion != failedSourceRegion ||

@@ -60,9 +60,10 @@ public class UT_ExpeditionHubFailures
                 if (shelf)
                 {
                     // #704: the four Lough Derg captures (September) stand about 2,100 above the Tir na Nog exit 19 arrival,
-                    // on side ground (area 69468, not the zone's main ground), with no route from them to edge 167's source.
-                    // What is checked: no route from the exit 19 arrival reaches them. That ground is a listed seam network
-                    // with Connacht and zone 201 (seams.json), so other ways on are not ruled out: #845. Pinned as a cut.
+                    // on side ground (area 69468, not the zone's main ground), with no walk from them to edge 167's source.
+                    // What is checked: no route from the exit 19 arrival reaches them (#845's audit found no fresh-world source
+                    // either). #845: at its first failed route a bot there is moved to the nearest main-ground road anchor
+                    // (AutonomousZoneSideGround), and from that floor its route reaches the source.
                     Vector3? near=nav.GetClosestPoint(zone,s.Item3,64,64,128,nav.DefaultFilters);
                     Assert.That(near.HasValue, Is.True, $"Shelf {s}: floor under the capture");
                     Vector3 floorStart=near ?? s.Item3;
@@ -74,6 +75,15 @@ public class UT_ExpeditionHubFailures
                         $"Shelf {s}: the cut, side ground (area {ground.Area}, main {ground.Main})");
                     Assert.That(walk, Is.False, $"Shelf {s}: the cut, no route from the shelf to the source ({trace})");
                     Assert.That(fromExit, Is.False, $"Shelf {s}: no route from the exit 19 arrival onto it ({exitTrace})");
+                    bool escaped=InstalledBotRoute.SideGroundEscape(region,nav,floorStart,target,out Vector3 escape);
+                    Assert.That(escaped, Is.True, $"Shelf {s}: #845, the side-ground escape finds a main-ground floor");
+                    if(escaped)
+                    {
+                        bool escapeApproach=AutonomousZonePointApproach.TryResolve(nav,zone,escape,target,112,out var fromEscape);
+                        bool escapeWalk=escapeApproach && InstalledBotRoute.Itinerary(region,nav,escape,fromEscape,out string _);
+                        TestContext.WriteLine($"SHELF {s} escape={escape} approach={escapeApproach}:{fromEscape} walk={escapeWalk}");
+                        Assert.That(escapeWalk, Is.True, $"Shelf {s}: #845, from the escape floor {escape} the bot's route reaches the source");
+                    }
                 }
                 bool success=AutonomousZonePointApproach.TryResolve(nav,zone,s.Item3,target,112,out var approach);
                 var edge = new DOL.Database.DbZonePoint { Id=(ushort)s.Item2, SourceRegion=(ushort)s.Item1, SourceX=(int)target.X, SourceY=(int)target.Y, SourceZ=(int)target.Z };
