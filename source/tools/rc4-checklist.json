@@ -1,0 +1,1019 @@
+{
+ "title": "rc.4 PC checklist (everything merged since v1.2.3-rc.3, #870-#925)",
+ "build": "1.2.3",
+ "sources": {
+  "503": "https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/503",
+  "476": "https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/476",
+  "compare": "https://github.com/chris4aker/OfflineDAoC-LivingServer/compare/v1.2.3-rc.3...main"
+ },
+ "format": "rows: each must be seen at least once for PASS; {\"any\": [...]} passes on any one. count: shown, never judged. never: one line FAILs. rate: FAILs at or above max_per_hour, judged only once the run reaches min_hours (a shorter run is NOT SEEN). near: FAILs when a b line's point is within `within` of an earlier a line's point for the same join field. in_game: what only the screen can settle (no rows at all: IN GAME). also: the rest of the pass rule, for a reader. Field conditions: exact text, re:<regex> (searched), >n >=n <n <=n, a..b (inclusive). rc.4 adds: \"of\" on a row (it counts only when an earlier line of the same server run matching \"of\" had the same value in its join field); growth (a field's per-hour least-squares growth from after_hours into each run; FAILs at or above max_per_hour once the samples span min_hours; key reads one entry of a name=n list, key \"*\" lists the fastest); share (the % of a row's lines matching part; FAILs at or above max_pct once min_rows lines are seen); repeat (the % of lines repeating the same key fields within within_s; FAILs at or above max_pct once min_rows lines are seen).",
+ "issues": [
+  {
+   "issue": 842,
+   "list": 503,
+   "steps": "#880",
+   "checks": [
+    {
+     "id": "842-timer-nre",
+     "look": "No 'Critical error encountered in TimerService: System.NullReferenceException' (the stealth uncover TurnTo NRE that removed a gamebot)",
+     "rows": [
+      {
+       "tag": "RVR_STEALTH_UNCOVER"
+      }
+     ],
+     "never": [
+      {
+       "tag": "Critical",
+       "contains": [
+        "in TimerService",
+        "NullReferenceException"
+       ]
+      }
+     ],
+     "also": "Any TimerService NRE fails the line; read its stack in error.log: #842 is the one through NpcMovementComponent.TurnTo and StealthRules.Look. rc.2 showed it once in 31.8 h, so a clean night under ~8 h says little.",
+     "min_hours": 8
+    }
+   ]
+  },
+  {
+   "issue": 869,
+   "list": 476,
+   "steps": "#870",
+   "bots": "companions (Savage)",
+   "checks": [
+    {
+     "id": "869-npc-nre",
+     "look": "No 'Critical error encountered in NpcService: System.NullReferenceException' (the Savage buff check that removed a companion)",
+     "never": [
+      {
+       "tag": "Critical",
+       "contains": [
+        "in NpcService",
+        "NullReferenceException"
+       ]
+      }
+     ],
+     "in_game": [
+      "A Savage companion (/spawn savage) fights for 15 minutes in RvR without vanishing."
+     ],
+     "also": "Any NpcService NRE fails the line; error.log's stack says whether it is #869's CheckInstantDefensiveSpells."
+    }
+   ]
+  },
+  {
+   "issue": 865,
+   "list": 476,
+   "steps": "#882",
+   "checks": [
+    {
+     "id": "865-departed-sweep",
+     "look": "SERVER_DEPARTED_SWEEP with boards= (the idle fight boards are released)",
+     "rows": [
+      {
+       "tag": "SERVER_DEPARTED_SWEEP",
+       "where": {
+        "boards": "re:^\\d+$"
+       }
+      }
+     ],
+     "growth": [
+      {
+       "tag": "SERVER_MEMORY",
+       "field": "liveMB",
+       "after_hours": 2,
+       "max_per_hour": 5,
+       "min_hours": 2
+      }
+     ],
+     "min_hours": 4,
+     "also": "#865's other acceptance, GameBot objects within the roster plus a small margin, needs a heap dump (dotnet-dump analyze, dumpheap -stat -type DOL.GS.GameBot) on the PC; no log row counts them.",
+     "in_game": [
+      "After 6 h or more: dumpheap -stat shows GameBot objects near the launcher's roster count (rc.3: 6,949 for ~2,800)."
+     ]
+    }
+   ]
+  },
+  {
+   "issue": 731,
+   "list": 476,
+   "steps": "#910 (SERVER_HANDLE_OWNERS) and the #731 census",
+   "open": "#731 closes on liveMB levelling off over 12 h or more.",
+   "checks": [
+    {
+     "id": "731-live-mb",
+     "look": "liveMB levels off over an overnight run (SERVER_MEMORY liveMB growth under 5 MB/h, 12 h or more)",
+     "rows": [
+      {
+       "tag": "SERVER_MEMORY"
+      }
+     ],
+     "growth": [
+      {
+       "tag": "SERVER_MEMORY",
+       "field": "liveMB",
+       "after_hours": 2,
+       "max_per_hour": 5,
+       "min_hours": 10
+      }
+     ],
+     "min_hours": 12
+    },
+    {
+     "id": "731-handle-owners",
+     "look": "SERVER_HANDLE_OWNERS every 30 min after SERVER_COLLECTION_CENSUS; which handle owner grows",
+     "rows": [
+      {
+       "tag": "SERVER_HANDLE_OWNERS"
+      },
+      {
+       "tag": "SERVER_COLLECTION_CENSUS"
+      }
+     ],
+     "growth": [
+      {
+       "tag": "SERVER_HANDLE_OWNERS",
+       "field": "osHandles"
+      },
+      {
+       "tag": "SERVER_HANDLE_OWNERS",
+       "field": "osEvents"
+      },
+      {
+       "tag": "SERVER_HANDLE_OWNERS",
+       "field": "eventsUnowned"
+      },
+      {
+       "tag": "SERVER_HANDLE_OWNERS",
+       "field": "lockEvents"
+      },
+      {
+       "tag": "SERVER_HANDLE_OWNERS",
+       "field": "waitHandles"
+      },
+      {
+       "tag": "SERVER_HANDLE_OWNERS",
+       "field": "clientSockets"
+      },
+      {
+       "tag": "SERVER_COLLECTION_CENSUS",
+       "field": "counts",
+       "key": "*"
+      }
+     ],
+     "also": "Diagnostics: rc.2 and rc.3 grew ~800 Events/h. If eventsUnowned carries the growth, the leak is outside the world's objects; if lockEvents does, long-lived world objects collect Lock events. The census lists its fastest-growing collections."
+    }
+   ]
+  },
+  {
+   "issue": 849,
+   "list": 476,
+   "steps": "#884",
+   "checks": [
+    {
+     "id": "849-myrddraxis-wipe",
+     "look": "RAID_ATTEMPT_END outcome=wipe on a Myrddraxis attempt (a lost head fight now counts as a try)",
+     "rows": [
+      {
+       "tag": "RAID_ATTEMPT_END",
+       "where": {
+        "outcome": "wipe"
+       },
+       "of": {
+        "tag": "RAID_ATTEMPT",
+        "where": {
+         "boss": "re:(?i)myrddraxis"
+        },
+        "join": "attempt"
+       }
+      }
+     ],
+     "count": [
+      {
+       "tag": "RAID_ATTEMPT",
+       "where": {
+        "boss": "re:(?i)myrddraxis"
+       }
+      },
+      {
+       "tag": "RAID_ATTEMPT_END",
+       "where": {
+        "outcome": "broke-off"
+       },
+       "of": {
+        "tag": "RAID_ATTEMPT",
+        "where": {
+         "boss": "re:(?i)myrddraxis"
+        },
+        "join": "attempt"
+       }
+      },
+      {
+       "tag": "REALM_EXPEDITION_WIPE",
+       "where": {
+        "addsLowest": "<100"
+       }
+      }
+     ],
+     "also": "rc.3 scored all four fomor attempts broke-off with every raider dead; an attempt where died equals engaged should now be a wipe."
+    }
+   ]
+  },
+  {
+   "issue": 850,
+   "list": 476,
+   "steps": "#889 #897 (82A)",
+   "checks": [
+    {
+     "id": "850-returners-held",
+     "look": "REALM_EXPEDITION_RETURNERS_HELD held=True why=tether or why=no-new-low",
+     "rows": [
+      {
+       "tag": "REALM_EXPEDITION_RETURNERS_HELD",
+       "where": {
+        "held": "True",
+        "why": "re:^(tether|no-new-low)$"
+       }
+      }
+     ],
+     "count": [
+      {
+       "tag": "REALM_EXPEDITION_RETURNERS_HELD",
+       "where": {
+        "why": "tether"
+       }
+      },
+      {
+       "tag": "REALM_EXPEDITION_RETURNERS_HELD",
+       "where": {
+        "why": "no-new-low"
+       }
+      }
+     ]
+    },
+    {
+     "id": "850-roesia-closes",
+     "look": "Roesia attempts close: RAID_ATTEMPT_END wipe or reset on Summoner Roesia, none open past 30 min",
+     "rows": [
+      {
+       "tag": "RAID_ATTEMPT_END",
+       "where": {
+        "outcome": "re:^(wipe|reset)$"
+       },
+       "of": {
+        "tag": "RAID_ATTEMPT",
+        "where": {
+         "boss": "re:(?i)roesia"
+        },
+        "join": "attempt"
+       }
+      }
+     ],
+     "count": [
+      {
+       "tag": "RAID_ATTEMPT",
+       "where": {
+        "boss": "re:(?i)roesia"
+       }
+      },
+      {
+       "tag": "RAID_ATTEMPT_END",
+       "where": {
+        "secs": ">=1800"
+       },
+       "of": {
+        "tag": "RAID_ATTEMPT",
+        "where": {
+         "boss": "re:(?i)roesia"
+        },
+        "join": "attempt"
+       }
+      },
+      {
+       "tag": "REALM_EXPEDITION_ATTEMPT_ENDED",
+       "contains": "how=\"reset to full\""
+      }
+     ],
+     "also": "rc.3's attempt 4 stayed open 66 min with 940 deaths; a Roesia attempt of 30 min or more (counted) needs a look."
+    }
+   ]
+  },
+  {
+   "issue": 852,
+   "list": 476,
+   "steps": "#895 (86A, 87A)",
+   "checks": [
+    {
+     "id": "852-regroup",
+     "look": "REALM_EXPEDITION_MUSTER_MOVED 'the raid regroups outside its aggro' and REALM_EXPEDITION_EARLY_PULL regroupHeld=True",
+     "rows": [
+      {
+       "tag": "REALM_EXPEDITION_MUSTER_MOVED",
+       "contains": "the raid regroups outside its aggro"
+      },
+      {
+       "tag": "REALM_EXPEDITION_EARLY_PULL",
+       "where": {
+        "regroupHeld": "True"
+       }
+      }
+     ],
+     "count": [
+      {
+       "tag": "RAID_ATTEMPT",
+       "where": {
+        "wipeToPullS": ">=300"
+       }
+      },
+      {
+       "tag": "RAID_ATTEMPT",
+       "where": {
+        "wipeToPullS": "<300"
+       }
+      }
+     ],
+     "also": "A retry's RAID_ATTEMPT comes at least 5 minutes after the wipe (rc.3: Aidon re-pulled 110 s after a wipe with 1 healer)."
+    }
+   ]
+  },
+  {
+   "issue": 851,
+   "list": 476,
+   "steps": "#896",
+   "checks": [
+    {
+     "id": "851-chamberlain",
+     "look": "The Chamberlain killed at Legion's raid side: RAID_ATTEMPT_END outcome=killed on a Chamberlain attempt",
+     "rows": [
+      {
+       "tag": "RAID_ATTEMPT_END",
+       "where": {
+        "outcome": "killed"
+       },
+       "of": {
+        "tag": "RAID_ATTEMPT",
+        "where": {
+         "boss": "re:(?i)chamberlain"
+        },
+        "join": "attempt"
+       }
+      }
+     ],
+     "count": [
+      {
+       "tag": "RAID_ATTEMPT",
+       "where": {
+        "boss": "re:(?i)chamberlain"
+       }
+      },
+      {
+       "tag": "RAID_ATTEMPT",
+       "where": {
+        "boss": "re:(?i)^legion$"
+       }
+      }
+     ],
+     "also": "The Chamberlain's kill comes before Legion's first attempt (compare the times of the first lines).",
+     "in_game": [
+      "Watch the Darkness Falls raid: the Chamberlain is pulled away from Legion and Legion does not join."
+     ]
+    }
+   ]
+  },
+  {
+   "issue": 843,
+   "list": 476,
+   "steps": "#902 (2A)",
+   "checks": [
+    {
+     "id": "843-krondon",
+     "look": "REALM_EXPEDITION_SHORT_MUSTER_START in Krondon (region 61) and the raid past Orshom Brong or Krevo Ricik",
+     "rows": [
+      {
+       "tag": "REALM_EXPEDITION_SHORT_MUSTER_START",
+       "where": {
+        "region": "61"
+       }
+      },
+      {
+       "tag": "RAID_ATTEMPT_END",
+       "where": {
+        "outcome": "killed"
+       },
+       "of": {
+        "tag": "RAID_ATTEMPT",
+        "where": {
+         "boss": "re:(?i)(orshom|krevo)"
+        },
+        "join": "attempt"
+       }
+      }
+     ],
+     "count": [
+      {
+       "tag": "REALM_EXPEDITION_SHORT_MUSTER_START"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "issue": 860,
+   "list": 476,
+   "steps": "items 1-6 (#893 #908 #913 #915)",
+   "checks": [
+    {
+     "id": "860-spread",
+     "look": "EPIC_SPREAD_LANDED sentOut>0",
+     "rows": [
+      {
+       "tag": "EPIC_SPREAD_LANDED",
+       "where": {
+        "sentOut": ">0"
+       }
+      }
+     ],
+     "count": [
+      {
+       "tag": "EPIC_SPREAD_LANDED"
+      }
+     ]
+    },
+    {
+     "id": "860-taunt",
+     "look": "EPIC_TACTIC_TAUNT held=True on Myrddraxis, Roesia and Aidon",
+     "rows": [
+      {
+       "tag": "EPIC_TACTIC_TAUNT",
+       "where": {
+        "boss": "re:(?i)myrddraxis",
+        "held": "True"
+       }
+      },
+      {
+       "tag": "EPIC_TACTIC_TAUNT",
+       "where": {
+        "boss": "re:(?i)roesia",
+        "held": "True"
+       }
+      },
+      {
+       "tag": "EPIC_TACTIC_TAUNT",
+       "where": {
+        "boss": "re:(?i)aidon",
+        "held": "True"
+       }
+      }
+     ]
+    },
+    {
+     "id": "860-jail",
+     "look": "EPIC_TACTIC_ERRAND end cleared=True (a Jailer Vifil rescue)",
+     "rows": [
+      {
+       "tag": "EPIC_TACTIC_ERRAND",
+       "contains": "EPIC_TACTIC_ERRAND end",
+       "where": {
+        "cleared": "True"
+       }
+      }
+     ],
+     "count": [
+      {
+       "tag": "EPIC_TACTIC_RESCUE"
+      },
+      {
+       "tag": "EPIC_TACTIC_ERRAND",
+       "where": {
+        "cleared": "False"
+       }
+      }
+     ]
+    },
+    {
+     "id": "860-pit-port",
+     "look": "Legion pit-port walk-backs: EPIC_DISPLACEMENT_PORTAL encounter=Legion",
+     "rows": [
+      {
+       "tag": "EPIC_DISPLACEMENT_PORTAL",
+       "where": {
+        "encounter": "Legion"
+       }
+      }
+     ],
+     "count": [
+      {
+       "tag": "EPIC_DISPLACEMENT_RECALLED",
+       "where": {
+        "encounter": "Legion"
+       }
+      }
+     ]
+    },
+    {
+     "id": "860-death-mechanic",
+     "look": "RAID_DEATH mechanic= filled on Legion, Aidon and Myrddraxis deaths",
+     "rows": [
+      {
+       "tag": "RAID_DEATH",
+       "where": {
+        "mechanic": "re:^(?!-$)."
+       },
+       "of": {
+        "tag": "RAID_ATTEMPT",
+        "where": {
+         "boss": "re:(?i)(legion|aidon|myrddraxis)"
+        },
+        "join": "attempt"
+       }
+      }
+     ],
+     "count": [
+      {
+       "tag": "RAID_DEATH",
+       "of": {
+        "tag": "RAID_ATTEMPT",
+        "where": {
+         "boss": "re:(?i)(legion|aidon|myrddraxis)"
+        },
+        "join": "attempt"
+       }
+      }
+     ]
+    },
+    {
+     "id": "860-healer-power",
+     "look": "RAID_HEALER_POWER with transfers>0, songs>0 and triage>0",
+     "rows": [
+      {
+       "tag": "RAID_HEALER_POWER",
+       "where": {
+        "transfers": ">0"
+       }
+      },
+      {
+       "tag": "RAID_HEALER_POWER",
+       "where": {
+        "songs": ">0"
+       }
+      },
+      {
+       "tag": "RAID_HEALER_POWER",
+       "where": {
+        "triage": ">0"
+       }
+      }
+     ],
+     "count": [
+      {
+       "tag": "RAID_HEALER_POWER",
+       "where": {
+        "region": "180"
+       }
+      },
+      {
+       "tag": "RAID_HEALER_POWER",
+       "where": {
+        "region": "249"
+       }
+      }
+     ],
+     "also": "Healer power stays above 20% longer than on rc.3 (90-180 s on Myrddraxis, 30-75 s on Legion): read the raid's RAID_ROLE_TOTALS beside it."
+    }
+   ]
+  },
+  {
+   "issue": 861,
+   "list": 503,
+   "steps": "#892",
+   "checks": [
+    {
+     "id": "861-cc-kind",
+     "look": "RVR_CC_ASSIGN kind=None below 20% of assignments (rc.3: 88%)",
+     "rows": [
+      {
+       "tag": "RVR_CC_ASSIGN",
+       "where": {
+        "kind": "re:^(Mez|Stun|Root)$"
+       }
+      }
+     ],
+     "share": [
+      {
+       "tag": "RVR_CC_ASSIGN",
+       "part": {
+        "kind": "None"
+       },
+       "max_pct": 20,
+       "min_rows": 200
+      }
+     ],
+     "also": "Real crowd control in more than 40% of fights that have a CC class (rc.3: 16%): read RVR_FIGHT rows' firstCcS beside it."
+    }
+   ]
+  },
+  {
+   "issue": 862,
+   "list": 503,
+   "steps": "#894 #913 (1A, 2A)",
+   "checks": [
+    {
+     "id": "862-bot-custody",
+     "look": "Bots lift relics (RELIC_PICKUP bot=True), a dead carrier drops it (RELIC_DROP reason=carrier-died); no RELIC_PICKUP_FAILED",
+     "rows": [
+      {
+       "tag": "RELIC_PICKUP",
+       "where": {
+        "bot": "True"
+       }
+      },
+      {
+       "tag": "RELIC_DROP",
+       "where": {
+        "reason": "carrier-died"
+       }
+      }
+     ],
+     "never": [
+      {
+       "tag": "RELIC_PICKUP_FAILED"
+      }
+     ],
+     "count": [
+      {
+       "tag": "RELIC_CAPTURE"
+      }
+     ]
+    },
+    {
+     "id": "862-handover",
+     "look": "RELIC_HANDOVER: a player right-clicks a carrying bot of his realm and is handed the relic",
+     "rows": [
+      {
+       "tag": "RELIC_HANDOVER"
+      }
+     ],
+     "count": [
+      {
+       "tag": "RELIC_HANDOVER_REFUSED"
+      },
+      {
+       "tag": "RELIC_PICKUP",
+       "where": {
+        "bot": "False"
+       }
+      }
+     ],
+     "in_game": [
+      "The carrying bot glows; right-click it within 250: the relic is in your backpack and the bot says a hand-over line and escorts you.",
+      "Kill-test: when a carrier dies, the relic lies at the corpse and a player of its realm nearby gets 20 s to take it."
+     ]
+    }
+   ]
+  },
+  {
+   "issue": 855,
+   "list": 503,
+   "steps": "#900",
+   "checks": [
+    {
+     "id": "855-bg-capture",
+     "look": "A battleground keep taken (RVR_KEEP_TAKEN battleground=True), stormers up the tower (BG_RALLY_REGROUP upPeak>0), a gate cleared",
+     "rows": [
+      {
+       "tag": "RVR_KEEP_TAKEN",
+       "where": {
+        "battleground": "True"
+       }
+      },
+      {
+       "tag": "BG_RALLY_REGROUP",
+       "where": {
+        "upPeak": ">0"
+       }
+      },
+      {
+       "tag": "BG_GATE_CLEAR",
+       "where": {
+        "result": "cleared"
+       }
+      }
+     ],
+     "count": [
+      {
+       "tag": "BG_GATE_CLEAR",
+       "where": {
+        "result": "stalled"
+       }
+      },
+      {
+       "tag": "BG_RALLY_STORM"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "issue": 854,
+   "list": 503,
+   "steps": "#899 #901 #914 (89A)",
+   "checks": [
+    {
+     "id": "854-raise-loop",
+     "look": "AUTONOMOUS_SIEGE_RESURRECTION: the same healer on the same corpse within 10 s under 10% (rc.3: 57%)",
+     "repeat": [
+      {
+       "tag": "AUTONOMOUS_SIEGE_RESURRECTION",
+       "key": [
+        "healer",
+        "corpse"
+       ],
+       "within_s": 10,
+       "max_pct": 10,
+       "min_rows": 100
+      }
+     ]
+    },
+    {
+     "id": "854-two-sieges",
+     "look": "A defender warband breaks off to a second besieged keep (RVR_HOME_DEFENSE_BREAKOFF ... defenseLeft=)",
+     "rows": [
+      {
+       "tag": "RVR_HOME_DEFENSE_BREAKOFF",
+       "contains": "defenseLeft="
+      }
+     ],
+     "count": [
+      {
+       "tag": "RVR_KEEP_TAKEN",
+       "where": {
+        "battleground": "False"
+       }
+      }
+     ],
+     "also": "A keep holding a relic never sends its defenders away (89A): no break-off from a relic keep while its relic is mounted."
+    }
+   ]
+  },
+  {
+   "issue": 856,
+   "list": 503,
+   "steps": "#881",
+   "checks": [
+    {
+     "id": "856-uncover",
+     "look": "No RVR_STEALTH_UNCOVER by a training dummy ('Total: ...'); stealth RVR_NOTICE rows from enemy bots",
+     "rows": [
+      {
+       "tag": "RVR_NOTICE",
+       "where": {
+        "reasonFactors": "re:Stealth"
+       }
+      }
+     ],
+     "never": [
+      {
+       "tag": "RVR_STEALTH_UNCOVER",
+       "where": {
+        "by": "re:^Total:"
+       }
+      }
+     ],
+     "count": [
+      {
+       "tag": "RVR_STEALTH_UNCOVER"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "issue": 840,
+   "list": 503,
+   "steps": "#907",
+   "checks": [
+    {
+     "id": "840-vanish-true-sight",
+     "look": "BOT_REALM_ABILITY_USED ability=TrueSight and ability=Vanish",
+     "rows": [
+      {
+       "tag": "BOT_REALM_ABILITY_USED",
+       "where": {
+        "ability": "TrueSight"
+       }
+      },
+      {
+       "tag": "BOT_REALM_ABILITY_USED",
+       "where": {
+        "ability": "Vanish"
+       }
+      }
+     ],
+     "in_game": [
+      "A player on True Sight sees a gamebot Infiltrator that vanished.",
+      "A gamebot archer on True Sight finds a vanished Infiltrator (watch near a keep with /fly)."
+     ]
+    }
+   ]
+  },
+  {
+   "issue": 603,
+   "list": 503,
+   "steps": "#916 #918 (94A-97B)",
+   "open": "The other realms' make-ups and the played hour are open.",
+   "checks": [
+    {
+     "id": "603-ice-bomb",
+     "look": "RVR_PARTY_FORMED template=ice-bomb-albion (about 1 Albion eight in 10)",
+     "rows": [
+      {
+       "tag": "RVR_PARTY_FORMED",
+       "where": {
+        "template": "ice-bomb-albion"
+       }
+      }
+     ],
+     "count": [
+      {
+       "tag": "RVR_PARTY_FORMED",
+       "where": {
+        "realm": "Albion"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "issue": 845,
+   "list": 503,
+   "steps": "#911",
+   "checks": [
+    {
+     "id": "845-side-ground",
+     "look": "AUTONOMOUS_ROUTE_POCKET_ESCAPE ground=side (a bot leaves a listed Hibernian rim)",
+     "rows": [
+      {
+       "tag": "AUTONOMOUS_ROUTE_POCKET_ESCAPE",
+       "where": {
+        "ground": "side"
+       }
+      }
+     ],
+     "count": [
+      {
+       "tag": "AUTONOMOUS_ROUTE_POCKET_ESCAPE_LOOP"
+      }
+     ],
+     "also": "No row is no failure if no bot reached the rims; a bot stuck there all night (Lough Derg shelf, Sheeroe A/B) is."
+    }
+   ]
+  },
+  {
+   "issue": 846,
+   "list": 476,
+   "steps": "#909 (77A); #898",
+   "bots": "your party: /spawn helpers, hired and /bot companions, grouped gamebots",
+   "checks": [
+    {
+     "id": "846-camp",
+     "look": "GROUP_CAMP call=set, then call=ended",
+     "rows": [
+      {
+       "tag": "GROUP_CAMP",
+       "where": {
+        "call": "re:^(set|moved)$"
+       }
+      },
+      {
+       "tag": "GROUP_CAMP",
+       "where": {
+        "call": "ended"
+       }
+      }
+     ],
+     "in_game": [
+      "The party holds the camp while you walk 1,500 away and fights what you pull back.",
+      "/camp off (or /order follow) brings them back to you."
+     ]
+    },
+    {
+     "id": "898-rally",
+     "look": "GROUP_RALLY call=rally (and call=refused in a fight)",
+     "rows": [
+      {
+       "tag": "GROUP_RALLY",
+       "where": {
+        "call": "rally"
+       }
+      }
+     ],
+     "count": [
+      {
+       "tag": "GROUP_RALLY",
+       "where": {
+        "call": "refused"
+       }
+      },
+      {
+       "tag": "GROUP_RALLY",
+       "where": {
+        "call": "stuck"
+       }
+      }
+     ],
+     "in_game": [
+      "A bot left behind walks or is brought to you; in a fight the command is refused."
+     ]
+    }
+   ]
+  },
+  {
+   "issue": 853,
+   "list": 476,
+   "steps": "#890 #913",
+   "checks": [
+    {
+     "id": "853-lfg",
+     "look": "Bot /lfg asks only with a listener, for an open seat (CHAT_LINE who=bot ch=lfg)",
+     "count": [
+      {
+       "tag": "CHAT_LINE",
+       "where": {
+        "who": "bot",
+        "ch": "lfg"
+       }
+      }
+     ],
+     "also": "rc.3 had 1,869 /lfg lines in a night with nobody listening (all fallbacks). Read the count against the hours with a player online, and a few lines for false claims ('still lf' after a fill, a place the bot isn't at)."
+    }
+   ]
+  },
+  {
+   "issue": 863,
+   "list": 476,
+   "steps": "#871",
+   "checks": [
+    {
+     "id": "863-ammo",
+     "look": "MERCHANT_REALM_AMMO swapped>0 (merchants sell their own realm's arrows and bolts)",
+     "rows": [
+      {
+       "tag": "MERCHANT_REALM_AMMO",
+       "where": {
+        "swapped": ">0"
+       }
+      }
+     ],
+     "in_game": [
+      "An Albion arrow merchant lists Albion arrows only."
+     ]
+    }
+   ]
+  },
+  {
+   "issue": 879,
+   "list": 476,
+   "steps": "#903 #904 #905",
+   "bots": "companions",
+   "checks": [
+    {
+     "id": "879-companions",
+     "look": "Companions: pets buffed after every character, a trained shield in the weapon set, spec-line spells at the trained spec",
+     "in_game": [
+      "Buffers buff every group member, then the pets.",
+      "A companion trained in shield uses its shield set.",
+      "A companion's spec-line spells match its trained spec level (/hire spec <n>)."
+     ]
+    }
+   ]
+  },
+  {
+   "issue": 528,
+   "list": 503,
+   "steps": "#925 (98A item 4)",
+   "checks": [
+    {
+     "id": "528-kill-line",
+     "look": "Enemy kills of gamebots and companions read 'X was just killed by Y.' in the realm colour",
+     "in_game": [
+      "In a frontier fight, the chat shows realm-coloured 'was just killed by' lines for bot deaths; a PvE bot death still reads 'X dies!'."
+     ]
+    }
+   ]
+  },
+  {
+   "issue": 847,
+   "list": 476,
+   "steps": "#912",
+   "checks": [
+    {
+     "id": "847-name",
+     "look": "No player-visible '0.37': Setup's step labels and READ ME FIRST.txt",
+     "in_game": [
+      "The test install's Setup steps and READ ME FIRST.txt name DAoC - Living Server with no 0.37."
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,305 @@
+# rc.4 GM test plan (a Claude-driven session on the owner's PC)
+
+This plan is for an agent that drives the **original game client** on the owner's PC through screenshots and the
+keyboard. It plays one GM test character through the rc.4 items (merged since `v1.2.3-rc.3`, #870-#925), then leaves it
+idle overnight. Every scenario names the commands to type, what to watch on screen and which log row confirms it. The
+log is judged afterwards by `rc_checklist.py --checklist rc4` (the last section). The rows behind each check are in
+`source/tools/rc4-checklist.json`. Every command below is registered in the server code (a test in
+`source/tools/tests/test_rc_checklist.py` checks this).
+
+Results from this session are **in-game results for build rc.4 only**. Report them apart from tests, with the
+`FORK_BUILD` commit (AGENTS.md, "Be honest in reports").
+
+## 0. Safety rules (read first, keep all night)
+
+**Where:**
+- **Test install only.** Install rc.4 in its own test folder (RELEASE-TRAIN.md, tier 2), never over the main game
+  (`C:\Games\LivingServer`).
+  - Before every step, check that the launcher's title and folder are the test folder's.
+  - Only one server can use port 10300. Ask the owner before stopping his main server.
+- **The character is a GM on that test install.** Tick the launcher's **Make Me a GM** with the server stopped. It
+  applies to this PC's own account only. Use a new level-50 character of the realm under test, made for this session.
+
+**Never type these.** They change or delete world data, or other characters:
+- World building and editing: `/keep`, `/keepguard`, `/keepcomponent`, `/door`, `/mob`, `/npc`, `/object`,
+  `/merchant`, `/path`, `/zonepoint`, `/teleport`, `/siegeweapon`, `/gmrelic`, `/gmrelicpad`, `/removehouse`,
+  `/item`, `/clearinventory`.
+- Server control: `/serverproperties`, `/shutdown`, `/freeze`, `/plvl`, `/account`, `/refresh`, `/unloadxmldb`,
+  `/code`, `/dfowner`, `/fixnpcspawn`.
+- `/player` (except `/player info` and `/player location`), `/harm`, `/speed`, `/level`, `/jump <name> to jail`.
+- `/epictest` with `reset`, `stop`, `sweep`, `familiarity`, `latecall`, `gather` or `front`.
+- `/epictest start` only where scenario 5 allows it.
+
+**Play is fine.** Picking up a relic, fighting, grouping and summoning helpers are play: the test is about them.
+
+**Keep the PC usable:**
+- The launcher starts the client **borderless fullscreen**: it writes `fullscreen_windowed=1` into `[main]` of the
+  client profile's `user.dat`. Don't switch the client to exclusive fullscreen in its options. In borderless mode,
+  Alt+Tab and the Windows key reach the desktop at once, with no display-mode change.
+- Answer no modal dialog you didn't expect. Close a client window with Esc, never with a click on "Quit" or
+  "Exit to desktop". Don't open the client's options except to check the display mode.
+- Never click outside the client window while a chat line is open: the keystrokes would go to another app.
+- Before each scenario, take one screenshot to confirm the client still has focus and the chat line is closed.
+- Type a command this way: Enter (opens the chat line), the command, Enter. Check the chat window for the reply.
+
+**Stay connected:**
+- GMs aren't idle-kicked: the server's idle kick only applies to normal players.
+- If the client closes, freezes or shows the login screen (link-dead):
+  1. Wait 30 s. The server keeps a link-dead character for a short while.
+  2. Press **Play** in the launcher and pick the same character.
+  3. Type `/gloc` to confirm where you are.
+  4. Note the time in the session notes. A `CLIENT_HANDSHAKE` row marks the reconnect.
+- If the server window closed, don't restart it: stop and report the time. A crash is a result.
+
+**Read the log live:** in PowerShell, with no admin rights and no writes:
+
+```powershell
+$log = "<test folder>\runtime\server\logs\server.log"
+Get-Content $log -Wait -Tail 0 | Select-String 'GROUP_CAMP|GROUP_RALLY|RELIC_|Critical error'
+```
+
+Change the pattern for each scenario. Ctrl+C stops it. Note each confirming row's time. A bot's name in a row
+(`bot=`, `carrier=`) is the `/tele <name>` target.
+
+## 1. Before the session (15 min)
+
+1. Note the build: the first `FORK_BUILD` line of `server.log` (name `1.2.3`, the rc.4 commit) and the clock time.
+2. Population: the launcher's **+ Lv.50** in each realm (Ctrl: +100) to field RvR and raids, and **+ Lv.20** for
+   Thidranki. Size it to the PC (start small).
+3. Log in. Type `/gloc`, `/online` and `/relics`, and take a screenshot of the replies.
+4. Type `/gmstealth off` and make sure `/fly` is off. The scenarios say when to use each.
+
+**Checkpoint A:** a screenshot of the character in game, and the `FORK_BUILD` line noted.
+
+## 2. Scenarios, in order
+
+Times are the plan's estimates. If a scenario doesn't happen in its window, note "not seen" and go on. The overnight
+log may still show it.
+
+### Scenario 1. Camp, follow, rally and group orders (30 min) - #846, #898, #667
+
+- **Bots:** `/spawn` helpers (also hired companions and gamebots in a group you lead).
+- **Where:** a PvE field of your realm with level-45+ monsters (`/mobs 45`, then `/tele mob <name>`).
+
+Steps:
+1. `/spawn cleric`, `/spawn armsman` and `/spawn wizard` (Albion; use your realm's classes, see `/spawn`). Wait until
+   all three stand beside you.
+2. `/camp`. **Watch:** the reply in chat, and the bots stop. **Log:** `GROUP_CAMP call=set`.
+3. Walk about 1,500 units away (`/gloc` before and after). **Watch:** the bots stay at the camp.
+4. Pull one monster back to the camp (attack it, run back). **Watch:** the bots fight it within 700 of the camp and
+   heal you. Screenshot the fight.
+5. `/camp` again where you stand. **Log:** `GROUP_CAMP call=moved`.
+6. `/camp off`. **Watch:** the bots come back to you. **Log:** `GROUP_CAMP call=ended`. On the original client,
+   `/follow` may follow your target instead: use `/camp off` or `/order follow` if it does.
+7. `/order attack` on a target, `/order assist`, `/order hold`, `/order regroup`: one each, a fight apart.
+   **Watch:** they go in, assist, stop, and come back.
+8. Rally:
+   1. Walk away from the bots about 3,500 units, or `/tele mob <name>` to another camp in the same region.
+   2. `/order rally`. **Watch:** a bot 3,000 or more away is brought to your side; the others walk.
+      **Log:** `GROUP_RALLY call=rally`.
+   3. Attack a monster and `/order rally` in the fight. **Watch:** it is refused.
+      **Log:** `GROUP_RALLY call=refused`.
+   4. `/order rally` twice within 30 s. **Watch:** the second waits for the cooldown.
+9. `/disband` to end the group.
+
+**Screenshots:** the camp holding while you are away, the rally reply, the refusal.
+
+### Scenario 2. Relic pickup and right-click handover (30-60 min, when a relic raid runs) - #862
+
+- **Bots:** autonomous gamebots of your realm.
+
+Steps:
+1. Find a carrier. Watch the log for `RELIC_PICKUP ... bot=True` (pattern `RELIC_`); its `carrier=` is the bot.
+   `/relics` shows where each relic is.
+2. Watch first:
+   1. `/tele <carrier>`, then `/fly` to watch from above, invisible and invulnerable.
+   2. **Watch:** the carrier glows and walks home with an escort.
+   3. If it dies: the relic lies at the corpse. **Log:** `RELIC_DROP reason=carrier-died`.
+   4. Bots of the realm leave a dropped relic to a player of their realm for 20 s.
+3. Handover:
+   1. `/fly` again (off; you return to where you started). `/tele <carrier>` when the carrier is alive and of your
+      realm.
+   2. Stand within 250 of it, target it and right-click it. **Watch:** the relic is in your backpack, the bot says a
+      hand-over line ("Take it and run!" or similar) and follows you. **Log:** `RELIC_HANDOVER`.
+   3. A refusal says why in the system window (other realm, too far, backpack full).
+      **Log:** `RELIC_HANDOVER_REFUSED reason=`.
+4. Carrying the relic, walk it toward your realm's relic keep with the escort. Capturing it is play, and allowed on the
+   test install. If you have to stop, let it drop (die, or walk away from the escort) rather than use any GM command.
+
+**Never:** `/gmrelic` or `/gmrelicpad`. `/gmstealth` and `/fly` must be off: a stealthed character can't carry a relic.
+
+**Screenshots:** the glowing carrier, the backpack with the relic, the hand-over line.
+
+### Scenario 3. A battleground keep storm at Thidranki (45 min) - #855, #530
+
+- **Bots:** level 20-24 gamebots (the launcher's **+ Lv.20**).
+
+Steps:
+1. Pick a level 20-24 bot from the launcher's bot list and `/tele <name>`. `/gloc` confirms you are in Thidranki.
+2. `/fly`. Hover near Thidranki Faste's gate, then above the lord's tower.
+3. **Watch:**
+   - the gate guards fall (a guard that can't be fought is no longer waited on);
+   - the stormers climb the tower together;
+   - the lord falls and the keep's banner changes.
+4. **Log:** pattern `BG_GATE_CLEAR|BG_RALLY_REGROUP|BG_TOWER_CLIMB|RVR_KEEP_TAKEN`.
+   - `BG_GATE_CLEAR result=cleared`;
+   - `BG_RALLY_REGROUP upPeak>0`;
+   - `RVR_KEEP_TAKEN battleground=True`.
+5. `/fly` off at the end.
+
+**Screenshots:** the gate after the clear, stormers on the tower, the capture message.
+
+### Scenario 4. RvR field and keep fights (60 min, from a safe spot) - #861, #854, #603, #840, #856, #528
+
+- **Bots:** level-50 gamebots.
+
+Steps:
+1. `/tele <a level-50 bot in the frontier>` (a bot name from `RVR_` rows, or the launcher), then `/fly`. Observe from
+   at least 1,000 units up or away; never land in the fight.
+2. **Field fight:**
+   - **Watch:** groups open with crowd control (mez, stun, root) on someone other than the kill target.
+   - **Log:** `RVR_CC_ASSIGN kind=Mez|Stun|Root`. Fewer than 20% of these rows should be `kind=None`.
+   - An Albion eight with three Wizards (two Ice, one Fire) and a Sorcerer opening with an area mez:
+     `RVR_PARTY_FORMED template=ice-bomb-albion`. About one Albion eight in ten.
+3. **Keep fight:**
+   - **Watch:** the defenders come, and with two keeps besieged at once both get defenders
+     (`RVR_HOME_DEFENSE_BREAKOFF ... defenseLeft=`).
+   - Healers raise each corpse once, not over and over (`AUTONOMOUS_SIEGE_RESURRECTION`).
+   - A keep holding a relic keeps its defenders.
+4. **Stealth (pattern `RVR_NOTICE|RVR_STEALTH_UNCOVER`):**
+   - enemy bots notice stealthers (`RVR_NOTICE ... reasonFactors=...Stealth`);
+   - no uncover by an NPC named "Total: 0 DPS: 0";
+   - `BOT_REALM_ABILITY_USED ability=Vanish` and `ability=TrueSight`.
+5. **Kill messages (#925):** with `/fly` on, read the chat window. Enemy kills of gamebots and companions show the
+   realm-coloured **"X was just killed by Y."** line; a PvE bot death still reads "X dies!". Screenshot two of them.
+6. If something looks wrong, type `/rvrodd <what you saw>`. It marks the moment in the log.
+7. `/fly` off.
+
+**Screenshots:** a fight's opening, crowd control landing, a keep defense, two kill lines.
+
+### Scenario 5. Raid observation (2-3 h, as raids run) - #849, #850, #851, #852, #843, #860
+
+- **Bots:** level-50 gamebots on realm raids.
+- **Raids:**
+  - Myrddraxis (Fomor City, Hibernia);
+  - Summoner Roesia (Summoner's Hall);
+  - Legion and the Chamberlain (Darkness Falls, region 249);
+  - Krondon (Albion, region 61).
+
+Steps:
+1. `/epictest status` lists the running raids, and `/epictest list` every raid and its event id. Both only read.
+2. If none of these raids starts on its own within an hour of the session start, the agent may start one:
+   `/epictest start <event> era` (the period size). Only one at a time; never two at once; never `reset` or `stop`.
+   Note the time and the event: the result is a test-world raid, not a natural one.
+3. Go to a raider: `/tele <a raider's name>` (from `RAID_` or `REALM_EXPEDITION_` rows, or `/epictest status`), then
+   `/fly`. Stay out of the boss's room: hover above or behind the muster.
+4. **Watch and log, per raid** (pattern `RAID_ATTEMPT|REALM_EXPEDITION_|EPIC_|RAID_HEALER_POWER`):
+   - **Myrddraxis:**
+     - a lost head fight is scored as a try: `RAID_ATTEMPT_END outcome=wipe`;
+     - tanks taunt him back (`EPIC_TACTIC_TAUNT held=True`);
+     - `RAID_DEATH mechanic=` is filled.
+   - **Roesia:**
+     - when she is dragged past her tether and heals, the attempt ends (`RAID_ATTEMPT_END outcome=wipe|reset`);
+     - returners wait at the muster (`REALM_EXPEDITION_RETURNERS_HELD held=True why=tether`);
+     - after five minutes with no new low on her, also `why=no-new-low`.
+   - **Legion and the Chamberlain:**
+     - the Chamberlain is pulled at Legion's raid side and killed first (`RAID_ATTEMPT_END outcome=killed`), with
+       Legion not joining;
+     - a bot thrown into the pit walks back to the portal (`EPIC_DISPLACEMENT_PORTAL encounter=Legion`).
+   - **Regroups:**
+     - after a wipe the muster moves out of the boss's aggro (`REALM_EXPEDITION_MUSTER_MOVED` "the raid regroups
+       outside its aggro");
+     - the next pull comes 5 minutes or more later (`RAID_ATTEMPT wipeToPullS>=300`).
+   - **Krondon:** a muster at 90% for 10 minutes goes in (`REALM_EXPEDITION_SHORT_MUSTER_START region=61`), and the
+     raid gets past Orshom Brong or Krevo Ricik.
+   - **Spread and jail:**
+     - raiders step out of a spread (`EPIC_SPREAD_LANDED sentOut>0`);
+     - a Jailer Vifil rescue clears (`EPIC_TACTIC_ERRAND end ... cleared=True`).
+   - **Healer power:** `RAID_HEALER_POWER` with `transfers>0`, `songs>0` and `triage>0`.
+5. `/fly` off between raids.
+
+**Screenshots:** each boss fight once, the muster outside aggro, the Chamberlain fight's place against Legion's.
+
+### Scenario 6. Stealth, Vanish and True Sight (30 min) - #840
+
+- **Bots:** gamebot Infiltrators, Nightshades and Shadowblades, and archers on True Sight.
+
+Steps:
+1. Find a stealther: `BOT_REALM_ABILITY_USED ability=Vanish` rows name the bot (`bot=`). `/tele <name>`, then `/fly`.
+2. **Watch:** a vanished stealther disappears for its enemies. A gamebot archer on True Sight still finds it
+   (`BOT_REALM_ABILITY_USED ability=TrueSight`, then an `RVR_NOTICE` on the stealther).
+3. The player side (#840's PC check) needs a character on True Sight. It is in-game only and optional: note it as not
+   checked if your test character has no True Sight. Don't train or buy one with GM commands.
+
+**Screenshots:** the stealther before and after Vanish, from the archer's side.
+
+### Scenario 7. Companion buffs, weapon sets and spec spells (30 min) - #879, #869
+
+- **Bots:** hired companions (`/hire`) and `/spawn` helpers.
+
+Steps:
+1. `/spawn` a buffer and a pet class of your realm (Albion: `/spawn cleric`, `/spawn cabalist`). Use
+   `/spawn specs` to pick a spec with a shield for a tank (`/spawn armsman`).
+2. **Buffs:** **watch** each character in the group get buffed before the pets. `/buff` lists what you can ask.
+3. **Weapon sets:** a tank trained in shield fights with its shield set; dual wielders and two-handers keep theirs.
+   Screenshot each companion's weapons in a fight.
+4. **Spec spells:** a hired companion's spec-line spells match its trained spec. `/hire list`, then `/hire spec <n>`
+   shows it; compare with the spells it casts in a fight.
+5. **Savage** (Midgard only: skip on an Albion or Hibernian character): `/spawn savage`. Fight 15 minutes in the
+   frontier. **Watch:** it never vanishes.
+   **Log:** no `Critical error encountered in NpcService` line.
+6. `/disband`.
+
+### Scenario 8. Kill messages (15 min) - #528, #925
+
+1. In the frontier with a group (or with `/fly` on near a fight), read the chat after each kill.
+2. **Watch:**
+   - an enemy-realm kill of a gamebot or a companion shows "X was just killed by Y." in the killer's realm colour;
+   - a monster's kill of a bot still reads "X dies!" nearby;
+   - a busy region shows about 8 lines at once, then one every 3 s.
+3. No log row: this is in-game only. Screenshot three lines of each kind.
+
+### Scenario 9. Overnight idle soak (8-12 h) - #731, #865, #842
+
+1. Park the character safely:
+   - in your realm's capital, beside a healer;
+   - `/gmstealth on`, so no bot fights or talks to it;
+   - group disbanded and no helpers;
+   - `/fly` off.
+2. Leave the client running, borderless. Don't lock the PC's screen in a way that closes the client.
+3. Every 2 h, one screenshot and these log checks:
+   - `SERVER_MEMORY liveMB=` (should level off after 2 h, under 5 MB/h);
+   - `SERVER_HANDLE_OWNERS` (every 30 min) and `SERVER_COLLECTION_CENSUS`;
+   - `SERVER_DEPARTED_SWEEP ... boards=`;
+   - no `Critical error encountered` line.
+   - If the client disconnected, reconnect (section 0) and note the time.
+4. **In the morning:** if the owner can run it, a heap check:
+   `dotnet-dump collect -p <server pid>`, then `dumpheap -stat -type DOL.GS.GameBot`. GameBot objects should be near
+   the launcher's roster count (rc.3: 6,949 for about 2,800). Skip it if the tool isn't installed.
+
+## 3. Checkpoints and what to record
+
+| When | Record |
+|---|---|
+| Start | `FORK_BUILD` line, clock time, roster counts per realm, a screenshot |
+| After each scenario | start and end times, the confirming rows seen (tag and time), screenshots, anything odd (`/rvrodd` or `/odd`) |
+| Every 2 h overnight | a screenshot, the last `SERVER_MEMORY liveMB=`, reconnects |
+| End | stop time; copy `server.log` and its rolled files, `error.log` and `warn.log` aside, outside git (AGENTS.md: logs never go in the repository) |
+
+## 4. After the session: run the checklist
+
+From the repository, on a copy of the test folder's logs (in time order, oldest first):
+
+```powershell
+python source\tools\rc_checklist.py <copy>\server.log.2026-12-01.0 <copy>\server.log --checklist rc4
+python source\tools\rc_checklist.py <copy>\server.log --checklist rc4 --brief
+python source\tools\rc_checklist.py <copy>\server.log --checklist rc4 --json > rc4-result.json
+python source\tools\rc_checklist.py <copy>\server.log --checklist rc3
+```
+
+- `--checklist rc4` reads rc.4's items. The rc.3 list (the default) still covers the rc.3 items that haven't been seen
+  yet.
+- `--build <commit>` picks the rc.4 run if the log holds another build too.
+- Report each issue's PASS / FAIL / NOT SEEN / IN GAME, with the build and the rows. Add the in-game observations from
+  the scenarios above beside the IN GAME lines.
+- Tick the matching lines on #503 and #476. A FAIL gets an issue and goes into the next rc.
