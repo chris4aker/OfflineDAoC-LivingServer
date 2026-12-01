@@ -308,7 +308,7 @@ public class UT_AutonomousBotDecisionEngine
         DateTime now = DateTime.UtcNow;
         var record = new OfflineWorldBotRecord
         {
-            Level = 40, // #857: no battleground bracket, so RvR (frontier) stays eligible
+            Level = 45, // #857: frontier RvR is 45-50 only
             ObjectiveKind = "RvR",
             ObjectiveExpiresUtc = now.AddMinutes(1).ToString("O"),
             ObjectiveRvrEligibleUtc = now.AddMinutes(30).ToString("O"),

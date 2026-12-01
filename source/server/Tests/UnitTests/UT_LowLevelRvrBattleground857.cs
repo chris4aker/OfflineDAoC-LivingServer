@@ -8,8 +8,9 @@ using NUnit.Framework;
 
 /// <summary>
 /// #857 (owner decision 1B, 2026-11-29): an autonomous gamebot whose level has a battleground bracket (15-35) and whose goal
-/// would be RvR plays it in its own bracket's battleground, never in the frontiers (regions 1, 100, 200). The level-50 band
-/// keeps the frontier, and 36-49 (no bracket) is unchanged. Evidence: rc.3 PC log, 480 deaths of level 20-24 bots in the
+/// would be RvR plays it in its own bracket's battleground, never in the frontiers (regions 1, 100, 200). Owner,
+/// 2026-12-01 ("I feel like 45-49 should RvR, and 36-44 goes PvE"): at 36-44 the RvR share is PvE, never the frontier;
+/// 45-49 and 50 keep the frontier. Evidence: rc.3 PC log, 480 deaths of level 20-24 bots in the
 /// frontiers, 470 of them to level 50s (#709).
 /// </summary>
 [TestFixture, NonParallelizable]
@@ -100,20 +101,49 @@ public class UT_LowLevelRvrBattleground857
         });
     }
 
-    [TestCase(36)] [TestCase(42)] [TestCase(49)]
-    public void LevelsWithoutABracketAreUnchanged(int level)
+    [TestCase(45)] [TestCase(47)] [TestCase(49)]
+    public void Levels45To49KeepTheFrontier(int level)
     {
         RvrOnly();
-        Assert.That(AutonomousBotGoalPolicy.Choose(level, new Random(1)), Is.EqualTo(eAutonomousObjectiveKind.RvR));
+        for (int seed = 0; seed < 200; seed++)
+            Assert.That(AutonomousBotGoalPolicy.Choose(level, new Random(seed)), Is.EqualTo(eAutonomousObjectiveKind.RvR));
         Assert.That(AutonomousBotGoalPolicy.WeightsForLevel(level), Is.EqualTo(AutonomousBotGoalPolicy.Settings.ForLevel(level)));
+        Assert.That(AutonomousBotGoalPolicy.Allows(level, eAutonomousObjectiveKind.RvR), Is.True);
+        Assert.That(AutonomousObjectiveAssignments.IsRvrEligible(new OfflineWorldBotRecord { Level = level }, DateTime.UtcNow), Is.True);
+    }
+
+    [TestCase(36)] [TestCase(40)] [TestCase(44)]
+    public void Levels36To44NeverDrawRvr_TheirShareIsPve(int level)
+    {
+        RvrOnly(); // 0/0/100/0: no solo or group share to split by, so all solo
+        for (int seed = 0; seed < 200; seed++)
+            Assert.That(AutonomousBotGoalPolicy.Choose(level, new Random(seed)), Is.EqualTo(eAutonomousObjectiveKind.SoloPve));
+        Assert.Multiple(() =>
+        {
+            Assert.That(AutonomousBotGoalPolicy.Allows(level, eAutonomousObjectiveKind.RvR), Is.False);
+            Assert.That(AutonomousBotGoalPolicy.AllowsFrontierRvr(level), Is.False);
+            Assert.That(AutonomousObjectiveAssignments.IsRvrEligible(new OfflineWorldBotRecord { Level = level }, DateTime.UtcNow), Is.False);
+            Assert.That(AutonomousBotGoalPolicy.Allows(level, eAutonomousObjectiveKind.Battleground), Is.False, "no bracket");
+        });
+        // The defaults (30/30/15/25): the RvR 15 is split by the solo/group shares, 8/7 (rounded away from zero).
+        File.Delete(PathName);
+        AutonomousBotGoalPolicy.Initialize(_directory);
+        Assert.That(AutonomousBotGoalPolicy.WeightsForLevel(level), Is.EqualTo(new BotGoalWeights(38, 37, 0, 25)));
+        var random = new Random(4044);
+        for (int draw = 0; draw < 5_000; draw++)
+            Assert.That(AutonomousObjectiveAssignments.TaskBreakGoal(() => AutonomousBotGoalPolicy.Choose(level, random)),
+                Is.AnyOf(eAutonomousObjectiveKind.SoloPve, eAutonomousObjectiveKind.GroupPve));
     }
 
     [Test]
-    public void BotOutLevellingItsBracketBehavesAsToday()
+    public void BotOutLevellingItsBracket()
     {
         RvrOnly();
-        // Past Caledonia (36): the tour ends (EndBattlegroundTour draws with the battleground shut) and RvR is drawn as before.
+        // Past Caledonia (36): the tour ends as today (EndBattlegroundTour draws with the battleground shut). Owner, 2026-12-01:
+        // 36-44 go PvE, so the RvR share is solo here, not the frontier; from 45 RvR is drawn as before.
         Assert.That(AutonomousObjectiveAssignments.TaskBreakGoal(() => AutonomousBotGoalPolicy.Choose(36, new Random(3), excludeBattlegrounds: true)),
+            Is.EqualTo(eAutonomousObjectiveKind.SoloPve));
+        Assert.That(AutonomousObjectiveAssignments.TaskBreakGoal(() => AutonomousBotGoalPolicy.Choose(45, new Random(3), excludeBattlegrounds: true)),
             Is.EqualTo(eAutonomousObjectiveKind.RvR));
         Assert.That(AutonomousBotGoalPolicy.Allows(36, eAutonomousObjectiveKind.Battleground), Is.False);
         // Within the brackets (24 -> 25) the next bracket is the bot's: Murdaigean, not Thidranki and not a frontier.
@@ -142,8 +172,16 @@ public class UT_LowLevelRvrBattleground857
             Assert.That(record.Experience, Is.EqualTo(4242));
             Assert.That(record.X, Is.EqualTo(9));
         });
-        var fifty = new OfflineWorldBotRecord { Level = 50, ObjectiveKind = "RvR", ObjectiveAssignmentId = "albion-50-7-RvR" };
-        Assert.That(AutonomousBotGoalPolicy.ReconcileSavedAssignment(fifty), Is.False, "a level-50 tour is kept");
+        var forty = new OfflineWorldBotRecord { Level = 40, ObjectiveKind = "RvR", ObjectiveAssignmentId = "albion-20-7-RvR",
+            ObjectiveExpiresUtc = DateTime.UtcNow.AddHours(1).ToString("O") };
+        Assert.That(AutonomousBotGoalPolicy.ReconcileSavedAssignment(forty), Is.True, "a 36-44 frontier tour is replaced");
+        Assert.That(forty.ObjectiveKind, Is.EqualTo(nameof(eAutonomousObjectiveKind.SoloPve)));
+        Assert.That(forty.ObjectiveAssignmentId, Is.Empty);
+        foreach (int level in new[] { 45, 49, 50 })
+        {
+            var kept = new OfflineWorldBotRecord { Level = level, ObjectiveKind = "RvR", ObjectiveAssignmentId = $"albion-{level}-7-RvR" };
+            Assert.That(AutonomousBotGoalPolicy.ReconcileSavedAssignment(kept), Is.False, $"a level-{level} tour is kept");
+        }
     }
 
     [Test]
@@ -154,13 +192,20 @@ public class UT_LowLevelRvrBattleground857
         var target = AutonomousObjectiveAssignments.TargetForPopulation(200, false);
         Assert.That(target, Is.EqualTo(new AutonomousObjectiveAssignments.Allocation(60, 60, 30, 50)));
         target = AutonomousObjectiveAssignments.LimitBattlegrounds(target, 120, 200);
-        target = AutonomousObjectiveAssignments.BracketRvrToBattlegrounds(target, 120, 200);
+        // Of the other 80: 60 at 36-44 (RvR share to PvE) and 20 at 45-49 (frontier).
+        target = AutonomousObjectiveAssignments.LimitFrontierRvr(target, 120, 60, 200);
         Assert.Multiple(() =>
         {
-            Assert.That(target.RvR, Is.EqualTo(12), "the 80 bots at 36-49 keep their 15% of frontier RvR");
+            Assert.That(target.RvR, Is.EqualTo(3), "only the 20 bots at 45-49: their 15%, not the band's");
             Assert.That(target.Battlegrounds, Is.EqualTo(30 + 18), "the 120 bracket bots: 25% + their RvR 15%");
+            Assert.That(target.SoloPve + target.GroupPve, Is.EqualTo(140 + 9), "the 60 bots at 36-44: their RvR 15% as PvE");
+            Assert.That(target.SoloPve - target.GroupPve, Is.InRange(-1, 1), "split by the solo/group ratio");
             Assert.That(target.SoloPve + target.GroupPve + target.RvR + target.Battlegrounds, Is.EqualTo(200));
         });
+        var band = new AutonomousObjectiveAssignments.Allocation(60, 60, 30, 50);
+        Assert.That(AutonomousObjectiveAssignments.LimitFrontierRvr(band, 0, 200, 200),
+            Is.EqualTo(new AutonomousObjectiveAssignments.Allocation(75, 75, 0, 50)), "all at 36-44: no frontier slot");
+        Assert.That(AutonomousObjectiveAssignments.LimitFrontierRvr(band, 0, 0, 200), Is.EqualTo(band), "all at 45-49: unchanged");
         var none = new AutonomousObjectiveAssignments.Allocation(60, 60, 30, 50);
         Assert.That(AutonomousObjectiveAssignments.BracketRvrToBattlegrounds(none, 0, 200), Is.EqualTo(none), "no bracket bot: unchanged");
         Assert.That(AutonomousObjectiveAssignments.BracketRvrToBattlegrounds(none, 200, 200),

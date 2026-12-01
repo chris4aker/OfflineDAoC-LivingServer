@@ -151,7 +151,7 @@ public static class AutonomousObjectiveAssignments
     // #669 (owner, 2026-11-26): the RvR share decides, with or without a file (then the defaults). The file-less
     // "one PvE task after an RvR tour" rule is gone, so a stale PveCompletionRequired or time in
     // ObjectiveRvrEligibleUtc is ignored here. utcNow is kept for the callers.
-    // #857: never at a battleground bracket level (15-35): there the RvR share is played in the battleground.
+    // #857: only at 45-50: at 15-35 the RvR share is played in the battleground, at 36-44 as PvE.
     public static bool IsRvrEligible(OfflineWorldBotRecord record, DateTime utcNow) =>
         record == null || AutonomousBotGoalPolicy.AllowsFrontierRvr(record.Level);
 
@@ -233,14 +233,30 @@ public static class AutonomousObjectiveAssignments
     /// <summary>
     /// #857 (owner decision 1B): of a band's <paramref name="count"/> bots, the <paramref name="bracketLevel"/> ones (a level
     /// with a battleground bracket, 15-35) play their RvR share in their battleground, so that share of the band's RvR target
-    /// becomes battleground slots. Without it the band's whole RvR target would fall on its 36-49 bots. Pure.
+    /// becomes battleground slots. Without it the band's whole RvR target would fall on its 45-49 bots. Pure.
     /// </summary>
-    public static Allocation BracketRvrToBattlegrounds(Allocation target, int bracketLevel, int count)
+    public static Allocation BracketRvrToBattlegrounds(Allocation target, int bracketLevel, int count) =>
+        LimitFrontierRvr(target, bracketLevel, 0, count);
+
+    /// <summary>
+    /// #857: the band's RvR target is for its frontier bots (45-49) only. The share of the <paramref name="bracketLevel"/>
+    /// bots (15-35) becomes battleground slots, and the share of the <paramref name="pveLevel"/> bots (36-44; owner,
+    /// 2026-12-01) becomes solo/group slots in the target's solo/group ratio (all solo when both are 0). Both shares are
+    /// taken from the same RvR target, so the order of the two groups doesn't matter. Pure.
+    /// </summary>
+    public static Allocation LimitFrontierRvr(Allocation target, int bracketLevel, int pveLevel, int count)
     {
-        bracketLevel = Math.Clamp(bracketLevel, 0, Math.Max(0, count));
-        if (target.RvR <= 0 || bracketLevel == 0) return target;
-        int moved = Math.Clamp((int)Math.Round(target.RvR * (double)bracketLevel / count, MidpointRounding.AwayFromZero), 0, target.RvR);
-        return target with { RvR = target.RvR - moved, Battlegrounds = target.Battlegrounds + moved };
+        count = Math.Max(0, count);
+        bracketLevel = Math.Clamp(bracketLevel, 0, count);
+        pveLevel = Math.Clamp(pveLevel, 0, count - bracketLevel);
+        if (target.RvR <= 0 || bracketLevel + pveLevel == 0) return target;
+        int toBattlegrounds = Math.Clamp((int)Math.Round(target.RvR * (double)bracketLevel / count, MidpointRounding.AwayFromZero), 0, target.RvR);
+        int toPve = Math.Clamp((int)Math.Round(target.RvR * (double)pveLevel / count, MidpointRounding.AwayFromZero), 0,
+            target.RvR - toBattlegrounds);
+        int pve = target.SoloPve + target.GroupPve;
+        int toSolo = pve == 0 ? toPve : (int)Math.Round(toPve * (double)target.SoloPve / pve, MidpointRounding.AwayFromZero);
+        return target with { RvR = target.RvR - toBattlegrounds - toPve, Battlegrounds = target.Battlegrounds + toBattlegrounds,
+            SoloPve = target.SoloPve + toSolo, GroupPve = target.GroupPve + toPve - toSolo };
     }
 
     /// <summary>A battleground slot fits the bot's level, and the bot was not just forced out of a battleground (#572 step 4:
@@ -352,8 +368,8 @@ public static class AutonomousObjectiveAssignments
                     ? TargetForLowLevelPopulation(members.Length)
                     : TargetForPopulation(members.Length, bucket.Key.Band == 50);
                 target = LimitBattlegrounds(target, members.Count(CanTakeBattleground), members.Length);
-                target = BracketRvrToBattlegrounds(target, members.Count(bot => BattlegroundBrackets.LevelHasBracket(bot.Level)),
-                    members.Length);
+                target = LimitFrontierRvr(target, members.Count(bot => BattlegroundBrackets.LevelHasBracket(bot.Level)),
+                    members.Count(bot => AutonomousBotGoalPolicy.RvrShareIsPve(bot.Level)), members.Length);
                 int currentRvr = members.Count(bot => Is(bot, eAutonomousObjectiveKind.RvR));
                 foreach (GameBot bot in members.Where(bot => bot.Group == null &&
                              Is(bot, eAutonomousObjectiveKind.GroupPve) &&

@@ -59,7 +59,7 @@ internal sealed class BotGoalsSettingsControl : UserControl
             Text = "Levels 1–19 cannot do RvR. Saved settings replace forced PvE after RvR, allowing back-to-back RvR.\n" +
                 "Battlegrounds % sends bots to the battleground of their level: Abermenai 15–19, Thidranki 20–24, Murdaigean 25–29,\n" +
                 "Caledonia 30–35. Bots outside those levels (1–14 and 36–49) do solo or group PvE with that share instead. Level 50 cannot.\n" +
-                "RvR % at levels 20–35 is played in the bot's own battleground, not the frontier; 36–49 and level 50 go to the frontier.\n" +
+                "RvR % at levels 20–35 is played in the bot's own battleground and at 36–44 as solo or group PvE; only 45–49 and level 50 go to the frontier.\n" +
                 "A bot group whose members all fit one battleground can go there together at the end of its group task; its members count\n" +
                 "toward the Battlegrounds %.\n" +
                 DefaultsText() + "\n" +
