@@ -139,8 +139,8 @@ namespace DOL.UnitTests
             Assert.That(KeeperCovers(canAfford: false, inRange: true, keeperInCombat: false, playerGroupRules: true), Is.False,
                 "the healer is out of concentration: this buffer casts the base buff");
             Assert.That(KeeperCovers(true, true, false, true), Is.True);
-            Assert.That(LeavesBaseBuff(eSpellType.DexterityBuff, true, [new Buffer(false, false)]), Is.False);
-            Assert.That(LeavesBaseBuff(eSpellType.DexterityBuff, true, [new Buffer(false, true)]), Is.True);
+            Assert.That(LeavesBaseBuff(eSpellType.DexterityBuff, true, [new BotBuffTargetPolicy.Buffer(false, false)]), Is.False);
+            Assert.That(LeavesBaseBuff(eSpellType.DexterityBuff, true, [new BotBuffTargetPolicy.Buffer(false, true)]), Is.True);
         });
 
         [Test]
