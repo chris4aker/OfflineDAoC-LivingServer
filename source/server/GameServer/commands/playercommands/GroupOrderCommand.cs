@@ -6,7 +6,7 @@ namespace DOL.GS.Commands
     /// #667 step 1: <c>/order &lt;word&gt;</c>, the player's fight order to his group (PlayerGroupOrders). One word per order,
     /// so a client macro holds it (<c>/macro Atk /order attack</c>); <c>/order</c> alone lists them.
     /// </summary>
-    [CmdAttribute("&order", ePrivLevel.Player, "Order your group: attack, assist, hold, regroup, spread, stack, kite, pbaoe, focus, cc, rez, sprint, camp, follow or rally", "/order <attack|assist|hold|regroup|spread|stack|kite|pbaoe|focus|cc|rez|sprint|camp|follow|rally>")]
+    [CmdAttribute("&order", ePrivLevel.Player, "Order your group: attack, assist, hold, regroup, spread, stack, kite, pbaoe, focus, cc, rez, sprint, retreat, camp, follow or rally", "/order <attack|assist|hold|regroup|spread|stack|kite|pbaoe|focus|cc|rez|sprint|retreat|camp|follow|rally>")]
     public class GroupOrderCommand : AbstractCommandHandler, ICommandHandler
     {
         public void OnCommand(GameClient client, string[] args)
