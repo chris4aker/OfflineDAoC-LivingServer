@@ -569,7 +569,11 @@ namespace DOL.GS.Tests
                 ["realm_raid_largest_size_percent"] = ("200", "200"),
                 ["realm_raid_smallest_size_percent"] = ("100", "100"),
             };
-            Assert.That(DOL.GS.ServerProperties.LivingServerSettingsUpgrade.Plan("", fresh), Is.Empty);
+            // 1.2.3.1's step of 5 is 1.1.2.1's old default, so a world that never recorded a build plans 5 -> 10 -> 5 and
+            // Apply keeps the 5 ("already the newest default"): no net change.
+            foreach (var planned in DOL.GS.ServerProperties.LivingServerSettingsUpgrade.PlanChanges("", fresh).GroupBy(c => c.Key))
+                Assert.That(planned.Last().NewDefault, Is.EqualTo(fresh[planned.Key].Value), planned.Key);
+            Assert.That(DOL.GS.ServerProperties.LivingServerSettingsUpgrade.Plan("1.2.3.1", fresh), Is.Empty);
             Assert.That(DOL.GS.RealmRaidRecruitmentPolicy.WinTrimPercentSetting, Is.EqualTo(5));
             Assert.That(DOL.GS.RealmRaidRecruitmentPolicy.LargestSizePercentSetting, Is.EqualTo(200));
             Assert.That(DOL.GS.RealmRaidRecruitmentPolicy.SmallestSizePercentSetting, Is.EqualTo(100));

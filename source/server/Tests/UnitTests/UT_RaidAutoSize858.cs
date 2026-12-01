@@ -241,18 +241,23 @@ namespace DOL.UnitTests
         }
 
         [Test]
-        public void SpecialForcesWinsKeepTheSizeUpAndTheWinRateNearTwoInThree()
+        public void SpecialForcesWinsKeepTheSizeUpAndRaiseTheWinRateItSettlesAt()
         {
-            // A third of the wins needed the Special Forces: those add 5 rather than trim 5, so the size sits higher than it
-            // would on the same curve with no help, and the raid still wins about two in three or a little more.
+            // A win that needed the Special Forces adds 5 rather than trims 5 (3A), so with a share s of the wins helped the
+            // size stops moving where p * ((1 - s) * -5 + s * 5) + (1 - p) * 10 = 0: p = 10 / (10 + 5 (1 - s) - 5 s). With no
+            // help that is 2/3; with a third of the wins helped it is 6/7 (about 86%), with half of them 100% (the size only
+            // climbs until the help is no longer needed). Pinned here because it is the owner's rule's own consequence.
+            static double SettlesAt(double s) => Math.Min(1, 10 / (10 + 5 * (1 - s) - 5 * s));
+            Assert.That(SettlesAt(0), Is.EqualTo(2.0 / 3).Within(1e-12));
+            Assert.That(SettlesAt(1.0 / 3), Is.EqualTo(6.0 / 7).Within(1e-12));
             var (plainRate, plainMean, _) = Simulate(p => WinChance(p, 130), 5000, 31);
             var (helpedRate, helpedMean, _) = Simulate(p => WinChance(p, 130), 5000, 31, specialForcesShare: 1.0 / 3);
             TestContext.WriteLine($"plain: {plainRate:P1} at {plainMean:0.#}%; a third of wins helped: {helpedRate:P1} at {helpedMean:0.#}%");
             Assert.Multiple(() =>
             {
-                Assert.That(helpedMean, Is.GreaterThan(plainMean + 5));
-                Assert.That(helpedRate, Is.GreaterThan(plainRate));
-                Assert.That(helpedRate, Is.LessThan(0.85));
+                Assert.That(plainRate, Is.EqualTo(SettlesAt(0)).Within(0.04));
+                Assert.That(helpedRate, Is.EqualTo(SettlesAt(1.0 / 3)).Within(0.04));
+                Assert.That(helpedMean, Is.GreaterThan(plainMean + 20), "the size sits higher");
             });
         }
 
@@ -285,7 +290,7 @@ namespace DOL.UnitTests
                 RealmEventRecordStore.Save(path, rows);
                 double beforeRestart = RealmRaidRecruitmentPolicy.Size(100, memory, Rules, periodSize: 100).Percent;
                 Assert.That(beforeRestart, Is.EqualTo(Path(session, Rules).Last()));
-                Assert.That(beforeRestart, Is.EqualTo(140), "125 -5 +10 +5 -5 +10 +10");
+                Assert.That(beforeRestart, Is.EqualTo(150), "125 -5 +10 +5 -5 +10 +10");
                 // The restart: the record is read back from the ledger, as RealmRaidRecord.EnsureLoading does.
                 var loaded = RealmRaidRecord.FromLedger(id, RealmEventRecordStore.SizedResults(path, id, RealmRaidRecord.LedgerRows, automaticOnly: true));
                 Assert.Multiple(() =>
