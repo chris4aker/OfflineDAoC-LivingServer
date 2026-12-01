@@ -17,7 +17,8 @@ namespace DOL.GS
     ///    its level (Prima's group chapter: the defensive Armsman, Warrior, Hero or Thane tanks and guards with a shield;
     ///    with another tank present the offensive one takes the two-hander);
     /// 4. the set it has trained more (both sets stay equipped): with a shield it trained to half its level, the
-    ///    two-hander only when its line is trained above both the one-hand line and Shields (#879);
+    ///    two-hander only when its line is trained above both the one-hand line and Shields, or, for a two-handed
+    ///    build, when its line is at least the one-hand line and Shields is not clearly above it (#879);
     /// 5. its build, as before.
     /// With bot_weapon_set_rules off each call site keeps its old rule.
     ///
@@ -50,7 +51,7 @@ namespace DOL.GS
             if (!standardUsable)
                 return true;
             bool hired = bot != null && HiredCompanions165.IsHired(bot);
-            return Choose(hired ? bot.PlayerReadiedSlot : null, GuardDuty(bot), TrainedSet(bot), twoHandedBuild);
+            return Choose(hired ? bot.PlayerReadiedSlot : null, GuardDuty(bot), TrainedSet(bot, twoHandedBuild), twoHandedBuild);
         }
 
         /// <summary>
@@ -72,11 +73,12 @@ namespace DOL.GS
         /// The set the bot is trained in more: true for the two-hander, false for the right-hand weapon, null with no
         /// opinion (one set missing, a dual-wield set, or the same line trained alike with no trained shield: a Midgard
         /// two-handed and one-handed sword share Sword). #879: a shield in the left hand that the bot trained to half its
-        /// level counts for the weapon-and-shield set (<see cref="TrainedSet(int, int, bool, bool, int, int)"/>), so a
-        /// tank specced for sword and shield no longer takes the two-hander on equal weapon lines or a two-hand line
-        /// trained a little above its one-hander.
+        /// level counts for the weapon-and-shield set (<see cref="TrainedSet(int, int, bool, bool, int, int, bool)"/>), so
+        /// a tank specced for sword and shield no longer takes the two-hander on equal weapon lines or a two-hand line
+        /// trained a little above its one-hander, while a two-handed build (<paramref name="twoHandedBuild"/>, the
+        /// template's or era build's declared set) keeps its two-hander where the lines are close.
         /// </summary>
-        public static bool? TrainedSet(GameBot bot)
+        public static bool? TrainedSet(GameBot bot, bool twoHandedBuild)
         {
             if (bot?.Inventory == null)
                 return null;
@@ -87,7 +89,7 @@ namespace DOL.GS
                 return null;
             bool shield = leftHand != null && leftHand.Object_Type == (int)eObjectType.Shield;
             return TrainedSet(TrainedSpec(bot, twoHand), TrainedSpec(bot, rightHand), leftHand != null && !shield,
-                shield, shield ? bot.GetBaseSpecLevel(Specs.Shields) : 0, bot.Level);
+                shield, shield ? bot.GetBaseSpecLevel(Specs.Shields) : 0, bot.Level, twoHandedBuild);
         }
 
         /// <summary>Pure: the trained-set rule on the weapon lines alone (no trained shield).</summary>
@@ -98,15 +100,30 @@ namespace DOL.GS
         /// Pure (#879): the trained-set rule with the left hand. With a shield trained to half the bot's level
         /// (<see cref="ShieldTrainedForGuard"/>), the bot is specced for weapon and shield unless its two-hand line is
         /// trained above both the one-hand line and Shields (an Armsman with Polearm 50, Slash 39, Shields 42 keeps
-        /// the polearm; one with Polearm 44, Slash 39, Shields 50 takes the shield). Otherwise the weapon lines decide.
+        /// the polearm; one with Polearm 44, Slash 39, Shields 50 takes the shield). A two-handed build keeps its declared
+        /// two-hander while its two-hand line is at least its one-hand line and Shields is close to it
+        /// (<see cref="ShieldCloseToTwoHand"/>): the era build paladin-chants-shld-2h, Two Handed 39, Slash 31, Shields 42.
+        /// Otherwise the weapon lines decide.
         /// </summary>
         public static bool? TrainedSet(int twoHandSpec, int rightHandSpec, bool dualWieldSet, bool shieldInLeftHand,
-            int shieldSpec, int level)
+            int shieldSpec, int level, bool twoHandedBuild = false)
         {
             if (!dualWieldSet && shieldInLeftHand && ShieldTrainedForGuard(shieldSpec, level))
+            {
+                if (twoHandedBuild && twoHandSpec >= rightHandSpec && ShieldCloseToTwoHand(shieldSpec, twoHandSpec))
+                    return true;
                 return twoHandSpec > rightHandSpec && twoHandSpec > shieldSpec;
+            }
             return TrainedSet(twoHandSpec, rightHandSpec, dualWieldSet);
         }
+
+        /// <summary>
+        /// Pure (#879): Shields is close to the two-hand line: at most a fifth above it, plus 2 for the rounding of a
+        /// part-trained build. That covers paladin-chants-shld-2h (Shields 42, Two Handed 39) with the era builds' jitter
+        /// (2 points moved between lower lines: 44 against 39, or 42 against 37) and at every level on its way to 50.
+        /// Where it is close, a two-handed build's declared set decides; Shields 50 against Two Handed 30 is not close.
+        /// </summary>
+        public static bool ShieldCloseToTwoHand(int shieldSpec, int twoHandSpec) => shieldSpec * 5 <= twoHandSpec * 6 + 10;
 
         /// <summary>The points the bot trained in the weapon's line (base spec, without item bonuses).</summary>
         private static int TrainedSpec(GameBot bot, DbInventoryItem weapon)
