@@ -4,8 +4,9 @@ using DOL.GS.ServerProperties;
 
 namespace DOL.GS
 {
-    /// <summary>A fight order the player gives his group (#667). <see cref="None"/>: no order, the standing stance rules.</summary>
-    public enum GroupOrder : byte { None = 0, Attack, Assist, Hold, Regroup, Spread, Stack, Kite, Bomb }
+    /// <summary>A fight order the player gives his group (#667). <see cref="None"/>: no order, the standing stance rules.
+    /// <see cref="Focus"/> (#667 step 3a) is given as an attack on a picked target: it is never the running order.</summary>
+    public enum GroupOrder : byte { None = 0, Attack, Assist, Hold, Regroup, Spread, Stack, Kite, Bomb, Focus }
 
     /// <summary>
     /// #846 / #898: a call that moves the group rather than ordering its fight: <see cref="Camp"/> (hold this spot),
@@ -88,6 +89,9 @@ namespace DOL.GS
             // #667 step 2c (121A): PBAoE.
             ["pbaoe"] = GroupOrder.Bomb, ["pbae"] = GroupOrder.Bomb, ["pbaoe them"] = GroupOrder.Bomb,
             ["pbae them"] = GroupOrder.Bomb, ["bomb"] = GroupOrder.Bomb, ["bomb them"] = GroupOrder.Bomb,
+            // #667 step 3a.
+            ["focus"] = GroupOrder.Focus, ["focus healer"] = GroupOrder.Focus, ["focus their healer"] = GroupOrder.Focus,
+            ["focus the healer"] = GroupOrder.Focus, ["kill their healer"] = GroupOrder.Focus, ["kill the healer"] = GroupOrder.Focus,
         };
 
         // #846 / #898: the words of the calls that move the group, as a whole line too.
@@ -113,6 +117,7 @@ namespace DOL.GS
             ("stack", "stack up: every bot holds close to you, for heals and a bomb run (frontier, battlegrounds, DF)"),
             ("pbaoe", "your PBAoE casters run in on your target and bomb it together, a mezzed pile too (first bomb); the rest attack it"),
             ("kite", "kite back: casters and healers back away from enemy melee and fight between steps; melee screen them (frontier, battlegrounds, DF)"),
+            ("focus", "attack their nearest healer in sight (until it falls, your next order or the end of the fight)"),
         ];
 
         /// <summary>#846 / #898: the calls that move the group, which <c>/order</c> lists after the fight orders.</summary>
@@ -146,6 +151,7 @@ namespace DOL.GS
             GroupOrder.Stack => "stack",
             GroupOrder.Kite => "kite",
             GroupOrder.Bomb => "pbaoe",
+            GroupOrder.Focus => "focus",
             _ => "none",
         };
 
@@ -253,6 +259,8 @@ namespace DOL.GS
             GroupOrder.Spread => "Spreading out.",
             GroupOrder.Stack => "Stacking on you.",
             GroupOrder.Kite => "Backing off, keep them off us.", // promise: true (casters and healers step back, melee screen)
+            GroupOrder.Focus when warn => $"Their healer, {target}. There are a lot of them around. Going in anyway.",
+            GroupOrder.Focus => $"Their healer, {target}. On it.", // promise: true (the group attacks it as the attack order)
             _ => null,
         };
     }

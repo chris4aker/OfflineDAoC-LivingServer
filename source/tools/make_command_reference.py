@@ -34,7 +34,7 @@ COMMON HELPER AND COMPANION COMMANDS
 /raid 40 or /raid 80 enables a level-50 helper raid (total includes you).
 There is no /spawn 40 or /spawn 80 raid-size command.
 /aggressive and /defensive control how your helpers and companions engage; /hold makes your group only defend itself.
-/order attack, assist, hold, regroup, spread, stack, kite or pbaoe orders your group in a fight (or say the word alone in /group).
+/order attack, assist, hold, regroup, spread, stack, kite, pbaoe or focus orders your group in a fight (or say the word alone in /group).
 /camp makes your party bots hold the spot you stand on; /follow or /camp off ends it. /order rally brings stuck or lost party bots to you.
 /hire beside a healer of your realm hires and manages your companions; /hire help lists every /hire word.
 /grind, /tc and /disband are documented in their registrations below.
