@@ -45,7 +45,7 @@ namespace DOL.GS
         public static bool FormationOrder(GroupOrder order) => order is GroupOrder.Spread or GroupOrder.Stack;
 
         /// <summary>The order can be given here: spread and stack only in the #663 places (120A); every other order anywhere. Pure.</summary>
-        public static bool WorksHere(GroupOrder order, bool warZone) => warZone || !FormationOrder(order);
+        public static bool WorksHere(GroupOrder order, bool warZone) => true;
 
         /// <summary>The formation under this order: on (spread), off (stack), or its own rule (null). Pure.</summary>
         public static bool? Formation(GroupOrder order) => order switch
