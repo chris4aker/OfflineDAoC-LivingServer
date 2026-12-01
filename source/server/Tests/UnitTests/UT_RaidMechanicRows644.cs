@@ -155,10 +155,10 @@ namespace DOL.UnitTests
         [Test]
         public void RoleTotalsSumEachRoleAndListItsClasses()
         {
-            var cleric1 = new RaiderTotals { Healed = 9_000, Overheal = 2_000, DealtAdds = 100, PowerOut = true };
-            var cleric2 = new RaiderTotals { Healed = 7_000, Overheal = 500 };
-            var arms = new RaiderTotals { DealtBoss = 40_000, DealtAdds = 5_000, Took = 60_000, Cc = 0, Interrupts = 2 };
-            var sorc = new RaiderTotals { DealtBoss = 30_000, Cc = 4 };
+            var cleric1 = new RaiderTotals { Healed = 9_000, Overheal = 2_000, DealtAdds = 100, PowerOut = true, HeldMs = 4_500 };
+            var cleric2 = new RaiderTotals { Healed = 7_000, Overheal = 500, HeldMs = 1_500 };
+            var arms = new RaiderTotals { DealtBoss = 40_000, DealtAdds = 5_000, Took = 60_000, Cc = 0, Interrupts = 2, Taunts = 3, HeldMs = 30_000 };
+            var sorc = new RaiderTotals { DealtBoss = 30_000, Cc = 4, HeldMs = 2_000 };
             RaidAttemptRows.RoleTotalsFacts[] rows = RaidAttemptRows.RoleTotals("e.1",
             [
                 new("healer", "Cleric", cleric1, 1), new("healer", "Cleric", cleric2, 0), new("healer", "Friar", null, 2),
@@ -174,9 +174,13 @@ namespace DOL.UnitTests
                 Assert.That(rows[2].Classes, Is.EqualTo("-"));
                 Assert.That(rows[2].Raiders, Is.EqualTo(0));
                 Assert.That(rows.Sum(r => r.DealtBoss), Is.EqualTo(70_000), "a raider with no class is in no role");
+                // #828 step 1: taunts and the boss's held time sum per role.
+                Assert.That(rows.Select(r => r.HeldMs), Is.EqualTo(new[] { 30_000L, 6_000L, 0L, 2_000L }));
+                Assert.That(rows.Select(r => r.Taunts), Is.EqualTo(new[] { 3, 0, 0, 0 }));
             });
             Assert.That(RaidAttemptRows.FormatRoleTotals(rows[0]), Is.EqualTo("RAID_ROLE_TOTALS attempt=e.1 role=tank raiders=1 " +
-                "dealtBoss=40000 dealtAdds=5000 took=60000 healed=0 overheal=0 deaths=1 cc=0 interrupts=2 powerOuts=0 classes=Armsman:1/45000/0"));
+                "dealtBoss=40000 dealtAdds=5000 took=60000 healed=0 overheal=0 deaths=1 cc=0 interrupts=2 powerOuts=0 classes=Armsman:1/45000/0 " +
+                "taunts=3 heldMs=30000"));
         }
 
         // ---- decision d: measure-only signals change nothing in the fight -----------------------------------------------
@@ -482,7 +486,80 @@ namespace DOL.UnitTests
             Assert.That(rows.Select(r => F(r, "role")), Is.EqualTo(new[] { "tank", "healer", "buffer", "attacker" }));
             Assert.That(LivingRowsTestKit.Keys(rows[0]), Is.EqualTo(new[]
                 { "attempt", "role", "raiders", "dealtBoss", "dealtAdds", "took", "healed", "overheal", "deaths", "cc", "interrupts",
-                  "powerOuts", "classes" }));
+                  "powerOuts", "classes", "taunts", "heldMs" }));
+        }
+
+        // ---- #828 step 1: taunt styles, and the boss's held time per raider -----------------------------------------------
+
+        [Test]
+        public void ATauntStyleOnTheBossIsATauntInTheThreatRowAndTheTotals()
+        {
+            RaidDiagnosticRows.ForTests = true;
+            Boss boss = NewBoss();
+            Bot tank = At(100), healer = At(200);
+            var tracker = new RaidAttemptTracker("darkness-albion", "dungeon", 64);
+            RaidAttempt attempt = tracker.Begin(boss, 1, [tank, healer], [tank, healer], 5_000_000, -1);
+            boss.Target = healer;
+            RaidAttemptRows.PulseLive(5_001_000);
+            LivingRowsTestKit.SetTime(5_002_000);
+            RaidAttemptRows.NoteStyleTaunt(tank, boss);              // StyleTaunt.OnDirectEffect's call (a positive value)
+            boss.Target = tank;
+            RaidAttemptRows.PulseLive(5_003_000);
+            LivingRowsTestKit.SetTime(5_004_000);
+            RaidAttemptRows.NoteStyleTaunt(tank, NewBoss("Not the boss"));  // a style taunt on another monster: not the boss's
+            RaidAttemptRows.NoteStyleTaunt(healer, boss);
+            LivingRowsTestKit.SetTime(5_009_000);                    // the healer's taunt is 5 s old by the change: threat
+            boss.Target = healer;
+            RaidAttemptRows.PulseLive(5_009_000);
+            List<string> rows = Rows(RaidAttemptRows.ThreatMarker);
+            Assert.That(rows.Select(r => F(r, "why")), Is.EqualTo(new[] { "threat", "taunt", "threat" }));
+            Assert.That(rows.Select(r => F(r, "to")), Is.All.Not.EqualTo("none"));
+            Assert.That((attempt.TotalsFor(tank).Taunts, attempt.TotalsFor(healer).Taunts), Is.EqualTo((1, 1)), "each style taunt on the boss counts once");
+            tracker.End("wipe", 2, 0, 0, 0, 50, 50, 5_010_000);
+        }
+
+        [Test]
+        public void TauntStylesAreNotCountedWithTheSwitchOff()
+        {
+            Boss boss = NewBoss();
+            Bot tank = At(100);
+            var tracker = new RaidAttemptTracker("e", "dungeon", 0);
+            RaidAttempt attempt = tracker.Begin(boss, 1, [tank], [tank], 5_000_000, -1);
+            RaidAttemptRows.NoteStyleTaunt(tank, boss);
+            Assert.That(attempt.TotalsFor(tank), Is.Null);
+            tracker.End("wipe", 1, 1, 0, 0, 50, 50, 5_008_000);
+        }
+
+        [Test]
+        public void TheBossHeldTimeIsEachRaidersShareToTheEnd()
+        {
+            RaidDiagnosticRows.ForTests = true;
+            Boss boss = NewBoss();
+            Bot tank = At(100), healer = At(200);
+            Boss outsider = NewBoss("A stray monster");
+            var tracker = new RaidAttemptTracker("e", "dungeon", 0);
+            RaidAttempt attempt = tracker.Begin(boss, 1, [tank, healer], [tank, healer], 5_000_000, -1);
+            RaidAttemptRows.PulseLive(5_001_000);                    // no target from the pull: held by no one
+            boss.Target = tank;
+            RaidAttemptRows.PulseLive(5_002_000);
+            boss.Target = healer;
+            RaidAttemptRows.PulseLive(5_005_000);                    // tank 3 s
+            boss.Target = tank;
+            RaidAttemptRows.PulseLive(5_006_000);                    // healer 1 s
+            boss.Target = outsider;
+            RaidAttemptRows.PulseLive(5_010_000);                    // tank 4 s more; then 1 s on a non-raider: in no one's
+            boss.Target = tank;
+            RaidAttemptRows.PulseLive(5_011_000);
+            LivingRowsTestKit.SetTime(5_015_000);                    // Close counts the last hold to the game clock's now
+            tracker.End("wipe", 2, 0, 0, 0, 50, 50, 5_015_000);       // tank to the end: 4 s more
+            Assert.Multiple(() =>
+            {
+                Assert.That(attempt.TotalsFor(tank).HeldMs, Is.EqualTo(11_000));
+                Assert.That(attempt.TotalsFor(healer).HeldMs, Is.EqualTo(1_000));
+                List<string> threat = Rows(RaidAttemptRows.ThreatMarker);
+                Assert.That(threat.Where(r => F(r, "from") is "raider").Sum(r => long.Parse(F(r, "heldMs"))) + 4_000,
+                    Is.EqualTo(12_000), "the totals agree with RAID_THREAT's heldMs of the raiders, plus the hold to the end");
+            });
         }
 
         [Test]

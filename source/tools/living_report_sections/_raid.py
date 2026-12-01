@@ -10,7 +10,8 @@ raid_postmortem.py. Not a section itself (the loader skips "_" modules).
                        exposedAtCall= within= hit= died= avoided= called= leadMs= reactMedianMs= damage=
     RAID_THREAT        each change of the boss's target (diagnostics switch): attempt= boss="" t= from= to= toKind= why= heldMs=
     RAID_ROLE_TOTALS   one per role at the end (diagnostics switch): attempt= role= raiders= dealtBoss= dealtAdds= took= healed=
-                       overheal= deaths= cc= interrupts= powerOuts= classes=
+                       overheal= deaths= cc= interrupts= powerOuts= classes= taunts= heldMs= (the last two from #828; older logs
+                       end at classes=)
     RAID_FUNNEL        per raid, not per attempt (parts 2-3): event= stage=start|end asked= recruited= parties= atHub= staged=
                        atBoss= lost=route:n,travel:n,died:n,logout:n,released:n,other:n hubS= stageS= bossS=
 
@@ -197,7 +198,9 @@ KEYS = {
     "RAID_ROLE_TOTALS": ["attempt", "role", "raiders", "dealtBoss", "dealtAdds", "took", "healed", "overheal", "deaths", "cc",
                          "interrupts", "powerOuts", "classes"],
 }
-OPTIONAL = {"RAID_ATTEMPT": ["prev", "wipeToPullS", "gatherS"]}
+OPTIONAL = {"RAID_ATTEMPT": ["prev", "wipeToPullS", "gatherS"],
+            # #828 step 1: the role's taunts on the boss and the time the boss held its raiders (not in logs before it).
+            "RAID_ROLE_TOTALS": ["taunts", "heldMs"]}
 
 
 def keys_problem(kind: str, keys: list[str]) -> str | None:
