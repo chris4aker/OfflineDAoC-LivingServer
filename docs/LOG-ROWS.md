@@ -10,7 +10,7 @@ rows marked **ships**, and removes the fields listed under *Dropped* (they could
 bot's, a guild's or an account's name, or free text). How a field is judged: `tools/grafana/privacy.py`;
 the reviewed exceptions: `tools/grafana/row-policy.json`.
 
-- Rows in code: **802**; pending (#625, not on main yet): **0**; shipped by the pipeline: **769**.
+- Rows in code: **806**; pending (#625, not on main yet): **0**; shipped by the pipeline: **773**.
 - *Frequency* is filled where the code or the policy states it; `-` means per event, not stated.
 - *Written in* names the files (search them for the marker); *Meaning* is the comment above the first writing site,
   cut to its first sentence.
@@ -656,9 +656,13 @@ the reviewed exceptions: `tools/grafana/row-policy.json`.
 | `RELIC_CARRIER_DOOR` | server.log | **ships** | `bots/autonomous/AutonomousWorldBotController.Relic.cs` | `bot`, `door`, `keep`, `region`, `relic`, `x`, `y`, `z` | `bot` | - | - |
 | `RELIC_CARRIER_STUCK` | server.log | **ships** | `bots/autonomous/AutonomousWorldBotController.Relic.cs` | `bot`, `id`, `realm`, `reason`, `region`, `relic`, `status`, `x`, `y`, `z` | `bot` | - | - |
 | `RELIC_DROP` | server.log | **ships** | `keeps/Relics/GameRelic.cs` | `bot`, `carrier`, `reason`, `region`, `relic`, `x`, `y`, `z` | `carrier` | - | - |
+| `RELIC_HANDOVER` | server.log | **ships** | `keeps/Relics/GameRelic.cs` | `bot`, `player`, `realm`, `region`, `relic`, `x`, `y`, `z` | `bot`, `player` | - | - |
+| `RELIC_HANDOVER_LINE_FAILED` | server.log | **ships** | `keeps/Relics/RelicCourtesy.cs` | `relic` | - | - | - |
+| `RELIC_HANDOVER_REFUSED` | server.log | **ships** | `keeps/Relics/GameRelic.cs` | `bot`, `distance`, `player`, `reason`, `relic` | `bot`, `player` | - | - |
 | `RELIC_ITEM_RESTORED` | server.log | **ships** | `keeps/Relics/GameRelic.cs` | `carrier`, `relic` | `carrier` | - | - |
 | `RELIC_PICKUP` | server.log | **ships** | `keeps/Relics/GameRelic.cs` | `bot`, `carrier`, `mounted`, `region`, `relic`, `x`, `y`, `z` | `carrier` | - | - |
-| `RELIC_PICKUP_REFUSED` | server.log | **ships** | `keeps/Relics/GameRelic.cs` | `bot`, `distance`, `mounted`, `onPad`, `realm`, `reason`, `region`, `relic`, `x`, `y`, `z` | `bot` | - | - |
+| `RELIC_PICKUP_FAILED` | server.log | **ships** | `keeps/Relics/GameRelic.cs` | `bot`, `carrier`, `error`, `mounted`, `relic`, `step` | `carrier` | - | - |
+| `RELIC_PICKUP_REFUSED` | server.log | **ships** | `keeps/Relics/GameRelic.cs` | `bot`, `carrierKind`, `player`, `realm`, `relic` | `bot`, `player` | - | - |
 | `RELIC_RETURNED` | server.log | **ships** | `keeps/Relics/GameRelic.cs` | `groundSeconds`, `pad`, `realm`, `reason`, `relic` | `pad` | - | - |
 | `RELIC_RETURN_FAILED` | server.log | **ships** | `keeps/Relics/GameRelic.cs` | `pad`, `reason`, `relic`, `retrySeconds` | `pad` | - | - |
 | `RELIC_STALE_CARRIER` | server.log | **ships** | `keeps/Relics/GameRelic.cs` | `carrier`, `relic` | `carrier` | - | - |
