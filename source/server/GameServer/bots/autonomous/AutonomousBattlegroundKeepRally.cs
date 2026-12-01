@@ -777,9 +777,23 @@ public static class AutonomousBattlegroundKeepRally
     /// <summary>...on the gate's floor: not a guard up on the wall or the tower above it.</summary>
     public const float GateGuardHeight = 250f;
 
-    /// <summary>A guard at the gate (<see cref="GateGuardRadius"/>, <see cref="GateGuardHeight"/>); never the lord. Pure.</summary>
-    public static bool IsGateGuard(bool isLord, float flatToGate, float heightToGate) =>
-        !isLord && flatToGate <= GateGuardRadius && Math.Abs(heightToGate) <= GateGuardHeight;
+    /// <summary>A guard at the gate (<see cref="GateGuardRadius"/>, <see cref="GateGuardHeight"/>); never the lord, and never
+    /// a keep guard that can't be fought (<paramref name="canBeFought"/> false: see <see cref="CanBeFought"/>). Pure.</summary>
+    public static bool IsGateGuard(bool isLord, float flatToGate, float heightToGate, bool canBeFought = true) =>
+        !isLord && canBeFought && flatToGate <= GateGuardRadius && Math.Abs(heightToGate) <= GateGuardHeight;
+
+    /// <summary>
+    /// A keep guard the storm can fight: not a peaceful or untargetable one (<see cref="GameNPC.eFlags.PEACE"/>,
+    /// <see cref="GameNPC.eFlags.CANTTARGET"/>). #855, rc.3 build 1226c04e6f56
+    /// (Thidranki 2026-11-28/29): Thidranki Faste's guards include a FrontierHastener (Keeps.FrontierHastener, a GameKeepGuard
+    /// flagged PEACE) 210 from outer gate 252000301, on its floor, nearer than any of its seven fighters (419-1,099). Counted as a
+    /// gate guard it could never fall, so all 215 clears ended "stalled" (40 of 707 gate guards killed), and whenever no fighter
+    /// was on a stormer it was the called guard, which nobody can attack, so the storm walked past the live fighters.
+    /// </summary>
+    public static bool CanBeFought(GameKeepGuard guard) => guard != null && (guard.Flags & (GameNPC.eFlags.PEACE | GameNPC.eFlags.CANTTARGET)) == 0;
+
+    /// <summary>A keep guard's post the rally and the tower's foot keep clear of: a guard that can be fought, not the lord.</summary>
+    private static bool IsThreatPost(GameKeepGuard guard) => guard is not GuardLord && guard.SpawnPoint != null && CanBeFought(guard);
 
     /// <summary>A gate guard as <see cref="CallGateGuard"/> sees it: its id, its flat distance to the breach, and whether it
     /// is fighting one of the storm's own.</summary>
@@ -829,10 +843,15 @@ public static class AutonomousBattlegroundKeepRally
     /// <summary>
     /// Each role's step in the clear: melee bots strike the called guard (walking to it in the fight), casters and archers
     /// strike it from where they stand once within <see cref="ClearRangedReach"/>, healers stand back within
-    /// <see cref="ClearHealerReach"/> and heal the stormers (BotBrain's battleground heal). Pure.
+    /// <see cref="ClearHealerReach"/> and heal the stormers (BotBrain's battleground heal). A melee bot, caster or archer whose
+    /// called guard stands off its floor (<paramref name="heightGap"/> over <see cref="StrikeFloorHeight"/>) walks to it first:
+    /// #855, the stormer's fight turn drops a target off its floor (<see cref="StrikesFromHere"/>), so a strike from there only
+    /// stopped the bot, turn after turn, and it never reached the guard (gate guards count out to
+    /// <see cref="GateGuardHeight"/>, and the field outside Thidranki Faste's gate falls from 3,720 to about 3,550). Pure.
     /// </summary>
-    public static ClearStep ClearAction(bool healer, bool ranged, float toGuard) =>
+    public static ClearStep ClearAction(bool healer, bool ranged, float toGuard, float heightGap = 0) =>
         healer ? toGuard > ClearHealerReach ? ClearStep.Approach : ClearStep.StandBack
+        : Math.Abs(heightGap) > StrikeFloorHeight ? ClearStep.Approach
         : ranged && toGuard > ClearRangedReach ? ClearStep.Approach
         : ClearStep.Strike;
 
@@ -1049,6 +1068,9 @@ public static class AutonomousBattlegroundKeepRally
         public FootClimb Climb;
         public readonly List<int> Climbs = new();
         public int FootPeak;
+        /// <summary>The most stormers up the lord's tower at once in this attempt (BG_RALLY_REGROUP's upPeak=; #855: BG_TOWER_CLIMB's
+        /// upTheTower= is counted as the climb is called, before anyone has gone up, so it always read 0).</summary>
+        public int UpPeak;
         public readonly List<int> FloorArrivals = new();
         public readonly HashSet<long> OnFloorSeen = new();
         /// <summary>Since when the gathering rally has been ready to go (0 while not), for <see cref="HoldsForOtherRealm"/>.</summary>
@@ -1440,7 +1462,7 @@ public static class AutonomousBattlegroundKeepRally
         PathfindingResult result = nav.GetPathStraight(zone, front, lordAt, nav.DefaultFilters, nodes);
         int count = Math.Min(result.NodeCount, nodes.Length);
         Vector3[] path = nodes.Take(count).Select(node => node.Position).ToArray();
-        Vector3[] posts = keep.Guards.Values.Where(guard => guard is not GuardLord && guard.SpawnPoint != null)
+        Vector3[] posts = keep.Guards.Values.Where(IsThreatPost)
             .Select(guard => new Vector3(guard.SpawnPoint.X, guard.SpawnPoint.Y, guard.SpawnPoint.Z)).ToArray();
         float Clearance(Vector3 at) => posts.Length == 0 ? float.MaxValue : posts.Min(post => Vector3.Distance(post, at));
         int index = result.Status == PathfindingStatus.PathFound ? TowerFootIndex(path, lordAt, Clearance) : -1;
@@ -1489,6 +1511,7 @@ public static class AutonomousBattlegroundKeepRally
         rally.Climb = default;
         rally.Climbs.Clear();
         rally.FootPeak = 0;
+        rally.UpPeak = 0;
         rally.PeakInLordReach = 0;
         rally.FloorArrivals.Clear();
         rally.OnFloorSeen.Clear();
@@ -1651,6 +1674,7 @@ public static class AutonomousBattlegroundKeepRally
                 else if (rally.Foot is { } foot && AtFoot(stormer, foot)) atFoot++;
                 else if (ThroughTheGate(Vector2.Distance(new(stormer.X, stormer.Y), new(lord.X, lord.Y)), breachToLord)) comingInside++;
             }
+            rally.UpPeak = Math.Max(rally.UpPeak, upTheTower);
             if (rally.Foot != null)
             {
                 rally.FootPeak = Math.Max(rally.FootPeak, atFoot);
@@ -1681,7 +1705,7 @@ public static class AutonomousBattlegroundKeepRally
                          $"bestBelowLord={(rally.BestBelowLord >= float.MaxValue ? -1 : (int)rally.BestBelowLord)} " +
                          $"onLordFloor={rally.OnLordFloor} atLord={rally.AtLord} peakInLordReach={rally.PeakInLordReach} " +
                          // How together they reached her floor (95af6fd: one or two at a time, 30-60 s in).
-                         $"{SummariseArrivals(rally.FloorArrivals, rally.Climbs, rally.FootPeak)} " +
+                         $"{SummariseArrivals(rally.FloorArrivals, rally.Climbs, rally.FootPeak)} upPeak={rally.UpPeak} " +
                          // How much of the realm went, what the storm killed and how the clear of the gate went.
                          $"{SummariseClear(rally, now)}");
                 Reset(rally, now);
@@ -1803,7 +1827,7 @@ public static class AutonomousBattlegroundKeepRally
     private static bool IsGateGuardOf(GameKeepGuard guard, Vector3 gate)
     {
         float x = guard.SpawnPoint?.X ?? guard.X, y = guard.SpawnPoint?.Y ?? guard.Y, z = guard.SpawnPoint?.Z ?? guard.Z;
-        return IsGateGuard(guard is GuardLord, Vector2.Distance(new(gate.X, gate.Y), new(x, y)), z - gate.Z);
+        return IsGateGuard(guard is GuardLord, Vector2.Distance(new(gate.X, gate.Y), new(x, y)), z - gate.Z, CanBeFought(guard));
     }
 
     /// <summary>BG_RALLY_REGROUP's account of the strength and the clear: how many went of how many inside, the keep's guards
@@ -1925,7 +1949,7 @@ public static class AutonomousBattlegroundKeepRally
         IPathfindingMgr nav = PathfindingProvider.Instance;
         var none = new RallyPlan(null, 0, 0, float.MaxValue);
         if (zone == null || !nav.IsAvailable || !nav.HasNavmesh(zone)) return none;
-        Vector2[] posts = keep.Guards.Values.Where(guard => guard is not GuardLord && guard.SpawnPoint != null)
+        Vector2[] posts = keep.Guards.Values.Where(IsThreatPost)
             .Select(guard => new Vector2(guard.SpawnPoint.X, guard.SpawnPoint.Y)).ToArray();
         float Clearance(Vector3 at) => posts.Length == 0 ? float.MaxValue
             : posts.Min(post => Vector2.Distance(post, new(at.X, at.Y)));

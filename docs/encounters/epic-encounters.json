@@ -848,7 +848,7 @@
    "finals": [
     "OFGreenKnight"
    ],
-   "line": 3247
+   "line": 3249
   },
   {
    "id": "openworld-albion-coliath",
@@ -860,7 +860,7 @@
    "finals": [
     "Colialt"
    ],
-   "line": 3249
+   "line": 3251
   },
   {
    "id": "openworld-albion-emthoro",
@@ -872,7 +872,7 @@
    "finals": [
     "SpiritOfLordEmthoro"
    ],
-   "line": 3251
+   "line": 3253
   },
   {
    "id": "openworld-midgard-glaciergiant",
@@ -884,7 +884,7 @@
    "finals": [
     "GlacierGiant"
    ],
-   "line": 3254
+   "line": 3256
   },
   {
    "id": "openworld-midgard-wreth-jotun",
@@ -896,7 +896,7 @@
    "finals": [
     "WrethOfWinterJotun"
    ],
-   "line": 3256
+   "line": 3258
   },
   {
    "id": "openworld-midgard-wreth-arachite",
@@ -908,7 +908,7 @@
    "finals": [
     "WrethOfWinterArachite"
    ],
-   "line": 3258
+   "line": 3260
   },
   {
    "id": "openworld-midgard-wreth-spider",
@@ -920,7 +920,7 @@
    "finals": [
     "WrethOfWinterSpider"
    ],
-   "line": 3260
+   "line": 3262
   },
   {
    "id": "openworld-midgard-wreth-crab",
@@ -932,7 +932,7 @@
    "finals": [
     "WrethOfWinterCrab"
    ],
-   "line": 3262
+   "line": 3264
   },
   {
    "id": "openworld-midgard-wreth-scorpion",
@@ -944,7 +944,7 @@
    "finals": [
     "WrethOfWinterScorp"
    ],
-   "line": 3264
+   "line": 3266
   },
   {
    "id": "openworld-midgard-revenant",
@@ -956,7 +956,7 @@
    "finals": [
     "RaumarikRevenant"
    ],
-   "line": 3266
+   "line": 3268
   },
   {
    "id": "openworld-midgard-mortufoghus",
@@ -968,7 +968,7 @@
    "finals": [
     "Mortufoghus"
    ],
-   "line": 3268
+   "line": 3270
   },
   {
    "id": "openworld-hibernia-evern",
@@ -980,7 +980,7 @@
    "finals": [
     "Evern"
    ],
-   "line": 3271
+   "line": 3273
   },
   {
    "id": "openworld-hibernia-juggernaut",
@@ -992,7 +992,7 @@
    "finals": [
     "EpicJuggernaut"
    ],
-   "line": 3273
+   "line": 3275
   },
   {
    "id": "openworld-hibernia-curengkur",
@@ -1004,7 +1004,7 @@
    "finals": [
     "Curengkur"
    ],
-   "line": 3275
+   "line": 3277
   },
   {
    "id": "openworld-hibernia-marfoirwort",
@@ -1016,7 +1016,7 @@
    "finals": [
     "Marfoirwort"
    ],
-   "line": 3277
+   "line": 3279
   },
   {
    "id": "openworld-hibernia-mollunero",
@@ -1028,7 +1028,7 @@
    "finals": [
     "Mollunero"
    ],
-   "line": 3279
+   "line": 3281
   }
  ],
  "neutralObjectives": {
@@ -8468,7 +8468,7 @@
     ],
     "clearFirstRadius": 2300,
     "since": "1.2",
-    "summary": "Raid plan (1.2 Legion, tests only; part of the Darkness Falls raid AI since 1.2, tests only). His room first: the route kills the Chamberlain (level 79, 792 from his spawn), Inquisitor Famuel and Earl Amagin (about 2,150-2,200 off, in the corridor) before it pulls him (period: clear the room, then pull before a respawn; PC log e3b8238: the Chamberlain joined Midgard's kill and killed two raiders, and he and Famuel joined Hibernia's second try). Main tank: the raid's tanks taunt him back onto a tank and a tank under 35% hands him to a fresh one; his tank walks him back onto his lair when he is drawn more than 1,200 off his spawn. Tank healers: the six raid healers nearest his target heal it first under 85%. Ranged line: casters, archers and healers 1,200 from him on the raid's side. Graspering souls (one per four raiders within 2,000 at each 5% step, at most 16 a step): casters and archers kill them while melee stay on Legion; a wave of more than four takes one melee party per four souls more, never the tank's party. Close range: he takes no damage from attackers more than 1,400 from him, so a raider farther out steps in to 1,100. Kill heals (2.5% per raider he kills): healers near him heal anyone under half first, and a raider under 35% who is not his target steps out to 1,700 until healed. Bubbles: no bot casts a bladeturn within 2,500 of him while he fights (he ends his target's and blasts after five). His throw: 8-16 raiders below his top five go to Behemoth's hall every 40-65 s, bots too; a bot walks across the hall to the zone point and is recalled only when it can't. Behemoth is never fought."
+    "summary": "Raid plan (1.2 Legion, tests only; part of the Darkness Falls raid AI since 1.2, tests only). His room first: the route kills the Chamberlain (level 79, 792 from his spawn), Inquisitor Famuel and Earl Amagin (about 2,150-2,200 off, in the corridor) before it pulls him (period: clear the room, then pull before a respawn; PC log e3b8238: the Chamberlain joined Midgard's kill and killed two raiders, and he and Famuel joined Hibernia's second try). The Chamberlain stands inside his aggro (850), so the raid fights him at Legion's raid side, 1,401 off Legion: casters and archers there bring him out, melee and pets wait there until he stands 1,200 from Legion, and no raider on him goes within 1,000 of Legion (#851; rc.3 PC log 1226c04e: both of Hibernia's Legion pulls came from the Chamberlain engage). Main tank: the raid's tanks taunt him back onto a tank and a tank under 35% hands him to a fresh one; his tank walks him back onto his lair when he is drawn more than 1,200 off his spawn. Tank healers: the six raid healers nearest his target heal it first under 85%. Ranged line: casters, archers and healers 1,200 from him on the raid's side. Graspering souls (one per four raiders within 2,000 at each 5% step, at most 16 a step): casters and archers kill them while melee stay on Legion; a wave of more than four takes one melee party per four souls more, never the tank's party. Close range: he takes no damage from attackers more than 1,400 from him, so a raider farther out steps in to 1,100. Kill heals (2.5% per raider he kills): healers near him heal anyone under half first, and a raider under 35% who is not his target steps out to 1,700 until healed. Bubbles: no bot casts a bladeturn within 2,500 of him while he fights (he ends his target's and blasts after five). His throw: 8-16 raiders below his top five go to Behemoth's hall every 40-65 s, bots too; a bot walks across the hall to the zone point and is recalled only when it can't. Behemoth is never fought."
    },
    "verified": true
   },

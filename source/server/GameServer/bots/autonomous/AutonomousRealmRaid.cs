@@ -2064,7 +2064,9 @@ namespace DOL.GS
                 // While the raid holds, no post stands where the muster could not (RealmRaidDungeonRoute.PostDangers; owner's PC,
                 // build 453e01a, 2026-11-17: a post 546 from Icelord Agmundr's spawn pulled him onto a muster 907 from it).
                 IReadOnlyList<RealmRaidDungeonRoute.BossDanger> postDangers = raid.Started && route.Hold ? route.PostDangers() : null;
-                if (raid.Started && !TryBattlePost(raid, party, destination, region, out destination, postDangers))
+                // While the raid regroups, posts stay inside where a from-spawn attack rule lets the raid hurt the boss (#852, 87A).
+                IReadOnlyList<RealmRaidDungeonRoute.BossDanger> postBounds = raid.Started && route.Hold ? route.PostBounds() : null;
+                if (raid.Started && !TryBattlePost(raid, party, destination, region, out destination, postDangers, postBounds))
                 {
                     queued = true;
                     region = party.Anchor.HasValue ? party.AnchorRegion : route.Entrance.SourceRegion;
@@ -2075,7 +2077,7 @@ namespace DOL.GS
                     // Nor does it wait at an old post in a resting boss's aggro, nor outside because every post was in one: it stands
                     // at the hold point itself, which the muster guard keeps clear.
                     if (postDangers != null && (party.FailedPostByDanger ||
-                                                party.Anchor.HasValue && RealmRaidDungeonRoute.InBossDangerStrict(party.Anchor.Value, postDangers)))
+                                                party.Anchor.HasValue && RealmRaidDungeonRoute.PostRefused(party.Anchor.Value, postDangers, postBounds)))
                     {
                         region = route.Region;
                         destination = front;
@@ -2134,11 +2136,11 @@ namespace DOL.GS
             oldPostFromFront > (holding ? QueuedHoldApproachDistance : QueuedApproachDistance);
 
         private static bool TryBattlePost(Raid raid, Party party, Vector3 center, ushort region, out Vector3 point,
-            IReadOnlyList<RealmRaidDungeonRoute.BossDanger> dangers = null)
+            IReadOnlyList<RealmRaidDungeonRoute.BossDanger> dangers = null, IReadOnlyList<RealmRaidDungeonRoute.BossDanger> bounds = null)
         {
             if (party.Anchor.HasValue && party.AnchorRegion == region &&
                 Vector3.DistanceSquared(center, party.AnchorCenter) < 128 * 128 &&
-                (dangers == null || !RealmRaidDungeonRoute.InBossDangerStrict(party.Anchor.Value, dangers)))
+                !RealmRaidDungeonRoute.PostRefused(party.Anchor.Value, dangers, bounds))
             { point = party.Anchor.Value; return true; }
             // Run 4 (2026-10-14): around Prince Abdin no post was free, and every party re-ran the full post search
             // (about 300 path queries, 1-3 s) on every AI turn; 414 such turns averaged 1,026 ms.
@@ -2150,7 +2152,7 @@ namespace DOL.GS
             Vector3[] occupied = raid.Parties.Values.Where(p => p != party && p.Anchor.HasValue && p.AnchorRegion == region)
                 .Select(p => p.Anchor.Value).ToArray();
             if (!RealmRaidFormation.TryResolve(PathfindingProvider.Instance, zone, center, party.FormationSlot, occupied, out point,
-                    out bool dangerOnly, dangers))
+                    out bool dangerOnly, dangers, bounds))
             {
                 // A post was there but for the dangers (told by the same search): the party stands at the hold point itself
                 // (UpdateDestinationView).

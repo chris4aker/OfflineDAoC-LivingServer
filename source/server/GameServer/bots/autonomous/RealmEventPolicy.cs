@@ -88,6 +88,18 @@ namespace DOL.GS
             defenders * 2 < defenderCap && attackers - forceSize >= (Math.Max(attackers, marchedAttackers) + 1) / 2;
 
         /// <summary>
+        /// The same rule for a defending warband (#854): it leaves one defense of its realm for another that has begun and is
+        /// under half its cap, only while the defense it leaves keeps at least half of the larger of its defenders and its cap.
+        /// rc.3 PC log (build 1226c04e6f56): Dun Crauchon fell with 2 of 96 defenders while 89-121 Hibernians held Dun Bolg, and
+        /// Caer Berkstead with 0 of 87 while Midgard held Fensalir Faste with 111 against 52.
+        /// </summary>
+        public static bool DefenderBreaksOffToDefend(int homeDefenders, int homeCap, int sourceDefenders, int sourceCap, int forceSize) =>
+            BreaksOffToDefend(homeDefenders, homeCap, sourceDefenders, sourceCap, forceSize);
+
+        /// <summary>How full a defense is: its defenders over its cap (#854: a free defender answers the emptiest first). Pure.</summary>
+        public static double DefenseFill(int defenders, int cap) => defenders / (double)Math.Max(1, cap);
+
+        /// <summary>
         /// Whether a bot siege calls its keep's realm when the attacking army marches (scouts see it leave its border keep), not
         /// when it reaches the walls (1.1.3, AutonomousRvrEventLayer.CallDefendersAtMarch). A player's attack keeps its own
         /// immediate defense, and the losing realm's one retake keeps its rules; the legacy unscheduled sieges are unchanged.

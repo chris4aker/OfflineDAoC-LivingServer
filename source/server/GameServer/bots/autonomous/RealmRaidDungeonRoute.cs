@@ -1043,6 +1043,33 @@ namespace DOL.GS
         /// they fight it, the rest of the raid gathers at the muster and nobody else is sent in until enough are there.</summary>
         private bool _skirmishHeld;
 
+        /// <summary>The raiders who count toward the muster: alive, inside, at the muster point or at the target.</summary>
+        private GameLiving[] MusteredRaiders(GameLiving[] participants)
+        {
+            var point = new Point3D((int)_musterPoint.X, (int)_musterPoint.Y, (int)_musterPoint.Z);
+            return participants.Where(p => p.IsAlive && p.CurrentRegionID == _region &&
+                                           (p.IsWithinRadius(point, FinalMusterRadius) || p.IsWithinRadius(_target, TargetPresenceRadius))).ToArray();
+        }
+
+        /// <summary>
+        /// The early-pull answer to a boss that walked into the raid's regroup (pure; owner's decision 86A, 2026-11-30, #852): the
+        /// muster-quorum Commit (fewer than half the raid near, but a muster's worth inside) becomes the Hold skirmish until the
+        /// regroup's own quorum holds (RealmRaidTetherReach.RegroupOpensAttempt: <see cref="RegroupNeeded"/> mustered and the
+        /// <see cref="RegroupMinimumMilliseconds"/> rest over), as the pull from the muster waits for it. Half the living raid
+        /// near still commits (the 2026-11-16 rule, RealmRaidTetherReach.RegroupThreatened: a boss in a half-full regroup is
+        /// fought by all of it), and every other answer, and every answer outside a regroup, is unchanged. rc.3 (build
+        /// 1226c04e6f56): Aidon was re-pulled 110 s after the wipe, with 1 healer alive.
+        /// </summary>
+        public static EpicEncounterTactics.EarlyPull RegroupEarlyPull(bool regrouping, EpicEncounterTactics.EarlyPull choice, int near,
+            int inside, int livingRaid, int mustered, int regroupNeeded, bool rested) =>
+            regrouping && choice == EpicEncounterTactics.EarlyPull.Commit && near * 2 < Math.Max(livingRaid, inside) &&
+            !RealmRaidTetherReach.RegroupOpensAttempt(true, mustered, regroupNeeded, rested)
+                ? EpicEncounterTactics.EarlyPull.Hold
+                : choice;
+
+        // The held skirmish was opened from a regroup (RegroupEarlyPull): its muster-quorum commit waits for the regroup's quorum.
+        private bool _skirmishFromRegroup;
+
         private void HoldForSkirmish(long now)
         {
             Destination = _musterPoint; Hold = true;
@@ -1141,6 +1168,7 @@ namespace DOL.GS
         private void BeginAttempt(GameLiving[] raiders, long now)
         {
             _skirmishHeld = false;
+            _skirmishFromRegroup = false;
             if (_retryArmed)
             {
                 _retryArmed = false;
@@ -1178,6 +1206,7 @@ namespace DOL.GS
         {
             _musterEngaged = false;
             _skirmishHeld = false;
+            _skirmishFromRegroup = false;
             int engaged = _engaged.Count;
             int fallen = AttemptFallen(_engaged, _fellInAttempt, FallenNow);
             // #644: the attempt's id for the rows below (decision b: appended, the fields before it unchanged), and the
@@ -1912,6 +1941,8 @@ namespace DOL.GS
             // While the raid regroups, the survivors may still be fighting: arrivals wait at the muster point rather than
             // going in by twos and threes, and the whole regroup goes in together.
             _attemptParticipants = participants;
+            // #852: the regroup stands outside the boss's aggro + 300 (placed again once, when it starts inside).
+            PlaceRegroupMuster(participants);
             // A break-off in progress: the raid holds at the muster while the encounter leashes home.
             if (EpicEncounterTactics.BrokenOff(_target, now) != null)
             {
@@ -1975,6 +2006,20 @@ namespace DOL.GS
                     int musterNeeded = MusterNeededLeavingPinned(livingRaid, pinnedNow.Count, now - _musterSince);
                     var choice = EpicEncounterTactics.ChooseEarlyPull(fighting.Length, inside.Length, livingRaid, shakesOff, pulledBack,
                         musterNeeded);
+                    // #852 (86A): in a regroup, the muster-quorum commit waits for the regroup's own quorum and rest (the Hold
+                    // skirmish meanwhile); half the raid near still commits.
+                    bool fromRegroup = _regrouping || _skirmishHeld && _skirmishFromRegroup;
+                    long regroupFor = now - _regroupSince;
+                    int regroupNeeded = RegroupNeeded(participants.Length, regroupFor);
+                    int regroupMustered = fromRegroup ? MusteredRaiders(participants).Length : 0;
+                    bool regroupRested = regroupFor >= RegroupMinimumMilliseconds;
+                    var answered = choice;
+                    choice = RegroupEarlyPull(fromRegroup, choice, fighting.Length, inside.Length, livingRaid, regroupMustered,
+                        regroupNeeded, regroupRested);
+                    string regroupFields = fromRegroup
+                        ? $" regroup=True regroupNeeded={regroupNeeded} mustered={regroupMustered} rested={regroupRested} " +
+                          $"regroupS={regroupFor / 1000} regroupHeld={choice != answered}"
+                        : "";
                     if (_skirmishHeld)
                     {
                         _attemptLowestPercent = Math.Min(_attemptLowestPercent, _target.HealthPercent);
@@ -1989,13 +2034,14 @@ namespace DOL.GS
                         }
                         // Enough of the raid has gathered while it fought the few it caught: everyone goes in now.
                         _skirmishHeld = false;
+                        _skirmishFromRegroup = false;
                         Engage(inside);
                         _attemptRaidSize = Math.Max(_attemptRaidSize, livingRaid);
                         Destination = Front; Hold = false;
                         _nextTargetCall = 0;
                         log.Warn($"REALM_EXPEDITION_EARLY_PULL region={_region} target=\"{_target.Name}\" near={fighting.Length} " +
                                  $"inside={inside.Length} raid={livingRaid} needed={musterNeeded} decision=Commit health={_target.HealthPercent} " +
-                                 $"reason=\"the raid gathered while the few it caught held it; everyone goes in\"");
+                                 $"reason=\"the raid gathered while the few it caught held it; everyone goes in\"" + regroupFields);
                         _pulls.SawCombat();
                         return false;
                     }
@@ -2007,7 +2053,7 @@ namespace DOL.GS
                     string line = $"REALM_EXPEDITION_EARLY_PULL region={_region} target=\"{_target.Name}\" near={fighting.Length} " +
                                   $"inside={inside.Length} pinned={pinnedNow.Count} raid={livingRaid} needed={musterNeeded} resets={resets} tether={tether} " +
                                   $"musterFromSpawn={(int)musterFromSpawn} decision={choice} health={_target.HealthPercent} " +
-                                  $"muster={(int)_musterPoint.X},{(int)_musterPoint.Y},{(int)_musterPoint.Z}";
+                                  $"muster={(int)_musterPoint.X},{(int)_musterPoint.Y},{(int)_musterPoint.Z}" + regroupFields;
                     if (choice == EpicEncounterTactics.EarlyPull.Hold ||
                         EpicEncounterTactics.EarlyPullWorthLogging(choice, isFinal, EpicEncounterTactics.LeashOf(_target) != null, since))
                     {
@@ -2035,6 +2081,7 @@ namespace DOL.GS
                         // are not fed in by twos and threes, they gather at the muster.
                         BeginAttempt(fighting, now);
                         _skirmishHeld = true;
+                        _skirmishFromRegroup = fromRegroup;
                         HoldForSkirmish(now);
                         return true;
                     }
@@ -2079,9 +2126,7 @@ namespace DOL.GS
             int living = participants.Count(p => p.IsAlive);
             long regroupMilliseconds = now - _regroupSince;
             int needed = _regrouping ? RegroupNeeded(participants.Length, regroupMilliseconds) : FinalMusterNeeded(living, now - _musterSince);
-            var point = new Point3D((int)_musterPoint.X, (int)_musterPoint.Y, (int)_musterPoint.Z);
-            GameLiving[] musteredRaiders = participants.Where(p => p.IsAlive && p.CurrentRegionID == _region &&
-                                                   (p.IsWithinRadius(point, FinalMusterRadius) || p.IsWithinRadius(_target, TargetPresenceRadius))).ToArray();
+            GameLiving[] musteredRaiders = MusteredRaiders(participants);
             int mustered = musteredRaiders.Length;
             // Raiders waiting at the way in for their return wave are on their way: the muster is not unreachable.
             if (mustered > 0 || ReturnGathering) _musterEmptySince = 0;
@@ -2326,8 +2371,12 @@ namespace DOL.GS
             Vector3 boss = MusterReference(_target);
             _musterReference = boss;
             // Inside the reach every boss of the fight can be hurt in (RealmRaidTetherReach): 1,400 off, closer for a short tether.
-            _musterReaches = FightReaches();
-            float standOff = _musterStandOff = RealmRaidTetherReach.MusterStandOff(FinalMusterStandOff, AggroOf(_target), ReachOf(_target));
+            // While the raid regroups after a lost attempt, outside the boss's aggro + 300 where its damage reach allows
+            // (RealmRaidTetherReach.RegroupReach, #852); every other muster as before.
+            bool regroup = _musterForRegroup = _regrouping;
+            _musterReaches = FightReaches(regroup);
+            float standOff = _musterStandOff = RealmRaidTetherReach.MusterStandOff(FinalMusterStandOff, AggroOf(_target),
+                regroup ? RegroupReachOf(_target) : ReachOf(_target));
             GameLiving[] inside = participants.Where(p => p.IsAlive && p.CurrentRegionID == _region).ToArray();
             Zone zone = WorldMgr.GetRegion(_region)?.GetZone((int)Front.X, (int)Front.Y);
             Vector3? body = TryRegroupFront(inside, out Vector3 main) ? main : null;
@@ -2449,7 +2498,49 @@ namespace DOL.GS
         public IReadOnlyList<BossDanger> PostDangers()
         {
             if (!Hold || _target == null) return [];
-            return _postDangers ??= UntargetedBossDangers();
+            return _postDangers ??= _regrouping ? [.. UntargetedBossDangers(), .. RegroupPostDangers()] : UntargetedBossDangers();
+        }
+
+        /// <summary>
+        /// #852 (87A): while the raid regroups, the areas every party's post stays inside: for a boss of the fight hurt only from
+        /// within a radius of its spawn (EpicEncounterTactics.AttackRules, Conservator 800), that radius less the margin
+        /// (RealmRaidTetherReach.AttackReach), at its spawn. Empty otherwise. A party with no post inside stands at the regroup
+        /// point (AutonomousRealmRaid.UpdateDestinationView).
+        /// </summary>
+        public IReadOnlyList<BossDanger> PostBounds()
+        {
+            if (!Hold || _target == null || !_regrouping) return [];
+            return _postBounds ??= FightPartners().Prepend(_target)
+                .Where(n => n != null && RealmRaidTetherReach.AttackReach(EpicEncounterTactics.AttackRadiusFromSpawn(n.GetType().Name)) > 0)
+                .Select(n => new BossDanger(n.Name, new(n.SpawnPoint.X, n.SpawnPoint.Y, n.SpawnPoint.Z),
+                    RealmRaidTetherReach.AttackReach(EpicEncounterTactics.AttackRadiusFromSpawn(n.GetType().Name))))
+                .ToList();
+        }
+
+        private IReadOnlyList<BossDanger> _postBounds;
+
+        /// <summary>A post at <paramref name="point"/> is refused (pure): inside a danger (<see cref="InBossDangerStrict"/>) or
+        /// outside one of <paramref name="bounds"/> (<see cref="PostBounds"/>).</summary>
+        public static bool PostRefused(Vector3 point, IReadOnlyList<BossDanger> dangers, IReadOnlyList<BossDanger> bounds) =>
+            dangers != null && InBossDangerStrict(point, dangers) ||
+            bounds != null && bounds.Any(b => Vector3.DistanceSquared(point, b.At) > b.Radius * b.Radius);
+
+        /// <summary>
+        /// #852: while the raid regroups, no party's post stands closer to a boss of the fight (the target, its fight partners and
+        /// its live required adds, each at its spawn) than the regroup point does, inside its aggro + 300
+        /// (RealmRaidTetherReach.RegroupPostClearance). A party with no clear post stands at the regroup point itself.
+        /// </summary>
+        private List<BossDanger> RegroupPostDangers()
+        {
+            var dangers = new List<BossDanger>();
+            foreach (GameNPC npc in FightPartners().Prepend(_target).Concat(EpicEncounterTactics.LiveRequiredAdds(_target, _live)))
+            {
+                if (npc == null || !npc.IsAlive || AggroOf(npc) <= 0) continue;
+                Vector3 home = npc == _target ? MusterReference(npc) : new(npc.SpawnPoint.X, npc.SpawnPoint.Y, npc.SpawnPoint.Z);
+                float radius = RealmRaidTetherReach.RegroupPostClearance(Vector3.Distance(_musterPoint, home), AggroOf(npc));
+                if (radius > FloorSnapTolerance) dangers.Add(new(npc.Name, home, radius));
+            }
+            return dangers;
         }
 
         /// <summary>A living NPC of the dungeon as the stranded-regroup guard sees it (<see cref="RestingDangersOf"/>).</summary>
@@ -2731,6 +2822,36 @@ namespace DOL.GS
         private static int ReachOf(GameNPC npc) => npc == null ? 0 :
             RealmRaidTetherReach.MusterReach(TetherOf(npc), EpicEncounterTactics.For(npc)?.FightAtHomeRadius ?? 0, AggroOf(npc));
 
+        /// <summary>As <see cref="ReachOf"/> for a regroup after a lost attempt (RealmRaidTetherReach.RegroupReach, #852).</summary>
+        private static int RegroupReachOf(GameNPC npc) => npc == null ? 0 :
+            RealmRaidTetherReach.RegroupReach(TetherOf(npc), EpicEncounterTactics.For(npc)?.FightAtHomeRadius ?? 0, AggroOf(npc),
+                EpicEncounterTactics.AttackRadiusFromSpawn(npc.GetType().Name));
+
+        // The muster was placed for a regroup (RealmRaidTetherReach.RegroupReach): it is not placed again when one starts.
+        private bool _musterForRegroup;
+
+        /// <summary>
+        /// #852: once a regroup starts, a muster placed before it that stands inside the target's aggro + 300 while the regroup's
+        /// reach clears more of it (RealmRaidTetherReach.RegroupMovesMuster) is placed again for the regroup. Asked once a
+        /// regroup; every muster the regroup would place the same is left where it is.
+        /// </summary>
+        private void PlaceRegroupMuster(GameLiving[] participants)
+        {
+            if (!_regrouping || _musterForRegroup || _target == null) return;
+            _musterForRegroup = true;
+            Vector3 boss = MusterReference(_target);
+            int aggro = AggroOf(_target);
+            float regroupStandOff = RealmRaidTetherReach.MusterStandOff(FinalMusterStandOff, aggro, RegroupReachOf(_target));
+            float from = Vector3.Distance(_musterPoint, boss);
+            if (!RealmRaidTetherReach.RegroupMovesMuster(from, aggro, regroupStandOff)) return;
+            Vector3 old = _musterPoint;
+            _musterPoint = GuardedMuster(participants);
+            log.Info($"REALM_EXPEDITION_MUSTER_MOVED region={_region} target=\"{_target.Name}\" " +
+                     $"from={(int)old.X},{(int)old.Y},{(int)old.Z} to={(int)_musterPoint.X},{(int)_musterPoint.Y},{(int)_musterPoint.Z} " +
+                     $"reason=\"the raid regroups outside its aggro + {(int)RealmRaidTetherReach.AggroMargin}: the muster stood {(int)from} " +
+                     $"from it (aggro {aggro}), now {(int)Vector3.Distance(_musterPoint, boss)}\"");
+        }
+
         private static int AggroOf(GameNPC npc) => npc?.Brain is DOL.AI.Brain.StandardMobBrain brain ? brain.AggroRange : 0;
 
         /// <summary>The living bosses fought together with the target (the catalog's "after": King Tuscar with Queen Kula).</summary>
@@ -2746,11 +2867,11 @@ namespace DOL.GS
         }
 
         /// <summary>The target and its fight partners, each with its spawn and reach (none without a limit).</summary>
-        private List<RealmRaidTetherReach.BossReach> FightReaches()
+        private List<RealmRaidTetherReach.BossReach> FightReaches(bool regroup = false)
         {
             var reaches = new List<RealmRaidTetherReach.BossReach>();
             foreach (GameNPC npc in FightPartners().Prepend(_target))
-                if (npc != null && ReachOf(npc) is int reach && reach > 0)
+                if (npc != null && (regroup ? RegroupReachOf(npc) : ReachOf(npc)) is int reach && reach > 0)
                     reaches.Add(new(npc.Name, new(npc.SpawnPoint.X, npc.SpawnPoint.Y, npc.SpawnPoint.Z), reach));
             return reaches;
         }
@@ -3653,6 +3774,7 @@ namespace DOL.GS
             _live = live;
             // The guards' dangers are worked out again this turn, when asked (PostDangers, RestingDangers).
             _postDangers = _restingDangers = null;
+            _postBounds = null;
             EpicFightLedger.Watch(_region, now);
             // Raiders step out of a ground hazard and no battle post goes in one (EpicEncounterTactics.ObserveHazards).
             EpicEncounterTactics.ObserveHazards(live);
