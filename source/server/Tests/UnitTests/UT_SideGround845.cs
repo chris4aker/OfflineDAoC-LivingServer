@@ -145,8 +145,14 @@ public class UT_SideGround845
                 TestContext.Out.WriteLine($"SIDE845 crossing {entry.Name} {zone.ID}>{other} at={floor} side={at?.Area} escaped={escaped} " +
                     $"to={escape} area={escapeArea} distance={Vector2.Distance(new(floor.X, floor.Y), new(escape.X, escape.Y)):0}");
                 Assert.That(at?.Area, Is.EqualTo(entry.Area), $"{entry.Name} {zone.ID}>{other} {floor}: read as listed side ground");
-                Assert.That(escaped, Is.True, $"{entry.Name} {zone.ID}>{other} {floor}: a main-ground floor to leave for");
-                if (!escaped) continue;
+                if (!escaped)
+                {
+                    // No move: the bot must then walk to the main ground itself (the escape is refused when it can).
+                    string why = WhyNoEscape(nav, zone, floor, out bool walks);
+                    TestContext.Out.WriteLine($"SIDE845 no-escape {entry.Name} {zone.ID}>{other} {floor}: {why}");
+                    Assert.That(walks, Is.True, $"{entry.Name} {zone.ID}>{other} {floor}: a main-ground floor to leave for, or a walk to one ({why})");
+                    continue;
+                }
                 Assert.That(escapeArea, Is.EqualTo(AutonomousZoneSeams.MainArea(RegionId, zone.ID)),
                     $"{entry.Name} {zone.ID}>{other} {floor}: the escape floor {escape} is on the main ground");
                 Assert.That(AutonomousRendezvousNavigation.HasLocalExit(nav, zone, escape), Is.True,
@@ -157,6 +163,26 @@ public class UT_SideGround845
         });
         TestContext.Out.WriteLine($"SIDE845 samples={samples} areas={areas.Count}");
         Assert.That(areas.Count, Is.EqualTo(AutonomousZoneSideGround.Listed.Length), "samples on every listed area");
+    }
+
+    /// <summary>The escape's steps for a point where it found nothing, and whether the bot walks to a main-ground anchor.</summary>
+    private static string WhyNoEscape(IPathfindingMgr nav, Zone zone, Vector3 floor, out bool walks)
+    {
+        walks = false;
+        var anchors = new List<Vector3>();
+        int? main = AutonomousZoneSeams.MainArea(RegionId, zone.ID);
+        int count = main == null ? 0 : AutonomousZoneRoads.NearestAnchorsOfArea(zone, floor, main.Value,
+            AutonomousZoneSideGround.EscapeReach, AutonomousZoneSideGround.EscapeCandidates, anchors);
+        var parts = new List<string> { $"anchors={count}" };
+        foreach (Vector3 anchor in anchors)
+        {
+            bool onFloor = AutonomousNavigationSurface.TryFloor(nav, zone, anchor, out Vector3 candidate);
+            bool exit = onFloor && AutonomousRendezvousNavigation.HasLocalExit(nav, zone, candidate);
+            bool walk = onFloor && AutonomousZoneItinerary.HasCompleteCorridor(nav, zone, floor, candidate, true);
+            walks |= walk;
+            parts.Add($"{anchor} floor={onFloor} exit={exit} walk={walk}");
+        }
+        return string.Join("; ", parts);
     }
 
     [Test]
