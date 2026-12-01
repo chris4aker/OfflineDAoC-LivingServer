@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using DOL.AI.Brain;
 using DOL.Events;
 using DOL.GS.Spells;
@@ -139,6 +140,8 @@ namespace DOL.GS.Tests.Rehearsal
         public void Observe()
         {
             long now = _world.Now;
+            // TEMPORARY (#605 diagnosis): where the seeded streams stand each tick, read without drawing
+            _trace.Add($"{now} rng util={Fold(UtilSeeded.GetValue(null), 0)} bot={Fold(BotRandom.Current, 0)}");
             if (now >= _nextPositionSample)
             {
                 _nextPositionSample = now + 1_000;
@@ -211,6 +214,40 @@ namespace DOL.GS.Tests.Rehearsal
                 if (!string.Equals(first[i], again[i], StringComparison.Ordinal))
                     return $"trace line {i}: first [{first[i]}] again [{again[i]}] (lines {first.Count} and {again.Count})";
             return first.Count == again.Count ? null : $"trace lengths {first.Count} and {again.Count}, the same for {count} lines";
+        }
+
+        private static readonly FieldInfo UtilSeeded = typeof(Util).GetField("_seeded", BindingFlags.Static | BindingFlags.NonPublic);
+
+        /// <summary>TEMPORARY (#605 diagnosis): a number for a generator's state, from its fields, without drawing from it.</summary>
+        private static long Fold(object value, int depth)
+        {
+            unchecked
+            {
+                if (value == null || depth > 4)
+                    return 17;
+                switch (value)
+                {
+                    case int i: return i;
+                    case long l: return l;
+                    case uint u: return u;
+                    case ulong ul: return (long)ul;
+                    case bool b: return b ? 1 : 0;
+                    case Array array:
+                    {
+                        long h = 3;
+                        foreach (object item in array)
+                            h = h * 31 + Fold(item, depth + 1);
+                        return h;
+                    }
+                }
+                Type type = value.GetType();
+                if (type.IsPrimitive || type.IsEnum || value is string)
+                    return value.GetHashCode();
+                long hash = 7;
+                foreach (FieldInfo field in type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+                    hash = hash * 31 + Fold(field.GetValue(value), depth + 1);
+                return hash;
+            }
         }
 
         public void Dispose()
