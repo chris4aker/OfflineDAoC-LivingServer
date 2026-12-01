@@ -139,8 +139,9 @@ namespace DOL.GS
                 if (StandingSpreadSpot(at, new(boss.X, boss.Y, boss.Z), anchorAt, st.SpreadRadius, healer || CanShootFlyers(bot),
                         Holds(bot, boss), bot == anchor) is not Vector3 spot)
                     continue;
-                NoteSpreadSent(bot, boss, now);
+                // A raider mid-cast finishes the cast first; it counts as sent out (sentOut=) once it really moves.
                 if (bot.IsCasting) return false;
+                NoteSpreadSent(bot, boss, now);
                 if (bot.FollowTarget != null && bot.FollowTarget != anchor) bot.StopFollowing();
                 var point = new Point3D((int)spot.X, (int)spot.Y, (int)spot.Z);
                 if (!bot.IsMovingOnPath || !bot.IsWithinRadius(point, StandArrivalRadius))

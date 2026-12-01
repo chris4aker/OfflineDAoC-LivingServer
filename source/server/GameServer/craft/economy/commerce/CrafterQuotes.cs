@@ -15,8 +15,6 @@ namespace DOL.GS.CraftingEconomy
     /// a gamebot buyer pays; a regular customer pays less fee, a guildmate none) and how long it takes (its next craft
     /// break plus the work). Nothing here is invented: a crafter that cannot make it says so.
     /// </summary>
-    /// <remarks>Written for this project (no fork had player commerce; the per-pair discount is an idea from mod-playerbots,
-    /// no code taken).</remarks>
     public static class CrafterQuotes
     {
         /// <summary>A request as read: the item words left after the commerce words, and what the words pin down.</summary>

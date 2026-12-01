@@ -48,7 +48,7 @@ straight into your old account.
 |---|---|
 | The old folder has no `account.txt` | Your old account is kept under the same name with a **new password**, and the new `account.txt` is written for you. |
 | The old save never had a player account (bots only) | The bots move over, and the new folder keeps its own fresh account. |
-| You're importing into a game without the custom class from a save with a **Sluaghbinder character** | The import stops and nothing changes. Only a game of the older Sluaghbinder edition can take that character. |
+| You're importing into a game without the custom class from a save with a **Sluaghbinder character** | The import stops and nothing changes. Only a game of the older Sluaghbinder edition can take that character, with or without the new client (a new-client install set up with the Sluaghbinder carries the class too). |
 | You're importing into a game without the custom class from a save with Sluaghbinder **bots** | The tool asks first. If you agree, every other bot comes across and the Sluaghbinder bots (with the items they carry) stay in the old folder. |
 | A character had an unfinished **0.33 bounty** | It becomes a normal bounty with the new kill count when that character logs in, and the kills so far are kept. The Bounty Master also offers **[update bounty]** once, free, to swap it for a new bounty at any difficulty. |
 | The old save has something the new game doesn't use | It's listed in the import report instead of being dropped silently. |

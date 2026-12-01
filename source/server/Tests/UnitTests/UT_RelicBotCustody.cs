@@ -515,4 +515,24 @@ public sealed class UT_RelicBotCustody
         Assert.That(relic.RelicPadTakesOver(HomePadOf(eRealm.Albion), false), Is.True, "The player caps it at the home shrine.");
         Assert.That(player.Inventory.AllItems, Does.Not.Contain(ItemOf(relic)));
     }
+
+    [Test]
+    public void HandoverRefusalRows_OnePerPlayerPerFiveSeconds_AndNoSecondLine()
+    {
+        // #862 review: an enemy clicking a carrier over and over writes one row per player per 5 s, not one per click.
+        Assert.Multiple(() =>
+        {
+            Assert.That(RelicCourtesy.RefusalLogDue("Clicker", 10_000), Is.True);
+            Assert.That(RelicCourtesy.RefusalLogDue("Clicker", 10_500), Is.False);
+            Assert.That(RelicCourtesy.RefusalLogDue("Other", 10_500), Is.True, "per player");
+            Assert.That(RelicCourtesy.RefusalLogDue("Clicker", 10_000 + RelicCourtesy.RefusalLogMilliseconds - 1), Is.False);
+            Assert.That(RelicCourtesy.RefusalLogDue("Clicker", 10_000 + RelicCourtesy.RefusalLogMilliseconds), Is.True);
+            // A pickup that refused inside the handover already told the player: the handover's own text is not added.
+            Assert.That(RelicCourtesy.PickupToldThePlayer("backpack-full"), Is.True);
+            Assert.That(RelicCourtesy.PickupToldThePlayer("carrying-another"), Is.True);
+            Assert.That(RelicCourtesy.PickupToldThePlayer("not-in-world"), Is.False, "the pickup says nothing for this one");
+            Assert.That(RelicCourtesy.PickupToldThePlayer("error"), Is.False);
+            Assert.That(RelicCourtesy.PickupToldThePlayer("other-realm"), Is.False, "the handover's own check");
+        });
+    }
 }

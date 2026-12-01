@@ -127,8 +127,10 @@ need {need} for {camp}, chain pulling all night
 @needs recruiting,in_group
 @who Daredevil
 {camp}, lf {need}, we pull big
+@needs recruiting,in_group,long_session
 @who NoLifer
 lf {need} at {camp}, long session, pst
+@needs recruiting,in_group
 @who Explorer
 lf {need} for {camp}, then maybe somewhere new
 @who Crafter
