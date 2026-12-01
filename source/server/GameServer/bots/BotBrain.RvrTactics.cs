@@ -90,7 +90,8 @@ namespace DOL.AI.Brain
         private long _rvrLastInterruptLogAt = long.MinValue / 2;
         private GameLiving _rvrCcSubject;
         private int _rvrCcCasts;
-        private long _rvrLastCcLogAt = long.MinValue / 2;
+        /// <summary>#861: the clock of the rate-limited recast rows only; assign, open and opener rows are always written.</summary>
+        private long _rvrLastCcRecastLogAt = long.MinValue / 2;
 
         /// <summary>An enemy player, bot or pet of theirs (the kind of target the plan is about).</summary>
         private bool RvrPvpEnemy(GameLiving living) =>
@@ -253,14 +254,16 @@ namespace DOL.AI.Brain
                 return true;
             if (!Properties.RVR_BOT_CC_PLAN || plan.CalledTarget == null && plan.CrowdControl.IsEmpty)
                 return null;
-            GameLiving subject = RvrFightPlan.SubjectFor(plan.CrowdControl, Body);
+            RvrAssignment? job = RvrFightPlan.JobFor(plan.CrowdControl, Body);
+            GameLiving subject = job?.Subject;
             RvrSkillTier tier = RvrTier(plan);
             if (!ReferenceEquals(subject, _rvrCcSubject))
             {
                 _rvrCcSubject = subject;
                 _rvrCcCasts = 0;
+                // #861: the kind the planner gave this job (it was always logged as None)
                 if (subject != null)
-                    LogRvrCrowdControl(subject, RvrControlKind.None, "assign", plan.CalledTarget, tier, now);
+                    LogRvrCrowdControl(subject, job.Value.Kind, "assign", plan.CalledTarget, tier, now);
             }
             if (subject == null)
                 return false;
@@ -402,11 +405,13 @@ namespace DOL.AI.Brain
         private void LogRvrCrowdControl(GameLiving subject, RvrControlKind kind, string action, GameLiving killTarget,
             RvrSkillTier tier, long now)
         {
-            if (action is "assign" or "open" or "opener")
-                RvrFights.CrowdControl(Body);   // #505: the fight's first crowd control (logging only)
-            if (!log.IsInfoEnabled || action is not ("assign" or "opener") && now - _rvrLastCcLogAt < 3_000)
+            // #505: the fight's first crowd control (logging only); #861: a cast, not an assignment
+            if (RvrCrowdControlPlan.StampsFirstCrowdControl(action))
+                RvrFights.CrowdControl(Body);
+            if (!log.IsInfoEnabled || !RvrCrowdControlPlan.LogsCrowdControlRow(action, now, _rvrLastCcRecastLogAt))
                 return;
-            _rvrLastCcLogAt = now;
+            if (action == "recast")
+                _rvrLastCcRecastLogAt = now;
             log.Info($"RVR_CC_ASSIGN group={RvrGroupLogId()} member=\"{Body.Name}\" subject=\"{subject.Name}\" " +
                      $"subjectClass={(subject as GameBot)?.CharacterClass?.Name ?? (subject as GamePlayer)?.CharacterClass?.Name ?? "pet"} " +
                      $"kind={kind} action={action} killTarget=\"{killTarget?.Name}\" tier={tier} fight={RvrFights.IdOf(Body)}");

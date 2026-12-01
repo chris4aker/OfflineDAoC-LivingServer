@@ -178,7 +178,7 @@ public sealed class RvrFightLedger
         return id;
     }
 
-    /// <summary>A crowd-control job or cast in <paramref name="group"/>'s fight (the fight's first CC).</summary>
+    /// <summary>A crowd-control cast in <paramref name="group"/>'s fight (the fight's first CC; #861: casts only, not assignments).</summary>
     public void CrowdControl(string group, long now)
     {
         if (group == null)

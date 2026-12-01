@@ -39,6 +39,11 @@ public readonly record struct RvrMemberFacts
     public bool AoeMez { get; init; }
     public bool CanRoot { get; init; }
     public bool CanStun { get; init; }
+    /// <summary>
+    /// #861: how far its longest mez, stun or root reaches (effective range; a self-centred area spell its radius).
+    /// 0: unknown, any distance (the planner then ignores reach).
+    /// </summary>
+    public int ControlRange { get; init; }
     /// <summary>A dedicated archer with a bow.</summary>
     public bool Ranged { get; init; }
     /// <summary>An instant harmful spell that is not crowd control.</summary>
@@ -274,44 +279,70 @@ public static class RvrFieldReader
         return false;
     }
 
+    /// <summary>What one member can do in a fight (crowd control and interrupt tools), from its sorted spell lists. Pure.</summary>
+    public readonly record struct ControlToolset(bool CanMez, bool AoeMez, bool CanRoot, bool CanStun, bool InstantSpell,
+        bool FastSpell, int ControlRange, int MezDuration, int StunDuration);
+
+    /// <summary>
+    /// #861: a member's control tools from GameBot.SortSpells' lists, the same lists TryPlannedCrowdControl casts from
+    /// (mez and root from the crowd-control list, stun from the harmful lists), spells above <paramref name="level"/>
+    /// left out. <paramref name="rangeOf"/> gives a spell's effective range for this caster; a self-centred or
+    /// range-less spell reaches its radius. Pure apart from <paramref name="rangeOf"/>.
+    /// </summary>
+    public static ControlToolset ControlTools(IReadOnlyList<Spell> control, IReadOnlyList<Spell> instantHarmful,
+        IReadOnlyList<Spell> harmful, int level, Func<Spell, int> rangeOf)
+    {
+        bool canMez = false, aoeMez = false, canRoot = false, canStun = false, instant = false, fast = false;
+        int range = 0, mezDuration = 0, stunDuration = 0;
+        int Reach(Spell spell) => spell.Target == eSpellTarget.SELF || spell.Range <= 0
+            ? spell.Radius
+            : rangeOf?.Invoke(spell) ?? spell.Range;
+        for (int i = 0; control != null && i < control.Count; i++)
+        {
+            Spell spell = control[i];
+            if (spell == null || spell.Level > level)
+                continue;
+            if (spell.SpellType == eSpellType.Mesmerize)
+            {
+                canMez = true;
+                aoeMez |= spell.Radius > 0;
+                mezDuration = Math.Max(mezDuration, spell.Duration);
+            }
+            else
+                canRoot = true;
+            range = Math.Max(range, Reach(spell));
+        }
+        foreach (IReadOnlyList<Spell> list in new[] { instantHarmful, harmful })
+            for (int i = 0; list != null && i < list.Count; i++)
+            {
+                Spell spell = list[i];
+                if (spell == null || spell.Level > level)
+                    continue;
+                if (spell.SpellType == eSpellType.Stun)
+                {
+                    canStun = true;
+                    stunDuration = Math.Max(stunDuration, spell.Duration);
+                    range = Math.Max(range, Reach(spell));
+                }
+                else if (spell.IsInstantCast)
+                    instant = true;
+                else if (spell.CastTime <= RvrInterruptPlan.FastCastMilliseconds)
+                    fast = true;
+            }
+        return new ControlToolset(canMez, aoeMez, canRoot, canStun, instant, fast, range, mezDuration, stunDuration);
+    }
+
     private static RvrMemberFacts ReadMember(GameLiving living, ref int mezDuration, ref int stunDuration)
     {
         if (living is not GameBot bot)
             return new RvrMemberFacts { Boldness = 0.5 };
-        bool canMez = false, aoeMez = false, canRoot = false, canStun = false, instant = false, fast = false;
+        ControlToolset tools = default;
         try
         {
-            List<Spell> control = bot.CrowdControlSpells;
-            for (int i = 0; control != null && i < control.Count; i++)
-            {
-                Spell spell = control[i];
-                if (spell == null || spell.Level > bot.Level)
-                    continue;
-                if (spell.SpellType == eSpellType.Mesmerize)
-                {
-                    canMez = true;
-                    aoeMez |= spell.Radius > 0;
-                    mezDuration = Math.Max(mezDuration, spell.Duration);
-                }
-                else
-                    canRoot = true;
-            }
-            foreach (List<Spell> list in new[] { bot.InstantHarmfulSpells, bot.HarmfulSpells })
-                for (int i = 0; list != null && i < list.Count; i++)
-                {
-                    Spell spell = list[i];
-                    if (spell == null || spell.Level > bot.Level)
-                        continue;
-                    if (spell.SpellType == eSpellType.Stun)
-                    {
-                        canStun = true;
-                        stunDuration = Math.Max(stunDuration, spell.Duration);
-                    }
-                    else if (spell.IsInstantCast)
-                        instant = true;
-                    else if (spell.CastTime <= RvrInterruptPlan.FastCastMilliseconds)
-                        fast = true;
-                }
+            tools = ControlTools(bot.CrowdControlSpells, bot.InstantHarmfulSpells, bot.HarmfulSpells, bot.Level,
+                spell => spell.CalculateEffectiveRange(bot));
+            mezDuration = Math.Max(mezDuration, tools.MezDuration);
+            stunDuration = Math.Max(stunDuration, tools.StunDuration);
         }
         catch (ArgumentOutOfRangeException)
         {
@@ -325,13 +356,14 @@ public static class RvrFieldReader
         return new RvrMemberFacts
         {
             IsLeader = bot.Group == null || ReferenceEquals(bot.Group.LivingLeader, bot),
-            CanMez = canMez,
-            AoeMez = aoeMez,
-            CanRoot = canRoot,
-            CanStun = canStun,
+            CanMez = tools.CanMez,
+            AoeMez = tools.AoeMez,
+            CanRoot = tools.CanRoot,
+            CanStun = tools.CanStun,
+            ControlRange = tools.ControlRange,
             Ranged = BotRangedCombat.IsDedicatedArcher(characterClass) && bot.Inventory?.GetItem(eInventorySlot.DistanceWeapon) != null,
-            InstantSpell = instant,
-            FastSpell = fast,
+            InstantSpell = tools.InstantSpell,
+            FastSpell = tools.FastSpell,
             HasPet = bot.ControlledBrain?.Body is GameNPC { IsAlive: true },
             SupportOnly = BotPartyRoles.IsSupport(bot),
             Boldness = AutonomousRvrPerception.Boldness(personality),
