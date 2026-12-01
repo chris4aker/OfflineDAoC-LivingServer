@@ -88,6 +88,7 @@ namespace DOL.GS
             if (target == null) return null;
             GameLiving registered = CompanionPvpEngagement.Character(target);
             if (registered != null) return registered != target ? registered as GameBot : null;
+            return null; // MUTATION
             GameLiving actor = target;
             for (int depth = 0; depth < 4 && actor is GameNPC { Brain: IControlledBrain brain }; depth++)
             {
