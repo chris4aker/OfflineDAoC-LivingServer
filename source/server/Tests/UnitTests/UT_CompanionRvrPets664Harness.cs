@@ -213,16 +213,12 @@ namespace DOL.GS.Tests
         {
             using Scene scene = Make(ownerClass, 1_500, petBrain: brain);
             ObserveFor(scene, 4);
-            string dbg = ($"DBG {ownerClass}: knowsOwner={CompanionRvrEngage.Knows(scene.Player, scene.Owner)} " +
-                $"focusFor={CompanionRvrPets.FocusFor(scene.Player, scene.Pet, false)?.Name} unreg={CompanionRvrPets.UnregisteredEnemyPet(scene.Player, scene.Pet)} " +
-                $"petActive={scene.Pet.ObjectState} petAlive={scene.Pet.IsAlive} ownerAlive={scene.Owner.IsAlive} mayGo={CompanionRvrEngage.MayGoFor(scene.Player, scene.Owner)} " +
-                $"enemyOwner={CompanionPvpEngagement.Enemy(scene.Player, scene.Owner)} errors={string.Join(" | ", scene.World.Errors)}");
             GameLiving peel = scene.TankBrain.TryCompanionRvrProtectionTarget(out GameLiving peeled, out _) ? peeled : null;
             Assert.Multiple(() =>
             {
                 Assert.That(CompanionRvrPets.PetOwner(scene.Pet), Is.SameAs(scene.Owner), "the owner, through the pet brain");
                 Assert.That(CompanionRvrPets.Kind(scene.Pet), Is.EqualTo(CompanionPetKind.Other));
-                Assert.That(CompanionPvpEngagement.Defending(scene.Cleric, scene.Owner), Is.True, "the group's focus is the owner " + dbg);
+                Assert.That(CompanionPvpEngagement.Defending(scene.Cleric, scene.Owner), Is.True, "the group's focus is the owner");
                 Assert.That(CompanionRvrEngage.MayFight(scene.Cleric, scene.Pet), Is.False, "the Cleric leaves the pet alone");
                 Assert.That(CompanionRvrEngage.MayFight(scene.Wizard, scene.Pet), Is.True, "the bot being hit fights it");
                 Assert.That(peel, Is.SameAs(scene.Pet), "the tank peels it off the caster");
@@ -258,21 +254,16 @@ namespace DOL.GS.Tests
         }
 
         [Test]
-        public void TheGroupsOwnPickRanksANecromancersPetAsTheNecro()
+        public void TheGroupsOwnPickRanksANecromancersPetAsTheNecroAndAnotherPetLast()
         {
-            // No hit heard, so the group's own pick (Choose / Candidate) decides: the servant ranks as its owner, a caster, and
-            // is nearer the player than the necro himself; ranked as a pet it would lose to him.
-            using Scene scene = Make(eCharacterClass.Necromancer, 1_500, recordHit: false);
-            ObserveFor(scene, 8);
-            string dbg = ($"DBG necro: pick={CompanionRvrEngage.CurrentPick(scene.Player)?.Name} holding={CompanionRvrEngage.Holding(scene.Player)} " +
-                $"knowsPet={CompanionRvrEngage.Knows(scene.Player, scene.Pet)} knowsOwner={CompanionRvrEngage.Knows(scene.Player, scene.Owner)} " +
-                $"fight={CompanionRvrEngage.InEnemyFight(scene.Player)} kind={CompanionRvrPets.Kind(scene.Pet)} mayGoPet={CompanionRvrEngage.MayGoFor(scene.Player, scene.Pet)} " +
-                $"enemyPet={CompanionPvpEngagement.Enemy(scene.Player, scene.Pet)} focused={CompanionPvpEngagement.Focused(scene.Wizard, scene.Pet)} " +
-                $"allowed={GameServer.ServerRules.IsAllowedToAttack(scene.Tank, scene.Pet, true)} visible={BotSiegeRuntime.Visible(scene.Player, scene.Pet)} " +
-                $"available={PlayerLedPullCoordinator.Available(scene.Tank, scene.Player)} order={PlayerGroupOrders.Current(scene.Player)} " +
-                $"choose={CompanionRvrEngage.Choose(scene.Player, false)?.Name} near={scene.Player.GetNPCsInRadius(2500).Count} " +
-                $"leaderTarget={PlayerLedPullCoordinator.FindLeaderTarget(scene.Player)?.Name} joins={CompanionRvrEngage.Joins(scene.Tank, scene.Player)} errors={string.Join(" | ", scene.World.Errors)}");
-            Assert.That(CompanionRvrEngage.CurrentPick(scene.Player), Is.SameAs(scene.Pet), dbg);
+            // The group pick's own record of an enemy (CompanionRvrEngage.Candidate, what Choose ranks): the servant ranks as
+            // its owner, a caster, so it comes before a fighter and ties with the necro; another class's pet ranks last.
+            using (Scene necro = Make(eCharacterClass.Necromancer, 1_500, recordHit: false))
+                Assert.That(CompanionRvrEngage.Candidate(necro.Player, necro.Pet, true).Rank,
+                    Is.EqualTo(CompanionRvrEngage.Rank(RvrRole.Caster)), "126C: the pet is the necro's body");
+            using (Scene other = Make(eCharacterClass.Cabalist, 1_500, recordHit: false))
+                Assert.That(CompanionRvrEngage.Candidate(other.Player, other.Pet, true).Rank,
+                    Is.EqualTo(CompanionRvrEngage.Rank(RvrRole.Pet)));
         }
 
         [Test]

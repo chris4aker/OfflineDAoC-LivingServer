@@ -547,7 +547,9 @@ namespace DOL.GS
             }
         }
 
-        private static CompanionRvrCandidate Candidate(GamePlayer leader, GameLiving target, bool ready)
+        /// <summary>What the group's pick knows of <paramref name="target"/> (its kill-order rank, hold, health, distance from the
+        /// player). Public for the tests that pin #664 step 3b's rank of a Necromancer's pet.</summary>
+        public static CompanionRvrCandidate Candidate(GamePlayer leader, GameLiving target, bool ready)
         {
             GameLiving owner = CompanionPvpEngagement.Character(target);
             RvrRole ownerRole = owner is GameBot bot && bot.CharacterClass != null
