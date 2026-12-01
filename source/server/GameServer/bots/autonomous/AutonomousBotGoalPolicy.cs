@@ -66,7 +66,7 @@ public static class AutonomousBotGoalPolicy
     /// #857 (owner, 2026-12-01: "I feel like 45-49 should RvR, and 36-44 goes PvE"): the lowest level below 50 whose RvR
     /// share goes to the frontier. 36-44 play it as PvE; 20-35 in their battleground.
     /// </summary>
-    public const int FrontierRvrMinimumLevel = 45;
+    public const int FrontierRvrMinimumLevel = 40;
 
     /// <summary>#857: a level with no battleground bracket below <see cref="FrontierRvrMinimumLevel"/> (36-44), whose RvR share is PvE.</summary>
     public static bool RvrShareIsPve(int level) =>
