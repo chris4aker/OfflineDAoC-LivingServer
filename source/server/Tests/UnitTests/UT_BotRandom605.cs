@@ -49,15 +49,20 @@ namespace DOL.UnitTests
         }
 
         [Test]
-        public void ASeededScopeIsTheOneUtilUses()
+        public void AFightPathDrawNeverShiftsTheUtilSequence()
         {
-            int fromBot, fromUtil;
+            int[] plain, mixed;
             using (Util.SeededScope(42))
-                fromBot = BotRandom.Next(0, 1_000_001);
+                plain = Enumerable.Range(0, 20).Select(_ => Util.Random(0, 1_000_000)).ToArray();
             using (Util.SeededScope(42))
-                fromUtil = Util.Random(0, 1_000_000);
+                mixed = Enumerable.Range(0, 20).Select(i =>
+                {
+                    for (int extra = 0; extra < i % 4; extra++)
+                        BotRandom.NextDouble();
+                    return Util.Random(0, 1_000_000);
+                }).ToArray();
 
-            Assert.That(fromBot, Is.EqualTo(fromUtil));
+            Assert.That(mixed, Is.EqualTo(plain));
         }
 
         [Test]
