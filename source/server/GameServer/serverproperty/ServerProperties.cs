@@ -3303,24 +3303,7 @@ namespace DOL.GS.ServerProperties
 							DbServerProperty serverProp = allProperties.Where(p => p.Key.Equals(att.Key, StringComparison.OrdinalIgnoreCase)).FirstOrDefault();
 							
 							if (serverProp == null)
-							{
-								// Init DB Object
-								serverProp = new DbServerProperty();
-								serverProp.Category = att.Category;
-								serverProp.Key = att.Key;
-								serverProp.Description = att.Description;
-								if (att.DefaultValue is double)
-								{
-									CultureInfo myCIintl = new CultureInfo("en-US", false);
-									IFormatProvider provider = myCIintl.NumberFormat;
-									serverProp.DefaultValue = ((double)att.DefaultValue).ToString(provider);
-								}
-								else
-								{
-									serverProp.DefaultValue = att.DefaultValue.ToString();
-								}
-								serverProp.Value = serverProp.DefaultValue;
-							}
+								serverProp = NewDefaultRow(att);
 							
 							result[att.Key] = new Tuple<ServerPropertyAttribute, FieldInfo, DbServerProperty>(att, fld, serverProp);
 						}
@@ -3331,6 +3314,45 @@ namespace DOL.GS.ServerProperties
 			}
 		}
 		
+		/// <summary>A new, not yet saved row for a property the database has no row for: its attribute's default.</summary>
+		public static DbServerProperty NewDefaultRow(ServerPropertyAttribute att)
+		{
+			var serverProp = new DbServerProperty();
+			serverProp.Category = att.Category;
+			serverProp.Key = att.Key;
+			serverProp.Description = att.Description;
+			if (att.DefaultValue is double)
+			{
+				CultureInfo myCIintl = new CultureInfo("en-US", false);
+				IFormatProvider provider = myCIintl.NumberFormat;
+				serverProp.DefaultValue = ((double)att.DefaultValue).ToString(provider);
+			}
+			else
+			{
+				serverProp.DefaultValue = att.DefaultValue.ToString();
+			}
+			serverProp.Value = serverProp.DefaultValue;
+			return serverProp;
+		}
+
+		/// <summary>The edition switch's key (classes / enable_sluaghbinder).</summary>
+		public const string EditionSwitchKey = "enable_sluaghbinder";
+
+		/// <summary>
+		/// #848 (owner decision 2A): the start-up warning for a world without the edition switch's row. Every release world
+		/// ships the row (False); without it the server falls back to the built-in default (True, kept so a 0.37b world that
+		/// lost the row keeps its class) and new players are offered the custom class. One WRN row, the first time the
+		/// row is missing (Load then saves it); behaviour is unchanged. Null for any other key or a row the database has.
+		/// <c>EDITION_SWITCH_DEFAULTED value=True key=enable_sluaghbinder</c>
+		/// </summary>
+		public static string EditionSwitchDefaultedRow(string key, DbServerProperty prop)
+		{
+			if (prop == null || prop.IsPersisted || !string.Equals(key, EditionSwitchKey, StringComparison.OrdinalIgnoreCase))
+				return null;
+			return $"EDITION_SWITCH_DEFAULTED value={prop.Value} key={EditionSwitchKey} (the world had no row for it: the server uses " +
+			       "its built-in default and new players are offered the custom class; a release world ships the row as False)";
+		}
+
 		/// <summary>
 		/// This method loads the property from the database and returns
 		/// the value of the property as strongly typed object based on the
@@ -3345,6 +3367,10 @@ namespace DOL.GS.ServerProperties
 			// Not Added to database...
 			if (!prop.IsPersisted)
 			{
+				string defaulted = EditionSwitchDefaultedRow(key, prop);
+				if (defaulted != null)
+					log.Warn(defaulted);
+
 				GameServer.Database.AddObject(prop);
 
 				if (log.IsDebugEnabled)
