@@ -138,14 +138,28 @@ public class UT_SideGround923
     /// </summary>
     private static readonly Vector3[] OverTheRim = [new(309046, 744162, 7610)];
 
+    /// <summary>
+    /// A spawn with no floor under it, on the seam between main ground and a listed rim: the fee lion at 388606,546844,9116
+    /// (zone 206) has 206's main ground (61486) about 64-100 south and the Valley of Bri Leith south rim (62333) about 64-100
+    /// north, and roams 200 (#948's re-review). It is checked at its nearest floor, which must not move it.
+    /// </summary>
+    private static readonly (string Name, Vector3 At)[] OnASeam = [("fee lion", new(388606, 546844, 9116))];
+
     /// <summary>The floor a bot stands on at a spawn: the spawn's floor, else the floor straight below it (flying spawns).</summary>
     private static bool StandingFloor(IPathfindingMgr nav, Zone zone, Vector3 at, out Vector3 floor)
     {
         if (AutonomousNavigationSurface.TryFloor(nav, zone, at, out floor)) return true;
         Vector3? below = nav.GetClosestPoint(zone, at with { Z = at.Z - 512 }, 2, 2, 520, nav.DefaultFilters);
-        floor = below ?? at;
-        return below.HasValue && below.Value.Z <= at.Z + 8 &&
-            Vector2.DistanceSquared(new(at.X, at.Y), new(below.Value.X, below.Value.Y)) <= 16;
+        if (below.HasValue && below.Value.Z <= at.Z + 8 &&
+            Vector2.DistanceSquared(new(at.X, at.Y), new(below.Value.X, below.Value.Y)) <= 16)
+        {
+            floor = below.Value;
+            return true;
+        }
+        // No floor under the spawn (a seam between two meshes' areas): the nearest floor around it, where it stands and roams.
+        Vector3? nearest = nav.GetClosestPoint(zone, at, 256, 256, 512, nav.DefaultFilters);
+        floor = nearest ?? at;
+        return nearest.HasValue;
     }
 
     /// <summary>
@@ -185,7 +199,7 @@ public class UT_SideGround923
                     if (AutonomousZoneSideGround.At(_active, RegionId, zone, at) != null)
                     {
                         noFloor++;
-                        TestContext.Out.WriteLine($"SIDE923 row {name} at={at}: no floor below, reads as side ground; not a bot's spot");
+                        TestContext.Out.WriteLine($"SIDE923 row {name} at={at}: no floor within 256, reads as side ground");
                     }
                     continue;
                 }
@@ -208,6 +222,9 @@ public class UT_SideGround923
                 Assert.That(checkedRows, Does.Contain(at), $"{name} at {at} (Druim Ligen) reads as side ground and is checked");
             foreach (Vector3 at in OverTheRim)
                 Assert.That(checkedRows, Does.Contain(at), $"{at} is checked");
+            foreach (var (name, at) in OnASeam)
+                Assert.That(checkedRows, Does.Contain(at), $"{name} at {at} (on a seam, no floor under it) is checked at its nearest floor");
+            Assert.That(noFloor, Is.Zero, "every row read as side ground is checked from a floor");
         });
         TestContext.Out.WriteLine($"SIDE923 rows={rows.Count} readAsSide={checkedRows.Count} noFloor={noFloor}");
     }
