@@ -151,8 +151,9 @@ public static class AutonomousObjectiveAssignments
     // #669 (owner, 2026-11-26): the RvR share decides, with or without a file (then the defaults). The file-less
     // "one PvE task after an RvR tour" rule is gone, so a stale PveCompletionRequired or time in
     // ObjectiveRvrEligibleUtc is ignored here. utcNow is kept for the callers.
+    // #857: never at a battleground bracket level (15-35): there the RvR share is played in the battleground.
     public static bool IsRvrEligible(OfflineWorldBotRecord record, DateTime utcNow) =>
-        record == null || AutonomousBotGoalPolicy.Settings.ForLevel(record.Level).RvR > 0;
+        record == null || AutonomousBotGoalPolicy.AllowsFrontierRvr(record.Level);
 
     /// <summary>Selects only PvE work, retaining the current bucket's solo/group balance.</summary>
     public static eAutonomousObjectiveKind ChoosePveObjective(Allocation target, int assignedSolo, int assignedGroup, Random random = null)
@@ -227,6 +228,19 @@ public static class AutonomousObjectiveAssignments
         int toSolo = pve == 0 ? surplus : (int)Math.Round(surplus * (double)target.SoloPve / pve);
         return target with { SoloPve = target.SoloPve + toSolo, GroupPve = target.GroupPve + surplus - toSolo,
             Battlegrounds = target.Battlegrounds - surplus };
+    }
+
+    /// <summary>
+    /// #857 (owner decision 1B): of a band's <paramref name="count"/> bots, the <paramref name="bracketLevel"/> ones (a level
+    /// with a battleground bracket, 15-35) play their RvR share in their battleground, so that share of the band's RvR target
+    /// becomes battleground slots. Without it the band's whole RvR target would fall on its 36-49 bots. Pure.
+    /// </summary>
+    public static Allocation BracketRvrToBattlegrounds(Allocation target, int bracketLevel, int count)
+    {
+        bracketLevel = Math.Clamp(bracketLevel, 0, Math.Max(0, count));
+        if (target.RvR <= 0 || bracketLevel == 0) return target;
+        int moved = Math.Clamp((int)Math.Round(target.RvR * (double)bracketLevel / count, MidpointRounding.AwayFromZero), 0, target.RvR);
+        return target with { RvR = target.RvR - moved, Battlegrounds = target.Battlegrounds + moved };
     }
 
     /// <summary>A battleground slot fits the bot's level, and the bot was not just forced out of a battleground (#572 step 4:
@@ -338,6 +352,8 @@ public static class AutonomousObjectiveAssignments
                     ? TargetForLowLevelPopulation(members.Length)
                     : TargetForPopulation(members.Length, bucket.Key.Band == 50);
                 target = LimitBattlegrounds(target, members.Count(CanTakeBattleground), members.Length);
+                target = BracketRvrToBattlegrounds(target, members.Count(bot => BattlegroundBrackets.LevelHasBracket(bot.Level)),
+                    members.Length);
                 int currentRvr = members.Count(bot => Is(bot, eAutonomousObjectiveKind.RvR));
                 foreach (GameBot bot in members.Where(bot => bot.Group == null &&
                              Is(bot, eAutonomousObjectiveKind.GroupPve) &&
@@ -348,7 +364,7 @@ public static class AutonomousObjectiveAssignments
                         ? eAutonomousObjectiveKind.RvR : eAutonomousObjectiveKind.SoloPve;
                     // #669: the shares govern with or without a file (the defaults allow both fallbacks, so a file-less
                     // world is unchanged here).
-                    if (!AutonomousBotGoalPolicy.Settings.ForLevel(bot.Level).Allows((int)fallback))
+                    if (!AutonomousBotGoalPolicy.Allows(bot.Level, fallback))
                         fallback = AutonomousBotGoalPolicy.Choose(bot.Level, excludeGroup: true);
                     if (useRvr) currentRvr++;
                     DOL.Logging.LoggerManager.Create(typeof(AutonomousObjectiveAssignments)).Warn(

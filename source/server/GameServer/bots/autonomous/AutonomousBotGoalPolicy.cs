@@ -62,14 +62,32 @@ public static class AutonomousBotGoalPolicy
         return true;
     }
 
+    /// <summary>
+    /// The Bot Goals row as it applies at <paramref name="level"/>. #857 (owner decision 1B, 2026-11-29): a gamebot whose
+    /// level has a battleground bracket (15-35) plays its row's RvR share in that bracket's battleground, not the frontier
+    /// (rc.3: 480 deaths of level 20-24 bots in the frontiers, 470 of them to level 50s), so there the RvR share is added to
+    /// the battleground share and RvR is 0. Levels without a bracket (36-49, 50) keep the row as saved: the frontier.
+    /// </summary>
+    public static BotGoalWeights WeightsForLevel(int level)
+    {
+        BotGoalWeights row = Settings.ForLevel(level);
+        return row.RvR > 0 && BattlegroundBrackets.LevelHasBracket(level)
+            ? row with { RvR = 0, Battlegrounds = row.Battlegrounds + row.RvR }
+            : row;
+    }
+
+    /// <summary>#857: may a gamebot of this level take the RvR goal, which always means the frontier? Never at a bracket level.</summary>
+    public static bool AllowsFrontierRvr(int level) => WeightsForLevel(level).RvR > 0;
+
     public static eAutonomousObjectiveKind Choose(int level, Random random = null, bool excludeGroup = false,
         bool excludeBattlegrounds = false) =>
-        (eAutonomousObjectiveKind)Settings.ForLevel(level).Choose((random ?? Random.Shared).NextDouble(), excludeGroup,
+        (eAutonomousObjectiveKind)WeightsForLevel(level).Choose((random ?? Random.Shared).NextDouble(), excludeGroup,
             excludeBattlegrounds || !BattlegroundBrackets.LevelHasBracket(level));
 
     // A battleground goal also needs a bracket for the level (15-35); level is the only battleground limit.
+    // #857: at a bracket level RvR is never allowed (its share is the battleground's, WeightsForLevel).
     public static bool Allows(int level, eAutonomousObjectiveKind kind) =>
-        Settings.ForLevel(level).Allows((int)kind) &&
+        WeightsForLevel(level).Allows((int)kind) &&
         (kind != eAutonomousObjectiveKind.Battleground || BattlegroundBrackets.LevelHasBracket(level));
 
     public static eAutonomousObjectiveKind EnsureAllowed(int level, eAutonomousObjectiveKind kind) =>
