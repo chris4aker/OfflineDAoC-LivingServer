@@ -967,6 +967,7 @@ namespace DOL.GS
                     if (stop && !effect.IsBeingReplaced)
                     {
                         effect.TryApplyImmunity();
+                        KeepDoorGuardControl.NoteEffectEnded(effect); // #921: records a keep guard's period timer; no immunity change
                         component.TryEnableBestEffectOfSameType(effect);
                     }
                 }
