@@ -139,6 +139,19 @@ namespace DOL.UnitTests
             return floor;
         }
 
+        /// <summary>
+        /// #845: the floor a bot on listed side ground is moved to at its first failed route
+        /// (AutonomousZoneSideGround.TryEscapeFloor), with the list checked against this built region (no WorldMgr in tests).
+        /// </summary>
+        internal static bool SideGroundEscape(Region region, IPathfindingMgr nav, Vector3 start, Vector3? goal, out Vector3 escape)
+        {
+            var active = AutonomousZoneSideGround.Build(AutonomousZoneSideGround.Listed,
+                entry => AutonomousZoneSideGround.ValidFor(entry, region.Zones.FirstOrDefault(zone => zone.ID == entry.Zone)));
+            Zone zone = region.GetZone((int)start.X, (int)start.Y);
+            Zone goalZone = goal is { } g ? region.GetZone((int)g.X, (int)g.Y) : null;
+            return AutonomousZoneSideGround.TryEscapeFloor(active, nav, region.ID, zone, start, goal, goalZone, out escape, out _);
+        }
+
         /// <summary>The ground (road/seam area) a point stands on, and its zone's main ground, for the side-ground pins.</summary>
         internal static (int? Area, int? Main) Ground(ushort regionId, Zone zone, Vector3 point) =>
             (AutonomousZoneRoads.AreaAt(zone, point), AutonomousZoneSeams.MainArea(regionId, zone.ID));

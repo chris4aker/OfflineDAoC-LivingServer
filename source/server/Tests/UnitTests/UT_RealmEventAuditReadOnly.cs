@@ -42,8 +42,9 @@ public class UT_RealmEventAuditReadOnly
                 Assert.That(walk, Is.True, $"The bot's route from the hub to Cuuldurach, every leg complete: {walkTrace}");
                 // #704: the September captures A (zone 204) and B (zone 202) stand on side ground at the 202/204 seam (not
                 // the zones' main ground). What is checked: no muster or bot route from them (the itinerary only steps back
-                // and forth across that seam), and no route from the hub onto them. That ground is a listed seam network
-                // with zones 216, 205 and 201 (seams.json), so other ways on are not ruled out: #845. Pinned as a cut.
+                // and forth across that seam), and no route from the hub onto them (#845's audit found no fresh-world source
+                // either). #845: at its first failed route a bot there is moved to the nearest main-ground road anchor
+                // (AutonomousZoneSideGround), and from that floor its route reaches Cuuldurach.
                 foreach(var p in new[]{new Vector3(352160,680000,7224),new Vector3(352160,679872,7315)})
                 {
                     var zone=region.GetZone((int)p.X,(int)p.Y);
@@ -60,6 +61,14 @@ public class UT_RealmEventAuditReadOnly
                     Assert.That(captured, Is.False, $"Sheeroe capture {p}: the cut, no muster route from the side ground");
                     Assert.That(onward, Is.False, $"Sheeroe capture {p}: the cut, no bot route onward ({onwardTrace})");
                     Assert.That(fromHub, Is.False, $"Sheeroe capture {p}: no route from the hub onto the side ground ({hubTrace})");
+                    bool escaped=InstalledBotRoute.SideGroundEscape(region,nav,start,goal,out Vector3 escape);
+                    Assert.That(escaped, Is.True, $"Sheeroe capture {p}: #845, the side-ground escape finds a main-ground floor");
+                    if(escaped)
+                    {
+                        bool escapeWalk=InstalledBotRoute.Itinerary(region,nav,escape,goal,out string escapeTrace);
+                        TestContext.WriteLine($"CAPTURE {p} escape={escape} walk={escapeWalk}: {escapeTrace}");
+                        Assert.That(escapeWalk, Is.True, $"Sheeroe capture {p}: #845, from the escape floor {escape} the bot's route reaches Cuuldurach: {escapeTrace}");
+                    }
                 }
             });
         }

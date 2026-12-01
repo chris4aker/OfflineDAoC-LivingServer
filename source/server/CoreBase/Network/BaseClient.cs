@@ -21,6 +21,7 @@ namespace DOL.Network
         private SocketAsyncEventArgs _receiveArgs = new();
         private bool _isReceivingAsync;
         private long _isReceivingAsyncCompleted; // Use `ReceivingAsyncCompleted` instead.
+        private int _socketCounted; // #731: 1 while this client's socket is counted as open in HandleOwners.
 
         public Socket Socket { get; }
         /// <summary>
@@ -63,6 +64,8 @@ namespace DOL.Network
             {
                 socket.NoDelay = true;
                 Socket = socket;
+                _socketCounted = 1;
+                HandleOwners.Opened(HandleOwnerKind.ClientSocket);
                 try
                 {
                     if (socket.RemoteEndPoint is IPEndPoint endpoint)
@@ -220,6 +223,8 @@ namespace DOL.Network
             finally
             {
                 Socket.Close();
+                if (Interlocked.Exchange(ref _socketCounted, 0) == 1)
+                    HandleOwners.Closed(HandleOwnerKind.ClientSocket);
             }
         }
     }
