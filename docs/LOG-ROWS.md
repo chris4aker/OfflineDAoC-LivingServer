@@ -422,7 +422,7 @@ the reviewed exceptions: `tools/grafana/row-policy.json`.
 | `EPIC_PLAYTEST_HUB` | server.log | **ships** | `commands/gmcommands/EpicPlaytestCommand.cs` | `at`, `event`, `moved`, `of`, `region`, `to` | - | - | - |
 | `EPIC_RANGED_ADDS` | server.log | **ships** | `bots/autonomous/EpicEncounterTactics.AddParties.cs` | `alive`, `boss`, `health`, `region` | - | - | - |
 | `EPIC_SOUL_RECKONER_OUT` | server.log | **ships** | `bots/autonomous/EpicEncounterTactics.CaerSidi.cs` | `at`, `breakOff`, `fromMiddle`, `kind`, `lead`, `outSeconds`, `owner`, `region`, `room`, `target` | `lead`, `owner`, `target` | - | - |
-| `EPIC_SPREAD_LANDED` | server.log | **ships** | `bots/autonomous/EpicEncounterTactics.SummonersHall.cs` | `boss`, `byRole`, `dist`, `health`, `moving`, `radius`, `sentOut`, `spell`, `target`, `who`, `within` | `who` | - | - |
+| `EPIC_SPREAD_LANDED` | server.log | **ships** | `bots/autonomous/EpicEncounterTactics.SummonersHall.cs` | `boss`, `byRole`, `dist`, `health`, `moving`, `radius`, `sentOut`, `spell`, `stillIn`, `target`, `who`, `within` | `who` | - | - |
 | `EPIC_SPREAD_POSTS` | server.log | **ships** | `bots/autonomous/EpicEncounterTactics.PartyPosts.cs` | `anchor`, `boss`, `posts`, `region`, `spacing` | - | - | - |
 | `EPIC_SPREAD_TARGET` | server.log | **ships** | `bots/autonomous/EpicEncounterTactics.SummonersHall.cs` | `boss`, `dist`, `health`, `prev`, `prevHeldMs`, `target` | `prev` | - | - |
 | `EPIC_SWEEP_ADD` | server.log | **ships** | `bots/autonomous/EpicPlaytestSweep.cs` | `added`, `lanes`, `order`, `skipped` | - | - | - |
@@ -439,9 +439,9 @@ the reviewed exceptions: `tools/grafana/row-policy.json`.
 | `EPIC_SWEEP_START` | server.log | **ships** | `bots/autonomous/EpicPlaytestSweep.cs` | `cap`, `guest`, `guestHomePrivLevel`, `guestLevel`, `guestPlaysAsPlayer`, `guestRealm`, `lanes`, `order`, `raids` | `guest` | - | - |
 | `EPIC_TACTIC` | server.log | no: free text, no key=value fields | `bots/autonomous/EpicEncounterTactics.DungeonRules.cs` | - | - | - | A monster fighting the raid is fought (RoutesInCombat: |
 | `EPIC_TACTIC_BOT` | server.log | **ships** | `bots/autonomous/EpicEncounterTactics.cs` | `action`, `bot`, `encounter`, `reason`, `region`, `target`, `to` | `bot`, `target`, `to` | - | - |
-| `EPIC_TACTIC_ERRAND` | server.log | **ships** | `bots/autonomous/EpicEncounterTactics.Errands.cs` | `at`, `boss`, `bot`, `bots`, `cleared`, `job`, `party`, `reason` | `bot`, `party` | - | - |
+| `EPIC_TACTIC_ERRAND` | server.log | **ships** | `bots/autonomous/EpicEncounterTactics.Errands.cs` | `at`, `boss`, `bot`, `bots`, `cleared`, `dist`, `goal`, `job`, `moving`, `party`, `reason`, `replots`, `stage`, `to` | `bot`, `party` | - | - |
 | `EPIC_TACTIC_RESCUE` | server.log | **ships** | `bots/autonomous/EpicEncounterTactics.Tuscaran.cs` | `boss`, `guardians`, `team` | `team` | - | - |
-| `EPIC_TACTIC_TAUNT` | server.log | **ships** | `bots/autonomous/EpicEncounterTactics.SummonersHall.cs` | `boss`, `dist`, `spell`, `style`, `tank`, `target` | - | - | - |
+| `EPIC_TACTIC_TAUNT` | server.log | **ships** | `bots/autonomous/EpicEncounterTactics.SummonersHall.cs` | `boss`, `dist`, `held`, `inReach`, `spell`, `style`, `tank`, `target` | - | - | - |
 | `ERA_BUILDS_INVALID` | server.log | **ships** | `bots/autonomous/EraBuildsStartup.cs` | `build`, `class`, `reason` | - | - | - |
 | `ERA_BUILDS_LOADED` | server.log | **ships** | `bots/autonomous/EraBuildsStartup.cs` | `classShares` | - | - | - |
 | `ERA_BUILD_ASSIGNED` | server.log | **ships** | `bots/EraLifetimeBuild.cs` | `bot`, `build`, `class`, `draw`, `id`, `jitter`, `label`, `level`, `role` | `bot` | - | - |
