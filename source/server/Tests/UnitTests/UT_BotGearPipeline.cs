@@ -201,7 +201,7 @@ namespace DOL.UnitTests
             Assert.That(order.Realm, Is.EqualTo(eRealm.Hibernia));
             Assert.That(order.ItemType(), Is.EqualTo((int)eInventorySlot.TorsoArmor), "the body piece first");
             Assert.That(order.EscrowCopper, Is.EqualTo(500), "materials 400 + the fee");
-            Assert.That(order.PayUpFront, Is.True, "the board takes the escrow (DividedRealms' Place)");
+            Assert.That(order.PayUpFront, Is.True, "the board takes the escrow when the order is placed");
             Assert.That(order.MinQuality, Is.Zero);
             Assert.That(order.State, Is.EqualTo(CraftOrderState.Open));
             Assert.That(buyer.PersistentRecord.MoneyCopper, Is.EqualTo(10_000), "WP6 moves no coin for an order");

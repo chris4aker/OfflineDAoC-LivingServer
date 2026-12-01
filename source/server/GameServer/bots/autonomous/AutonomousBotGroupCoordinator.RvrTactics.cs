@@ -27,6 +27,10 @@ public static partial class AutonomousBotGroupCoordinator
     private static readonly HashSet<GameBot> RvrShortEightFallback = new();
     private static long _rvrCensusTick = long.MinValue;
     private static readonly Dictionary<eRealm, RvrRoamCensus> RvrCensus = new();
+    // #603 (100A): the ice-bomb rolls each realm owes (RvrRosterTemplates.IceBombOwedAfter), and whether the pending
+    // leader's own roll hit; settled when its eight forms. Serial, under the lock.
+    private static readonly Dictionary<eRealm, int> RvrIceBombOwed = new();
+    private static readonly Dictionary<GameBot, bool> RvrPendingIceBombHit = new();
 
     /// <summary>The split is on: the master switch and rvr_roaming_parties.</summary>
     public static bool RvrRoamSplitActive => Properties.RVR_BOT_FIELD_TACTICS && Properties.RVR_ROAMING_PARTIES;
@@ -108,11 +112,13 @@ public static partial class AutonomousBotGroupCoordinator
         RvrPendingKind.Remove(leader);
         RvrPendingRoster.Remove(leader);
         RvrShortEightFallback.Remove(leader);
+        RvrPendingIceBombHit.Remove(leader);
         if (RvrPendingKind.Count > 64)
         {
             RvrPendingKind.Clear();
             RvrPendingRoster.Clear();
             RvrShortEightFallback.Clear();
+            RvrPendingIceBombHit.Clear();
         }
         if (!RvrRoamSplitActive || !RvrTacticsScope.Allows(leader))
             return rolledSize;
@@ -139,7 +145,11 @@ public static partial class AutonomousBotGroupCoordinator
     /// lock: read a fight board only with RvrFightBoards.Peek, never Get. A group formed here is bot-only; groups a
     /// player leads or joins never come through this branch.
     /// </summary>
-    public static GameBot[] RvrTacticsRoster(GameBot leader, GameBot[] pool, GameBot[] picked, int size)
+    /// <para>#603 (100A): when the Albion ice-bomb roll hits, or the realm owes one, the ice-bomb eight may also draw from
+    /// <paramref name="realmFree"/> (the pass's free RvR gamebots of every region; <paramref name="claimed"/>: those already
+    /// in a party this pass), see <see cref="IceBombRealmCandidates"/>. Far members walk or ride to the border-keep meetup.</para>
+    public static GameBot[] RvrTacticsRoster(GameBot leader, GameBot[] pool, GameBot[] picked, int size,
+        IReadOnlyList<GameBot> realmFree = null, ISet<GameBot> claimed = null)
     {
         if (!Properties.RVR_ROAMING_PARTIES || !Properties.RVR_BOT_FIELD_TACTICS || !RvrTacticsScope.Allows(leader))
             return null;
@@ -153,9 +163,23 @@ public static partial class AutonomousBotGroupCoordinator
             int partner = RvrRosterTemplates.DuoPartner(RosterCandidate(leader, -1), candidates, cap);
             return partner < 0 ? [] : [pool[partner]];
         }
-        // #603 (95A): about 1 Albion eight in 10 is the ice-bomb make-up when the pool can fill it.
-        RvrRoster roster = RvrRosterTemplates.Build(leader.Realm, RosterCandidate(leader, -1), candidates, size - 1, cap,
-            Properties.RVR_ROSTER_BUILD_ROLES, Random.Shared.NextDouble());
+        // #603 (95A, 100A): about 1 Albion eight in 10 is the ice-bomb make-up. When its own roll hits, or the realm owes one,
+        // it draws from the leader's pool and then the realm's free gamebots; when even the realm can't fill it, the
+        // standard eight comes from the leader's pool alone.
+        bool iceBombHit = RvrRosterTemplates.RollsIceBomb(leader.Realm, Random.Shared.NextDouble());
+        RvrPendingIceBombHit[leader] = iceBombHit;
+        RvrRoster roster = null;
+        GameBot[] joined = pool;
+        if (RvrRosterTemplates.TriesIceBomb(leader.Realm, RvrIceBombOwed.GetValueOrDefault(leader.Realm), iceBombHit ? 0d : 1d))
+        {
+            GameBot[] realmWide = IceBombRealmCandidates(leader, pool, realmFree, claimed);
+            roster = RvrRosterTemplates.BuildIceBombFromRealm(RosterCandidate(leader, -1), candidates,
+                realmWide.Select((bot, index) => RosterCandidate(bot, index)).ToArray(), size - 1);
+            if (roster != null)
+                joined = pool.Concat(realmWide).ToArray();
+        }
+        roster ??= RvrRosterTemplates.Build(leader.Realm, RosterCandidate(leader, -1), candidates, size - 1, cap,
+            Properties.RVR_ROSTER_BUILD_ROLES);
         long now = GameLoop.GameLoopTime;
         long shortSince = RvrShortEightSince.TryGetValue(leader.Realm, out long since) ? since : now;
         RvrPartyKind? outcome = RvrRoamSplit.ShortEight(roster.Picked.Length + 1, RvrCensus.GetValueOrDefault(leader.Realm),
@@ -179,7 +203,44 @@ public static partial class AutonomousBotGroupCoordinator
             return null;
         }
         RvrPendingRoster[leader] = roster;
-        return roster.Picked.Select(index => pool[index]).ToArray();
+        return roster.Picked.Select(index => joined[index]).ToArray();
+    }
+
+    /// <summary>
+    /// #603 (100A): the realm's free gamebots the ice-bomb eight may draw besides the leader's pool, nearest first by
+    /// estimated travel to the leader's border keep (where the party meets). Only bots RvrRosterTemplates.MayDrawFromRealm
+    /// allows: free, of the eight's classes, within its travel budget; a bot on a raid, at a siege or keep, carrying a
+    /// relic, on a player's duty, in a group or in combat stays where it is. Under the coordinator's lock.
+    /// </summary>
+    private static GameBot[] IceBombRealmCandidates(GameBot leader, GameBot[] pool, IReadOnlyList<GameBot> realmFree,
+        ISet<GameBot> claimed)
+    {
+        if (realmFree == null || realmFree.Count == 0 ||
+            !AutonomousRvrStaging.TryGetNearestBorderKeep(leader, out AutonomousRvrStaging.BorderKeep keep))
+            return [];
+        var inPool = new HashSet<GameBot>(pool ?? []);
+        var crossings = new Dictionary<(eRealm Realm, ushort Region), DOL.Database.DbZonePoint>();
+        long now = GameLoop.GameLoopTime;
+        var drawn = new List<(GameBot Bot, double Minutes)>();
+        foreach (GameBot bot in realmFree)
+        {
+            if (bot == null || bot == leader || inPool.Contains(bot) || !bot.IsAlive || bot.Realm != leader.Realm ||
+                bot.CharacterClass == null || !RvrRosterTemplates.IsIceBombClass((eCharacterClass)bot.CharacterClass.ID))
+                continue;
+            bool grouped = bot.Group != null, isClaimed = claimed?.Contains(bot) == true;
+            bool siegeRecruit = AutonomousRvrEventLayer.IsForceCommitted($"rvr-{bot.DatabaseID}", now);
+            bool inCombat = bot.InCombat || bot.IsAttacking || (bot.Brain as BotBrain)?.HasAggro == true;
+            bool levels = LevelsCompatible(leader.Level, bot.Level);
+            if (grouped || isClaimed || siegeRecruit || inCombat || !levels)
+                continue; // the cheap refusals first; the travel estimate and the scope read only for the rest
+            double minutes = AutonomousWorldBotController.EstimateTravelMinutes(bot, keep.RegionId, (int)keep.Position.X,
+                (int)keep.Position.Y, crossings);
+            var facts = new RvrRealmDrawFacts((eCharacterClass)bot.CharacterClass.ID, true, grouped, isClaimed, siegeRecruit,
+                inCombat, levels, minutes, RvrTacticsScope.FactsOf(bot));
+            if (RvrRosterTemplates.MayDrawFromRealm(facts))
+                drawn.Add((bot, minutes));
+        }
+        return drawn.OrderBy(d => d.Minutes).ThenBy(d => Math.Abs(d.Bot.Level - leader.Level)).Select(d => d.Bot).ToArray();
     }
 
     /// <summary>
@@ -192,6 +253,11 @@ public static partial class AutonomousBotGroupCoordinator
             return;
         RvrPendingRoster.Remove(leader, out RvrRoster roster);
         bool fellBack = RvrShortEightFallback.Remove(leader);
+        // #603 (100A): settle the realm's owed ice-bomb rolls once an eight forms (a waiting or fallen-back eight rolls none).
+        if (RvrPendingIceBombHit.Remove(leader, out bool iceBombHit) && kind == RvrPartyKind.Eight)
+            RvrIceBombOwed[leader.Realm] = RvrRosterTemplates.IceBombOwedAfter(leader.Realm,
+                RvrIceBombOwed.GetValueOrDefault(leader.Realm), iceBombHit,
+                roster?.Template == RvrRosterTemplates.IceBombTemplate);
         long now = GameLoop.GameLoopTime;
         RvrSkillTier tier = RvrFightBoards.DefaultSkillTier(leader);
         string template = kind switch
