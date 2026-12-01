@@ -90,16 +90,31 @@ public static class RealmRaidTetherReach
     /// 4% and wiped, the raid regrouped there; he came to it 110 s after the wipe, with 1 healer alive, and the regroup was
     /// scored the raid's second wipe. His regroup now stands 900-1,000 from his spawn: inside his home and his damage reach.
     /// </para>
+    /// <para>
+    /// A boss that takes damage only from attackers within a radius of its spawn (EpicEncounterTactics.AttackRules, FromSpawn:
+    /// Conservator 800) keeps its regroup inside that radius less <see cref="TetherMargin"/> (<see cref="AttackReach"/>), even
+    /// where that is nearer than its aggro plus the margin (owner's decision 87A, 2026-11-30, #852): Conservator's regroup would
+    /// otherwise have moved from 300 to 800, the edge of where he can be hurt, with its parties' posts past it.
+    /// </para>
     /// </summary>
-    public static int RegroupReach(int tetherRange, int fightAtHomeRadius, int aggroRange)
+    public static int RegroupReach(int tetherRange, int fightAtHomeRadius, int aggroRange, int attackRadiusFromSpawn = 0)
     {
         int reach = MusterReach(tetherRange, fightAtHomeRadius, aggroRange);
         if (reach <= 0 || aggroRange <= 0) return reach;
         int clear = aggroRange + (int)AggroMargin + (int)MusterInset;
         if (reach >= clear) return reach;
         int damage = DamageReach(tetherRange);
-        return Math.Max(reach, damage > 0 ? Math.Min(damage, clear) : clear);
+        int widened = damage > 0 ? Math.Min(damage, clear) : clear;
+        int attack = AttackReach(attackRadiusFromSpawn);
+        if (attack > 0) widened = Math.Min(widened, attack);
+        return Math.Max(reach, widened);
     }
+
+    /// <summary>How far from its spawn a boss that is hurt only from within <paramref name="attackRadiusFromSpawn"/> of it can be
+    /// mustered for while the raid regroups (pure; 0: no such rule): that radius less <see cref="TetherMargin"/>, as its tether's
+    /// <see cref="DamageReach"/>. Party posts around the regroup stay inside it too (RealmRaidDungeonRoute.PostBounds, #852).</summary>
+    public static int AttackReach(int attackRadiusFromSpawn) =>
+        attackRadiusFromSpawn > 0 ? Math.Max(1, attackRadiusFromSpawn - TetherMargin) : 0;
 
     /// <summary>
     /// A muster placed before the regroup is moved when the regroup's stand-off puts it further out (pure): it stands closer
@@ -130,7 +145,7 @@ public static class RealmRaidTetherReach
     /// <paramref name="regroupNeeded"/> raiders mustered (RealmRaidDungeonRoute.RegroupNeeded: 70% of the roster, 40% after 20
     /// minutes) and the rest after the wipe is over (RealmRaidDungeonRoute.RegroupMinimumMilliseconds). The pull from the
     /// muster already waited for both; a boss that walked into the regroup did not (#852: Aidon's re-pull 110 s after the
-    /// wipe with 1 healer alive; #850/#709: Roesia's attempt 4 opened by a regroup threat with 76 raiders).
+    /// wipe with 1 healer alive). Asked for the muster-quorum commit only (RealmRaidDungeonRoute.RegroupEarlyPull, 86A).
     /// </summary>
     public static bool RegroupOpensAttempt(bool regrouping, int mustered, int regroupNeeded, bool rested) =>
         !regrouping || mustered >= regroupNeeded && rested;

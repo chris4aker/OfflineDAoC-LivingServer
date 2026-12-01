@@ -33,6 +33,7 @@ namespace DOL.UnitTests
         private const long Minute = 60_000;
 
         private static int FightAtHome(string boss) => T.For(boss)?.FightAtHomeRadius ?? 0;
+        private static int Attack(string boss) => T.AttackRadiusFromSpawn(boss);
 
         // ---- the regroup's muster -------------------------------------------------------------------------------------
 
@@ -75,13 +76,16 @@ namespace DOL.UnitTests
                 foreach (int aggro in new[] { 0, 300, 400, 500, 600, 800, 1000 })
                 {
                     int reach = R.MusterReach(tether, home, aggro);
-                    int regroupReach = R.RegroupReach(tether, home, aggro);
+                    int regroupReach = R.RegroupReach(tether, home, aggro, Attack(boss));
                     float standOff = R.MusterStandOff(Preferred, aggro, reach);
                     float regroup = R.MusterStandOff(Preferred, aggro, regroupReach);
                     Assert.That(regroupReach, Is.GreaterThanOrEqualTo(reach), $"{boss} aggro {aggro}: a regroup never stands closer");
                     if (R.DamageReach(tether) > 0)
                         Assert.That(regroupReach, Is.LessThanOrEqualTo(Math.Max(reach, R.DamageReach(tether))),
                             $"{boss} aggro {aggro}: never past its damage reach");
+                    if (Attack(boss) > 0)
+                        Assert.That(regroupReach, Is.LessThanOrEqualTo(Math.Max(reach, R.AttackReach(Attack(boss)))),
+                            $"{boss} aggro {aggro}: never past where its attack rule lets the raid hurt it");
                     if (aggro == 0 || standOff >= aggro + R.AggroMargin)
                     {
                         Assert.That(regroupReach, Is.EqualTo(reach), $"{boss} aggro {aggro}: already clear, the same reach");
@@ -93,6 +97,7 @@ namespace DOL.UnitTests
             }
             TestContext.Out.WriteLine("Regroup musters moved out (boss@aggro:old->new): " + string.Join(", ", changed));
             Assert.That(changed, Does.Contain("AidonTheArchwizard@600:800->900"), "Aidon's, the bug");
+            Assert.That(changed, Does.Contain("Conservator@500:300->400"), "Conservator's: inside his 800 rule (87A), not 800");
         }
 
         [Test]
@@ -142,37 +147,60 @@ namespace DOL.UnitTests
             Assert.That(Route.InBossDangerStrict(bodyMuster, headDanger), Is.False, "the muster itself clears the head");
         }
 
-        // ---- the attempt gate -----------------------------------------------------------------------------------------
+        // ---- the attempt gate (owner's decision 86A) ------------------------------------------------------------------
+
+        private const int Roster = 125;
 
         [Test]
-        public void ARegroupNeverOpensAnAttemptBelowItsQuorum()
+        public void ABossWalkingIntoAHalfFullRegroupIsFoughtByTheWholeRaid()
         {
-            int roster = 125;
-            int needed = Route.RegroupNeeded(roster, 110_000);
+            int needed = Route.RegroupNeeded(Roster, 110_000);
             Assert.That(needed, Is.EqualTo(88), "70% of the roster");
-            Assert.Multiple(() =>
-            {
-                // Aidon, rc.3: 110 s after the wipe, 61 near him, Hold (the skirmish that was scored wipe 2).
-                Assert.That(Route.RegroupHoldsAttempt(true, EarlyPull.Hold, 61, needed, false), Is.True, "Aidon's re-pull: no attempt");
-                Assert.That(Route.RegroupHoldsAttempt(true, EarlyPull.Commit, 76, needed, true), Is.True,
-                    "Roesia's attempt 4: 76 raiders is below the quorum: no attempt");
-                Assert.That(Route.RegroupHoldsAttempt(true, EarlyPull.Commit, 100, needed, false), Is.True, "the quorum before the rest: none");
-                Assert.That(Route.RegroupHoldsAttempt(true, EarlyPull.Commit, 100, needed, true), Is.False, "quorum and rested: as before");
-                Assert.That(Route.RegroupHoldsAttempt(true, EarlyPull.Hold, 88, needed, true), Is.False, "at the quorum: as before");
-                Assert.That(Route.RegroupHoldsAttempt(true, EarlyPull.Disengage, 10, needed, false), Is.False, "a pull-back is unchanged");
-            });
-            // After 20 minutes the regroup's own patience (40%) applies, as for the pull from the muster.
-            Assert.That(Route.RegroupNeeded(roster, 20 * Minute), Is.EqualTo(50));
-            Assert.That(Route.RegroupHoldsAttempt(true, EarlyPull.Commit, 50, Route.RegroupNeeded(roster, 20 * Minute), true), Is.False);
+            // 63 of 125 near him, 110 s after the wipe: the 2026-11-16 rule commits the whole raid, below the regroup quorum and
+            // before the rest too.
+            EarlyPull answer = T.ChooseEarlyPull(63, 100, Roster, false, false, Route.FinalMusterNeeded(Roster, 0));
+            Assert.That(answer, Is.EqualTo(EarlyPull.Commit));
+            Assert.That(Route.RegroupEarlyPull(true, answer, 63, 100, Roster, 63, needed, false), Is.EqualTo(EarlyPull.Commit),
+                "half the living raid near: fought, as before");
         }
 
         [Test]
-        public void OutsideARegroupEveryEarlyPullIsUnchanged()
+        public void TheMusterQuorumRetryStillWaitsForTheRegroupsQuorumAndRest()
+        {
+            int needed = Route.RegroupNeeded(Roster, 110_000);
+            // 40 near, 90 inside (a muster's worth by the first muster's rule): the muster-quorum commit.
+            int musterNeeded = Route.FinalMusterNeeded(Roster, 0);
+            EarlyPull answer = T.ChooseEarlyPull(40, 90, Roster, false, false, musterNeeded);
+            Assert.That(answer, Is.EqualTo(EarlyPull.Commit), "the first muster's rule would commit");
+            Assert.Multiple(() =>
+            {
+                Assert.That(Route.RegroupEarlyPull(true, answer, 40, 90, Roster, 70, needed, true), Is.EqualTo(EarlyPull.Hold),
+                    "below the regroup quorum: the skirmish, no retry");
+                Assert.That(Route.RegroupEarlyPull(true, answer, 40, 90, Roster, 90, needed, false), Is.EqualTo(EarlyPull.Hold),
+                    "before the 5-minute rest: the skirmish, no retry");
+                Assert.That(Route.RegroupEarlyPull(true, answer, 40, 90, Roster, 90, needed, true), Is.EqualTo(EarlyPull.Commit),
+                    "the quorum and the rest: the retry");
+                // After 20 minutes the regroup's own patience (40%) applies, as for the pull from the muster.
+                Assert.That(Route.RegroupNeeded(Roster, 20 * Minute), Is.EqualTo(50));
+                Assert.That(Route.RegroupEarlyPull(true, answer, 40, 90, Roster, 50, Route.RegroupNeeded(Roster, 20 * Minute), true),
+                    Is.EqualTo(EarlyPull.Commit));
+            });
+        }
+
+        [Test]
+        public void EveryOtherAnswerAndEveryAnswerOutsideARegroupIsUnchanged()
         {
             foreach (EarlyPull choice in Enum.GetValues<EarlyPull>())
-                foreach (int mustered in new[] { 0, 8, 40, 88, 150 })
-                    foreach (bool rested in new[] { false, true })
-                        Assert.That(Route.RegroupHoldsAttempt(false, choice, mustered, 88, rested), Is.False, $"{choice} {mustered} {rested}");
+                foreach (int near in new[] { 0, 10, 40, 63, 125 })
+                    foreach (int mustered in new[] { 0, 8, 40, 88, 150 })
+                        foreach (bool rested in new[] { false, true })
+                        {
+                            Assert.That(Route.RegroupEarlyPull(false, choice, near, 100, Roster, mustered, 88, rested), Is.EqualTo(choice),
+                                $"not regrouping: {choice} near {near} mustered {mustered} rested {rested}");
+                            if (choice != EarlyPull.Commit)
+                                Assert.That(Route.RegroupEarlyPull(true, choice, near, 100, Roster, mustered, 88, rested), Is.EqualTo(choice),
+                                    $"regrouping, {choice}: unchanged (the Hold skirmish and the pull-back as before)");
+                        }
             Assert.Multiple(() =>
             {
                 Assert.That(R.RegroupOpensAttempt(false, 0, 88, false), Is.True);
@@ -195,11 +223,11 @@ namespace DOL.UnitTests
         }
 
         [Test]
-        public void TheThreatPathAsksTheGateBeforeAnyAttemptOpens()
+        public void TheThreatPathAsksTheGateBeforeTheAttemptOpens()
         {
             string route = Source("source/server/GameServer/bots/autonomous/RealmRaidDungeonRoute.cs");
             int choose = route.IndexOf("var choice = EpicEncounterTactics.ChooseEarlyPull(fighting.Length", StringComparison.Ordinal);
-            int gate = route.IndexOf("if (RegroupHoldsAttempt(_regrouping && !_skirmishHeld, choice,", StringComparison.Ordinal);
+            int gate = route.IndexOf("choice = RegroupEarlyPull(fromRegroup, choice, fighting.Length, inside.Length, livingRaid,", StringComparison.Ordinal);
             int skirmish = route.IndexOf("if (_skirmishHeld) { _attemptLowestPercent", StringComparison.Ordinal);
             int hold = route.IndexOf("BeginAttempt(fighting, now); _skirmishHeld = true;", StringComparison.Ordinal);
             int commit = route.IndexOf("// Commit: the whole raid is in this attempt, and goes to the fight now. BeginAttempt(inside, now);", StringComparison.Ordinal);
@@ -210,6 +238,10 @@ namespace DOL.UnitTests
                 Assert.That(skirmish, Is.GreaterThan(gate), "...before the held skirmish's commit");
                 Assert.That(hold, Is.GreaterThan(gate), "...before the Hold opens its skirmish");
                 Assert.That(commit, Is.GreaterThan(gate), "...before the Commit opens the attempt");
+                Assert.That(route, Does.Not.Contain("HoldRegroupAgainstThreat"), "no open-ended hold (86A)");
+                Assert.That(route, Does.Contain("bool fromRegroup = _regrouping || _skirmishHeld && _skirmishFromRegroup;"),
+                    "the skirmish opened from a regroup keeps the regroup's quorum for its commit");
+                Assert.That(route, Does.Contain("_skirmishHeld = true; _skirmishFromRegroup = fromRegroup;"));
                 Assert.That(route, Does.Contain("int regroupNeeded = RegroupNeeded(participants.Length, regroupFor);"),
                     "the regroup's own quorum, as the pull from the muster");
                 Assert.That(route, Does.Contain("bool regroupRested = regroupFor >= RegroupMinimumMilliseconds;"), "and its rest");
@@ -227,6 +259,13 @@ namespace DOL.UnitTests
         private EpicTestServerScope _server;
 
         public sealed class Archwizard852 : GameEpicBoss
+        {
+            public override bool IsAlive => true;
+            public override bool InCombat => false;
+        }
+
+        /// <summary>Named as the catalog's Conservator (his tactic, leash and attack rule are looked up by type name).</summary>
+        public sealed class Conservator : GameEpicBoss
         {
             public override bool IsAlive => true;
             public override bool InCombat => false;
@@ -357,6 +396,93 @@ namespace DOL.UnitTests
                 Assert.That(Route.InBossDangerStrict(muster - new Vector3(500, 0, 0), route.PostDangers()), Is.True, "a post toward him");
                 Assert.That(Route.InBossDangerStrict(muster + new Vector3(400, 0, 0), route.PostDangers()), Is.False, "a post behind");
             });
+        }
+
+        // ---- Conservator: hurt only from within 800 of his spawn (owner's decision 87A) -----------------------------------
+
+        private const int ConservatorAggro = 500;
+        private static readonly Vector3 ConservatorSpawn = new(40_000, 40_000, 12_000);
+
+        [Test]
+        public void ConservatorsRegroupStaysInsideHisDamageRadius()
+        {
+            int tether = T.Leashes.Single(l => l.Boss == "Conservator").TetherRange;
+            int home = FightAtHome("Conservator");
+            int rule = Attack("Conservator");
+            Assert.That(rule, Is.EqualTo(800), "his script's 800 from spawn (EpicEncounterTactics.AttackRules)");
+            int reach = R.RegroupReach(tether, home, ConservatorAggro, rule);
+            float regroup = R.MusterStandOff(Preferred, ConservatorAggro, reach);
+            Assert.Multiple(() =>
+            {
+                Assert.That(R.RegroupReach(tether, home, ConservatorAggro), Is.GreaterThanOrEqualTo(800), "without the rule: at his edge");
+                Assert.That(reach, Is.EqualTo(rule - R.TetherMargin), "the rule less the margin");
+                Assert.That(regroup, Is.LessThanOrEqualTo(rule - R.TetherMargin), "the regroup inside 800 with the margin");
+                Assert.That(regroup, Is.EqualTo(400f));
+            });
+        }
+
+        private Conservator ConservatorNpc()
+        {
+            var c = Npc<Conservator>((int)ConservatorSpawn.X, (int)ConservatorSpawn.Y, (int)ConservatorSpawn.Z, "Conservator");
+            c.TetherRange = 2500;
+            var brain = new StandardMobBrain { AggroRange = ConservatorAggro };
+            typeof(GameNPC).GetField("m_ownBrain", Hidden)!.SetValue(c, brain);
+            brain.Body = c;
+            return c;
+        }
+
+        private static Route RouteFor(GameNPC boss, ushort region, Vector3 front, Vector3 muster)
+        {
+            ConstructorInfo ctor = typeof(Route).GetConstructors(Hidden).Single(c => c.GetParameters().Length == 7);
+            var route = (Route)ctor.Invoke([region, null, front, front, new[] { boss.GetType().Name }, null, eRealm.Hibernia]);
+            Set(route, "_target", boss);
+            Set(route, "_musterTarget", boss);
+            Set(route, "_musterPoint", muster);
+            Set(route, "_live", (IReadOnlyList<GameNPC>)new List<GameNPC> { boss });
+            return route;
+        }
+
+        [Test]
+        public void ConservatorsRegroupPointAndPartySpotsStayWithin800()
+        {
+            Conservator c = ConservatorNpc();
+            var muster = ConservatorSpawn + new Vector3(300, 0, 0);
+            var walk = ConservatorSpawn + new Vector3(450, 0, 0);
+            Route route = RouteFor(c, 277, walk, muster);
+            Set(route, "_regrouping", true);
+            PlaceRegroupMuster(route);
+            Vector3 placed = MusterOf(route);
+            Assert.That(Vector3.Distance(placed, ConservatorSpawn), Is.LessThanOrEqualTo(800 - R.TetherMargin),
+                "the regroup point within 800 with the margin");
+
+            IReadOnlyList<Route.BossDanger> bounds = route.PostBounds();
+            Route.BossDanger bound = bounds.Single(b => b.Name == "Conservator");
+            Assert.Multiple(() =>
+            {
+                Assert.That(bound.Radius, Is.EqualTo(800 - R.TetherMargin), "posts inside 800 less the margin");
+                Assert.That(Vector3.Distance(bound.At, ConservatorSpawn), Is.LessThan(1f), "around his spawn");
+                Assert.That(Route.PostRefused(ConservatorSpawn + new Vector3(650, 0, 0), route.PostDangers(), bounds), Is.True,
+                    "a post 650 out: past the margin, refused");
+                Assert.That(Route.PostRefused(ConservatorSpawn + new Vector3(900, 0, 0), route.PostDangers(), bounds), Is.True,
+                    "a post past 800: refused");
+                Assert.That(Route.PostRefused(placed + new Vector3(0, 30, 0), route.PostDangers(), bounds), Is.False,
+                    "a post beside the regroup point: taken");
+            });
+
+            Set(route, "_regrouping", false);
+            Set(route, "_postBounds", null);
+            Assert.That(route.PostBounds(), Is.Empty, "outside a regroup: no bound, the posts as before");
+        }
+
+        [Test]
+        public void ABossWithoutAnAttackRuleGetsNoPostBound()
+        {
+            Archwizard852 aidon = Aidon();
+            Route route = RouteFor(aidon, AidonSpawn, AidonSpawn + new Vector3(900, 0, 0));
+            Set(route, "_regrouping", true);
+            Assert.That(route.PostBounds(), Is.Empty);
+            Assert.That(Route.PostRefused(AidonSpawn + new Vector3(2000, 0, 0), route.PostDangers(), route.PostBounds()), Is.False,
+                "far behind the regroup: taken");
         }
     }
 }

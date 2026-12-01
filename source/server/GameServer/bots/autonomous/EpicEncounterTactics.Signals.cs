@@ -44,6 +44,11 @@ namespace DOL.GS
             new("Legion", 1_400, false, null),
         ];
 
+        /// <summary>The radius of <paramref name="bossType"/>'s from-spawn attack rule (<see cref="AttackRules"/>; 0: none). Its switch
+        /// is not asked: a regroup kept inside it (RealmRaidTetherReach.RegroupReach, #852) is one the raid can fight from either way.</summary>
+        public static int AttackRadiusFromSpawn(string bossType) =>
+            bossType == null ? 0 : AttackRules.FirstOrDefault(r => r.FromSpawn && r.Boss == bossType)?.Radius ?? 0;
+
         /// <summary>Two spots a raider must stand on at once, each beside one of the encounter's bodies.</summary>
         public sealed record SafeSpots(string Boss, string[] Bodies, Vector3[] Spots, int Radius, string Switch);
 
