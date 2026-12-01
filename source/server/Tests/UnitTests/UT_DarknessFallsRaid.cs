@@ -390,5 +390,117 @@ namespace DOL.UnitTests
             string route = Source("bots", "autonomous", "RealmRaidDungeonRoute.cs");
             Assert.That(route, Does.Contain("is up again: cleared before the pull"), "the muster clears a respawned one before it goes in");
         }
+
+        // ---- #851: the Chamberlain stands in Legion's reach; he is drawn out to the raid --------------------------------
+        //
+        // rc.3 PC log (1226c04e, 2026-11-28 22:06-22:38): both Hibernian Legion attempts began 10-20 s after the raid engaged
+        // the Chamberlain, whose spawn is 793 from Legion's (aggro 850). Tests only: not seen in game.
+
+        private static readonly Vector3 LegionSpawn = new(45027, 51899, 15468);
+        private static readonly Vector3 ChamberlainSpawn = new(45546, 51300, 15469);
+        private const int Aggro = EpicEncounterTactics.LegionAggroFallback;
+
+        [Test]
+        public void TheChamberlainsPullPointAndMusterAreBeyondLegionsAggroWithAMargin()
+        {
+            var legion = Npc<TestLegion>(45027, 51899, 15468);
+            var chamberlain = Npc<TestDuke>(45546, 51300, 15469);
+            var famuel = Npc<TestDuke>(45952, 49931, 15340);
+            var amagin = Npc<TestDuke>(44207, 49911, 15341);
+            var haurian = Npc<TestDuke>(46913, 49904, 15457);
+            Assert.That(Vector3.Distance(ChamberlainSpawn, LegionSpawn), Is.LessThan(Aggro), "the rc.3 cause: his spawn is in Legion's aggro");
+            Assert.That(EpicEncounterTactics.HeldByLegionsReach(chamberlain, legion), Is.SameAs(legion));
+            foreach (GameNPC far in new[] { famuel, amagin, haurian })
+                Assert.That(EpicEncounterTactics.HeldByLegionsReach(far, legion), Is.Null, $"{far.X},{far.Y} is fought where it stands");
+
+            // The pull point (the muster's anchor, so the raid's front for him) clears Legion's aggro by the muster margin
+            // (300) and the approach's snap (220); his muster stands beyond it, outside the guard's Legion danger.
+            Vector3 pull = EpicEncounterTactics.AntechamberPullPoint;
+            float clearance = Aggro + RealmRaidDungeonRoute.UntargetedBossMargin;
+            Assert.That(Vector3.Distance(pull, LegionSpawn), Is.GreaterThanOrEqualTo(clearance + 220));
+            Assert.That(Vector3.Distance(pull, LegionSpawn), Is.GreaterThanOrEqualTo(EpicEncounterTactics.AntechamberOutLine(Aggro)),
+                "fought at the pull point, he is out of Legion's reach");
+            Assert.That(Vector3.Distance(pull, ChamberlainSpawn), Is.LessThan(1_100), "the casters and archers reach him from there");
+            var legionDanger = new RealmRaidDungeonRoute.BossDanger("Legion", LegionSpawn, clearance);
+            var plan = RealmRaidDungeonRoute.PlanMuster(null, null, pull, null, pull, RealmRaidDungeonRoute.FinalMusterStandOff,
+                [legionDanger], [], 0);
+            Assert.That(plan.Unsafe, Is.False);
+            Assert.That(Vector3.Distance(plan.Point, LegionSpawn), Is.GreaterThan(clearance), "the muster is outside Legion's aggro + 300");
+            Assert.That(RealmRaidDungeonRoute.InBossDanger(ChamberlainSpawn, [legionDanger]), Is.True,
+                "the old front, at his spawn, was inside it");
+
+            legion.Fighting = true;
+            Assert.That(EpicEncounterTactics.HeldByLegionsReach(chamberlain, legion), Is.Null, "Legion's own fight is on");
+            legion.Fighting = false;
+            Assert.That(EpicEncounterTactics.HeldByLegionsReach(chamberlain, null), Is.Null, "no Legion, no reach");
+            var rule = EpicEncounterTactics.AllDungeonRules.Single(r => r.Encounter == "Chamberlain");
+            Assert.That(rule.MusterAnchor, Is.Not.Null, "the Chamberlain's muster is anchored at the pull point");
+        }
+
+        [Test]
+        public void TheChamberlainPullNeverSendsARaiderIntoLegionsAggro()
+        {
+            Vector3 pull = EpicEncounterTactics.AntechamberPullPoint;
+            // He stands at his spawn: the melee wait at the pull point, the shooters there fight.
+            var melee = EpicEncounterTactics.AntechamberPullAdvice(pull, false, ChamberlainSpawn, LegionSpawn, Aggro, null);
+            Assert.That(melee?.Action, Is.EqualTo(EpicEncounterTactics.BotAction.StandOff));
+            Assert.That(melee?.StandAt, Is.EqualTo(pull));
+            Assert.That(EpicEncounterTactics.AntechamberPullAdvice(pull, true, ChamberlainSpawn, LegionSpawn, Aggro, null), Is.Null);
+            // A raider at his spawn (where the rc.3 raid stood): sent out, a shooter keeping its target.
+            var shooter = EpicEncounterTactics.AntechamberPullAdvice(ChamberlainSpawn, true, ChamberlainSpawn, LegionSpawn, Aggro, null);
+            Assert.That(shooter?.Action, Is.EqualTo(EpicEncounterTactics.BotAction.Reposition));
+            Assert.That(EpicEncounterTactics.AntechamberPullAdvice(ChamberlainSpawn, false, ChamberlainSpawn, LegionSpawn, Aggro, null)?.Action,
+                Is.EqualTo(EpicEncounterTactics.BotAction.StandOff));
+            // Out past the line (he came to the shooters): everyone fights him.
+            Vector3 dir = Vector3.Normalize(pull - LegionSpawn);
+            Vector3 cameOut = LegionSpawn + dir * (EpicEncounterTactics.AntechamberOutLine(Aggro) + 10);
+            Assert.That(EpicEncounterTactics.AntechamberPullAdvice(pull, false, cameOut, LegionSpawn, Aggro, null), Is.Null);
+
+            // Over a grid of raider and monster spots: every spot a raider is sent to, and every spot within melee reach of the
+            // monster where a melee raider left to fight could stand, is outside Legion's aggro.
+            for (int mx = -1_600; mx <= 1_600; mx += 100)
+            for (int my = -1_600; my <= 1_600; my += 100)
+            {
+                Vector3 monster = LegionSpawn + new Vector3(mx, my, 0);
+                foreach (bool standsBack in new[] { false, true })
+                for (int rx = -1_600; rx <= 1_600; rx += 200)
+                for (int ry = -1_600; ry <= 1_600; ry += 200)
+                {
+                    Vector3 raider = LegionSpawn + new Vector3(rx, ry, 0);
+                    var advice = EpicEncounterTactics.AntechamberPullAdvice(raider, standsBack, monster, LegionSpawn, Aggro, null);
+                    if (advice?.StandAt is Vector3 sent)
+                        Assert.That(Vector3.Distance(sent, LegionSpawn), Is.GreaterThan(Aggro));
+                    else if (advice == null)
+                    {
+                        Assert.That(Vector3.Distance(raider, LegionSpawn), Is.GreaterThanOrEqualTo(EpicEncounterTactics.AntechamberRaiderLine(Aggro)));
+                        if (!standsBack)
+                            Assert.That(Vector3.Distance(monster, LegionSpawn) - EpicEncounterTactics.AntechamberMeleeReach,
+                                Is.GreaterThan(Aggro), "a melee raider fighting him stands outside Legion's aggro");
+                    }
+                }
+            }
+        }
+
+        [Test]
+        public void TheChamberlainPullAsksTheLiveLegionAndHoldsPetsOnlyInHisReach()
+        {
+            var legion = Npc<TestLegion>(45027, 51899, 15468);
+            var chamberlain = Npc<TestDuke>(45546, 51300, 15469);
+            var raider = Npc<TestDuke>(45500, 51400, 15469);
+            GameNPC[] live = [legion, chamberlain];
+            Assert.That(EpicEncounterTactics.AntechamberPullFor(raider, chamberlain, live, false)?.Action,
+                Is.EqualTo(EpicEncounterTactics.BotAction.StandOff));
+            Assert.That(EpicEncounterTactics.AntechamberPullFor(raider, chamberlain, [chamberlain], false), Is.Null, "no Legion near");
+            legion.Fighting = true;
+            Assert.That(EpicEncounterTactics.AntechamberPullFor(raider, chamberlain, live, false), Is.Null, "Legion's fight is on");
+            Assert.That(EpicEncounterTactics.AntechamberHoldsPets(ChamberlainSpawn, LegionSpawn, Aggro), Is.True);
+            Assert.That(EpicEncounterTactics.AntechamberHoldsPets(EpicEncounterTactics.AntechamberPullPoint, LegionSpawn, Aggro), Is.False);
+            Assert.That(EpicEncounterTactics.AntechamberPetHeld(null, chamberlain), Is.False, "only autonomous gamebots' pets");
+
+            string tactics = Source("bots", "autonomous", "EpicEncounterTactics.cs");
+            Assert.That(tactics, Does.Contain("AntechamberPullFor(raider, target, live,"), "Decide asks the pull rule");
+            Assert.That(tactics, Does.Contain("!IsHeldByLegionsReach(target)"), "BotBrain's hook asks for him");
+            Assert.That(Source("bots", "autonomous", "EpicEncounterTactics.DungeonRules.cs"), Does.Contain("AntechamberPetHeld(pet, npc)"));
+        }
     }
 }

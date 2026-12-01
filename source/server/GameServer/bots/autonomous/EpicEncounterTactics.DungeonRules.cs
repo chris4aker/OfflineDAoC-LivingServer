@@ -410,6 +410,8 @@ namespace DOL.GS
             if (pet == null || pet is GameBot || living is not GameNPC npc) return false;
             if ((pet.Brain as IControlledBrain)?.GetLivingOwner() is not GameBot) return false;
             if (LeftAlive(npc)) return true;
+            // #851: an autonomous gamebot's pet stays off a monster of Legion's antechamber while it stands in his reach.
+            if (AntechamberPetHeld(pet, npc)) return true;
             foreach (DungeonRule rule in DungeonRulesFor(npc))
             {
                 if (rule.NoPets == null) continue;
