@@ -212,7 +212,7 @@ namespace DOL.GS
             foreach (int side in new[] { 1, -1 })
             {
                 int empty = 0;
-                for (int k = 1; k <= columns && empty < GapColumns; k++)
+                for (int k = 1; k <= columns; k++)
                 {
                     bool? found = Column(side * k);
                     if (found == null) break;
