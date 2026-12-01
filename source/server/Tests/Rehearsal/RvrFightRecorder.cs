@@ -140,7 +140,7 @@ namespace DOL.GS.Tests.Rehearsal
         public void Observe()
         {
             long now = _world.Now;
-            // TEMPORARY (#605 diagnosis): where the seeded streams stand each tick, read without drawing
+            // #605: where the seeded streams stand each tick, read without drawing (the first line where two runs part)
             _trace.Add($"{now} rng util={Fold(UtilSeeded.GetValue(null), 0)} bot={Fold(BotRandom.Current, 0)}");
             if (now >= _nextPositionSample)
             {
@@ -223,7 +223,7 @@ namespace DOL.GS.Tests.Rehearsal
 
         private static readonly FieldInfo UtilSeeded = typeof(Util).GetField("_seeded", BindingFlags.Static | BindingFlags.NonPublic);
 
-        /// <summary>TEMPORARY (#605 diagnosis): a number for a generator's state, from its fields, without drawing from it.</summary>
+        /// <summary>#605: a number for a generator's state, from its fields, without drawing from it.</summary>
         private static long Fold(object value, int depth)
         {
             unchecked
