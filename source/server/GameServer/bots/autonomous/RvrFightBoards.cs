@@ -84,6 +84,24 @@ public static class RvrFightBoards
             return board != null && RvrFightBoard.PeekFresh(now, board.BuiltAt) ? board : null;
         }
 
+        /// <summary>
+        /// #865: drops the published board when nobody rebuilt it for <paramref name="idleMilliseconds"/> (the group left
+        /// the fight or the region); true when it did. Its members and enemies (bots that may since have logged out) and its
+        /// plan's picks are let go; the next ask builds afresh from the neutral plan. Under the holder's lock, so a rebuild
+        /// in progress is never undone.
+        /// </summary>
+        public bool ReleaseIfIdle(long now, long idleMilliseconds)
+        {
+            lock (_lock)
+            {
+                RvrFightBoard board = _board;
+                if (board == null || !IsIdle(now, board.BuiltAt, idleMilliseconds))
+                    return false;
+                _board = null;
+                return true;
+            }
+        }
+
         /// <summary>Whether this just-built board gets its RVR_FIGHT_BOARD line, and notes that it did.</summary>
         public bool TakeLogTurn(RvrFightBoard board)
         {
@@ -104,6 +122,32 @@ public static class RvrFightBoards
     /// </summary>
     public static bool ShouldLog(long now, long lastLogAt, int enemies, bool stanceChanged) =>
         enemies > 0 && now - lastLogAt >= (stanceChanged ? LogStanceGapMilliseconds : LogGapMilliseconds);
+
+    /// <summary>
+    /// #865: a board nobody rebuilt for this long is dropped (<see cref="ReleaseIdle"/>). Every timer a plan carries (stance
+    /// hysteresis, a held call, an opener) is seconds long, so after ten minutes nothing the old plan held still applies.
+    /// </summary>
+    public const long IdleReleaseMilliseconds = 10 * 60_000;
+
+    /// <summary>Pure: a board built at <paramref name="builtAt"/> is idle at <paramref name="now"/> (a clock that went back counts as idle).</summary>
+    public static bool IsIdle(long now, long builtAt, long idleMilliseconds) =>
+        now - builtAt >= idleMilliseconds || now < builtAt;
+
+    /// <summary>
+    /// #865 (rc.3 gcroot, 2026-11-29: a deleted bot held by an RvrFightBoard's combatants): drops every board no group
+    /// rebuilt for <see cref="IdleReleaseMilliseconds"/>. A group kept its last board for each region it fought in for as
+    /// long as the group lived, with the enemy bots on it. Called by the departed sweep (game loop thread, every two
+    /// minutes); returns how many boards were dropped.
+    /// </summary>
+    public static int ReleaseIdle(long now)
+    {
+        int released = 0;
+        foreach (var pair in Groups)
+            foreach (Holder holder in pair.Value.Regions.Values)
+                if (holder.ReleaseIfIdle(now, IdleReleaseMilliseconds))
+                    released++;
+        return released;
+    }
 
     private sealed class GroupEntry
     {

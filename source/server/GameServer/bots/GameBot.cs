@@ -3849,6 +3849,11 @@ namespace DOL.GS
                     GameEventMgr.RemoveHandler(Owner, GamePlayerEvent.RegionChanged, new DOLEventHandler(OnOwnerRegionChanged));
             }
             base.Delete();
+            // #865: a deleted bot (a brb or scheduled logout, a dismissed helper) is never used again, and the departed
+            // sweep can't reach its brain (it's in no region). Its brain lets go of the bots and pets it remembers, so a
+            // copy something still holds can't keep them alive in turn.
+            if (ObjectState is eObjectState.Deleted)
+                (Brain as BotBrain)?.ReleaseAfterDelete();
         }
 
         public override bool RemoveFromWorld()
