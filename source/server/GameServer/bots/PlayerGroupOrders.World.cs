@@ -224,6 +224,7 @@ namespace DOL.GS
             GroupOrder.Attack => "They go for your target now, until it falls, you give another order or the fight ends.",
             GroupOrder.Assist => "They fight only your fight and switch when you switch, until your next order or the fight ends.",
             GroupOrder.Hold => "They only defend themselves and healers keep healing, until your next order or the fight ends; then your stance from before comes back (/hold holds until /aggressive or /defensive).",
+            GroupOrder.Sprint => "They sprint while they move, until your next order, the end of the fight, or their endurance runs low.",
             GroupOrder.Rez => "Everyone who can rez raises your dead now, healers first, one rezzer per corpse, even in a fight. Until nobody is left to raise, a minute, or your next order.",
             GroupOrder.Control => "One of them holds your target (a mez, else a stun, else a root); while it is held the rest leave it alone. Until the hold ends, it falls, your next order or the fight ends.",
             GroupOrder.Focus => "They go for the healer they picked, until it falls, you give another order or the fight ends.",
