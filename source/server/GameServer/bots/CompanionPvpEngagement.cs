@@ -14,6 +14,8 @@ namespace DOL.GS
             public GameLiving Focus;
             public long FocusUntil, NextScan;
             public readonly Dictionary<GameLiving, long> Threats = new();
+            // #664 step 3b: owners of other classes' pets that hit the group, while the group's focus is on them.
+            public readonly Dictionary<GameLiving, long> PetOwners = new();
         }
         private static readonly ConditionalWeakTable<GamePlayer, State> States = new();
 
@@ -79,7 +81,14 @@ namespace DOL.GS
         {
             GamePlayer leader = Leader(actor);
             if (!Live(leader, target) || !States.TryGetValue(leader, out State state)) return false;
-            lock (state) return state.Threats.TryGetValue(target, out long until) && GameLoop.GameLoopTime < until;
+            lock (state)
+            {
+                long now = GameLoop.GameLoopTime;
+                // #664 step 3b: the owner of a pet that hit the group, once the group's focus went to him, is defended against too
+                // (so a /defensive companion may go for him within the bound, and crowd control leaves him alone).
+                return state.Threats.TryGetValue(target, out long until) && now < until ||
+                    state.PetOwners.TryGetValue(target, out long ownerUntil) && now < ownerUntil;
+            }
         }
 
         /// <summary>
@@ -153,6 +162,7 @@ namespace DOL.GS
             bool ownPick = !PlayerGroupOrders.SuppressesOwnPick(order);
             State state = States.GetOrCreateValue(leader);
             GameLiving focus;
+            KeyValuePair<GameLiving, long>[] threats = null;
             lock (state)
             {
                 long now = GameLoop.GameLoopTime;
@@ -161,12 +171,41 @@ namespace DOL.GS
                 focus = now < state.FocusUntil ? state.Focus : null;
                 if (!Live(leader, focus)) state.Focus = focus = null;
                 if (focus == null && ownPick)
-                    focus = state.Threats.Where(p => p.Value > now && Live(leader, p.Key))
-                        .OrderBy(p => leader.GetDistanceTo(p.Key)).Select(p => p.Key).FirstOrDefault();
+                    threats = state.Threats.Where(p => p.Value > now && Live(leader, p.Key))
+                        .OrderBy(p => leader.GetDistanceTo(p.Key)).ToArray();
+            }
+            // #664 step 3b (owner decision 126C): in the #663 places another class's pet that hit the group is not the group's
+            // focus: its owner is, when the group sees him within the bound; else the next threat, else the group's pick. Only
+            // the bot it hits and the peeling tank fight the pet (CompanionRvrEngage.MayFight). A Necromancer's pet stays the
+            // focus: it is the necro's body.
+            bool petOwner = false;
+            if (threats != null)
+            {
+                bool petRules = CompanionRvrEngage.Applies(leader);
+                bool playerDefensive = CompanionEngagementMode.PlayerDefensive(leader);
+                foreach (KeyValuePair<GameLiving, long> threat in threats)
+                {
+                    GameLiving chosen = petRules ? CompanionRvrPets.FocusFor(leader, threat.Key, playerDefensive) : threat.Key;
+                    if (chosen == null || !Live(leader, chosen)) continue;
+                    focus = chosen;
+                    petOwner = chosen != threat.Key;
+                    if (petOwner)
+                    {
+                        lock (state)
+                        {
+                            long now = GameLoop.GameLoopTime;
+                            foreach (GameLiving old in state.PetOwners.Where(p => p.Value <= now).Select(p => p.Key).ToArray())
+                                state.PetOwners.Remove(old);
+                            state.PetOwners[chosen] = threat.Value;
+                        }
+                        CompanionRvrEngage.NotePetOwner(leader, chosen, playerDefensive);
+                    }
+                    break;
+                }
             }
             // #667: an attack order's target is the group's focus as the player's own attack is.
             GameLiving ordered = PlayerLedPullCoordinator.FindLeaderTarget(leader) ?? PlayerGroupOrders.AttackTarget(leader);
-            if (ordered != null) { Order(leader, ordered); focus = Enemy(leader, ordered) ? ordered : null; }
+            if (ordered != null) { Order(leader, ordered); focus = Enemy(leader, ordered) ? ordered : null; petOwner = false; }
             bool defensive = CompanionEngagementMode.DefensiveLeader(helper) != null;
             if (focus != null && !CompanionEngagementMode.Allows(helper, focus)) focus = null;
             bool groupPick = false;
@@ -179,6 +218,9 @@ namespace DOL.GS
                     focus = CompanionRvrEngage.Choose(leader, CompanionEngagementMode.PlayerDefensive(leader));
                     groupPick = focus != null;
                 }
+                // #664 step 3b: the pet's owner is the whole group's focus, as its own pick is.
+                else if (petOwner)
+                    groupPick = true;
             }
             else if (ownPick)
             {
