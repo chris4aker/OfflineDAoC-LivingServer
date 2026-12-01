@@ -119,6 +119,8 @@ namespace DOL.GS
                     CompanionRvrEngage.Reset(player);
                     break;
                 case GroupOrder.Regroup:
+                    // #846: "come back to me" breaks the camp; they follow the player again.
+                    PartyCamp.End(player, "regroup", via);
                     CompanionRvrEngage.Reset(player);
                     PlayerLedPullCoordinator.CancelPull(player);
                     foreach (GameBot bot in obeying)
@@ -153,6 +155,23 @@ namespace DOL.GS
         public static bool FromGroupChat(GamePlayer player, string message)
         {
             if (!On || player?.Group == null) return false;
+            switch (ParseCall(message))
+            {
+                case PartyCall.Camp:
+                    PartyCamp.Make(player, "chat", out bool set);
+                    return set;
+                case PartyCall.Follow:
+                    if (!PartyCamp.Camped(player)) return false; // "follow me" with no camp is talk
+                    PartyCamp.Follow(player, "chat");
+                    return true;
+                case PartyCall.Rally:
+                    if (Obeying(player).Count == 0) return false;
+                    string refusal = PartyRally.Rally(player, "chat", out bool rallied);
+                    // A refusal (in combat, cooldown) is told to the player alone; the word was still an order.
+                    if (!rallied && !string.IsNullOrEmpty(refusal))
+                        player.Out?.SendMessage(refusal, eChatType.CT_System, eChatLoc.CL_SystemWindow);
+                    return true;
+            }
             GroupOrder order = Parse(message);
             if (order == GroupOrder.None) return false;
             Give(player, order, "chat", out bool given);
@@ -345,9 +364,14 @@ namespace DOL.GS
                 if (!warn && !Answers(now, state.LastAnswer)) return;
                 state.LastAnswer = now;
             }
-            GameBot speaker = obeying.Where(bot => bot.IsAlive && bot.Group != null)
+            SayInGroup(obeying, Line(order, target?.Name, warn));
+        }
+
+        /// <summary>One bot of <paramref name="obeying"/> says <paramref name="text"/> in /group, through the say gate.</summary>
+        internal static void SayInGroup(List<GameBot> obeying, string text)
+        {
+            GameBot speaker = obeying?.Where(bot => bot.IsAlive && bot.Group != null)
                 .OrderBy(_ => Random.Shared.Next()).FirstOrDefault();
-            string text = Line(order, target?.Name, warn);
             if (speaker == null || string.IsNullOrWhiteSpace(text)) return;
             text = AutonomousRoleplayers.Voice(speaker, text);
             Group group = speaker.Group;
