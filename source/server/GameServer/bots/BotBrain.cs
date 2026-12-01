@@ -3002,8 +3002,10 @@ namespace DOL.AI.Brain
             if (BotBuffTargetPolicy.UsesPlayerGroupRules(BotBody))
             {
                 int buffPriority = CompanionOptions165.Choice(BotBody, CompanionOptions165.BuffPriorityKey);
-                return BotBuffReservations<GameLiving>.ChooseBest(pool, _ => true,
+                GameLiving chosen = BotBuffReservations<GameLiving>.ChooseBest(pool, _ => true,
                     target => BotBuffTargetPolicy.TargetRank(target, spell.SpellType, buffPriority));
+                // #879: a pet only once no character in reach still lacks a buff of this caster.
+                return chosen != null && !PetMayTake(chosen, spell) ? null : chosen;
             }
             // STR/CON and DEX/QUI reach the tanks and melee damage dealers before the casters.
             return BotBuffReservations<GameLiving>.Choose(pool, target =>
@@ -3035,10 +3037,49 @@ namespace DOL.AI.Brain
             }
         }
 
+        /// <summary>
+        /// #879: whether this pet may take the buff now (<see cref="BotBuffTargetPolicy.PetMayTake"/>): in a player's group,
+        /// not while a character within reach still lacks one of this caster's realm or group buffs that would help it.
+        /// </summary>
+        private bool PetMayTake(GameLiving target, Spell spell)
+        {
+            BotBuffTargetPolicy.TargetKind kind = BotBuffTargetPolicy.KindOf(target, out _);
+            bool playerGroupRules = BotBuffTargetPolicy.UsesPlayerGroupRules(BotBody);
+            if (BotBuffTargetPolicy.PetMayTake(kind, spell.Target, playerGroupRules, false))
+                return true;
+            return BotBuffTargetPolicy.PetMayTake(kind, spell.Target, playerGroupRules, CharacterStillMissesABuff());
+        }
+
+        /// <summary>#879: a character of the group (player, companion or gamebot) within reach lacks a buff this caster gives.</summary>
+        private bool CharacterStillMissesABuff()
+        {
+            GameBot bot = BotBody;
+            if (bot?.Group == null)
+                return false;
+            List<GameLiving> characters = bot.Group.GetMembersInTheGroup()
+                .Where(member => member != null && member.IsAlive && member.ObjectState == GameObject.eObjectState.Active &&
+                    member.CurrentRegionID == bot.CurrentRegionID &&
+                    BotBuffTargetPolicy.KindOf(member, out _) == BotBuffTargetPolicy.TargetKind.Character)
+                .ToList();
+            foreach (Spell buff in (bot.MiscSpells ?? []).Concat(bot.InstantMiscSpells ?? []))
+            {
+                if (!BotBuffTargetPolicy.CountsForCharacters(buff, bot.Level) || !IsMaintainableClassBuff(buff) ||
+                    IsShortCombatShield(buff) || BotBuffTargetPolicy.LeavesBaseBuff(bot, buff))
+                    continue;
+                int range = Math.Max(350, buff.Target == eSpellTarget.GROUP ? buff.Range : buff.CalculateEffectiveRange(bot));
+                foreach (GameLiving member in characters)
+                    if (bot.IsWithinRadius(member, range) && !LivingHasEffect(member, buff) &&
+                        BotBuffTargetPolicy.Benefits(bot, member, buff))
+                        return true;
+            }
+            return false;
+        }
+
         private GameLiving FindMissingPartyPetBuffTarget(Spell spell)
         {
             GameNPC pet = BotGroupPetBuffTargets.Enumerate(BotBody, spell)
-                .FirstOrDefault(candidate => !LivingHasEffect(candidate, spell) && BotBuffTargetPolicy.Benefits(BotBody, candidate, spell));
+                .FirstOrDefault(candidate => !LivingHasEffect(candidate, spell) && BotBuffTargetPolicy.Benefits(BotBody, candidate, spell) &&
+                    PetMayTake(candidate, spell));
             // Native group spells fan out from the caster; realm buffs target one pet.
             return pet == null ? null : spell.Target == eSpellTarget.GROUP ? Body : pet;
         }
