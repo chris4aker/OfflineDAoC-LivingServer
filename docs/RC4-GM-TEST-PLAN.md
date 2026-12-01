@@ -58,9 +58,10 @@ abilities, or act on other characters):
 - `/epictest start <event> era` is allowed only when that raid doesn't start on its own within an hour of the
   session start.
 - One forced raid at a time, and never with `reset` or `stop`.
-- The plan uses the plain form, without `nohub`. That form moves the raid's reserved bots to its realm's hub first, where
-  a raid musters, so the muster, the travel and the regroups the rc.4 checks read run as in a natural raid.
-  `nohub` would leave the raiders scattered, and the muster rows wouldn't be comparable.
+- The plan uses the plain form, without `nohub`. That form moves the raid's reserved bots straight to its realm's hub,
+  where a raid musters, so the muster and the regroups the rc.4 checks read run as in a natural raid. The walk to the
+  hub doesn't happen, so a forced raid says nothing about travel to the hub. `nohub` would leave the raiders
+  scattered, and the muster rows wouldn't be comparable.
 
 **Play is fine.** Picking up a relic, fighting, grouping and summoning helpers are play: the test is about them.
 
@@ -318,9 +319,11 @@ Steps:
    - `SERVER_MEMORY liveMB=` (should level off after 2 h, under 5 MB/h);
    - `SERVER_HANDLE_OWNERS` (every 30 min) and `SERVER_COLLECTION_CENSUS`;
    - `SERVER_DEPARTED_SWEEP ... boards=`;
+   - `SERVER_MEMORY ... caches="... botDetached=<n> petDetached=<n> ..."`: the GameBots and pets held in memory but out
+     of the world (#865's leak). They should stay about flat after 2 h; the checklist's bar is 25 an hour each;
    - no `Critical error encountered` line.
    - If the client disconnected, reconnect (section 0) and note the time.
-4. **In the morning:** if the owner can run it, a heap check:
+4. **In the morning, optional backup to `botDetached=`:** if the owner can run it, a heap check:
    `dotnet-dump collect -p <server pid>`, then `dumpheap -stat -type DOL.GS.GameBot`. GameBot objects should be near
    the launcher's roster count (rc.3: 6,949 for about 2,800). Skip it if the tool isn't installed.
 

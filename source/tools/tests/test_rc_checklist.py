@@ -603,6 +603,88 @@ class Rc4(unittest.TestCase):
                                    "classes=Armsman taunts=4 heldMs=60000")
         self.assertEqual(check(run4(log)[1], "828-taunt-counts")["status"], "PASS")
 
+    def test_a_long_roesia_attempt_fails(self):
+        log = Log().start()
+        attempt(log, 1, 1, "Summoner Roesia", "wipe")
+        c = check(run4(log)[1], "850-roesia-closes")
+        self.assertEqual(c["status"], "PASS", c["why"])
+        attempt(log, 20, 2, "Summoner Roesia", "wipe", secs=3960)          # rc.3's attempt 4: open 66 minutes
+        c = check(run4(log)[1], "850-roesia-closes")
+        self.assertEqual(c["status"], "FAIL")
+        self.assertEqual(c["never"][0]["count"], 1)
+        attempt(log, 90, 3, "Krackenschtein", "wipe", secs=3960)           # another boss's long attempt isn't Roesia's
+        self.assertEqual(check(run4(log)[1], "850-roesia-closes")["never"][0]["count"], 1)
+        log = Log().start()
+        log.add(1, 'RAID_ATTEMPT attempt=dungeon-x.9 event=dungeon-x boss="Summoner Roesia" n=9')
+        c = check(run4(log)[1], "850-roesia-closes")                      # still open when the log ends
+        self.assertEqual((c["count"][0]["count"], c["count"][1]["count"]), (1, 0))
+        self.assertEqual(c["status"], "NOT SEEN")
+
+    def test_returners_held_needs_one_of_the_two_reasons(self):
+        log = Log().start().add(1, 'REALM_EXPEDITION_RETURNERS_HELD region=1 target="Summoner Roesia" held=True why=other')
+        self.assertEqual(check(run4(log)[1], "850-returners-held")["status"], "NOT SEEN")
+        log.add(2, 'REALM_EXPEDITION_RETURNERS_HELD region=1 target="Summoner Roesia" held=True why=no-new-low')
+        self.assertEqual(check(run4(log)[1], "850-returners-held")["status"], "PASS")
+
+    def test_relic_custody_pass_fail_and_not_seen(self):
+        pickup = 'RELIC_PICKUP relic="Scabbard" carrier=Aelf bot=True mounted=True region=1 x=1 y=2 z=3'
+        drop = 'RELIC_DROP relic="Scabbard" carrier=Aelf bot=True reason=carrier-died region=1 x=1 y=2 z=3'
+        log = Log().start().add(1, pickup)
+        c = check(run4(log)[1], "862-bot-custody")
+        self.assertEqual(c["status"], "NOT SEEN")                         # a pickup with no carrier-died drop
+        self.assertIn("RELIC_DROP reason=carrier-died", " ".join(c["why"]))
+        log.add(2, 'RELIC_DROP relic="Scabbard" carrier=Aelf bot=True reason=dead region=1 x=1 y=2 z=3')
+        self.assertEqual(check(run4(log)[1], "862-bot-custody")["status"], "NOT SEEN")
+        log.add(3, drop)
+        self.assertEqual(check(run4(log)[1], "862-bot-custody")["status"], "PASS")
+        log.add(4, 'RELIC_PICKUP_FAILED relic="Scabbard" carrier=Aelf bot=True mounted=True step=handlers')
+        c = check(run4(log)[1], "862-bot-custody")
+        self.assertEqual(c["status"], "FAIL")
+        self.assertEqual(c["never"][0]["count"], 1)
+        self.assertEqual(issue(run4(log)[1], 862)["status"], "FAIL")
+
+    def test_865_live_mb_and_detached_bots_bars(self):
+        def run_of(live_rate, bot_rate):
+            log = Log().start()
+            for minute in range(0, 6 * 60 + 1, 10):
+                grown = max(0, minute - 120) / 60
+                log.add(minute, f"SERVER_MEMORY heapMB=1 liveMB={1000 + int(live_rate * grown)} "
+                                f'caches="zoneRoutes=5 npcDetached=9 botDetached={40 + int(bot_rate * grown)} petDetached=3"')
+                if minute % 30 == 0:
+                    log.add(minute, "SERVER_DEPARTED_SWEEP sweeps=15 livings=2800 failures=0 totalMs=12 boards=4")
+            return check(run4(log)[1], "865-departed-sweep")
+        c = run_of(0, 0)
+        self.assertEqual(c["status"], "PASS", c["why"])
+        self.assertEqual([g["per_hour"] for g in c["growth"]], [0, 0, 0])
+        c = run_of(20, 0)
+        self.assertEqual(c["status"], "FAIL")
+        self.assertIn("liveMB growth", " ".join(c["why"]))
+        self.assertAlmostEqual(c["growth"][0]["per_hour"], 20, delta=0.5)
+        c = run_of(0, 370)                                                  # rc.3's brb leak
+        self.assertEqual(c["status"], "FAIL")
+        self.assertIn("caches[botDetached]", " ".join(c["why"]))
+        self.assertEqual(c["growth"][2]["per_hour"], 0)                     # petDetached read on its own
+
+    def test_krondon_short_muster_is_region_61(self):
+        line = ('REALM_EXPEDITION_SHORT_MUSTER_START region={} target="Orshom Brong" present=45 required=50 floor=45 '
+                "living=45 shortMinutes=10.0 minutes=25.0 attempt=1")
+        log = Log().start().add(1, line.format(50))
+        self.assertEqual(check(run4(log)[1], "843-krondon")["rows"][0]["count"], 0)
+        log.add(2, line.format(61))
+        self.assertEqual(check(run4(log)[1], "843-krondon")["rows"][0]["count"], 1)
+
+    def test_true_sight_and_vanish_both_needed(self):
+        log = Log().start().add(1, "BOT_REALM_ABILITY_USED bot=Aelf ability=TrueSight health=90 endurance=90 region=200")
+        self.assertEqual(check(run4(log)[1], "840-vanish-true-sight")["status"], "NOT SEEN")
+        log.add(2, "BOT_REALM_ABILITY_USED bot=Shade ability=Vanish health=40 endurance=90 region=200")
+        self.assertEqual(check(run4(log)[1], "840-vanish-true-sight")["status"], "PASS")
+
+    def test_merchant_ammo_needs_a_swap(self):
+        log = Log().start().add(1, "MERCHANT_REALM_AMMO list=fletcher realm=Albion swapped=0")
+        self.assertEqual(check(run4(log)[1], "863-ammo")["status"], "NOT SEEN")
+        log.add(2, "MERCHANT_REALM_AMMO list=fletcher2 realm=Albion swapped=12")
+        self.assertEqual(check(run4(log)[1], "863-ammo")["status"], "PASS")
+
     def test_dummy_uncover_fails(self):
         log = Log().start()
         log.add(1, 'RVR_STEALTH_UNCOVER t=1 hider=bot bot=Aelf realm=Albion byKind=Npc by="Total: 0 DPS: 0" byLevel=50')

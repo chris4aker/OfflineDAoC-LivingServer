@@ -67,7 +67,7 @@
    "checks": [
     {
      "id": "865-departed-sweep",
-     "look": "SERVER_DEPARTED_SWEEP with boards= (the idle fight boards are released)",
+     "look": "SERVER_DEPARTED_SWEEP with boards=; detached GameBots and pets (SERVER_MEMORY caches= botDetached= petDetached=) don't pile up; liveMB growth under 5 MB/h after 2 h",
      "rows": [
       {
        "tag": "SERVER_DEPARTED_SWEEP",
@@ -83,12 +83,28 @@
        "after_hours": 2,
        "max_per_hour": 5,
        "min_hours": 2
+      },
+      {
+       "tag": "SERVER_MEMORY",
+       "field": "caches",
+       "key": "botDetached",
+       "after_hours": 2,
+       "max_per_hour": 25,
+       "min_hours": 2
+      },
+      {
+       "tag": "SERVER_MEMORY",
+       "field": "caches",
+       "key": "petDetached",
+       "after_hours": 2,
+       "max_per_hour": 25,
+       "min_hours": 2
       }
      ],
      "min_hours": 4,
-     "also": "#865's other acceptance, GameBot objects within the roster plus a small margin, needs a heap dump (dotnet-dump analyze, dumpheap -stat -type DOL.GS.GameBot) on the PC; no log row counts them.",
+     "also": "#865's acceptance: GameBot objects within the roster plus a small margin. botDetached counts the GameBots still in memory but out of the world (the brb copies rc.3 leaked: about 4,100 extra over a night, some 370 an hour); petDetached the same for pets. The 25/h bar keeps a 12 h night under about 300 more, around a tenth of a 2,800 roster; a fixed leak reads near 0/h. A heap dump (dumpheap -stat -type DOL.GS.GameBot) is the backup check.",
      "in_game": [
-      "After 6 h or more: dumpheap -stat shows GameBot objects near the launcher's roster count (rc.3: 6,949 for ~2,800)."
+      "Optional backup: after 6 h or more, dumpheap -stat shows GameBot objects near the launcher's roster count (rc.3: 6,949 for ~2,800)."
      ]
     }
    ]
@@ -277,9 +293,6 @@
       },
       {
        "tag": "RAID_ATTEMPT_END",
-       "where": {
-        "secs": ">=1800"
-       },
        "of": {
         "tag": "RAID_ATTEMPT",
         "where": {
@@ -293,7 +306,22 @@
        "contains": "how=\"reset to full\""
       }
      ],
-     "also": "rc.3's attempt 4 stayed open 66 min with 940 deaths; a Roesia attempt of 30 min or more (counted) needs a look."
+     "also": "rc.3's attempt 4 stayed open 66 min with 940 deaths: a Roesia attempt that ends after 30 min or more FAILs the line. An attempt still open when the log ends writes no RAID_ATTEMPT_END: compare the Roesia RAID_ATTEMPT count with the joined RAID_ATTEMPT_END count (one more attempt than ends is the one open at the end; read its time).",
+     "never": [
+      {
+       "tag": "RAID_ATTEMPT_END",
+       "where": {
+        "secs": ">=1800"
+       },
+       "of": {
+        "tag": "RAID_ATTEMPT",
+        "where": {
+         "boss": "re:(?i)roesia"
+        },
+        "join": "attempt"
+       }
+      }
+     ]
     }
    ]
   },
@@ -331,7 +359,7 @@
        }
       }
      ],
-     "also": "A retry's RAID_ATTEMPT comes at least 5 minutes after the wipe (rc.3: Aidon re-pulled 110 s after a wipe with 1 healer)."
+     "also": "A retry's RAID_ATTEMPT comes about 5 minutes or more after the wipe (rc.3: Aidon re-pulled 110 s after a wipe with 1 healer). The real gate is the regroup's quorum and its minimum rest, and a boss walking into a half-full regroup is still fought, so a wipeToPullS<300 count is not a failure by itself: read those attempts."
     }
    ]
   },
