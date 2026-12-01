@@ -757,6 +757,9 @@ namespace DOL.GS
             // The Crypt Lord's court is fought at the raid's muster: a court monster drifting towards his patrol is not
             // followed (owner, 2026-11-18).
             if (CourtLeashAdvice(target, now) is Advice leash) return leash;
+            // A monster of Legion's antechamber that stands in his reach (the Chamberlain) is drawn out to the raid at his raid
+            // side, never fought where he would join (#851): melee and anyone in his reach wait at the pull point.
+            if (AntechamberPullFor(raider, target, live, FightsFromRange(canShootFlyers, classId)) is Advice legionReach) return legionReach;
             // Epic wave 2 (EpicEncounterTactics.Signals.cs): announced mechanics (out of a glare, a stun, a breath), the safe
             // spots and the close-range bosses, before any other rule sends the raider anywhere.
             if (DecideWaveTwo(raider, target, live, partyIndex, canShootFlyers, now, classId) is Advice waveTwo) return waveTwo;
@@ -1687,7 +1690,7 @@ namespace DOL.GS
             if (ThinkBlast(bot)) return true;
             if (bot?.IsAutonomousWorldBot != true || bot.IsPlayerLedGroup ||
                 For(target) == null && !IsTacticPart(target) && !HasWaveTwoRule(bot, target, GameLoop.GameLoopTime) && !HasDungeonRule(target) &&
-                !IsCryptLordCourt(target))
+                !IsCryptLordCourt(target) && !IsHeldByLegionsReach(target))
                 return false;
             IReadOnlyList<GameNPC> live = Nearby(target);
             WatchHome(target, live, GameLoop.GameLoopTime);

@@ -236,8 +236,12 @@ namespace DOL.GS
             {
                 Summary = "Before Legion is pulled, the named demons of his antechamber (the Chamberlain, Earl Amagin, " +
                           "Inquisitor Famuel, Mutilator Konapher, Marquis Haurian: within 3,000 of his home) are cleared, " +
-                          "again if they respawn, so none comes into his fight.",
+                          "again if they respawn, so none comes into his fight. One that stands inside Legion's reach (the " +
+                          "Chamberlain, 793 from him; his aggro is 850) is fought at Legion's raid side, 1,400 off him: the " +
+                          "casters and archers there bring it out, the melee and the pets wait there until it stands 1,200 " +
+                          "from him, and no raider on it goes within 1,000 of him.",
                 ClearFirstOf = AntechamberClearsFirst,
+                MusterAnchor = AntechamberAnchor,
             },
             new(nameof(PrinceAsmoien), [nameof(PrinceAsmoien), nameof(PrinceBaalorien)], null)
             {
@@ -375,12 +379,139 @@ namespace DOL.GS
         /// </summary>
         private static GameNPC AntechamberClearsFirst(GameNPC npc, IReadOnlyList<GameNPC> live)
         {
-            if (npc is not IGameEpicNpc || IsOfType(npc, "Legion") || npc.InCombat || npc is GameBot ||
-                (npc.Flags & (GameNPC.eFlags.PEACE | GameNPC.eFlags.CANTTARGET)) != 0 || npc.Realm != eRealm.None) return null;
+            if (!IsAntechamberKind(npc) || npc.InCombat) return null;
             GameNPC legion = LiveOfType(live, "Legion").FirstOrDefault(l => l.CurrentRegionID == npc.CurrentRegionID);
             if (legion == null || legion.InCombat) return null;
             return Vector3.Distance(At(npc), new Vector3(legion.SpawnPoint.X, legion.SpawnPoint.Y, legion.SpawnPoint.Z)) <= AntechamberRadius
                 ? legion : null;
+        }
+
+        /// <summary>A named demon that may belong to Legion's antechamber: an epic NPC of no realm, not Legion, not a bot, and
+        /// neither peaceful nor untargetable.</summary>
+        private static bool IsAntechamberKind(GameNPC npc) =>
+            npc is IGameEpicNpc && !IsOfType(npc, "Legion") && npc is not GameBot &&
+            (npc.Flags & (GameNPC.eFlags.PEACE | GameNPC.eFlags.CANTTARGET)) == 0 && npc.Realm == eRealm.None;
+
+        // ---- Legion's antechamber: one inside his reach is drawn out to the raid (#851) ---------------------------------
+        //
+        // rc.3 PC log (1226c04e, 2026-11-28 22:06-22:38, Darkness Falls, Hibernia): both of Hibernia's Legion attempts began
+        // 10-20 s after the raid engaged the Chamberlain, who was never killed. His spawn (45,546,51,300) is 793 from Legion's
+        // (45,027,51,899) and Legion's aggro is 850 (LegionBrain), so the raid that walked to him stood in Legion's aggro. His
+        // muster was already outside it (Legion is one of its dangers); the fight at his spawn was not. Period: the Prima
+        // Revised & Expanded room key (2004) has the Chamberlain's room (104) apart from Legion's (105), and Salaris' guide
+        // (VN Boards, Feb 2003) clears the room before Legion is engaged: he was fought alone. Now the raid fights him at
+        // Legion's raid side, 1,401 from Legion: its casters and archers hit him from there (1,011 off) and he comes to them.
+        // Bot raid logic only: neither Legion nor the Chamberlain is changed.
+
+        /// <summary>Legion's aggro when his brain can't be read (LegionBrain: 850).</summary>
+        public const int LegionAggroFallback = 850;
+        /// <summary>No raider on an antechamber monster that Legion's reach holds stands within his aggro plus this.</summary>
+        public const int AntechamberRaiderMargin = 150;
+        /// <summary>How far from the monster a melee raider fights it: once it stands past the raider line plus this, the melee
+        /// fight it, and none of them then stands inside the raider line.</summary>
+        public const int AntechamberMeleeReach = 200;
+
+        /// <summary>Where the raid fights a monster that Legion's reach holds: his raid side
+        /// (<see cref="LegionRaidSide"/>, where raiders stood in Midgard's kill, PC log e3b8238), 1,401 from his spawn.</summary>
+        public static Vector3 AntechamberPullPoint => LegionRaidSide;
+
+        /// <summary>No raider on such a monster stands closer to Legion than this (his aggro + <see cref="AntechamberRaiderMargin"/>).</summary>
+        public static int AntechamberRaiderLine(int legionAggro) => legionAggro + AntechamberRaiderMargin;
+
+        /// <summary>The monster is out of Legion's reach past this (the raider line + <see cref="AntechamberMeleeReach"/>):
+        /// the melee and the pets fight it from there on. A monster whose spawn lies inside it is drawn out.</summary>
+        public static int AntechamberOutLine(int legionAggro) => AntechamberRaiderLine(legionAggro) + AntechamberMeleeReach;
+
+        /// <summary>Whether a monster spawned at <paramref name="spawn"/> stands in Legion's reach (pure): within
+        /// <see cref="AntechamberOutLine"/> of him.</summary>
+        public static bool InLegionsReach(Vector3 spawn, Vector3 legion, int legionAggro) =>
+            Vector3.Distance(spawn, legion) < AntechamberOutLine(legionAggro);
+
+        /// <summary>Legion's aggro (his brain's, else <see cref="LegionAggroFallback"/>).</summary>
+        public static int LegionAggro(GameNPC legion) =>
+            legion?.Brain is DOL.AI.Brain.StandardMobBrain { AggroRange: > 0 } brain ? brain.AggroRange : LegionAggroFallback;
+
+        /// <summary>
+        /// Legion, when <paramref name="npc"/> is a monster of his antechamber that his reach holds: an epic NPC of no realm
+        /// whose spawn lies within <see cref="AntechamberOutLine"/> of him, while he lives out of combat in its region (with him
+        /// in combat his own fight is on; dead, he pulls nobody). Null for every other monster (the Chamberlain only, today).
+        /// </summary>
+        public static GameNPC HeldByLegionsReach(GameNPC npc, GameNPC legion)
+        {
+            if (npc == null || legion == null || npc == legion || !Present(legion) || legion.InCombat ||
+                legion.CurrentRegionID != npc.CurrentRegionID || !IsAntechamberKind(npc))
+                return null;
+            var spawn = new Vector3(npc.SpawnPoint.X, npc.SpawnPoint.Y, npc.SpawnPoint.Z);
+            return InLegionsReach(spawn, At(legion), LegionAggro(legion)) ? legion : null;
+        }
+
+        /// <summary>
+        /// One raider whose target is a monster Legion's reach holds (pure). Within <see cref="AntechamberRaiderLine"/> of him:
+        /// back to the pull point (a caster or archer keeps its target and fights from there; a melee raider stands off). While
+        /// the monster stands within <see cref="AntechamberOutLine"/> of him: a melee raider waits at the pull point (the casters
+        /// and archers bring it out). Else null: fight it as usual.
+        /// </summary>
+        public static Advice? AntechamberPullAdvice(Vector3 raider, bool standsBack, Vector3 monster, Vector3 legion, int legionAggro,
+            GameNPC target)
+        {
+            Vector3 pull = AntechamberPullPoint;
+            if (Vector3.Distance(raider, legion) < AntechamberRaiderLine(legionAggro))
+                return standsBack
+                    ? new Advice(BotAction.Reposition, target, pull, "legion-reach: out of Legion's aggro to the pull point; fight from there")
+                    : new Advice(BotAction.StandOff, target, pull, "legion-reach: out of Legion's aggro; wait at the pull point");
+            if (!standsBack && Vector3.Distance(monster, legion) < AntechamberOutLine(legionAggro))
+                return new Advice(BotAction.StandOff, target, pull,
+                    "legion-reach: it stands in Legion's reach; the shooters bring it out, wait at the pull point");
+            return null;
+        }
+
+        /// <summary>The pull advice for a raider on <paramref name="target"/> (<see cref="AntechamberPullAdvice"/>), or null when
+        /// Legion's reach doesn't hold it. <paramref name="live"/>: the NPCs near the target (Legion among them).</summary>
+        public static Advice? AntechamberPullFor(GameLiving raider, GameNPC target, IReadOnlyList<GameNPC> live, bool standsBack)
+        {
+            if (raider == null || target == null || target.CurrentRegionID != DarknessFallsRegion) return null;
+            GameNPC legion = LiveOfType(live, "Legion").FirstOrDefault(l => l.CurrentRegionID == target.CurrentRegionID);
+            if (HeldByLegionsReach(target, legion) == null) return null;
+            return AntechamberPullAdvice(At(raider), standsBack, At(target), At(legion), LegionAggro(legion), target);
+        }
+
+        /// <summary>Whether a pet may not hit <paramref name="monster"/> now (pure): it is held by Legion's reach and still
+        /// stands within <see cref="AntechamberOutLine"/> of him (a pet at it there pulls him as a raider would).</summary>
+        public static bool AntechamberHoldsPets(Vector3 monster, Vector3 legion, int legionAggro) =>
+            Vector3.Distance(monster, legion) < AntechamberOutLine(legionAggro);
+
+        /// <summary>An autonomous gamebot's pet stays off a monster Legion's reach holds while it stands in it
+        /// (<see cref="AntechamberHoldsPets"/>); companions' pets and players' are not asked.</summary>
+        public static bool AntechamberPetHeld(GameNPC pet, GameNPC monster)
+        {
+            if (monster == null || monster.CurrentRegionID != DarknessFallsRegion ||
+                (pet?.Brain as DOL.AI.Brain.IControlledBrain)?.GetLivingOwner() is not GameBot { IsAutonomousWorldBot: true })
+                return false;
+            GameNPC legion = LegionIn(monster.CurrentRegionID, GameLoop.GameLoopTime);
+            return HeldByLegionsReach(monster, legion) != null && AntechamberHoldsPets(At(monster), At(legion), LegionAggro(legion));
+        }
+
+        /// <summary>BotBrain's tactic hook asks for this monster: Legion's reach holds it (cheap: Darkness Falls, an epic NPC,
+        /// then the looked-up Legion).</summary>
+        public static bool IsHeldByLegionsReach(GameNPC npc) =>
+            npc != null && npc.CurrentRegionID == DarknessFallsRegion && npc is IGameEpicNpc &&
+            HeldByLegionsReach(npc, LegionIn(npc.CurrentRegionID, GameLoop.GameLoopTime)) != null;
+
+        /// <summary>The raid fights a monster Legion's reach holds at the pull point (<see cref="DungeonRule.MusterAnchor"/>):
+        /// its front is the approach there and its muster stands beyond it. Null for every other monster.</summary>
+        private static Vector3? AntechamberAnchor(GameNPC npc) => IsHeldByLegionsReach(npc) ? AntechamberPullPoint : null;
+
+        private static GameNPC _legion;
+        private static long _legionLookedUp = long.MinValue;
+
+        /// <summary>The living Legion of Darkness Falls, looked up at most every 5 s (null: none, or another region).</summary>
+        private static GameNPC LegionIn(ushort region, long now)
+        {
+            if (region != DarknessFallsRegion) return null;
+            if (now - _legionLookedUp < 5_000 && now >= _legionLookedUp && (_legion == null || Present(_legion))) return _legion;
+            _legionLookedUp = now;
+            return _legion = WorldMgr.GetRegion(DarknessFallsRegion)?.Objects.OfType<GameNPC>()
+                .FirstOrDefault(n => IsOfType(n, "Legion") && Present(n));
         }
 
         // ---- the pet-eating princes: no pet near them ----------------------------------------------------------------
