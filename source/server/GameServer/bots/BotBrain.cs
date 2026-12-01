@@ -2392,6 +2392,9 @@ namespace DOL.AI.Brain
             // #617: an autonomous gamebot in a battleground with an enemy in sight neither buffs itself nor pulses its upkeep.
             if (HoldsMaintenanceForBattlegroundEnemy())
                 return false;
+            // #879: a Runemaster companion's group bladeturn chant has its own upkeep, in and out of a fight.
+            if (TryMaintainRunemasterBladeturn())
+                return true;
 
             bool autonomousPetUpkeep = bot.CharacterClass != null &&
                 AutonomousPetSupport.OwnsPetUpkeep((eCharacterClass)bot.CharacterClass.ID);
@@ -2407,7 +2410,8 @@ namespace DOL.AI.Brain
                                  AutonomousPetSupport.ShouldMaintainRoutinePetBuff(spell, false)) &&
                                 (!waitingForLeader || CompanionFollowPolicy.CanStopForNativeTravelSpeed(bot, spell)) &&
                                 (!partyTravelHold || !CompanionFollowPolicy.IsOrdinaryBuff(bot, spell)) &&
-                                !BotSongTwistPolicy.IsReservedPulse(bot, spell))
+                                !BotSongTwistPolicy.IsReservedPulse(bot, spell) &&
+                                !(ManagesRunemasterBladeturn && CompanionRunemasterBladeturn.IsGroupBladeturnPulse(spell)))
                 .DistinctBy(spell => spell.ID)
                 .ToList();
             if (known.Count == 0)
@@ -4656,6 +4660,8 @@ namespace DOL.AI.Brain
                 if (TryGroupCelerity()) return true;
                 if (TryShamanPveAddRoot()) return true;
                 if (TryShortCombatShield()) return true;
+                // #879: a Runemaster companion puts its group's pulsing bladeturn back up in the fight
+                if (TryMaintainRunemasterBladeturn()) return true;
                 if (TryNoAttackSpellsBladeturn()) return true;
                 if (BotBody.CharacterClass.ID == (int)eCharacterClass.Cleric)
                 {
@@ -5068,6 +5074,7 @@ namespace DOL.AI.Brain
             if (spell == null || spell.Level > Body.Level || Body.Mana < BotBody.PowerCost(spell) ||
                 !BotBody.CanAffordConcentration(spell) ||
                 BotSongTwistPolicy.IsReservedPulse(BotBody, spell) ||
+                ManagesRunemasterBladeturn && CompanionRunemasterBladeturn.IsGroupBladeturnPulse(spell) ||   // #879: its own upkeep
                 spell.HasRecastDelay && Body.GetSkillDisabledDuration(spell) > 0)
                 return false;
 
