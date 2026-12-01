@@ -165,13 +165,16 @@ public enum RvrRosterRole : byte
     RealmExtra,
     CureMez,
     Damage,
-    /// <summary>A point-blank bomber of the Albion ice-bomb eight (#603, 95A): an Ice Wizard.</summary>
+    /// <summary>A point-blank bomber of the Albion ice-bomb eight (#603, 95A): an Ice Wizard, or for the third a Fire Wizard
+    /// when no third Ice Wizard is free (97B).</summary>
     Bomber,
 }
 
-/// <summary>A bot the roster may take: its index in the pool, class, level, whether it knows a cure for mez, and its era
-/// build's role (BotSpec.EraRole: healer-cc, cc-mezzer, cc-root...; null or empty for a bot without an era build).</summary>
-public readonly record struct RvrRosterCandidate(int Index, eCharacterClass Class, int Level, bool CanCureMez, string EraRole = null);
+/// <summary>A bot the roster may take: its index in the pool, class, level, whether it knows a cure for mez, its era
+/// build's role (BotSpec.EraRole: healer-cc, cc-mezzer, cc-root...; null or empty for a bot without an era build) and its
+/// era build's id (BotSpec.EraBuildId, e.g. wizard-fire-earth; null or empty without one).</summary>
+public readonly record struct RvrRosterCandidate(int Index, eCharacterClass Class, int Level, bool CanCureMez, string EraRole = null,
+    string EraBuildId = null);
 
 /// <summary>A built roster: the pool indices taken (in the order taken), each skeleton role filled, short or covered by
 /// a next best fit.</summary>
@@ -279,13 +282,21 @@ public static class RvrRosterTemplates
     /// </summary>
     public const double IceBombShare = 0.10;
     public const string IceBombTemplate = "ice-bomb-albion";
-    /// <summary>The Ice Wizards of the ice-bomb eight.</summary>
+    /// <summary>The bombers of the ice-bomb eight: Ice Wizards, the third a Fire Wizard when no third Ice Wizard is free.</summary>
     public const int IceBombBombers = 3;
+    /// <summary>
+    /// #603, owner's answer 97B (2026-12-01): the fewest Ice Wizards the ice-bomb eight forms with. With only this many free,
+    /// the last bomber slot takes a Fire Wizard from the same pool. A Fire Wizard at 50 casts the Cold Magic point-blank
+    /// spell too (Liquifaction, Steaming Wind (Minor) at level 32: an autonomous gamebot's spec lines reach 75% of its
+    /// level), so it counts as a bomber for RvrBombPlan (BotBrain.IsRvrBomber: it has a point-blank damage spell).
+    /// </summary>
+    public const int IceBombMinimumIce = 2;
 
     /// <summary>Whether an eight of <paramref name="realm"/> tries the ice-bomb make-up on this roll: Albion only. Pure.</summary>
     public static bool RollsIceBomb(eRealm realm, double roll) => realm == eRealm.Albion && roll < IceBombShare;
 
-    /// <summary>The ice-bomb eight's slots, in fill order: 2 Clerics, a Sorcerer, a Minstrel, a Paladin and 3 Ice Wizards.</summary>
+    /// <summary>The ice-bomb eight's slots, in fill order: 2 Clerics, a Sorcerer, a Minstrel, a Paladin and 3 Ice Wizards
+    /// (the last of them a Fire Wizard when no third Ice Wizard is free, 97B).</summary>
     private static readonly (RvrRosterRole Role, eCharacterClass Class)[] IceBombSlots =
     [
         (RvrRosterRole.MainHealer, eCharacterClass.Cleric),
@@ -308,8 +319,10 @@ public static class RvrRosterTemplates
     /// <summary>
     /// The Albion ice-bomb eight for <paramref name="leader"/> from <paramref name="pool"/>, or null when it cannot be filled
     /// whole: the leader must fit one of its slots, and the pool must fill the other seven (the Wizards on the Ice PBAE build,
-    /// the Sorcerer on a crowd-control build first). Null sends the eight back to the standard template. None of its classes
-    /// is a pet class, so the pet cap never binds. Pure.
+    /// the Sorcerer on a crowd-control build first). The last bomber slot takes a Fire Wizard from the pool when no Ice Wizard
+    /// is left for it (97B), so the eight forms with <see cref="IceBombMinimumIce"/> Ice Wizards and 1 Fire Wizard; a Fire
+    /// Wizard leader still fits no slot (the Fire Wizard is taken only where a third Ice Wizard isn't free). Null sends the
+    /// eight back to the standard template. None of its classes is a pet class, so the pet cap never binds. Pure.
     /// </summary>
     public static RvrRoster BuildIceBomb(RvrRosterCandidate leader, IReadOnlyList<RvrRosterCandidate> pool, int take)
     {
@@ -335,6 +348,10 @@ public static class RvrRosterTemplates
             RvrRosterCandidate? choice = pool.Where(c => !used.Contains(c.Index) && FitsIceBombSlot(c, cls))
                 .OrderBy(c => role == RvrRosterRole.CrowdControl && IsCrowdControlRole(c.EraRole) ? 0 : 1)
                 .Cast<RvrRosterCandidate?>().FirstOrDefault();
+            // 97B: the last bomber slot (the third Wizard) takes a Fire Wizard when no Ice Wizard is free for it.
+            if (choice == null && i == IceBombSlots.Length - 1 && role == RvrRosterRole.Bomber)
+                choice = pool.Where(c => !used.Contains(c.Index) && RvrKeepFightWizards.IsFireWizard(c.Class, c.EraBuildId))
+                    .Cast<RvrRosterCandidate?>().FirstOrDefault();
             if (choice == null)
                 return null;
             used.Add(choice.Value.Index);
@@ -374,8 +391,9 @@ public static class RvrRosterTemplates
     /// candidate of the slot's classes whose era build is a crowd-control build first (<see cref="IsCrowdControlRole"/>),
     /// then today's order; a leader of the slot's class without one leaves the slot to such a candidate and takes its
     /// next slot. Without any crowd-control build about, the roster is today's, member for member.</para>
-    /// <para>#603 (95A): with <paramref name="iceBombRoll"/> under <see cref="IceBombShare"/> an Albion eight is the ice-bomb
-    /// make-up when the pool can fill it whole (<see cref="BuildIceBomb"/>); otherwise, and by default, the standard eight.</para>
+    /// <para>#603 (95A, 97B): with <paramref name="iceBombRoll"/> under <see cref="IceBombShare"/> an Albion eight is the
+    /// ice-bomb make-up when the pool can fill it whole, with 3 Ice Wizards or 2 and a Fire Wizard (<see cref="BuildIceBomb"/>);
+    /// otherwise, and by default, the standard eight.</para>
     public static RvrRoster Build(eRealm realm, RvrRosterCandidate leader, IReadOnlyList<RvrRosterCandidate> pool, int take, int petCap,
         bool buildRoles = true, double iceBombRoll = 1d)
     {
