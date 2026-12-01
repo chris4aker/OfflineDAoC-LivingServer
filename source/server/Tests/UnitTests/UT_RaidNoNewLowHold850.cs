@@ -319,7 +319,7 @@ namespace DOL.UnitTests
         }
 
         [Test]
-        public void OutsideTheTetherTheTetherHoldAppliesAndTheClockWaitsUntilSheIsBack()
+        public void OutsideTheTetherTheTetherHoldAppliesAndTheClockRestartsWhenSheIsBack()
         {
             Boss850 roesia = Boss("Summoner Roesia", 100_000);
             roesia.Percent(24);
@@ -335,7 +335,7 @@ namespace DOL.UnitTests
                 Assert.That(route.ReturnersHeld, Is.True);
             }
             Assert.That(logs.Lines.Any(l => l.Contains("held=True") && l.Contains("why=tether")), Is.True, string.Join(" | ", logs.Lines));
-            Assert.That(logs.Lines.Any(l => l.Contains("why=no-new-low")), Is.False, "the clock waited while she was out");
+            Assert.That(logs.Lines.Any(l => l.Contains("why=no-new-low")), Is.False, "the clock restarted while she was out");
             // Back inside her tether: after the 15 s edge grace the waves walk in again; the clock starts from her return.
             Move(roesia, SpawnX, SpawnY - 400, SpawnZ);
             long back = 8 * Minute + Turn;
@@ -343,7 +343,7 @@ namespace DOL.UnitTests
             Turn850(route, raid, back + RealmRaidDungeonRoute.ReturnHoldReleaseMilliseconds);
             Assert.That(route.ReturnersHeld, Is.False);
             Assert.That(route.HoldsReturner(released), Is.False);
-            // (The clock last waited on her last turn outside, one turn before she was seen back.)
+            // (The clock last restarted on her last turn outside, one turn before she was seen back.)
             Turn850(route, raid, back + Stall - 2 * Turn);
             Assert.That(route.ReturnersHeld, Is.False, "under five minutes inside her tether since she came back");
             Turn850(route, raid, back + Stall);
@@ -352,7 +352,7 @@ namespace DOL.UnitTests
         }
 
         [Test]
-        public void TheClockWaitsWhileTheRaidFightsTheBosssAddsAndNothingIsHeldWithoutAnAttempt()
+        public void TheClockRestartsWhileTheRaidFightsTheBosssAddsAndNothingIsHeldWithoutAnAttempt()
         {
             Boss850 boss = Boss("Adds Boss", 100_000);
             boss.Percent(60);

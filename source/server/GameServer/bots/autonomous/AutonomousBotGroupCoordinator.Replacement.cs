@@ -181,6 +181,9 @@ public static partial class AutonomousBotGroupCoordinator
         TryBuildRendezvousSlots(session, members);
         session.Recovery.Observe(RecoveryMembers(session, members, false), false);
         session.Replacement = null;
+        // The seat was filled: a later search starts afresh, so its ask can't say "still lf" (#853 review). A search that
+        // gave up keeps the memory, since the party really is still looking then.
+        session.LastAskRole = null;
         session.NextOpenSeatAt = GameLoop.GameLoopTime + AutonomousPartyReplacement.OpenSeatEveryMs;
         AnnounceToHosted(session, leader, BotLedGroups.Lead.Recruited);
         WriteSessionMetadata(session, members);
