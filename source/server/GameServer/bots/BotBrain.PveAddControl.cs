@@ -88,7 +88,7 @@ namespace DOL.AI.Brain
                 _pveAddControlRetryUntil.Remove(expired);
 
             List<GameNPC> adds = bot.GetNPCsInRadius(1800)
-                .Where(npc => npc?.IsAlive == true && KeepDoorGuardControl.AddEligible(bot, npc, doorFight) &&
+                .Where(npc => npc?.IsAlive == true && KeepDoorGuardControl.AddEligible(bot, npc, doorFight, now) &&
                     !BotPvpCrowdControl.PlayerLike(npc) && !IsUntargetable(npc) && CanDefendAgainst(npc) &&
                     npc.TargetObject is GameLiving victim && members.Contains(victim) &&
                     !selectedTargets.Contains(npc) && npc != Body.TargetObject &&

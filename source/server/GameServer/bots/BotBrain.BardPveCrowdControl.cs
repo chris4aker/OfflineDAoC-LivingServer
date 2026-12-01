@@ -68,7 +68,7 @@ namespace DOL.AI.Brain
                 return false;
 
             foreach (GameNPC add in bard.GetNPCsInRadius(1800)
-                         .Where(npc => npc?.IsAlive == true && KeepDoorGuardControl.AddEligible(bard, npc, doorFight) &&
+                         .Where(npc => npc?.IsAlive == true && KeepDoorGuardControl.AddEligible(bard, npc, doorFight, now) &&
                              !BotPvpCrowdControl.PlayerLike(npc) && CanDefendAgainst(npc))
                          .OrderBy(bard.GetDistanceTo).Take(24))
             {

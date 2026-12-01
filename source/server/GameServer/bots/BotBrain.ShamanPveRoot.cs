@@ -72,7 +72,7 @@ namespace DOL.AI.Brain
                 return false;
 
             foreach (GameNPC add in shaman.GetNPCsInRadius(1800)
-                         .Where(npc => npc?.IsAlive == true && KeepDoorGuardControl.AddEligible(shaman, npc, doorFight) &&
+                         .Where(npc => npc?.IsAlive == true && KeepDoorGuardControl.AddEligible(shaman, npc, doorFight, now) &&
                              !BotPvpCrowdControl.PlayerLike(npc) && CanDefendAgainst(npc))
                          .OrderBy(shaman.GetDistanceTo).Take(24))
             {
