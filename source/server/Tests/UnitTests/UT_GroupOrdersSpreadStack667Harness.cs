@@ -186,10 +186,12 @@ namespace DOL.GS.Tests
         public void StackHoldsEveryBotCloseInAFightAndWinsOverTheFormationsHold()
         {
             // Control: without the order the group's own pick (#664) opens the fight and the backline spreads (#665).
+            // Only the formation turn runs here (as the spread tests): with the full brains the healers may still be on
+            // their follow when the control is read (CI, #938), which says nothing about the formation.
             using (Scene control = Make(Thidranki, enemies: true))
             {
                 FlatProof();
-                control.World.Run(15);
+                FormationTurns(control, 15);
                 List<GameBot> spread = Healers(control);
                 Assert.That(spread[0].GetDistanceTo(spread[1]), Is.GreaterThan((int)RvrPositioning.MezSpread - 60),
                     "control: the formation spreads the healers\n" + Picture(control));
