@@ -78,7 +78,8 @@ public static class RvrRetreatPoint
 
     /// <summary>
     /// Pure: where a losing group at <paramref name="here"/> runs. Places held by another realm (or nobody) are never
-    /// taken; places past <see cref="PlaceReach"/> are not tried; of the rest the nearest that <paramref name="reaches"/>
+    /// taken, nor a place whose way leads toward the enemy (the group would run through the winners); places past
+    /// <see cref="PlaceReach"/> are not tried; of the rest the nearest that <paramref name="reaches"/>
     /// walks to wins, with at most <see cref="MaxRouteTries"/> walk checks. Then back toward <paramref name="peace"/>
     /// (the group's last spot out of combat) when it is at least BotGroupRetreat.MinimumRetreatDistance away and away
     /// from the enemy; then the bindstone under BotGroupRetreat's rule (within 4,000 and away from the enemy); then
@@ -91,7 +92,7 @@ public static class RvrRetreatPoint
         if (realm != eRealm.None && places != null)
             foreach (RvrRetreatPlace place in places)
                 if (place.Owner == realm && place.Kind is RvrRetreatKind.Keep or RvrRetreatKind.Portal or RvrRetreatKind.Milegate &&
-                    Flat(here, place.Point) <= PlaceReach)
+                    Flat(here, place.Point) <= PlaceReach && BotGroupRetreat.LeadsAway(here, place.Point, enemies))
                     candidates.Add(place);
         candidates.Sort((a, b) => Flat(here, a.Point).CompareTo(Flat(here, b.Point)));
         int tried = 0;

@@ -60,6 +60,12 @@ namespace DOL.UnitTests
             RvrRetreatChoice none = RvrRetreatPoint.Choose(Here, Enemy, eRealm.Albion, [enemyKeep, unowned, enemyPortal],
                 new Planner().Reaches, null, null);
             Assert.That(none.Kind, Is.EqualTo(RvrRetreatKind.Away), "only enemy places: straight away, never into their guards");
+
+            var behind = new Planner();
+            RvrRetreatChoice throughWinners = RvrRetreatPoint.Choose(Here, Enemy, eRealm.Albion,
+                [Place(RvrRetreatKind.Keep, 16_000, 10_000)], behind.Reaches, null, null);
+            Assert.That(behind.Asked, Is.Empty, "a friendly keep beyond the enemy is not tried: the group would run through the winners");
+            Assert.That(throughWinners.Kind, Is.EqualTo(RvrRetreatKind.Away));
         }
 
         [Test]
@@ -164,6 +170,13 @@ namespace DOL.UnitTests
                 Assert.That(BotGroupRetreat.NextMove(false, false, t, t, true, 0), Is.EqualTo(BotGroupRetreat.Move.Path), "never a straight walk");
                 Assert.That(BotGroupRetreat.NextMove(false, true, t - 1, t, true, 0), Is.EqualTo(BotGroupRetreat.Move.Stay), "not before 3 s");
                 Assert.That(BotGroupRetreat.NextMove(true, false, t, t, true, 0), Is.EqualTo(BotGroupRetreat.Move.Stay), "arrived");
+                // stopped short of the point (a waypoint, a zone border): asks again at once, at most once a second
+                Assert.That(BotGroupRetreat.NextMove(false, false, t + 100, t + 2_000, true, 0, t - 1_000),
+                    Is.EqualTo(BotGroupRetreat.Move.Path), "stopped short: no 3 s idle");
+                Assert.That(BotGroupRetreat.NextMove(false, false, t + 100, t + 2_000, true, 0, t),
+                    Is.EqualTo(BotGroupRetreat.Move.Stay), "but not twice within a second");
+                Assert.That(BotGroupRetreat.NextMove(false, false, t + 100, t + 2_000, false, 1, t - 1_000),
+                    Is.EqualTo(BotGroupRetreat.Move.Stay), "a PvE RUN still waits for its tick");
                 // PvE RUN: today's rule
                 Assert.That(BotGroupRetreat.NextMove(false, true, t, t, false, 1), Is.EqualTo(BotGroupRetreat.Move.Stay));
                 Assert.That(BotGroupRetreat.NextMove(false, false, t, t, false, 1), Is.EqualTo(BotGroupRetreat.Move.Path));

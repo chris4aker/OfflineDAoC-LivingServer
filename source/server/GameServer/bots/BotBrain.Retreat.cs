@@ -35,6 +35,10 @@ namespace DOL.AI.Brain
         private string _activeRetreatKind;
         private int _retreatRoutesLeft;
         private long _nextRetreatMoveTick;
+        /// <summary>When this run last asked for a path or a walk (the stopped-short re-path waits at least half a second).</summary>
+        private long _lastRetreatMoveTick = long.MinValue / 2;
+        /// <summary>The last leg order of this run: what, where to, when (read by the fight harness, UT_RvrRetreatWiring533).</summary>
+        private (BotGroupRetreat.Move Move, Vector3 Target, long At) _lastRetreatStep;
         private long _nextRetreatSpeedTick;
         private List<(IControlledBrain Brain, eAggressionState State)> _retreatPets;
         private Vector3 _lastPeacePosition;
@@ -297,8 +301,10 @@ namespace DOL.AI.Brain
             // retreat asks again every 3 s: BotGroupRetreat.NextMove)
             _retreatRoutesLeft = kind == "party" ? 1 : 0;
             _nextRetreatMoveTick = GameLoop.GameLoopTime + BotGroupRetreat.RepathMilliseconds;
+            _lastRetreatMoveTick = GameLoop.GameLoopTime;
             bot.StopFollowing();
-            bot.PathTo(RetreatTarget(point), bot.MaxSpeed);
+            _lastRetreatStep = (BotGroupRetreat.Move.Path, RetreatTarget(point), GameLoop.GameLoopTime);
+            bot.PathTo(_lastRetreatStep.Target, bot.MaxSpeed);
         }
 
         /// <summary>The point a running member heads for now: the route's current waypoint, else the plan's point.</summary>
@@ -328,14 +334,16 @@ namespace DOL.AI.Brain
                 _retreatWaypoint = RvrRetreatPoint.NextWaypoint(_retreatRoute, _retreatWaypoint, new Vector3(bot.X, bot.Y, bot.Z));
             bool arrived = bot.IsWithinRadius(new Point3D((int)point.X, (int)point.Y, (int)point.Z), 250);
             BotGroupRetreat.Move move = BotGroupRetreat.NextMove(arrived, bot.IsMoving, now, _nextRetreatMoveTick, _retreatRepath,
-                _retreatRoutesLeft);
+                _retreatRoutesLeft, _lastRetreatMoveTick);
             if (move == BotGroupRetreat.Move.Stay)
                 return;
             _nextRetreatMoveTick = now + BotGroupRetreat.RepathMilliseconds;
+            _lastRetreatMoveTick = now;
             if (!_retreatRepath)
                 _retreatRoutesLeft--;
+            _lastRetreatStep = (move, move == BotGroupRetreat.Move.Path ? RetreatTarget(point) : point, now);
             if (move == BotGroupRetreat.Move.Path)
-                bot.PathTo(RetreatTarget(point), bot.MaxSpeed);
+                bot.PathTo(_lastRetreatStep.Target, bot.MaxSpeed);
             else
                 bot.WalkTo(point, bot.MaxSpeed);   // no route request: straight on
         }

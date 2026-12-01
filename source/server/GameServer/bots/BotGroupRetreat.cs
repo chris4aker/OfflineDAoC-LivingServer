@@ -63,6 +63,11 @@ namespace DOL.GS
 
         /// <summary>#533 step 2: how often a member of a re-pathing retreat asks for a path again.</summary>
         public const long RepathMilliseconds = 3_000;
+        /// <summary>
+        /// #533 step 2: a re-pathing member that stopped short (at a route waypoint, a zone border) asks again at once, but
+        /// not more often than this (a path that fails does not become a request every think).
+        /// </summary>
+        public const long StoppedRepathMilliseconds = 1_000;
 
         /// <summary>What a running member does with its legs this think (<see cref="NextMove"/>).</summary>
         public enum Move : byte
@@ -79,11 +84,18 @@ namespace DOL.GS
         /// Pure: a running member's next step. Arrived or before <paramref name="nextMoveAt"/>: stay. A re-pathing run
         /// (#533 step 2, the RvR retreat) asks for a path every <see cref="RepathMilliseconds"/>, moving or not. Any other
         /// run keeps today's rule: while it moves, stay; once stopped, a path while route requests are left, else a
-        /// straight walk.
+        /// straight walk. A re-pathing member that stopped short asks again without waiting for the 3 s, at most once per
+        /// <see cref="StoppedRepathMilliseconds"/> after its last request (<paramref name="lastMoveAt"/>), so it does not
+        /// idle at each waypoint.
         /// </summary>
-        public static Move NextMove(bool arrived, bool moving, long now, long nextMoveAt, bool repath, int routesLeft)
+        public static Move NextMove(bool arrived, bool moving, long now, long nextMoveAt, bool repath, int routesLeft,
+            long lastMoveAt = long.MinValue / 2)
         {
-            if (arrived || now < nextMoveAt)
+            if (arrived)
+                return Move.Stay;
+            if (repath && !moving && now - lastMoveAt >= StoppedRepathMilliseconds)
+                return Move.Path;
+            if (now < nextMoveAt)
                 return Move.Stay;
             if (repath)
                 return Move.Path;
