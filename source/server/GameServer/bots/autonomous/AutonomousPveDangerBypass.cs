@@ -10,8 +10,7 @@ namespace DOL.GS;
 /// (<see cref="AutonomousPveBossDanger"/>). Pure decisions, testable; the controller checks every bend on the
 /// navmesh before walking it.
 ///
-/// Ported from stefanrows/OfflineDAoC (AutonomousRvrMobAvoidance, GPL-3.0), which bends RvR warbands around named
-/// and far-above monsters. Here (2026-10-19): a merucha pack (levels 30-33) on the Connacht road killed 30 bots of
+/// Bends solo bots around named and far-above monsters, as RvR warbands are bent. Why (2026-10-19): a merucha pack (levels 30-33) on the Connacht road killed 30 bots of
 /// levels 10-17 in two hours; 22 of them had already seen it and chosen the existing one-monster sidestep (13) or a
 /// new camp (9), and died anyway, some three times running from the same bind point.
 /// </summary>
@@ -25,7 +24,7 @@ public static class AutonomousPveDangerBypass
     public const float LookAhead = 3_000;
     public const float Margin = 200;
     /// <summary>A bend costs at most this many extra units, otherwise the ordinary route-threat rules decide. Longer than
-    /// stefanrows' 4,000 for warbands: a solo level 12 walking into three level-30 meruchas dies, so the long way is worth it.</summary>
+    /// the 4,000 for warbands: a solo level 12 walking into three level-30 meruchas dies, so the long way is worth it.</summary>
     public const float MaximumDetour = 6_000;
     /// <summary>The radius kept around a remembered death spot.</summary>
     public const float RememberedSpotRadius = 1_650;
@@ -36,7 +35,7 @@ public static class AutonomousPveDangerBypass
     /// <summary>Red or purple to the bot: a fight a levelling solo bot doesn't survive.</summary>
     public static bool IsFarAbove(int actorLevel, int mobLevel) => Con(actorLevel, mobLevel) >= ConColor.RED;
 
-    /// <summary>700 units plus 55 per level above the bot, at most 1,650 (stefanrows' AvoidanceRadius).</summary>
+    /// <summary>700 units plus 55 per level above the bot, at most 1,650.</summary>
     public static float AvoidanceRadius(int actorLevel, int mobLevel) =>
         Math.Clamp(700 + Math.Max(0, mobLevel - actorLevel) * 55, 700, 1650);
 
@@ -96,7 +95,7 @@ public static class AutonomousPveDangerBypass
         int order = 0;
         foreach (Vector2 away in new[] { preferred, -preferred })
         {
-            // Out to three radii (stefanrows: two): a pack of overlapping circles needs the wider swing.
+            // Out to three radii, not two: a pack of overlapping circles needs the wider swing.
             for (float scale = 1f; scale <= 3.01f; scale += 0.25f)
             {
                 Vector2 point = block.Center + away * ((block.Radius + Margin) * scale);

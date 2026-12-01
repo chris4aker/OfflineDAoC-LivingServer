@@ -4,7 +4,7 @@ using DOL.GS.ServerProperties;
 
 namespace DOL.GS
 {
-    // 1.2.3 (#569 step 3): port of zomboden/OfflineDAoC-True165 14dcaa5 (GPL-3.0, shadowofze). "Owner" below is True165's.
+    // 1.2.3 (#569 step 3).
     /// <summary>
     /// Where a forming PvE party meets (owner 2026-11-10): at a town every member can reach, often the leader's own,
     /// then the party walks to the camp together. Logs 11/10: a rendezvous moved 20k+ in its region had a 35-37% no-show

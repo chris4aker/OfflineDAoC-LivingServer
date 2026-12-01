@@ -13,11 +13,10 @@ namespace DOL.GS
     // Living Server 1.2, AI_PROFILE: the per-system cost profiler ("measure before adding", audit 2026-11-03 §8.4).
     //
     // Borrowed, with thanks, from two GPL-3.0 forks of Offline DAoC:
-    // - lometur's HearthDAoC bot CPU meter (scripts/hearthdaoc/BotCpuMeter.cs, #137/#148/#150,
-    //   refs/forks/lometur/cpu-meter-alloc-dash): one padded long[] slot per thread, written with plain adds by its own
+    // - a bot CPU meter (#137/#148/#150): one padded long[] slot per thread, written with plain adds by its own
     //   thread only and summed by the reader with Volatile.Read, so the hot path takes no lock and allocates nothing;
     //   cumulative totals with a window as the difference of two snapshots; and the split of brain turns by bot kind.
-    // - stefanrows's BotThinkProfiler (bots/autonomous/BotThinkProfiler.cs, bug 56, refs/forks/stefanrows/main): the
+    // - a bot think profiler: the
     //   disposable Scope struct with two timestamps, the measured lock that only times a contended enter
     //   (EnterMeasured / MeasuredLock), and the once-a-minute summary line.
     //
@@ -40,7 +39,7 @@ namespace DOL.GS
         public const int MaxSystems = 128;
 
         // A thread's slot: Padding unused longs, then Fields longs per system, then Padding again, so two threads' slots
-        // never share a cache line (lometur's layout).
+        // never share a cache line.
         public const int Fields = 4;
         public const int CallsField = 0;
         public const int TotalField = 1;
@@ -184,7 +183,7 @@ namespace DOL.GS
             return slot;
         }
 
-        /// <summary>The system a brain turn is charged to, by the kind of its body (lometur's kinds, simplified): an
+        /// <summary>The system a brain turn is charged to, by the kind of its body: an
         /// autonomous gamebot, any other bot (companions and helpers), a pet, or any other NPC.</summary>
         public static AiSystem ThinkKind(ABrain brain, GameNPC body) => body switch
         {
@@ -194,7 +193,7 @@ namespace DOL.GS
             _ => AiSystem.ThinkNpc,
         };
 
-        // ---- Measured locks (stefanrows's MeasuredLock) ----------------------------------------------------------------
+        // ---- Measured locks (MeasuredLock) -------------------------------------------------------------------------------
 
         /// <summary>
         /// A lock taken by <see cref="Lock(object, AiSystem)"/>; disposing it releases the lock. A ref struct (review of

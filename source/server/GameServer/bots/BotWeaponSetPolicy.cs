@@ -4,9 +4,8 @@ using DOL.GS.ServerProperties;
 namespace DOL.GS
 {
     /// <summary>
-    /// #569 step 7: which melee set a bot fights with, two-hander or weapon (and shield or off-hand). Port by hand of
-    /// zomboden/OfflineDAoC-True165 <c>27164a0</c> and its later rules (BotWeaponSetPolicy.cs at <c>50c407d</c>: Q4's
-    /// trained shield and the trained-set rule; GPL-3.0, shadowofze). One rule for the brain's weapon choice
+    /// #569 step 7: which melee set a bot fights with, two-hander or weapon (and shield or off-hand). With Q4's
+    /// trained shield and the trained-set rule. One rule for the brain's weapon choice
     /// (BotBrain.SwitchToUsableMeleeWeapon) and the attack start (GameNPC.StartAttack); before it the two used different
     /// "two-handed build" tests, so a staff caster or Friar carrying a one-hander could be switched one way by the brain
     /// and back by the attack start.
@@ -98,7 +97,7 @@ namespace DOL.GS
         }
 
         /// <summary>
-        /// Pure (True165 Q4): a shield is worth guard duty only when the bot trained Shields to at least half its level. A
+        /// Pure (Q4): a shield is worth guard duty only when the bot trained Shields to at least half its level. A
         /// two-hander Armsman, Paladin, Warrior or Thane is never swapped to a shield it never trained.
         /// </summary>
         public static bool ShieldTrainedForGuard(int shieldSpec, int level) => shieldSpec * 2 >= level;
@@ -131,7 +130,7 @@ namespace DOL.GS
         }
 
         /// <summary>
-        /// Pure (anti flip-flop, True165 27164a0): an archer goes back to its bow from melee only with endurance for
+        /// Pure (anti flip-flop): an archer goes back to its bow from melee only with endurance for
         /// three shots; at the bare cost of one it flipped bow and melee on every shot.
         /// </summary>
         public static bool EnduranceForBow(int endurance, int shotCost, bool onBow) =>

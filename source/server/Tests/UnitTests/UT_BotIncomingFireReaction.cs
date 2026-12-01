@@ -3,8 +3,8 @@ using NUnit.Framework;
 namespace DOL.GS.Tests
 {
     /// <summary>
-    /// How an autonomous gamebot reacts to a player-shaped attacker (BotIncomingFireReaction, ported from
-    /// stefanrows/OfflineDAoC 0.271): the kind of a hit, the delay by kind, class, personality and facing, its cap,
+    /// How an autonomous gamebot reacts to a player-shaped attacker (BotIncomingFireReaction):
+    /// the kind of a hit, the delay by kind, class, personality and facing, its cap,
     /// the hold, who it applies to, and when a direct attacker overrides the kill order. Pure rules only.
     /// </summary>
     [TestFixture]

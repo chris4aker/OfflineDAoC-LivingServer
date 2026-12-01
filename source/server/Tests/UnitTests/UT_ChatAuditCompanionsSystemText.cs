@@ -49,7 +49,7 @@ namespace DOL.UnitTests
             (bool)typeof(AutonomousLivingServer).GetMethod("IsSpeaker", HiddenStatic)!.Invoke(null, [bot])!;
 
         // Owner 2026-11-18 09:14 (reversing TEXT-001/002): a hired companion has the same chat framework as any gamebot, in one
-        // voice. With its Speech option on Formal it keeps to its True 1.65 companion lines instead, again one voice.
+        // voice. With its Speech option on Formal it keeps to its formal companion lines instead, again one voice.
         [Test]
         public void A_hired_companion_is_a_speaker_like_any_gamebot_unless_it_talks_formally()
         {

@@ -5,7 +5,7 @@ using DOL.GS;
 namespace DOL.AI.Brain
 {
     /// <summary>
-    /// #568 C2 and C3 (owner decision 2026-11-26), ported from True165 a95ef07c4 (bots/BotBrain.ControlSpells.cs): crowd control
+    /// #568 C2 and C3 (owner decision 2026-11-26): crowd control
     /// on the bot's own target like a veteran player (BotControlSpells). Against a monster no mez, root or nearsight, a
     /// snare only on a runner, a stun only to interrupt a cast or peel the monster off a non-tank (a long-reuse stun only
     /// with three or more monsters on the group). Read in CanCastOffensiveSpell and CheckInstantOffensiveSpells, which only

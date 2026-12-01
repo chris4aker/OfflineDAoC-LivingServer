@@ -3,7 +3,7 @@ using NUnit.Framework;
 
 namespace DOL.Tests
 {
-    /// <summary>Pure rules behind the boss script fixes ported from Offline DAoC True 1.65 (shadowofze, 2026-11-12).</summary>
+    /// <summary>Pure rules behind the boss script fixes of 2026-11-12.</summary>
     [TestFixture]
     public class UT_BossScriptRules
     {

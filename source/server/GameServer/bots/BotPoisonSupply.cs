@@ -26,7 +26,7 @@ namespace DOL.GS
         public const int RestockBelow = 20;
         /// <summary>...and buys up to this many (a stack holds 100).</summary>
         public const int RestockTarget = 60;
-        /// <summary>A poison merchant is looked for within this radius of the bot (True165's potion merchant radius).</summary>
+        /// <summary>A poison merchant is looked for within this radius of the bot (the potion merchant radius).</summary>
         public const int MerchantRadius = 2500;
 
         internal static readonly BotSinks.HourlySums Bought = new();

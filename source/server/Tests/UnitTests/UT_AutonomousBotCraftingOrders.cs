@@ -19,8 +19,7 @@ namespace DOL.UnitTests
 {
     /// <summary>
     /// Crafting 2.0 WP5: craft orders between gamebots, the crafters' extra Realm Exchange posts and the sale line. The
-    /// orders half of rambodolphin13's DividedRealms UT_AutonomousBotCraftingOrders (ceac061a, e37f8810, 24f8a2e7;
-    /// GPL-3.0) adapted to CraftRecipeInfo, the board's snapshot and the switches (bot_crafters and bot_craft_orders,
+    /// order tests run on CraftRecipeInfo, the board's snapshot and the switches (bot_crafters and bot_craft_orders,
     /// both off by default); the recipe-choice half went with WP4 (UT_BotCrafting). Plus ours: the coin of every move is
     /// classified, the quartermaster's work goes through the same board, the tax rides on the sale line, the reclaim.
     /// Tests only: nothing here was seen in game.
@@ -275,7 +274,7 @@ namespace DOL.UnitTests
 
         #endregion
 
-        #region Orders between bots (DR, adapted)
+        #region Orders between bots
 
         [Test]
         public void APiecesPriceIsItsMaterialsAndAFee()
@@ -357,7 +356,7 @@ namespace DOL.UnitTests
         [Test]
         public void ALowPieceIsStillOrderedAsAnUpgradeForALevel20Buyer()
         {
-            // DR's night of 2026-11-04: crafters topped out at skill 28, so only low pieces could be made.
+            // The night of 2026-11-04: crafters topped out at skill 28, so only low pieces could be made.
             CraftRecipeInfo low = MakeRecipe(10, price: 10, productLevel: 3);
             Assert.That(AutonomousBotCraftOrders.ChooseCommission([low], eRealm.Albion, 22, 1_000, _ => 30, _ => true), Is.SameAs(low));
             Assert.That(AutonomousBotCraftOrders.ChooseCommission([low], eRealm.Albion, 24, 1_000, _ => 30, _ => true), Is.Null,
@@ -579,7 +578,7 @@ namespace DOL.UnitTests
 
         #endregion
 
-        #region Listing cap (DR's own-work posts)
+        #region Listing cap (own-work posts)
 
         private void List(GameBot bot, int count)
         {

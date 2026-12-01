@@ -1734,7 +1734,7 @@ namespace DOL.GS
 		/// <returns>True if the NPC should show quest indicator, false otherwise</returns>
 		public virtual eQuestIndicator GetQuestIndicator(GamePlayer player)
 		{
-			// One set of rules for every NPC (QuestIndicators.For, from HearthDAoC): turn in, then the current step, then a
+			// One set of rules for every NPC (QuestIndicators.For): turn in, then the current step, then a
 			// quest to take whose minimum level is at most 15 below the player's. The lists are copied under their locks.
 			AbstractQuest[] scripted;
 			lock (_questListToGiveLock)
@@ -1823,7 +1823,7 @@ namespace DOL.GS
 			AbstractQuest quest = HasQuest(questType);
 			if (quest != null)
 			{
-				// Building the quest saves its record, so a full journal refuses first (HearthDAoC).
+				// Building the quest saves its record, so a full journal refuses first.
 				if (QuestJournal.IsFull(player.ActiveQuestCount))
 				{
 					player.Out.SendMessage(QuestJournal.FullText, eChatType.CT_System, eChatLoc.CL_SystemWindow);

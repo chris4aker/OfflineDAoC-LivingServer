@@ -112,7 +112,7 @@ public static class BotGroupInvite
             return false;
         }
 
-        // Hired companions (from True 1.65): one follows only the player character who hired it.
+        // Hired companions: one follows only the player character who hired it.
         if (bot.IsHiredCompanion && !HiredCompanions165.IsHiredBy(bot, player))
         {
             ChatUtil.SendSystemMessage(player, $"{bot.Name} is another player's hired companion and follows only them.");

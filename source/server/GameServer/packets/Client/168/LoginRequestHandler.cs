@@ -283,7 +283,7 @@ namespace DOL.GS.PacketHandler.Client.v168
 						}
 
 						// Living Server 1.2 (play with friends): a new account from another PC needs the host password
-						// (Host for Friends). This PC is never asked. From rambodolphin13/DividedRealms af1fcf8.
+						// (Host for Friends). This PC is never asked.
 						string hostPasswordHash = GameServer.Instance.Configuration.HostPasswordHash;
 
 						if (HostPasswordAttempts.Shared.IsLockedOut(ipAddress, DateTime.UtcNow))

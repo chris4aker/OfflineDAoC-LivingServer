@@ -3,9 +3,8 @@
 // slash command (GM commands too when the account is a GM), reads every chat line it is sent, invites and accepts
 // groups, targets and walks straight lines. Everything it receives is kept, so a scenario can wait for "a line like
 // this within N seconds" and the report can list what was seen.
-// The protocol code is the new client's (source/new-client/godot/game/net/DaocClient.cs). lometur's HearthDAoC headless
-// client (playerbots/HeadlessClient.cs, their #137) was the starting idea: it logs in through the real handlers but runs
-// inside the server with no socket, so this tool talks over TCP instead and none of its code is ported.
+// The protocol code is the new client's (source/new-client/godot/game/net/DaocClient.cs). It talks
+// to the server over TCP, through the real handlers.
 using System.Diagnostics;
 using DAoCLivingServer.Playtester.Protocol;
 

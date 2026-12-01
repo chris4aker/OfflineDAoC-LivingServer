@@ -372,7 +372,7 @@ namespace DOL.UnitTests
             Assert.That(_logs.Lines.Any(l => l.StartsWith("AUTONOMOUS_SPEC_REFUND ")), Is.False);
         }
 
-        // ---- hired companions (True 1.65): their player spends the points in the companion's spec window
+        // ---- hired companions: their player spends the points in the companion's spec window
 
         [TestCaseSource(nameof(Classes))]
         public void AHiredCompanionHasAPlayersPointsToSpend(eCharacterClass cls, int multiplier)

@@ -37,7 +37,7 @@ namespace DOL.UnitTests
             Assert.That(MainCcReady(null), Is.False);
             var row = CompanionOptions165.Option(CompanionOptions165.KindCrowdControl);
             Assert.That(row?.Key, Is.EqualTo("cc"));
-            // Living Server: Automatic and Off (stored as True 1.65's 3)
+            // Living Server: Automatic and Off (stored as 3)
             Assert.That(row?.Choices.Length, Is.EqualTo(2));
             Assert.That(CompanionOptions165.StoredValue(CompanionOptions165.KindCrowdControl, 1), Is.EqualTo(CcOff));
         });

@@ -27,7 +27,7 @@ namespace DOL.GS
         private readonly Dictionary<long, long> _due = new();
         private readonly HashSet<long> _arrived = new();
         private readonly Dictionary<long, DateTime> _dueUtc = new();
-        // The current wait (#569 step 3, True165 14dcaa5: sized from the farthest member, 15-20 min); 15 min unless
+        // The current wait (#569 step 3: sized from the farthest member, 15-20 min); 15 min unless
         // RebaseWithWindow set it.
         private long _windowMilliseconds = TimeoutMilliseconds;
         public long Revision { get; private set; }

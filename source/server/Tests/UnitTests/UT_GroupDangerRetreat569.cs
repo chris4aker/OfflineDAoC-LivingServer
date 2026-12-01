@@ -8,9 +8,8 @@ using Death = DOL.GS.AutonomousGroupDangerRetreat.Death;
 namespace DOL.UnitTests
 {
     /// <summary>
-    /// 1.2.3 (#569 step 2): a gamebot party that keeps losing members to monsters far above it leaves the place. The rule
-    /// tests are ported from zomboden/OfflineDAoC-True165 fb7487a (UT_GroupDangerRetreatAndCorpseWalk, its item 16; the
-    /// corpse-walk half is not ported: Living Server has no party corpse walk); the wiring tests are Living Server's.
+    /// 1.2.3 (#569 step 2): a gamebot party that keeps losing members to monsters far above it leaves the place. Rule
+    /// tests (no corpse-walk tests: Living Server has no party corpse walk) and wiring tests.
     /// </summary>
     [TestFixture]
     [NonParallelizable]

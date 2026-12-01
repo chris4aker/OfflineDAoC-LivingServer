@@ -10,7 +10,7 @@ using static DOL.UnitTests.GearTestBots;
 namespace DOL.UnitTests
 {
     /// <summary>
-    /// Crafting 2.0 WP6: the template-aware valuation (BotGearSet) on True165's class weights and caps. Tests only:
+    /// Crafting 2.0 WP6: the template-aware valuation (BotGearSet) on the class weights and caps. Tests only:
     /// nothing here has been seen in game.
     /// </summary>
     [TestFixture, NonParallelizable]

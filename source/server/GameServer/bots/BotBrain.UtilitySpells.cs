@@ -4,7 +4,7 @@ using DOL.GS;
 namespace DOL.AI.Brain
 {
     /// <summary>
-    /// #568 C4 (owner decision 2026-11-26), ported from True165 edcfb0f4d (last 95b171f, bots/BotBrain.UtilitySpells.cs):
+    /// #568 C4 (owner decision 2026-11-26):
     /// spells bots never cast before, used only where period players used them.
     /// - Life Transfer (Cabalist): an emergency heal for a groupmate under 35% while the Cabalist itself is at 60%+ (Prima:
     ///   "perform emergency heals on your realm buddies").

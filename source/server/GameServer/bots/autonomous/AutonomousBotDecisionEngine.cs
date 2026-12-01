@@ -278,7 +278,7 @@ public static class AutonomousBotDecisionEngine
             : Math.Max(1, SpreadOrSpawnWeight(camp) * Math.Max(1, personalWeightPercent(camp)));
 
     /// <summary>The draw weight before taste: the spread weight when the planner set one (spawns, nearness, bots already
-    /// there; True 1.65), otherwise the capped live spawns.</summary>
+    /// there), otherwise the capped live spawns.</summary>
     private static int SpreadOrSpawnWeight(Camp camp) => camp.SpreadWeight > 0 ? camp.SpreadWeight : OutdoorSpawnWeight(camp);
 
     private static Camp SelectByLiveSpawns(Camp[] choices, Random random, Func<Camp, int> personalWeightPercent = null)

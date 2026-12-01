@@ -7,7 +7,7 @@ using DOL.GS.ServerProperties;
 namespace DOL.GS
 {
     /// <summary>
-    /// Solo camp choice when the camps a bot may take are all crowded (from Offline DAoC True 1.65, shadowofze; its owner
+    /// Solo camp choice when the camps a bot may take are all crowded (owner
     /// 2026-11-10, "camps").
     /// Logs 11/08-11/10: Hibernian level 9-13 solo bots ended 16.8% of their attempts EmptyCamp (Albion 2.8%, Midgard
     /// 3.2%). After a death a bot may only take GREEN camps for a while, and in Hibernia that left a handful of level-7

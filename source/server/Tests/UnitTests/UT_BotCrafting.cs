@@ -18,10 +18,9 @@ using NUnit.Framework;
 namespace DOL.UnitTests
 {
     /// <summary>
-    /// Crafting 2.0 WP4: gamebot crafting. The crafting half of rambodolphin13's DividedRealms UT_AutonomousBotQuestsCrafting
-    /// (93c25b69, ceac061a; GPL-3.0) adapted to CraftRecipeInfo and CraftRules, plus our rules: Crafter-only, orders by
-    /// realm weights, the bot pace, titles, True165's best-of-session and enchanting (ported from shadowofze's True165,
-    /// GPL-3.0), the bounded work per tick, the seams with the switch off, the station hangout, the voice's truth rule.
+    /// Crafting 2.0 WP4: gamebot crafting. Crafting tests on
+    /// CraftRecipeInfo and CraftRules, plus these rules: Crafter-only, orders by
+    /// realm weights, the bot pace, titles, the best-of-session and enchanting, the bounded work per tick, the seams with the switch off, the station hangout, the voice's truth rule.
     /// Tests only: nothing here was seen in game.
     /// </summary>
     [TestFixture, NonParallelizable]
@@ -205,7 +204,7 @@ namespace DOL.UnitTests
 
         #endregion
 
-        #region DividedRealms' rules, adapted
+        #region Crafting rules
 
         [Test]
         public void ClassesFollowCraftsThatSuitThem()
@@ -349,7 +348,7 @@ namespace DOL.UnitTests
         }
 
         /// <summary>
-        /// One night of a crafter at the pure rules (CraftRules, DR's recipe choice, the bot pace): a recipe ladder every ten
+        /// One night of a crafter at the pure rules (CraftRules, the recipe choice, the bot pace): a recipe ladder every ten
         /// levels, each piece tried until made, each made piece rolling the player's chance to gain. Returns the skill.
         /// </summary>
         private static int NightSkill(int pieces, double rate, int seed)
@@ -382,7 +381,7 @@ namespace DOL.UnitTests
         [Test]
         public void ANightOfCraftingNoLongerEndsAtSkillEight()
         {
-            // DR's night of 2026-11-04 left the median crafter at skill 8: a trip at about 15% of some 7 task breaks, one
+            // The night of 2026-11-04 left the median crafter at skill 8: a trip at about 15% of some 7 task breaks, one
             // session of at most 6 pieces each. Ours: a Crafter's trip at half its breaks, up to 3 sessions of 10 pieces.
             // The trips per night are an assumption (tasks of 45-120 minutes over 10 hours); the rest is the pure rules.
             int dr = Median(Enumerable.Range(0, 21).Select(seed => NightSkill(1 * 1 * 6, 1.0, seed)));
@@ -526,7 +525,7 @@ namespace DOL.UnitTests
 
         #endregion
 
-        #region True165: only the best of a session; the siege tiers
+        #region Only the best of a session; the siege tiers
 
         [Test]
         public void TheBestOfASessionIsAMasterpieceElseTheHighestQualityGearFirst()
@@ -686,7 +685,7 @@ namespace DOL.UnitTests
 
         #endregion
 
-        #region Enchanting (True165, on SpellcraftRules)
+        #region Enchanting (on SpellcraftRules)
 
         private static DbInventoryItem Crafted(int level, int quality, eObjectType type = eObjectType.Plate)
         {

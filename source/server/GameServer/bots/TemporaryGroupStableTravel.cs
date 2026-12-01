@@ -215,7 +215,7 @@ public static class TemporaryGroupStableTravel
         DateTime started = DateTime.UtcNow;
         GameBot[] companions = player.Group.GetMembersInTheGroup()
             .OfType<GameBot>()
-            .Where(bot => (bot.IsTemporaryGroupHelper || bot.IsHiredCompanion) &&   // hired companions too (True 1.65)
+            .Where(bot => (bot.IsTemporaryGroupHelper || bot.IsHiredCompanion) &&   // hired companions too
                           bot.IsAlive && bot.ObjectState is GameObject.eObjectState.Active &&
                           bot.Group == player.Group && bot.PlayerGroupLeader == player)
             .ToArray();

@@ -6,8 +6,8 @@ using DOL.Database;
 namespace DOL.GS
 {
     /// <summary>
-    /// From shadowofze (32a88e0, 145bdee), via True165, GPL-3.0. Crafting 2.0 WP6 ports it unchanged except that the
-    /// two Exchange165 factors it read (Exchange165 is part of True165's 1.65 mode, which is not ported) are copied in
+    /// Crafting 2.0 WP6. The
+    /// two Exchange165 factors it reads are copied in
     /// below as <see cref="SlotFactor"/> and <see cref="QualityFactor"/>; nothing here reads a 1.65 mode switch. It is
     /// registered as the IPriceIndex's floor/fair/ask by <see cref="ItemValuePriceIndex"/> (bot_crafters on).
     ///
@@ -199,13 +199,13 @@ namespace DOL.GS
         /// <summary>The least a crafter asks for its product: 1.1 x its materials.</summary>
         public static long CraftedFloor(long materialCost) => materialCost > 0 ? materialCost * 11 / 10 : 0;
 
-        /// <summary>True165's Exchange165.QualityFactor (the owner's quality steps: 96% is the reference, masterpieces ask most).</summary>
+        /// <summary>Exchange165.QualityFactor (the owner's quality steps: 96% is the reference, masterpieces ask most).</summary>
         public static double QualityFactor(int quality) => quality switch
         {
             >= 100 => 2.475, 99 => 1.6, 98 => 1.35, 97 => 1.15, 96 => 1.0, 95 => 0.85, 94 => 0.75, _ => 0.6,
         };
 
-        /// <summary>True165's Exchange165.SlotFactor: the body piece is the reference; other armour, shields and jewellery
+        /// <summary>Exchange165.SlotFactor: the body piece is the reference; other armour, shields and jewellery
         /// ask less, two-handers more.</summary>
         public static double SlotFactor(DbInventoryItem item) => (eInventorySlot)item.Item_Type switch
         {

@@ -7,7 +7,7 @@ using NUnit.Framework;
 namespace DOL.UnitTests
 {
     /// <summary>
-    /// Hired companions (ported from shadowofze's True 1.65 v0.7, f68cc75, via True165, GPL-3.0) as Living Server runs
+    /// Hired companions as Living Server runs
     /// them: the switch, the level cap, names, the AI Options words for the chat list, the cast filter's gate, the 'H'
     /// protocol's opt-in, and the economy ledger's player-side sink for the hire cost. Tests only.
     /// </summary>

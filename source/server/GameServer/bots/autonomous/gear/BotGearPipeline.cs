@@ -22,7 +22,7 @@ namespace DOL.GS
     /// The existing full-bag visit is unchanged.
     /// <para>
     /// Owner rules: everything here is a purchase from the bot's own purse (the Exchange's TryBuy; an order's escrow is
-    /// taken by the board, as DividedRealms' Place does), so gamebots still start without armour and earn it; nothing runs
+    /// taken by the board at Place), so gamebots still start without armour and earn it; nothing runs
     /// except at a task break; the level 20 and 50 starter gear is not touched. Off by default: with bot_crafters off every
     /// member returns at once and draws no random number; want-to-buy orders also need bot_craft_orders. Called from
     /// parallel brain turns: no database work, no lock beyond the Exchange purchase's own.
@@ -34,7 +34,7 @@ namespace DOL.GS
 
         /// <summary>The share of its purse a bot spends on one Exchange piece for a gap (the rest is travel coin).</summary>
         public const double ExchangeBudgetShare = 0.8;
-        /// <summary>DividedRealms' rule for a bot's order (AutonomousBotCraftOrders, ceac061a): at most half the purse, the
+        /// <summary>The rule for a bot's order (AutonomousBotCraftOrders, ceac061a): at most half the purse, the
         /// materials at the merchant's price plus a fee of a quarter of them, at least 100 copper; three hours to make it.</summary>
         public const double OrderShareOfCoin = 0.5;
         public const double OrderFeeShare = 0.25;
@@ -88,7 +88,7 @@ namespace DOL.GS
         /// <summary>The quality a want-to-buy order asks for: 99 for a template piece, none otherwise.</summary>
         public static int MinQualityFor(Gap gap) => gap.Reason == GapReason.Template ? BotGearSet.TemplateQuality : 0;
 
-        /// <summary>DividedRealms' order price: the materials and a fee of a quarter of them, at least 100 copper.</summary>
+        /// <summary>The order price: the materials and a fee of a quarter of them, at least 100 copper.</summary>
         public static long Quote(long materialCostCopper) =>
             Math.Max(0, materialCostCopper) + Math.Max(OrderMinimumFee, (long)Math.Ceiling(Math.Max(0, materialCostCopper) * OrderFeeShare));
 
@@ -542,7 +542,7 @@ namespace DOL.GS
 
             public void Load()
             {
-                // True165 (f905931): read the merchant stock at start, not in the first bot's turn.
+                // Read the merchant stock at start, not in the first bot's turn.
                 if (Enabled)
                     ItemValue165.WarmMerchantStock();
             }

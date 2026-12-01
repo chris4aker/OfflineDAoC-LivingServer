@@ -20,7 +20,6 @@ namespace DOL.GS.Spells
 		{
 			// The Thane throws his hammer for direct damage and is disarmed for the spell's duration. The old code passed
 			// the Thane to the base method, so it put the effect on (or damaged) the Thane himself.
-			// Port of rambodolphin13/DividedRealms bebdbb71.
 			OnDirectEffect(target);
 			Caster.attackComponent.StopAttack();
 			Caster.DisarmedTime = Caster.CurrentRegion.Time + Spell.Duration;

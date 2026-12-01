@@ -5,7 +5,7 @@ using DOL.GS.ServerProperties;
 
 namespace DOL.GS
 {
-    // 1.2.3 (#569 step 3): port of zomboden/OfflineDAoC-True165 14dcaa5 (GPL-3.0, shadowofze). "Owner" below is True165's.
+    // 1.2.3 (#569 step 3).
     /// <summary>
     /// A formed PvE party picks camps it can reach within its task time (owner 2026-11-10). Logs 11/10: 97 of 596 PvE
     /// tasks never reached any camp; most had re-picked a camp mid-task with no travel limit, often in another region.

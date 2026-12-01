@@ -52,7 +52,7 @@ namespace DOL.Config
 
 		/// <summary>
 		/// The internet (public) address of the server, given to clients connecting from the internet.
-		/// Null until set in the config or found by UPnP. Ported from rambodolphin13/DividedRealms 6f22a7a.
+		/// Null until set in the config or found by UPnP.
 		/// </summary>
 		private IPAddress _publicIP;
 

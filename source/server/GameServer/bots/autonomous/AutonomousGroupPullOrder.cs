@@ -9,7 +9,7 @@ namespace DOL.GS
     /// Which camp monster a gamebot party's puller takes first. Prima's pulling appendix: pull one and only one, the one
     /// a bit farther from the rest; so the monster with the fewest other camp monsters within its aggro range comes
     /// first, then the highest level as before. Parties used to take the highest level, wherever it stood. Solo bots are
-    /// unchanged. From Offline DAoC True 1.65 (shadowofze, 2026-11-06), where it is that edition's period rule.
+    /// unchanged. A period rule (2026-11-06).
     /// </summary>
     public static class AutonomousGroupPullOrder
     {

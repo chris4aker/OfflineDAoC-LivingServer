@@ -13,7 +13,7 @@ using R = DOL.GS.AutonomousBotRealmPointRewards;
 namespace DOL.UnitTests;
 
 /// <summary>
-/// #571 step 2 (harvest F11; idea from True165 74334692 and de83551a). Owner, 2026-11-27: "only add. A hired companion or
+/// #571 step 2 (harvest F11). Owner, 2026-11-27: "only add. A hired companion or
 /// befriended gamebot in your group may raise your share of XP, bounty points, coins and RP, but never lower it below what
 /// you'd get without it." The share with the group's gamebots counted is used only when it raises the player's rewards.
 /// Tests only.

@@ -310,7 +310,7 @@ namespace DOL.GS.CraftingEconomy
             pairs.Add(("exchange_bots_received", slots.Sum(window.BotReceived)));
             pairs.Add(("exchange_players_paid", slots.Sum(window.PlayerPaid)));
             pairs.Add(("exchange_players_received", slots.Sum(window.PlayerReceived)));
-            // True165's per-kind keys: in_<kind>=copper/count, out_<kind>=copper/count.
+            // The per-kind keys: in_<kind>=copper/count, out_<kind>=copper/count.
             for (int k = 0; k < EconomyFlowClassifier.KindCount; k++)
             {
                 var kind = (EconomyFlowKind)k;
@@ -344,10 +344,9 @@ namespace DOL.GS.CraftingEconomy
         }
 
         /// <summary>
-        /// True165's own line, kept as an alias (plan §2.5) so a tool written for True165's logs still reads ours:
+        /// The BOT_MONEY_LEDGER_165 line, kept as an alias (plan §2.5) so a tool written for it still reads ours:
         /// <c>BOT_MONEY_LEDGER_165 window=3600s in_total=… out_total=… net=… in_&lt;kind&gt;=copper/count …</c>, every realm
-        /// together, AddMoney/TrySpend moves only (as True165 counted them). Null for a baseline or an hour with no move,
-        /// as True165's Flush.
+        /// together, AddMoney/TrySpend moves only. Null for a baseline or an hour with no move.
         /// </summary>
         public static string True165Line(RealmHour all, EconomyFlowLedger.Window window)
         {
@@ -412,7 +411,7 @@ namespace DOL.GS.CraftingEconomy
             public override string ToString() => _text;
         }
 
-        /// <summary>A copper sum and how many moves made it, written as copper/count (True165's format).</summary>
+        /// <summary>A copper sum and how many moves made it, written as copper/count (format).</summary>
         public readonly struct CopperCount : IFormattable
         {
             public CopperCount(long copper, long count) { Copper = copper; Count = count; }

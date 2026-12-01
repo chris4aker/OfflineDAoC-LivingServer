@@ -9,8 +9,8 @@ namespace DOL.GS.CraftingEconomy
     /// <see cref="EconomyFlowKind"/> wins; otherwise the compiler-filled caller (file and member, from WP0's
     /// [CallerFilePath]/[CallerMemberName] on AutonomousBotEconomy.AddMoney/TrySpend) is looked up in
     /// <see cref="KnownCallers"/>, then by member alone, then by a few file-name hints. A refund in the same member
-    /// (TrySpend, then AddMoney when the item could not be delivered) gets the member's kind, as in True165's
-    /// BotMoneyLedger165 (a8c793e), so a kind's net is what really left or arrived.
+    /// (TrySpend, then AddMoney when the item could not be delivered) gets the member's kind, as in
+    /// BotMoneyLedger165, so a kind's net is what really left or arrived.
     /// UT_EconomyFlowClassifier scans the source tree: every AddMoney/TrySpend call site must classify to a named kind,
     /// so a new call site either passes its kind or adds a row here.
     /// </summary>
@@ -116,7 +116,7 @@ namespace DOL.GS.CraftingEconomy
         public static bool IsTransfer(EconomyFlowKind kind) =>
             kind is EconomyFlowKind.ExchangeSale or EconomyFlowKind.BeggarGift or EconomyFlowKind.Guild or EconomyFlowKind.PlayerTrade;
 
-        /// <summary>The kind's name in a line: lower case, as True165 wrote it (in_lootcoin, out_repair).</summary>
+        /// <summary>The kind's name in a line: lower case (in_lootcoin, out_repair).</summary>
         public static string KeyName(EconomyFlowKind kind) => KindNames[Math.Clamp((int)kind, 0, KindNames.Length - 1)];
 
         // KindCount first: static fields initialise in declaration order.

@@ -6,7 +6,7 @@ using DOL.GS;
 using DOL.GS.PacketHandler;
 using DOL.GS.Scripts;
 
-// True 1.65 Prima encounters (owner 2026-11-07: "add these and make sure they follow period scripts if possible").
+// Prima encounters (owner 2026-11-07: "add these and make sure they follow period scripts if possible").
 // The behaviour of each encounter follows the period sources researched for it (Prima Shrouded Isles / Atlas 2002,
 // Allakhazam and Freddyshouse 2002-2003); tools\claude-version\true165\prima_batch_2026-11-07\ENCOUNTER SPECS.md has the
 // evidence. Values the period does not give (wave sizes, timers) are marked CHOICE.

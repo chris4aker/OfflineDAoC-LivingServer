@@ -89,7 +89,7 @@ namespace DOL.GS
                 if (actor is GameBot bot)
                 {
                     GamePlayer leader = bot.PlayerGroupLeader ?? bot.Owner;
-                    // a /spawn helper, or a hired companion (True 1.65): its own Stance choice first (1 aggressive,
+                    // a /spawn helper, or a hired companion: its own Stance choice first (1 aggressive,
                     // 2 defensive), else its player's /aggressive or /defensive
                     bool companion = bot.IsTemporaryGroupHelper && !bot.IsAutonomousWorldBot || bot.IsHiredCompanion;
                     if (!companion || leader == null || bot.Group == null || bot.Group != leader.Group)

@@ -24,7 +24,7 @@ namespace DAoCLivingServer.Launcher;
 /// </list>
 /// A table that does not exist yet (a world the 1.2 server has not started on) is skipped.
 ///
-/// Hired companions (from True 1.65, offline_hired_companions): a player character's companions are bot rows too, but
+/// Hired companions (offline_hired_companions): a player character's companions are bot rows too, but
 /// they are the player's, not the world's. DELETE never removes one whose character still exists: the one-bot delete
 /// refuses it (the player releases it in game, /hire release), and DELETE ALL leaves it and everything it owns. A hired
 /// companion whose character is gone (an orphan) is deleted like any bot, with its hire row.
@@ -76,7 +76,7 @@ public static class BotPurge
          .. (tables.Contains(HiredTable) ? new[] { $"DELETE FROM {HiredTable} WHERE BotId=@id" } : []),
          "DELETE FROM offline_world_bots WHERE BotId=@id"];
 
-    /// <summary>The hired companions' table (HiredCompanions165, from True 1.65).</summary>
+    /// <summary>The hired companions' table (HiredCompanions165).</summary>
     public const string HiredTable = "offline_hired_companions";
 
     /// <summary>The hired companions a delete keeps: those whose player character still exists (every one when the world

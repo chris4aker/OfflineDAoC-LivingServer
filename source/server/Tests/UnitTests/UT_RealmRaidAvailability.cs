@@ -3,7 +3,7 @@ using NUnit.Framework;
 
 namespace DOL.Tests.Unit
 {
-    /// <summary>When an epic event is open to a raid: rules ported from Offline DAoC True 1.65 (shadowofze, 2026-11-12).</summary>
+    /// <summary>When an epic event is open to a raid: rules of 2026-11-12.</summary>
     [TestFixture]
     public class UT_RealmRaidAvailability
     {

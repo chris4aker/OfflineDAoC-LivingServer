@@ -5,7 +5,7 @@ using NUnit.Framework;
 namespace DOL.GS.Tests;
 
 /// <summary>
-/// #572 (port of zomboden/OfflineDAoC-True165 16284ba, UT_RvrHealerSupportCache): an autonomous gamebot healer on an RvR
+/// #572: an autonomous gamebot healer on an RvR
 /// objective holds its support target 2 s and ranks the candidates before any line-of-sight raycast. The choice is the
 /// one the old query made: a relic carrier, then a keep lord, then other guards, then the lowest health, first one in sight.
 /// </summary>

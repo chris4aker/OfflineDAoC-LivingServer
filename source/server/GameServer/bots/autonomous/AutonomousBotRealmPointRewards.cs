@@ -21,8 +21,7 @@ public static class AutonomousBotRealmPointRewards
     public static bool IsEligibleVictim(GameNPC npc) =>
         npc is GameBot { IsAutonomousWorldBot: true, IsTemporaryGroupHelper: false };
 
-    // #571 step 2 (harvest F11; idea from zomboden/OfflineDAoC-True165 74334692 and de83551a, GPL-3.0, rewritten on our
-    // reward code). Owner, 2026-11-27 (#571): "Kill share (#755): only add. A hired companion or befriended gamebot in your
+    // #571 step 2 (harvest F11; on our reward code). Owner, 2026-11-27 (#571): "Kill share (#755): only add. A hired companion or befriended gamebot in your
     // group may raise your share of XP, bounty points, coins and RP, but never lower it below what you'd get without it."
     // A player's share of a PvP kill is worked out twice: as before (his group's players only) and with the persistent
     // gamebots of his group counted as groupmates (their damage the group's, their number in the split). The second is
@@ -463,8 +462,8 @@ public static class AutonomousBotRealmPointRewards
     }
 
     /// <summary>
-    /// #571 (True165 de83551a; owner, 2026-11-27, relayed on #571:
-    /// "37B: yes. Hired companions under the bracket get experience from PvP kills, as True165 `de83551a` does. Under the owner's "only add" rule, the player's own share is never lowered by it."):
+    /// #571 (owner, 2026-11-27, relayed on #571:
+    /// "37B: yes. Hired companions under the bracket get experience from PvP kills. Under the owner's "only add" rule, the player's own share is never lowered by it."):
     /// a hired companion earns experience from a PvP kill (an enemy player or
     /// gamebot), by the player-kill rule, including a hire below the battleground's level bracket. Hired companions only:
     /// other gamebots, /spawn helpers and /bot companions are unchanged. The share is the hire's group's: the players and

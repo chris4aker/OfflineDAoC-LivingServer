@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using DOL.GS.PacketHandler;
 
-// Written for Living Server (owner plan 2026-11-16, step 1). True 1.65 opened the hire window at the innkeeper of a
-// traveler's inn (Innkeeper165); Living Server has no inns until a base-game world update adds them, so /hire opens the
+// Owner plan 2026-11-16, step 1. The innkeeper of a traveler's inn (Innkeeper165) opens the hire window, but Living
+// Server has no inns until a base-game world update adds them, so /hire opens the
 // same window beside any healer of the player's realm (every capital and major town has one). It also writes the window
 // in chat, so the original client works without a client overlay: every button of the window is a /hire word.
 
@@ -402,7 +402,7 @@ namespace DOL.GS.Commands
         private static GameBot LiveAt(GamePlayer player, int row) =>
             HiredCompanions165.RosterOf(player).FirstOrDefault(h => h.Row == row) is { } hired ? HiredCompanions165.LiveBot(hired.BotId) : null;
 
-        /// <summary>The stats sheet in the stock text window (True 1.65 sent it to its overlay as text slots 40-46).</summary>
+        /// <summary>The stats sheet in the stock text window (text slots 40-46 of the hire protocol).</summary>
         public static void Stats(GamePlayer player, int row)
         {
             if (LiveAt(player, row) is not { } bot)

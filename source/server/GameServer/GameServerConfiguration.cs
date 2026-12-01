@@ -49,7 +49,7 @@ namespace DOL.GS
 
 		/// <summary>
 		/// The hash of the host password a new account from another PC must use; empty for none (see HostPassword).
-		/// Written by the launcher's Host for Friends. From rambodolphin13/DividedRealms af1fcf8, Living Server 1.2.
+		/// Written by the launcher's Host for Friends (Living Server 1.2).
 		/// </summary>
 		protected string m_hostPasswordHash = string.Empty;
 

@@ -8,16 +8,15 @@ using DOL.GS.GameEvents;
 using DOL.GS.PacketHandler;
 using DOL.GS.Realm;
 
-// From shadowofze's True 1.65 v0.7 (f68cc75), via True165 (github.com/zomboden/OfflineDAoC-True165), GPL-3.0. The
-// protocol below is kept byte for byte, so either client's True 1.65 hire window can draw it. Living Server changes: the
+// The protocol below is kept byte for byte, so either client's hire window can draw it. The
 // window opens with /hire beside a healer of a capital or major town (there are no traveler's inns yet), names come from
-// CompanionNames165, and the preview figure stands in front of the player (True 1.65's inn preview spots are not here).
+// CompanionNames165, and the preview figure stands in front of the player (there are no inn preview spots).
 
 namespace DOL.GS
 {
     /// <summary>
-    /// The companion hiring window (True 1.65, owner 2026-10-30, plan sections 17 and 17g): the server side of the window
-    /// both clients draw (True 1.65: at a traveler's inn; Living Server: /hire beside a healer). Layout shared by the original client's overlay (tools\hire_spec.py) and the
+    /// The companion hiring window (owner 2026-10-30, plan sections 17 and 17g): the server side of the window
+    /// both clients draw (/hire beside a healer). Layout shared by the original client's overlay (tools\hire_spec.py) and the
     /// new client (TRUE 1.65 MODE HIRE WINDOW PROTOCOL.md). DebugMode 0x21, fixed 128-byte body: [0]=0, [1]=0x48 'H', [2]=1 (version), [3]=op.
     ///   op 1 open:    [4] mode (0 innkeeper, 1 healer), [5] slots used, [6] slots open, [7] next slot level (0 = all open)
     ///   op 2 close
@@ -47,7 +46,7 @@ namespace DOL.GS
         /// <summary>The hair colours of the chosen look (its hair set in the period hair.csv; 0 or 1 = no choice).</summary>
         public static int HairCount(Design d) => ClassicFigures165.HairColourCount(Model(d));
 
-        // Classic figures (True 1.65 Mode): each face + hair style is its own model (ClassicFigures165, from the client's
+        // Classic figures : each face + hair style is its own model (ClassicFigures165, from the client's
         // fig3tofigmain.csv), so the counts depend on race and sex and the preview shows the exact look.
         // One LOOK picker (owner 2026-10-30: "merge the buttons into one option"): every classic look of the race and sex,
         // each a fixed face + hair (ClassicFigures165.Looks). Design.Face holds the look index; hair and hair colour are
@@ -55,7 +54,7 @@ namespace DOL.GS
         public static int LookCount(Design d) => Math.Max(1, ClassicFigures165.LookCount(d.Race, d.Gender == eGender.Female));
         public static readonly byte[] SlotLevels = [5, 10, 15, 20, 30, 40, 45];   // owner 2026-10-30
 
-        // True 1.65's inn layouts had a hire_preview spot per realm. Living Server has no inns yet, so the preview figure
+        // An inn layout would have a hire_preview spot per realm. Living Server has no inns yet, so the preview figure
         // stands in front of the player; a later world update that adds the inns can list their spots here.
         private static readonly Dictionary<eRealm, (ushort Region, int X, int Y, int Z, ushort Heading)> PreviewSpots = new();
 
@@ -103,7 +102,7 @@ namespace DOL.GS
         /// no figure is spawned in the world for them (owner 2026-10-30: it stood beside the window as a double).</summary>
         private static readonly ConditionalWeakTable<GamePlayer, object> OwnPreview = new();
 
-        /// <summary>Where hiring happens in Living Server (True 1.65: at the innkeeper of a traveler's inn).</summary>
+        /// <summary>Where hiring happens in Living Server.</summary>
         public const string HireWhereMessage = "Hire beside a healer of your realm (every capital and large town has one): /hire there.";
         public const string SummonWhereMessage = "Summon your companions beside a healer of your realm: /hire summon <n> there.";
         public const string NotOpenMessage = "Stand beside a healer of your realm (every capital and large town has one) and type /hire to hire a companion.";
@@ -143,8 +142,8 @@ namespace DOL.GS
             return result.OrderBy(c => c.ToString(), StringComparer.Ordinal).ToList();
         }
 
-        /// <summary>A custom class a companion can't be hired as: the Sluaghbinder, in every edition. True 1.65 refused it
-        /// with every freeshard script; bots never play the custom class (owner 2026-11-17, BotCustomClassRule).</summary>
+        /// <summary>A custom class a companion can't be hired as: the Sluaghbinder, in every edition;
+        /// bots never play the custom class (owner 2026-11-17, BotCustomClassRule).</summary>
         public static bool IsCustomClass(Type type)
         {
             for (Type t = type; t != null; t = t.DeclaringType)
@@ -544,7 +543,7 @@ namespace DOL.GS
         /// Clients that read this protocol (Living Server, 2026-11-16). Only a client that says so gets 'H' packets: the
         /// original client's game.dll sends DebugMode bodies it doesn't hook down its stock debug path (byte 0 is the debug
         /// flag, byte 1 the observer-flight byte), untested with 0x48, so it never gets one. A client opts in with
-        /// "/companionui protocol" (or True 1.65's "/companionui ownpreview"); Living Server's new client does not send
+        /// "/companionui protocol" (or "/companionui ownpreview"); Living Server's new client does not send
         /// either yet, so today every player gets the native windows (HireDialog165, /hire) and no 'H' packet at all.
         /// </summary>
         private static readonly ConditionalWeakTable<GamePlayer, object> ProtocolClients = new();
@@ -643,7 +642,7 @@ namespace DOL.GS
             /// <summary>Where the player stood when the window opened.</summary>
             public Point3D OpenedAt { get; }
 
-            /// <summary>The chosen hair colour (True 1.65 sent it in the NPC create packet's model word; here it is only stored and sent in op 4, see HiredCompanionsMode).</summary>
+            /// <summary>The chosen hair colour (it is only stored and sent in op 4, see HiredCompanionsMode).</summary>
             public int HairColour { get; set; }
 
             public PreviewNpc(GamePlayer owner) : base()

@@ -5,8 +5,8 @@ using NUnit.Framework;
 namespace DOL.UnitTests
 {
     /// <summary>
-    /// One region address per client (Living Server 1.2, play with friends). The first three tests are a hand port from
-    /// rambodolphin13/DividedRealms 6f22a7a (UT_RegionAddress); the rest cover RegionAddress.Choose and two players.
+    /// One region address per client (Living Server 1.2, play with friends). The first three tests cover
+    /// the address choice by network; the rest cover RegionAddress.Choose and two players.
     /// </summary>
     [TestFixture]
     public class UT_RegionAddress

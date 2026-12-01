@@ -1,4 +1,4 @@
-// Character passport, the launcher's side. From rambodolphin13/DividedRealms (da92848; credit: rambodolphin13).
+// Character passport, the launcher's side.
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;

@@ -804,7 +804,7 @@ public static class AutonomousObjectiveAssignments
         BetweenTaskPlan plan = RollBetweenTaskPlan(bot.HasSpendableAutonomousTrainingPoints,
             AutonomousBotEconomy.IsBackpackNearlyFull(bot), Random.Shared.NextDouble(), Random.Shared.NextDouble());
         bool downtime = AutonomousBotPersonality.RollTownBreak(bot, Random.Shared.NextDouble());
-        // Seams (Crafting 2.0 WP0): registered break activities add their letter (DR's craft trip: 'C'), and a
+        // Seams (Crafting 2.0 WP0): registered break activities add their letter (the craft trip: 'C'), and a
         // registered town-visit need asks for the inventory stop. With none registered both are empty and draw no
         // random number, so the plan is exactly the old one.
         string activities = DOL.GS.CraftingEconomy.BotServiceSeams.RollBreakActivities(bot, Random.Shared,

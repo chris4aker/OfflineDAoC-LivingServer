@@ -11,7 +11,7 @@ using DOL.Logging;
 namespace DOL.GS
 {
     // Living Server 1.2, AI_PROFILE: the minute report (audit 2026-11-03 §8.4 and §9). The once-a-minute summary line
-    // follows stefanrows's BOT_THINK_PROFILE line (refs/forks/stefanrows/main, GPL-3.0); the tick percentiles, the
+    // follows the BOT_THINK_PROFILE line format; the tick percentiles, the
     // serial/parallel split and the CSV file are new here.
 
     /// <summary>One system's numbers for one window. Times are summed over every thread, in ms.</summary>

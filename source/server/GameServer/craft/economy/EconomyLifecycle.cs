@@ -3,7 +3,7 @@ using System.Threading;
 
 namespace DOL.GS.CraftingEconomy
 {
-    /// <summary>A package's stored state (DividedRealms' craft orders: Load, Pulse, Orders.Flush in AutonomousLivingServer).</summary>
+    /// <summary>A package's stored state (the craft orders: Load, Pulse, Orders.Flush in AutonomousLivingServer).</summary>
     public interface IEconomyStore
     {
         string Name { get; }
