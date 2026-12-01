@@ -100,7 +100,7 @@ namespace DOL.GS
         private static void BuildSteps(Raid raid, ReturnWalk walk, long now)
         {
             RealmRaidDungeonRoute route = raid.DungeonRoute;
-            Vector3 goal = route.Destination;
+            Vector3 goal = route.ReturnGoal;
             Vector3[] steps = RealmRaidReturnWave.WalkSteps(route.ReturnWalk(), goal);
             int step = walk.Steps.Length > 0 ? RealmRaidReturnWave.Nearest(steps, walk.Steps[walk.Step]) : 0;
             // Raiders catching up go on from the new step nearest the one they were walking to, behind the wave.
@@ -123,7 +123,7 @@ namespace DOL.GS
         private static void RefreshWalkViews(Raid raid, ReturnWalk walk)
         {
             RealmRaidDungeonRoute route = raid.DungeonRoute;
-            Vector3 at = walk.Steps.Length == 0 ? route.Destination : walk.Steps[walk.Step];
+            Vector3 at = walk.Steps.Length == 0 ? route.ReturnGoal : walk.Steps[walk.Step];
             var camp = new AutonomousBotGroupCoordinator.SharedCamp($"realm-event-{raid.Definition.Id}", raid.Definition.Name,
                 raid.Definition.Name, route.Region, (int)at.X, (int)at.Y, (int)at.Z, true, false, 50);
             walk.MemberView = new(raid.Definition.Id,
@@ -167,7 +167,7 @@ namespace DOL.GS
             walk.LastMove = now;
             walk.WaitingSince = walk.WaitingLogged = 0;
             RefreshWalkViews(raid, walk);
-            Vector3 stepAt = walk.Steps.Length == 0 ? raid.DungeonRoute.Destination : walk.Steps[walk.Step];
+            Vector3 stepAt = walk.Steps.Length == 0 ? raid.DungeonRoute.ReturnGoal : walk.Steps[walk.Step];
             int core = 0, standing = 0;
             foreach (long m in walk.Members)
             {
@@ -241,7 +241,7 @@ namespace DOL.GS
                 EndWalk(raid);
                 return;
             }
-            if (walk.Steps.Length == 0 || Vector3.DistanceSquared(route.Destination, walk.Goal) > WalkGoalMoved * WalkGoalMoved)
+            if (walk.Steps.Length == 0 || Vector3.DistanceSquared(route.ReturnGoal, walk.Goal) > WalkGoalMoved * WalkGoalMoved)
                 BuildSteps(raid, walk, now);
             ushort region = route.Region;
             // A raider of the wave already standing with the raid (moved there by its stranded regroup) is there: it leaves the walk.
