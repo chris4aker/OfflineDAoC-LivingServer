@@ -973,9 +973,24 @@ public static partial class AutonomousRvrEventLayer
         {
             if (string.IsNullOrEmpty(groupId)) return false;
             ActiveEvent attack = Events.Values.FirstOrDefault(active => active.Attackers.ContainsKey(groupId));
-            return attack != null && HomeDefenseTarget(attack, realm, memberCount) != null;
+            if (attack != null) return HomeDefenseTarget(attack, realm, memberCount) != null;
+            ActiveEvent defense = Events.Values.FirstOrDefault(active => active.Defenders.ContainsKey(groupId));
+            return defense != null && OtherDefenseTarget(defense, realm, memberCount) != null;
         }
     }
+
+    /// <summary>
+    /// #854: a warband defending one keep of its realm answers another of its realm's keeps whose siege has begun and whose
+    /// defense is under half its cap, while the defense it leaves keeps at least half its own (RealmEventPolicy.
+    /// DefenderBreaksOffToDefend, the thresholds of the owner's home-defense-first rule of 2026-10-20). A player-attack
+    /// defense keeps its own redirect rule (CanRedirectDefense) and is neither a source nor a target here.
+    /// </summary>
+    private static ActiveEvent OtherDefenseTarget(ActiveEvent defense, eRealm realm, int memberCount) =>
+        !SiegeScheduling || defense.DefenseReaction || defense.DefenderRealm != realm ? null : Events.Values
+            .Where(active => active != defense && active.DefenderRealm == realm && !active.DefenseReaction && active.BattleStarted)
+            .OrderBy(active => active.Defenders.Values.Sum())
+            .FirstOrDefault(active => RealmEventPolicy.DefenderBreaksOffToDefend(active.Defenders.Values.Sum(), DefenderCapFor(active),
+                defense.Defenders.Values.Sum(), DefenderCapFor(defense), memberCount));
 
     private static ActiveEvent HomeDefenseTarget(ActiveEvent attack, eRealm realm, int memberCount) =>
         !SiegeScheduling || attack.Forced ? null : Events.Values
@@ -988,19 +1003,27 @@ public static partial class AutonomousRvrEventLayer
     {
         if (!SiegeScheduling || force.AverageLevel < ForceStrength.SiegeMinimumLevel) return null;
         ActiveEvent attack = Events.Values.FirstOrDefault(active => active.Attackers.ContainsKey(force.GroupId));
-        if (attack == null) return null;
-        ActiveEvent home = HomeDefenseTarget(attack, force.Realm, force.MemberCount);
+        // #854: a defending warband answers its realm's other, emptier defense the same way.
+        ActiveEvent defense = attack == null ? Events.Values.FirstOrDefault(active => active.Defenders.ContainsKey(force.GroupId)) : null;
+        if (attack == null && defense == null) return null;
+        ActiveEvent home = attack != null ? HomeDefenseTarget(attack, force.Realm, force.MemberCount)
+            : OtherDefenseTarget(defense, force.Realm, force.MemberCount);
         if (home == null || !TryJoin(home.Defenders, force, DefenderCapFor(home))) return null;
-        attack.Attackers.Remove(force.GroupId);
-        attack.Slots.Remove(force.GroupId);
+        ActiveEvent source = attack ?? defense;
+        (attack != null ? attack.Attackers : defense.Defenders).Remove(force.GroupId);
+        source.Slots.Remove(force.GroupId);
+        if (defense != null)
+            foreach (long id in force.MemberIds ?? []) defense.Present.Remove(id);
         if (!home.DefenseMustering) BeginDefenseMuster(home, nowTick);
         GoStraightInWhenUnderFire(home, nowTick);
         var log = DOL.Logging.LoggerManager.Create(typeof(AutonomousRvrEventLayer));
         if (log.IsInfoEnabled) log.Info($"RVR_HOME_DEFENSE_BREAKOFF force={force.GroupId} realm={GlobalConstants.RealmToName(force.Realm)} " +
-            $"from={attack.TargetId} to={home.TargetId} size={force.MemberCount} defenders={home.Defenders.Values.Sum()}/{DefenderCapFor(home)} " +
-            $"attackLeft={attack.Attackers.Values.Sum()}");
+            $"from={source.TargetId} to={home.TargetId} size={force.MemberCount} defenders={home.Defenders.Values.Sum()}/{DefenderCapFor(home)} " +
+            (attack != null ? $"attackLeft={attack.Attackers.Values.Sum()}" : $"defenseLeft={defense.Defenders.Values.Sum()}/{DefenderCapFor(defense)}"));
         LiveObjective target = objectives.FirstOrDefault(objective => objective.Id == home.TargetId) ?? home.Target;
-        return ToPlan(Intent.DefendEvent, target, true, "Breaking off the attack to defend our own keep under siege.");
+        return ToPlan(Intent.DefendEvent, target, true, attack != null
+            ? "Breaking off the attack to defend our own keep under siege."
+            : "Leaving a well-held defense to defend another of our keeps under siege.");
     }
 
     private static int DefenseMusterAttendance(ActiveEvent active, long nowTick) => active.DefenseMustered.Values
@@ -1998,6 +2021,10 @@ public static partial class AutonomousRvrEventLayer
 
     private static double JoinPriority(ActiveEvent active, Force force)
     {
+        // #854: a free defender answers its realm's emptiest defense first. "The best-attended rally first" sent free defenders
+        // to the fuller of two defenses (rc.3: Dun Bolg held by 89-121 Hibernians while Dun Crauchon fell with 2 of 96).
+        if (SiegeScheduling && force.Realm == active.DefenderRealm && !active.DefenseReaction)
+            return 1d - RealmEventPolicy.DefenseFill(active.Defenders.Values.Sum(), DefenderCapFor(active));
         Dictionary<string, int> compatible = force.Realm == active.AttackerRealm ? active.Attackers :
             force.Realm == active.DefenderRealm ? active.Defenders : active.ThirdRealm;
         double compatibleFill = compatible.Values.Sum() / (double)Capacity(active);
