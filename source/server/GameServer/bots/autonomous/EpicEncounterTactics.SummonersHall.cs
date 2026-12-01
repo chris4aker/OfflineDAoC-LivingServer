@@ -182,14 +182,16 @@ namespace DOL.GS
             if (Log.IsInfoEnabled)
                 Log.Info($"EPIC_SPREAD_LANDED boss=\"{boss.Name}\" health={boss.HealthPercent} spell=\"{spell.Name}\" radius={spell.Radius} " +
                          $"target={Who(target)} dist={(int)boss.GetDistanceTo(target)} within={within} " +
-                         $"sentOut={SentOutCount(boss, caught)} moving={caught.Count(c => c != target && c.IsMoving)} " +
+                         $"sentOut={SentOutNear(boss, target, spell.Radius)} stillIn={SentOutCount(boss, caught)} " +
+                         $"moving={caught.Count(c => c != target && c.IsMoving)} " +
                          $"byRole={string.Join(",", byRole.Select(kv => kv.Key + ":" + kv.Value))} who=\"{string.Join(" ", names)}\"");
         }
 
         private static readonly Dictionary<GameNPC, long> LastTauntLog = new();
 
-        /// <summary>One EPIC_TACTIC_TAUNT line per boss every 5 s.</summary>
-        private static void LogTaunt(GameBot tank, GameNPC boss, bool spellCast)
+        /// <summary>One EPIC_TACTIC_TAUNT line per boss every 5 s. <paramref name="held"/> (#860): the tank was kept on him instead
+        /// of the tactic's move off him (null: a rule that does not ask).</summary>
+        private static void LogTaunt(GameBot tank, GameNPC boss, bool spellCast, bool? held = null)
         {
             long now = GameLoop.GameLoopTime;
             lock (LastTauntLog)
@@ -200,7 +202,8 @@ namespace DOL.GS
             }
             if (Log.IsInfoEnabled)
                 Log.Info($"EPIC_TACTIC_TAUNT boss=\"{boss.Name}\" tank={Who(tank)} dist={(int)boss.GetDistanceTo(tank)} " +
-                         $"spell={spellCast} style=\"{tank.styleComponent?.NextCombatStyle?.Name}\" his target={Who(boss.TargetObject as GameLiving)}");
+                         $"spell={spellCast} style=\"{tank.styleComponent?.NextCombatStyle?.Name}\" held={(held is bool h ? h.ToString() : "-")} " +
+                         $"inReach={tank.IsWithinRadius(boss, tank.attackComponent?.AttackRange ?? 200)} his target={Who(boss.TargetObject as GameLiving)}");
         }
 
         private static Advice? LossrenGhoulKite(RuleContext c)
