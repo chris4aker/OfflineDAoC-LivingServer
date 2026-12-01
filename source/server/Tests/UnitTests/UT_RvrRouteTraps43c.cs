@@ -241,8 +241,33 @@ public class UT_RvrRouteTraps43c
         string[] delays = logs.Lines.Where(line => line.StartsWith("RVR_RALLY_DELAY ")).ToArray();
         Assert.Multiple(() =>
         {
-            Assert.That(delays.Any(line => line.Contains(Linaelorbel.ToString())), Is.True, "a member with no progress is still reported");
-            Assert.That(delays.Any(line => line.Contains(Qwuxella.ToString())), Is.False, "build 43c43aa: 39 of 50 lines were this");
+            Assert.That(delays.Any(line => NamesMember(line, Linaelorbel)), Is.True, "a member with no progress is still reported");
+            Assert.That(delays.Any(line => NamesMember(line, Qwuxella)), Is.False, "build 43c43aa: 39 of 50 lines were this");
+        });
+    }
+
+    /// <summary>
+    /// True when the RVR_RALLY_DELAY line lists <paramref name="memberId"/> among its stalled members, as a whole id. The
+    /// target id carries a random Guid, so a bare substring match on the line could hit the id inside it (#891).
+    /// </summary>
+    private static bool NamesMember(string line, long memberId)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(line, @"Assigned members (?<ids>[0-9,]+) made");
+        return match.Success && match.Groups["ids"].Value.Split(',').Any(id => id == memberId.ToString());
+    }
+
+    [Test]
+    public void TheMemberMatchIgnoresTheTargetGuid()
+    {
+        const string Line = "RVR_RALLY_DELAY target=rvr-keep-77-0a1b46090c2d4e5f8a9b0c1d2e3f4609 force=rvr-keep-77-0a1b46090c2d4e5f8a9b0c1d2e3f4609-hibernia " +
+                            "reason=\"Assigned members 3236,14609,46091 made no approach progress for eight minutes; retaining siege assignment\"";
+        Assert.Multiple(() =>
+        {
+            Assert.That(Line.Contains("4609"), Is.True, "the trap: the Guid and other ids contain the digits");
+            Assert.That(NamesMember(Line, 4609), Is.False, "4609 is not a member of this line");
+            Assert.That(NamesMember(Line, 3236), Is.True);
+            Assert.That(NamesMember(Line, 14609), Is.True);
+            Assert.That(NamesMember(Line, 46091), Is.True);
         });
     }
 
