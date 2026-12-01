@@ -231,13 +231,13 @@ public class UT_KeepGateSeal924
                 var outerShutLeaks = Leaks(nav, zone, openPairs.Where(p => p.From.Door.Outer || p.From.Door.Postern).ToList(), doors, keep.Center, ring, nodes);
                 SetDoors(nav, doors, _ => false);
 
-                string where = allShutLeaks.Concat(outerShutLeaks).Distinct().FirstOrDefault() ?? "-";
+                string crossing = allShutLeaks.Concat(outerShutLeaks).Distinct().FirstOrDefault() ?? "-";
                 int extra = allShutLeaks.Concat(outerShutLeaks).Distinct().Count() - 1;
-                if (extra > 0) where += $" (+{extra} more)";
+                if (extra > 0) crossing += $" (+{extra} more)";
                 rows.Add(Row(keep.Region, name, Describe(doors), Registration(doors),
                     allShutLeaks.Count > 0 ? $"yes ({allShutLeaks.Count})" : "no",
                     outerShutLeaks.Count > 0 ? $"yes ({outerShutLeaks.Count})" : "no",
-                    $"{openPairs.Count}/{pairs.Count}", where));
+                    $"{openPairs.Count}/{pairs.Count}", crossing));
                 foreach (string leak in allShutLeaks) TestContext.WriteLine($"  LEAK all-shut {name}: {leak}");
                 foreach (string leak in outerShutLeaks) TestContext.WriteLine($"  LEAK outer-shut {name}: {leak}");
                 if (frontier && !portal)
@@ -276,10 +276,10 @@ public class UT_KeepGateSeal924
         Vector3 center, float ring, WrappedPathfindingNode[] nodes)
     {
         var leaks = new List<string>();
-        foreach (var (from, to) in pairs)
+        foreach (var (origin, goal) in pairs)
         {
-            if (!CompletePath(nav, zone, from.Floor, to.Floor, nav.BlockingDoorAvoidanceFilters, nodes, out var walk)) continue;
-            leaks.Add($"from {from.Door.Label} to {to.Kind}: {Crossing(walk, doors, center, ring)}");
+            if (!CompletePath(nav, zone, origin.Floor, goal.Floor, nav.BlockingDoorAvoidanceFilters, nodes, out var walk)) continue;
+            leaks.Add($"from {origin.Door.Label} to {goal.Kind}: {Crossing(walk, doors, center, ring)}");
         }
         return leaks;
     }
@@ -393,8 +393,8 @@ public class UT_KeepGateSeal924
         $"{doors.Count(d => d.Registered)}/{doors.Count} [" + string.Join(" ", doors.OrderBy(d => d.Id).Select(d =>
             $"{d.Label}:{d.Reach}/{MaxDoorPolys}{(d.BoxTotal > d.Reach ? $"+{d.BoxTotal - d.Reach}" : "")}{(d.Registered ? "" : "!")}")) + "]";
 
-    private static string Row(int region, string keep, string doors, string registered, string allShut, string outerShut, string open, string where) =>
-        $"| {region} | {keep} | {doors} | {registered} | {LeakOf(allShut, outerShut)} | {allShut} | {outerShut} | {open} | {where} |";
+    private static string Row(int region, string keep, string doors, string registered, string allShut, string outerShut, string open, string crossingText) =>
+        $"| {region} | {keep} | {doors} | {registered} | {LeakOf(allShut, outerShut)} | {allShut} | {outerShut} | {open} | {crossingText} |";
 
     private static string LeakOf(string allShut, string outerShut) =>
         allShut.StartsWith("yes") || outerShut.StartsWith("yes") ? "yes" : allShut == "n/a" ? "n/a" : "no";
