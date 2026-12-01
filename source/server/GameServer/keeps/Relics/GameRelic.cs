@@ -275,7 +275,7 @@ namespace DOL.GS
         /// </summary>
         public bool HandOver(GameLiving from, GameLiving to, int reach, out string refusal)
         {
-            bool given;
+            bool given, told = false;
             lock (_custodyLock)
             {
                 refusal = HandOverRefusal(from, to, reach);
@@ -287,6 +287,7 @@ namespace DOL.GS
                     if (!PickupCore(to, out refusal, handover: true))
                     {
                         given = false;
+                        told = RelicCourtesy.PickupToldThePlayer(refusal);
                         // The player's pickup said no after all: the bot takes the relic back, as it was.
                         PickupCore(from, out _, handover: true);
                     }
@@ -301,8 +302,10 @@ namespace DOL.GS
             }
             if (from != null && to != null)
             {
-                OutputOf(to)?.SendMessage(RelicCourtesy.RefusalText(refusal, from, this), eChatType.CT_System, eChatLoc.CL_SystemWindow);
-                if (log.IsInfoEnabled)
+                // The pickup itself may have told the player already: one line, not two.
+                if (!told)
+                    OutputOf(to)?.SendMessage(RelicCourtesy.RefusalText(refusal, from, this), eChatType.CT_System, eChatLoc.CL_SystemWindow);
+                if (log.IsInfoEnabled && RelicCourtesy.RefusalLogDue(to.Name, GameLoop.GameLoopTime))
                     log.Info($"RELIC_HANDOVER_REFUSED relic=\"{Name}\" bot={from.Name} player={to.Name} reason={refusal} " +
                         $"distance={(int)to.GetDistanceTo(from)}");
             }

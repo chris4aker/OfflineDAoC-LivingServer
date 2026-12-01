@@ -515,4 +515,49 @@ public sealed class UT_RelicBotCustody
         Assert.That(relic.RelicPadTakesOver(HomePadOf(eRealm.Albion), false), Is.True, "The player caps it at the home shrine.");
         Assert.That(player.Inventory.AllItems, Does.Not.Contain(ItemOf(relic)));
     }
+
+    [Test]
+    public void HandoverRefusalRows_OnePerPlayerPerFiveSeconds_AndNoSecondLine()
+    {
+        // #862 review: an enemy clicking a carrier over and over writes one row per player per 5 s, not one per click.
+        Assert.Multiple(() =>
+        {
+            Assert.That(RelicCourtesy.RefusalLogDue("Clicker", 10_000), Is.True);
+            Assert.That(RelicCourtesy.RefusalLogDue("Clicker", 10_500), Is.False);
+            Assert.That(RelicCourtesy.RefusalLogDue("Other", 10_500), Is.True, "per player");
+            Assert.That(RelicCourtesy.RefusalLogDue("Clicker", 10_000 + RelicCourtesy.RefusalLogMilliseconds - 1), Is.False);
+            Assert.That(RelicCourtesy.RefusalLogDue("Clicker", 10_000 + RelicCourtesy.RefusalLogMilliseconds), Is.True);
+            // A pickup that refused inside the handover already told the player: the handover's own text is not added.
+            Assert.That(RelicCourtesy.PickupToldThePlayer("backpack-full"), Is.True);
+            Assert.That(RelicCourtesy.PickupToldThePlayer("carrying-another"), Is.True);
+            Assert.That(RelicCourtesy.PickupToldThePlayer("not-in-world"), Is.False, "the pickup says nothing for this one");
+            Assert.That(RelicCourtesy.PickupToldThePlayer("error"), Is.False);
+            Assert.That(RelicCourtesy.PickupToldThePlayer("other-realm"), Is.False, "the handover's own check");
+        });
+
+        // The wiring in GameRelic.HandOver (a refusal inside the pickup is reachable only in a rare race, so it is pinned in
+        // the source): the pickup's refusal sets told, the handover's text is sent only without it, and the row is throttled.
+        string dir = TestContext.CurrentContext.TestDirectory;
+        while (dir != null && !System.IO.Directory.Exists(System.IO.Path.Combine(dir, "source", "server", "GameServer")))
+            dir = System.IO.Path.GetDirectoryName(dir);
+        Assert.That(dir, Is.Not.Null);
+        string source = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "source", "server", "GameServer", "keeps", "Relics",
+            "GameRelic.cs"));
+        int handOver = source.IndexOf("public bool HandOver(", StringComparison.Ordinal);
+        Assert.That(handOver, Is.GreaterThan(0));
+        int pickup = source.IndexOf("if (!PickupCore(to, out refusal, handover: true))", handOver, StringComparison.Ordinal);
+        int told = source.IndexOf("told = RelicCourtesy.PickupToldThePlayer(refusal);", handOver, StringComparison.Ordinal);
+        int gate = source.IndexOf("if (!told)", handOver, StringComparison.Ordinal);
+        int text = source.IndexOf("RelicCourtesy.RefusalText(refusal, from, this)", handOver, StringComparison.Ordinal);
+        int row = source.IndexOf("RelicCourtesy.RefusalLogDue(to.Name, GameLoop.GameLoopTime)", handOver, StringComparison.Ordinal);
+        int refusedRow = source.IndexOf("RELIC_HANDOVER_REFUSED", handOver, StringComparison.Ordinal);
+        Assert.Multiple(() =>
+        {
+            Assert.That(told, Is.GreaterThan(pickup).And.GreaterThan(0), "told comes from the handover's own pickup");
+            Assert.That(gate, Is.GreaterThan(told), "the text is gated on told");
+            Assert.That(text, Is.GreaterThan(gate), "the handover's text comes right under the gate");
+            Assert.That(source.Substring(gate, text - gate).Count(c => c == ';'), Is.Zero, "nothing between the gate and the text");
+            Assert.That(row, Is.GreaterThan(text).And.LessThan(refusedRow), "the refused row is throttled per player");
+        });
+    }
 }

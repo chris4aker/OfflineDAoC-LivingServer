@@ -199,7 +199,7 @@ namespace DOL.GS
             string battleground = BattlegroundBrackets.ForRegion(keep.Region)?.Name ?? "the battleground";
             if (announce)
                 GameWideAnnouncements.Queue(AnnouncementKind.RvrBattleground,
-                GameWideAnnouncements.BattlegroundSiegeStarted(attacker, keep.Name, battleground, keep.Realm));
+                    GameWideAnnouncements.BattlegroundSiegeStarted(attacker, keep.Name, battleground, keep.Realm));
             var log = DOL.Logging.LoggerManager.Create(typeof(AutonomousRvrEventLayer));
             if (log.IsInfoEnabled) log.Info($"BG_SIEGE_STARTED keep=\"{keep.Name}\" region={keep.Region} attacker={GlobalConstants.RealmToName(attacker)} " +
                 $"holder={(keep.Realm == eRealm.None ? "unclaimed" : GlobalConstants.RealmToName(keep.Realm))} announced={announce}");

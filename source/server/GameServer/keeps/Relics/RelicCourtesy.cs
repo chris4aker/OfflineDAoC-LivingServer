@@ -104,7 +104,31 @@ namespace DOL.GS
         }
 
         /// <summary>Tests: forget every escort.</summary>
-        public static void ResetForTests() => _escorts.Clear();
+        public static void ResetForTests()
+        {
+            _escorts.Clear();
+            _refusalLogged.Clear();
+        }
+
+        /// <summary>At most one RELIC_HANDOVER_REFUSED row per player in this long (an enemy clicking a carrier over and over
+        /// writes one row, not one per click). The player still gets the refusal text every time.</summary>
+        public const long RefusalLogMilliseconds = 5_000;
+
+        private static readonly ConcurrentDictionary<string, long> _refusalLogged = new(StringComparer.Ordinal);
+
+        /// <summary>Whether this player's handover refusal is logged now (one per <see cref="RefusalLogMilliseconds"/>).</summary>
+        public static bool RefusalLogDue(string player, long now)
+        {
+            if (string.IsNullOrEmpty(player)) return false;
+            if (_refusalLogged.TryGetValue(player, out long last) && now >= last && now - last < RefusalLogMilliseconds) return false;
+            _refusalLogged[player] = now;
+            return true;
+        }
+
+        /// <summary>The refusals the ordinary pickup already tells the player in the system window: a handover that fails
+        /// inside it adds no second line (#862 review).</summary>
+        public static bool PickupToldThePlayer(string refusal) => refusal is "already-carried" or "too-far" or "carrying-another" or
+            "dead" or "stealthed" or "own-realm" or "own-relic-missing" or "too-few-on-pad" or "backpack-full";
 
         /// <summary>The system-window text for a handover refusal.</summary>
         public static string RefusalText(string refusal, GameLiving bot, GameRelic relic) => refusal switch

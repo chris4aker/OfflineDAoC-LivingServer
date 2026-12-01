@@ -610,7 +610,7 @@ namespace DOL.GS
         private void LeadHomeTurn(long now)
         {
             if (ResetOutsideTether(now)) return;
-            // The no-damage clock waits while it is led home: it can't be hurt out there, so no damage is no stall. Without
+            // The no-damage clock restarts while it is led home: it can't be hurt out there, so no damage is no stall. Without
             // a reset the attempt ends when it leaves combat or resets, as at the muster.
             _targetProgressTick = Math.Max(_targetProgressTick, now - 1_000);
             Hold = false; Status = $"Drawing {_target.Name} back to its lair ({_target.HealthPercent}%)";
@@ -684,7 +684,8 @@ namespace DOL.GS
                 _returners.Clear();
                 _backInsideSince = 0;
                 _tetherHeld = false;
-                // The no-new-low clock waits while the raid is not on the attempt's boss (its adds, or no attempt).
+                // The no-new-low clock restarts while the raid is not on the attempt's boss (its adds, or no attempt): back on him it
+                // counts from about 1 s, not from where it stood.
                 _newLowTick = Math.Max(_newLowTick, now - 1_000);
                 SetReturnersHeld(false, null, now);
                 return;
@@ -714,7 +715,7 @@ namespace DOL.GS
         /// tether has made no new low on it for five minutes, the no-damage rule's length (<see cref="TargetNoProgressMilliseconds"/>)
         /// (pure). rc.3 PC log (build 1226c04e6f56, 2026-11-29): 05:43-05:52 Summoner Roesia stood at 24%, healing herself
         /// under 25% (her Summoner Heal) while being hit, so the no-damage clock kept moving and return waves kept walking in to
-        /// die. Out of its tether the tether hold (<see cref="HoldsReturners"/>) already applies, and the clock waits there. The
+        /// die. Out of its tether the tether hold (<see cref="HoldsReturners"/>) already applies, and the clock restarts there (it counts from about 1 s once the boss is back). The
         /// hold lifts on the first new low, so a fight that keeps making new lows (Golestandt's return-wave kill) never holds.
         /// </summary>
         public static bool HoldsReturnersStalled(bool attemptOpen, bool skirmishHeld, bool bossOutOfTether, long sinceNewLowMilliseconds) =>
@@ -760,7 +761,7 @@ namespace DOL.GS
                 _newLowTick = now;
             }
             _newLowLast = health;
-            // Led home outside its tether it takes no damage: the clock waits, as the no-damage clock does (LeadHomeTurn).
+            // Led home outside its tether it takes no damage: the clock restarts, as the no-damage clock does (LeadHomeTurn).
             if (outOfTether) _newLowTick = Math.Max(_newLowTick, now - 1_000);
         }
 

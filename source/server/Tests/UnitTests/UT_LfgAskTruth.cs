@@ -123,6 +123,8 @@ namespace DOL.UnitTests
                 Assert.That(AskLines(With(early, "night")).Where(l => l.Text.Contains("all night")), Is.Empty);
                 Assert.That(AskLines(With(late, "day")).Where(l => l.Text.Contains("all night")), Is.Empty, "not by day");
                 Assert.That(AskLines(With(late, "night")).Any(l => l.Text.Contains("all night")), Is.True, "kept for when it is true");
+                Assert.That(AskLines(early).Where(l => l.Text.Contains("long session")), Is.Empty, "#853 review: the NoLifer line too");
+                Assert.That(AskLines(late).Any(l => l.Text.Contains("long session")), Is.True);
             });
         }
 
@@ -158,6 +160,18 @@ namespace DOL.UnitTests
                 Assert.That(AskLines(first).Where(l => l.Text.Contains("still")), Is.Empty);
                 Assert.That(AskLines(again).Any(l => l.Text.Contains("still")), Is.True);
             });
+            // #853 review: a search that filled its seat clears the memory, so the next search's ask can't say "still lf".
+            string dir = TestContext.CurrentContext.TestDirectory;
+            while (dir != null && !Directory.Exists(Path.Combine(dir, "source", "server", "GameServer")))
+                dir = Path.GetDirectoryName(dir);
+            Assert.That(dir, Is.Not.Null);
+            string source = File.ReadAllText(Path.Combine(dir, "source", "server", "GameServer", "bots", "autonomous",
+                "AutonomousBotGroupCoordinator.Replacement.cs"));
+            int take = source.IndexOf("private static void TakeRecruit(", StringComparison.Ordinal);
+            int found = source.IndexOf("LogRecruit(\"recruited\"", take, StringComparison.Ordinal);
+            int clear = source.IndexOf("session.LastAskRole = null;", take, StringComparison.Ordinal);
+            Assert.That(take, Is.GreaterThan(0));
+            Assert.That(clear, Is.GreaterThan(take).And.LessThan(found), "cleared when the recruit is taken");
         }
 
         [Test]

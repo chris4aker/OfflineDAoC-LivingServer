@@ -428297,7 +428297,8 @@
    ],
    "needs": [
     "recruiting",
-    "in_group"
+    "in_group",
+    "long_session"
    ],
    "intent": "",
    "mood": "",
