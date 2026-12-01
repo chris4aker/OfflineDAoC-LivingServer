@@ -156,6 +156,11 @@ public sealed record RvrFightBoard
     public GameLiving BattlegroupCall { get; init; }
     /// <summary>The group's plan, made from this board and the plan before it, and published with it.</summary>
     public RvrFightPlan Plan { get; init; } = RvrFightPlan.None;
+    /// <summary>
+    /// #604 step 1: what changed since the board before it that a member could call out (an inc, the assist's call, a kill,
+    /// a dead or controlled member, one out of power, a retreat or regroup), from <see cref="RvrFightVoice.Events"/>.
+    /// </summary>
+    public ImmutableArray<RvrVoiceEvent> Voice { get; init; } = ImmutableArray<RvrVoiceEvent>.Empty;
 
     /// <summary>An enemy targets the group, or the group targets an enemy.</summary>
     public bool InContact
