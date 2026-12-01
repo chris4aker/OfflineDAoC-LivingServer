@@ -299,7 +299,7 @@ namespace DOL.UnitTests
 
             Assert.That(plan.Select(piece => piece.Slot), Is.EqualTo(new[] { eInventorySlot.HeadArmor, eInventorySlot.TorsoArmor }));
             Assert.That(plan[1].Recipe.ProductId, Is.EqualTo("chain"), "the heaviest armour, then the level nearest the milestone");
-            Assert.That(plan[1].Price, Is.EqualTo(AutonomousBotCraftOrders.Quote(plan[1].Recipe)), "the board's price (DR), not True165's x 1.75");
+            Assert.That(plan[1].Price, Is.EqualTo(AutonomousBotCraftOrders.Quote(plan[1].Recipe)), "the board's price, not the old x 1.75");
         }
 
         [Test]

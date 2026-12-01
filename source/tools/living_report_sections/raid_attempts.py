@@ -6,7 +6,8 @@ RAID_FUNNEL (parts 2-3): each raid's funnel from asked to at the boss, with the 
 the rows carry none for raiders; monster names are written. One attempt in detail: source/tools/raid_postmortem.py
 <attempt>. Parts 3-5: RAID_MECHANIC_FIRE per boss and mechanic (fires, exposed, within, hit, died, avoided, the reaction
 median, damage); with the diagnostics switch, RAID_THREAT (target changes, time on a tank, why) and RAID_ROLE_TOTALS (damage,
-healing, overheal, crowd control, interrupts and power-outs by role)."""
+healing, overheal, crowd control, interrupts and power-outs by role; from #828 also taunts on the boss and the time the boss
+held the role's raiders, "-" in older logs)."""
 from __future__ import annotations
 
 from collections import Counter, defaultdict
@@ -214,11 +215,21 @@ def role_table(found) -> list[str]:
         rows.append([role, len(fs), _sum(count(f.get("raiders")) for f in fs) or 0, _sum(count(f.get("dealtBoss")) for f in fs) or 0,
                      _sum(count(f.get("dealtAdds")) for f in fs) or 0, _sum(count(f.get("took")) for f in fs) or 0, healed,
                      pct(over, healed + over), _sum(count(f.get("deaths")) for f in fs) or 0, _sum(count(f.get("cc")) for f in fs) or 0,
-                     _sum(count(f.get("interrupts")) for f in fs) or 0, _sum(count(f.get("powerOuts")) for f in fs) or 0])
+                     _sum(count(f.get("interrupts")) for f in fs) or 0, _sum(count(f.get("powerOuts")) for f in fs) or 0,
+                     _dash(_sum(count(f.get("taunts")) for f in fs)), _held(_sum(count(f.get("heldMs")) for f in fs))])
     return ["", f"Roles (RAID_ROLE_TOTALS, diagnostics switch; summed over {_n(len({f.get('attempt') for f in totals}), 'attempt')}; "
-                "overheal as a share of all healing cast):", "",
+                "overheal as a share of all healing cast; taunts on the boss and the time the boss held the role's raiders, "
+                "'-' in logs before #828):", "",
             table(["Role", "Attempts", "Raiders", "Dealt boss", "Dealt adds", "Took", "Healed", "Overheal", "Deaths", "CC",
-                   "Interrupts", "Power-outs"], rows)]
+                   "Interrupts", "Power-outs", "Taunts", "Held"], rows)]
+
+
+def _dash(value):
+    return "-" if value is None else value
+
+
+def _held(ms):
+    return "-" if ms is None else _mmss(ms / 1000)
 
 
 def _at_shares(values, shares=(0, 0.25, 0.5, 0.75)):

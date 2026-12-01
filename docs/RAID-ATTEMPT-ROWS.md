@@ -249,7 +249,7 @@ RAID_THREAT attempt= boss="" t= from= to= toKind= why= heldMs=
 |---|---|
 | `from`, `to` | whom the boss fought before and now: `tank`, `healer`, `buffer`, `attacker` (a raider of the attempt), `raider` (one with no class), `pet` (a raider's pet), `other`, `none` |
 | `toKind` | `player`, `companion`, `gamebot`, `pet`, `npc`, or `-` for none |
-| `why` | `death` (the last target died), `taunt` (the new target landed a taunt spell on the boss in the last 3 s; taunt styles count as threat), `mechanic` (a raid-visible signal of the boss was in force), else `threat` |
+| `why` | `death` (the last target died), `taunt` (the new target landed a taunt on the boss in the last 3 s: a taunt spell, or since #828 a taunt style's proc; a detaunt style is not a taunt), `mechanic` (a raid-visible signal of the boss was in force), else `threat` |
 | `heldMs` | how long the last target held the boss (from the pull for the first change) |
 
 The raid pulse compares the boss's target every game tick. Budget: 20 a minute per attempt (one boss).
@@ -257,7 +257,7 @@ The raid pulse compares the boss's target every game tick. Budget: 20 a minute p
 ### `RAID_ROLE_TOTALS`: per role at each attempt end (diagnostics switch)
 
 ```
-RAID_ROLE_TOTALS attempt= role= raiders= dealtBoss= dealtAdds= took= healed= overheal= deaths= cc= interrupts= powerOuts= classes=
+RAID_ROLE_TOTALS attempt= role= raiders= dealtBoss= dealtAdds= took= healed= overheal= deaths= cc= interrupts= powerOuts= classes= taunts= heldMs=
 ```
 
 Four rows (tank, healer, buffer, attacker) right after `RAID_ATTEMPT_END`. Budget: 40 a minute.
@@ -273,6 +273,11 @@ Four rows (tank, healer, buffer, attacker) right after `RAID_ATTEMPT_END`. Budge
 | `interrupts` | monster casts the role's raiders interrupted |
 | `powerOuts` | the role's raiders seen at 0% power at a fight sample (every 15 s; a short power-out between samples is missed) |
 | `classes` | per class, `Class:raiders/dealt/healed` |
+| `taunts` | taunts the role's raiders (and their pets) landed on the boss: taunt spells and taunt styles' procs (#828 step 1). A detaunt style is not counted, nor a taunt on an add |
+| `heldMs` | how long the boss fought the role's raiders, in ms (#828 step 1): each raider's time as the boss's target, from the `RAID_THREAT` changes to the attempt's end. Time on a pet, on a non-raider or with no target is in no role, so the four rows add up to at most the attempt's length |
+
+`taunts` and `heldMs` come after `classes`; logs from before #828 end at `classes`, and the readers show `-` for them.
+The roles are the raid rows' four (`tank`, `healer`, `buffer`, `attacker`; casters and melee damage dealers are both `attacker`).
 
 ### The diagnostics switch
 

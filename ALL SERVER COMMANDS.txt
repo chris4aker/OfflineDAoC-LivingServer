@@ -266,7 +266,7 @@ NORMAL PLAYER COMMANDS
   Handler: DOL.GS.Commands.CombatStatsCommandHandler
 
 /companionui
-  True 1.65 Mode companion hiring window
+  Companion hiring window
   /companionui race-|race+|class-|class+|gender|face-|face+|hair-|hair+|look|name [name]|hire|tab <n>|close
   /companionui summon|dismiss|release|revive <row>
   Handler: DOL.GS.Commands.CompanionUiCommandHandler
