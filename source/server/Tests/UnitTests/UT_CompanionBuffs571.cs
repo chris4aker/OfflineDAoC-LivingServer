@@ -122,7 +122,7 @@ namespace DOL.UnitTests
         {
             var row = CompanionOptions165.Option(CompanionOptions165.KindBuffPriority);
             Assert.That(row, Is.Not.Null);
-            Assert.That(row.Value.Key, Is.EqualTo("buffpriority"), "True165's stored key");
+            Assert.That(row.Value.Key, Is.EqualTo("buffpriority"), "the stored key");
             Assert.That(row.Value.Choices, Has.Length.EqualTo(3));
             Assert.That(row.Value.Choices[0], Does.StartWith("Automatic"));
             Assert.That(CompanionOptions165.StoredValue(CompanionOptions165.KindBuffPriority, 2), Is.EqualTo(BuffPrioritySpellUsers));

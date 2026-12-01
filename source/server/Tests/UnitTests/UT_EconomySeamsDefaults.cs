@@ -177,7 +177,7 @@ namespace DOL.UnitTests
             Assert.Throws<ArgumentException>(() => BotServiceSeams.Register(new Activity('C', true, false)), "one letter, one activity");
             BotServiceSeams.Register(new Activity('Q', false, false));
             Assert.That(BotServiceSeams.RollBreakActivities(null, new Random(1), out bool inventoryStop, out string text), Is.EqualTo("C"));
-            Assert.That(inventoryStop, Is.True, "DividedRealms: a craft trip ends at the inventory stop");
+            Assert.That(inventoryStop, Is.True, "a craft trip ends at the inventory stop");
             Assert.That(text, Is.EqualTo("do C; "));
         }
 

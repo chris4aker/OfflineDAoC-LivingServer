@@ -460,7 +460,7 @@ namespace DOL.UnitTests
             Assert.That(Points("classic", 5.0), Is.EqualTo(1), "classic: one point a gain");
             Assert.That(Points("xp", 1.0), Is.EqualTo(1), "xp at bot_xp_rate 1: one point");
             Assert.That(Points("xp", 5.0), Is.EqualTo(5), "xp at bot_xp_rate 5: five points a gain");
-            Assert.That(Points("xp", 2.7), Is.EqualTo(2), "whole points only (True165's rule)");
+            Assert.That(Points("xp", 2.7), Is.EqualTo(2), "whole points only");
         }
 
         [Test]

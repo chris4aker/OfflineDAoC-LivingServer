@@ -239,7 +239,7 @@ namespace DOL.UnitTests
         [Test]
         public void TheReserveIsTrue165sShoppingReserve() => Assert.Multiple(() =>
         {
-            Assert.That(BotPotions.Reserve(20), Is.EqualTo(1_600), "the level-20 reserve of True165's test");
+            Assert.That(BotPotions.Reserve(20), Is.EqualTo(1_600), "the level-20 shopping reserve");
             Assert.That(BotPotions.Reserve(1), Is.EqualTo(50));
             Assert.That(BotPotions.Reserve(50), Is.EqualTo(10_000));
         });

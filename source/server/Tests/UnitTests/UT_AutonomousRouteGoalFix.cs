@@ -268,7 +268,7 @@ public sealed class UT_AutonomousRouteGoalFix
             Assert.That(ring, Is.EqualTo(1_049f), "the main gate is the outer gate, not the farther postern");
             Assert.That(AutonomousKeepGateGoals.AnyOuterGateIntact(Closed(ExcaliburDoors), ring), Is.True);
             Assert.That(AutonomousKeepGateGoals.AnyOuterGateIntact(Closed(ExcaliburDoors), 1_268f), Is.False,
-                "reading the ring at the farthest door finds only posterns: the bug stefanrows fixed in 0.320");
+                "reading the ring at the farthest door finds only posterns: the bug fixed in 0.320");
         });
     }
 
