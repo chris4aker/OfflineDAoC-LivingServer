@@ -165,6 +165,8 @@ public enum RvrRosterRole : byte
     RealmExtra,
     CureMez,
     Damage,
+    /// <summary>A point-blank bomber of the Albion ice-bomb eight (#603, 95A): an Ice Wizard.</summary>
+    Bomber,
 }
 
 /// <summary>A bot the roster may take: its index in the pool, class, level, whether it knows a cure for mez, and its era
@@ -240,11 +242,13 @@ public static class RvrRosterTemplates
     };
 
     /// <summary>The realm's 2003 damage classes, best first (playbooks: two Mercenaries; Savage, Berserker, Runemaster;
-    /// two point-blank casters and two tanks).</summary>
+    /// two point-blank casters and two tanks). Albion's Wizard is 5th, behind the Paladin (#603, owner's answer 96A,
+    /// 2026-12-01: the posted Albion eights of 2002-2003 fill their damage slots with Mercenaries, Armsmen and a second
+    /// Paladin, and Wizards almost never appear; the 79A scrape on #603).</summary>
     private static readonly Dictionary<eRealm, eCharacterClass[]> DamageOrder = new()
     {
-        [eRealm.Albion] = [eCharacterClass.Mercenary, eCharacterClass.Armsman, eCharacterClass.Reaver, eCharacterClass.Wizard,
-            eCharacterClass.Paladin, eCharacterClass.Cabalist, eCharacterClass.Scout, eCharacterClass.Necromancer, eCharacterClass.Heretic, eCharacterClass.Friar],
+        [eRealm.Albion] = [eCharacterClass.Mercenary, eCharacterClass.Armsman, eCharacterClass.Reaver, eCharacterClass.Paladin,
+            eCharacterClass.Wizard, eCharacterClass.Cabalist, eCharacterClass.Scout, eCharacterClass.Necromancer, eCharacterClass.Heretic, eCharacterClass.Friar],
         [eRealm.Midgard] = [eCharacterClass.Savage, eCharacterClass.Berserker, eCharacterClass.Runemaster, eCharacterClass.Warrior,
             eCharacterClass.Thane, eCharacterClass.Spiritmaster, eCharacterClass.Hunter, eCharacterClass.Bonedancer, eCharacterClass.Warlock],
         [eRealm.Hibernia] = [eCharacterClass.Eldritch, eCharacterClass.Hero, eCharacterClass.Blademaster, eCharacterClass.Champion,
@@ -259,9 +263,94 @@ public static class RvrRosterTemplates
     /// </summary>
     public static bool IsCrowdControlRole(string eraRole) => eraRole is "healer-cc" or "cc-mezzer";
 
+    /// <summary>A realm's damage classes, best first (the order an eight fills its damage slots in).</summary>
+    public static IReadOnlyList<eCharacterClass> DamageOrderOf(eRealm realm) =>
+        DamageOrder.TryGetValue(realm, out eCharacterClass[] order) ? order : [];
+
     public const int CureMezWanted = 2;
     /// <summary>An eight that finds fewer members than this (leader included) forms as an ordinary warband instead.</summary>
     public const int MinimumEight = 4;
+
+    /// <summary>
+    /// #603, owner's answer 95A (2026-12-01): about 1 Albion eight in 10 rolls for the ice-bomb make-up. The owner raised it
+    /// from the proposed 1 in 20. Period: a dedicated Albion RvR bomb eight of 2 Clerics, 3 Ice Wizards, a Body/Mind Sorcerer
+    /// (AE mez, then AE root), a Paladin and a Minstrel (FreddysHouse "Pbaeo dedicated RvR group", 2004-01-19; "grouped with
+    /// 2 other ice wizards", FreddysHouse "Lvl 50 ice wizards", 2003-11-11). Rare in the period, which the share keeps.
+    /// </summary>
+    public const double IceBombShare = 0.10;
+    public const string IceBombTemplate = "ice-bomb-albion";
+    /// <summary>The Ice Wizards of the ice-bomb eight.</summary>
+    public const int IceBombBombers = 3;
+
+    /// <summary>Whether an eight of <paramref name="realm"/> tries the ice-bomb make-up on this roll: Albion only. Pure.</summary>
+    public static bool RollsIceBomb(eRealm realm, double roll) => realm == eRealm.Albion && roll < IceBombShare;
+
+    /// <summary>The ice-bomb eight's slots, in fill order: 2 Clerics, a Sorcerer, a Minstrel, a Paladin and 3 Ice Wizards.</summary>
+    private static readonly (RvrRosterRole Role, eCharacterClass Class)[] IceBombSlots =
+    [
+        (RvrRosterRole.MainHealer, eCharacterClass.Cleric),
+        (RvrRosterRole.MainHealer, eCharacterClass.Cleric),
+        (RvrRosterRole.CrowdControl, eCharacterClass.Sorcerer),
+        (RvrRosterRole.Speed, eCharacterClass.Minstrel),
+        (RvrRosterRole.ShieldTank, eCharacterClass.Paladin),
+        (RvrRosterRole.Bomber, eCharacterClass.Wizard),
+        (RvrRosterRole.Bomber, eCharacterClass.Wizard),
+        (RvrRosterRole.Bomber, eCharacterClass.Wizard),
+    ];
+
+    /// <summary>The ice-bomb eight's roles, in fill order.</summary>
+    public static ImmutableArray<RvrRosterRole> IceBombSkeleton() => IceBombSlots.Select(slot => slot.Role).ToImmutableArray();
+
+    private static bool FitsIceBombSlot(RvrRosterCandidate candidate, eCharacterClass slotClass) =>
+        candidate.Class == slotClass &&
+        (slotClass != eCharacterClass.Wizard || RvrKeepFightWizards.IsIceWizard(candidate.Class, candidate.EraRole));
+
+    /// <summary>
+    /// The Albion ice-bomb eight for <paramref name="leader"/> from <paramref name="pool"/>, or null when it cannot be filled
+    /// whole: the leader must fit one of its slots, and the pool must fill the other seven (the Wizards on the Ice PBAE build,
+    /// the Sorcerer on a crowd-control build first). Null sends the eight back to the standard template. None of its classes
+    /// is a pet class, so the pet cap never binds. Pure.
+    /// </summary>
+    public static RvrRoster BuildIceBomb(RvrRosterCandidate leader, IReadOnlyList<RvrRosterCandidate> pool, int take)
+    {
+        if (pool == null || take < IceBombSlots.Length - 1)
+            return null;
+        int leaderSlot = Array.FindIndex(IceBombSlots, slot => FitsIceBombSlot(leader, slot.Class));
+        if (leaderSlot < 0)
+            return null;
+        var used = new HashSet<int>();
+        var picked = new List<int>();
+        var filled = ImmutableArray.CreateBuilder<(RvrRosterRole, eCharacterClass)>();
+        string crowdControlRole = string.Empty;
+        for (int i = 0; i < IceBombSlots.Length; i++)
+        {
+            (RvrRosterRole role, eCharacterClass cls) = IceBombSlots[i];
+            if (i == leaderSlot)
+            {
+                filled.Add((role, leader.Class));
+                if (role == RvrRosterRole.CrowdControl)
+                    crowdControlRole = leader.EraRole ?? string.Empty;
+                continue;
+            }
+            RvrRosterCandidate? choice = pool.Where(c => !used.Contains(c.Index) && FitsIceBombSlot(c, cls))
+                .OrderBy(c => role == RvrRosterRole.CrowdControl && IsCrowdControlRole(c.EraRole) ? 0 : 1)
+                .Cast<RvrRosterCandidate?>().FirstOrDefault();
+            if (choice == null)
+                return null;
+            used.Add(choice.Value.Index);
+            picked.Add(choice.Value.Index);
+            filled.Add((role, cls));
+            if (role == RvrRosterRole.CrowdControl)
+                crowdControlRole = choice.Value.EraRole ?? string.Empty;
+        }
+        return new RvrRoster
+        {
+            Template = IceBombTemplate,
+            Picked = picked.ToImmutableArray(),
+            Filled = filled.ToImmutable(),
+            CrowdControlRole = crowdControlRole,
+        };
+    }
 
     public static string TemplateName(eRealm realm) => realm switch
     {
@@ -285,9 +374,13 @@ public static class RvrRosterTemplates
     /// candidate of the slot's classes whose era build is a crowd-control build first (<see cref="IsCrowdControlRole"/>),
     /// then today's order; a leader of the slot's class without one leaves the slot to such a candidate and takes its
     /// next slot. Without any crowd-control build about, the roster is today's, member for member.</para>
+    /// <para>#603 (95A): with <paramref name="iceBombRoll"/> under <see cref="IceBombShare"/> an Albion eight is the ice-bomb
+    /// make-up when the pool can fill it whole (<see cref="BuildIceBomb"/>); otherwise, and by default, the standard eight.</para>
     public static RvrRoster Build(eRealm realm, RvrRosterCandidate leader, IReadOnlyList<RvrRosterCandidate> pool, int take, int petCap,
-        bool buildRoles = true)
+        bool buildRoles = true, double iceBombRoll = 1d)
     {
+        if (RollsIceBomb(realm, iceBombRoll) && BuildIceBomb(leader, pool, take) is { } iceBomb)
+            return iceBomb;
         Slot[] slots = Skeletons.TryGetValue(realm, out Slot[] found) ? found : Skeletons[eRealm.Albion];
         eCharacterClass[] damage = DamageOrder.TryGetValue(realm, out eCharacterClass[] order) ? order : [];
         var members = new List<RvrRosterCandidate> { leader };
@@ -422,14 +515,16 @@ public static class RvrRosterTemplates
             filled.Add((RvrRosterRole.CureMez, curer.Value.Class));
         }
 
-        // The rest damage: the realm's 2003 damage classes first, then anyone (stealthers last: they camp alone).
+        // The rest damage: the realm's 2003 damage classes first, then anyone (stealthers last: they camp alone). Among
+        // Wizards, a Fire Wizard before an Ice one: the open field stays mostly fire (#603, 94A).
         int DamageRank(RvrRosterCandidate candidate)
         {
             int at = Array.IndexOf(damage, candidate.Class);
             if (at >= 0) return at;
             return RvrRoles.For(candidate.Class) == RvrRole.Stealther ? 200 : 100;
         }
-        foreach (RvrRosterCandidate candidate in pool.Where(c => !used.Contains(c.Index)).OrderBy(DamageRank).ToArray())
+        foreach (RvrRosterCandidate candidate in pool.Where(c => !used.Contains(c.Index)).OrderBy(DamageRank)
+                     .ThenBy(c => RvrKeepFightWizards.OpenFieldRank(c.Class, c.EraRole)).ToArray())
         {
             if (picked.Count >= take)
                 break;
