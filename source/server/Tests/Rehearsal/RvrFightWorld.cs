@@ -497,19 +497,57 @@ namespace DOL.GS.Tests.Rehearsal
         }
 
         /// <summary>
-        /// #605: the server's process-wide pulse clocks and serials (a static int or long whose name says it is a next or
-        /// last tick, an "until", a window or budget, or a serial: AutonomousBotGroupCoordinator._nextRvrFormationTick,
-        /// RvrPartyKey._nextSerial, AutonomousBotRegistry._populationForBrainTick and the like) and the force intents keyed by
-        /// bot id. Each world starts its clock at <see cref="Start"/>, so what the last world left there (a pulse due at its
+        /// #605: the server's process-wide pulse clocks and serials that a fight moves (<c>Pinned</c>:
+        /// AutonomousBotGroupCoordinator._nextRvrFormationTick, RvrPartyKey._nextSerial,
+        /// AutonomousBotRegistry._populationForBrainTick and the like) and the force intents keyed by bot id. Each world starts its clock at <see cref="Start"/>, so what the last world left there (a pulse due at its
         /// own end, a serial further on, an intent for the same bot ids) made the next run of a seed start from another
         /// state. Every world starts them from the values the first world of the process found; the intents are set aside
         /// for the world's life.
         /// </summary>
         private sealed class PinnedStatics : IDisposable
         {
-            private static readonly System.Text.RegularExpressions.Regex Pinned = new(
-                @"^_(next|last)|Until$|Tick$|^_windowStart$|^_budget|^_route|^_playerRegionsAt$|^_campCapturedTick$",
-                System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+            /// <summary>The pulse clocks and serials a fight was seen to move (a diagnosis run on PR #946 listed every static a
+            /// fight changed); each is "type.field".</summary>
+            private static readonly string[] Pinned =
+            [
+                "DOL.AI.Brain.BotBrain._relicCarriersUntil",
+                "DOL.GS.AutonomousBotGroupCoordinator._lastMaintenanceTick",
+                "DOL.GS.AutonomousBotGroupCoordinator._nextBattlegroundBattlegroupTick",
+                "DOL.GS.AutonomousBotGroupCoordinator._nextBattlegroupTick",
+                "DOL.GS.AutonomousBotGroupCoordinator._nextBrokenSessionSweep",
+                "DOL.GS.AutonomousBotGroupCoordinator._nextGroupPveFormationTick",
+                "DOL.GS.AutonomousBotGroupCoordinator._nextMusterPartyTick",
+                "DOL.GS.AutonomousBotGroupCoordinator._nextRvrFormationTick",
+                "DOL.GS.AutonomousBotGroupCoordinator._nextSiegePartyTick",
+                "DOL.GS.AutonomousBotRegistry._nextPopulationSampleTick",
+                "DOL.GS.AutonomousBotRegistry._populationForBrainTick",
+                "DOL.GS.AutonomousBotSchedule._nextLinkdeadRoll",
+                "DOL.GS.AutonomousBotSchedule._nextLogoutScan",
+                "DOL.GS.AutonomousChatBudget._playerRegionsAt",
+                "DOL.GS.AutonomousEpicSpecialForces._nextCleanup",
+                "DOL.GS.AutonomousLivingServer._nextEngageScan",
+                "DOL.GS.AutonomousLivingServer._nextMemoryScan",
+                "DOL.GS.AutonomousLivingServer._nextPulse",
+                "DOL.GS.AutonomousLivingServer._nextRealmScan",
+                "DOL.GS.AutonomousRealmRaid._nextForcedRecruitment",
+                "DOL.GS.AutonomousRealmRaid._nextPlayerInvitePulse",
+                "DOL.GS.AutonomousRealmRaid._nextPulse",
+                "DOL.GS.AutonomousRvrEventLayer._lastExpireTick",
+                "DOL.GS.AutonomousRvrEventLayer._nextDefensePulse",
+                "DOL.GS.AutonomousRvrEventLayer._nextStragglerSweep",
+                "DOL.GS.AutonomousTales._nextPulse",
+                "DOL.GS.AutonomousWorldBotController._campCapturedTick",
+                "DOL.GS.AutonomousWorldBotController._nextCampCaptureTick",
+                "DOL.GS.BotGroupRetreat+Order._nextId",
+                "DOL.GS.BotLedGroups._nextPulse",
+                "DOL.GS.BotMovementHabitsRuntime._budgetSecond",
+                "DOL.GS.BotMovementHabitsRuntime._budgetUsed",
+                "DOL.GS.EpicPlaytestSweep._nextPulse",
+                "DOL.GS.LoreAtmosphere._nextPulse",
+                "DOL.GS.NoLiferBuffBots._nextPulse",
+                "DOL.GS.RealmWarbandSupport._next",
+                "DOL.GS.RvrPartyKey._nextSerial",
+            ];
             private static List<(FieldInfo Field, object Value)> _baseline;
             private static readonly FieldInfo IntentsField = typeof(AutonomousRvrEventLayer).GetField("ForceIntents", HiddenStatic);
             private readonly List<DictionaryEntry> _intents = new();
@@ -529,17 +567,14 @@ namespace DOL.GS.Tests.Rehearsal
 
             private static IEnumerable<FieldInfo> Fields()
             {
-                Type[] types;
-                try { types = typeof(GameServer).Assembly.GetTypes(); }
-                catch (ReflectionTypeLoadException e) { types = e.Types.Where(t => t != null).ToArray(); }
-                foreach (Type type in types)
+                Assembly assembly = typeof(GameServer).Assembly;
+                foreach (string name in Pinned)
                 {
-                    if (type.ContainsGenericParameters || type == typeof(SubZone) || type.Namespace is not ("DOL.GS" or "DOL.AI.Brain"))
-                        continue;
-                    foreach (FieldInfo field in type.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
-                        if (!field.IsLiteral && !field.IsInitOnly && (field.FieldType == typeof(long) || field.FieldType == typeof(int)) &&
-                            field.GetCustomAttribute<ThreadStaticAttribute>() == null && Pinned.IsMatch(field.Name))
-                            yield return field;
+                    int dot = name.LastIndexOf('.');
+                    FieldInfo field = assembly.GetType(name[..dot])?.GetField(name[(dot + 1)..],
+                        BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+                    if (field != null && !field.IsLiteral && !field.IsInitOnly)
+                        yield return field;
                 }
             }
 
