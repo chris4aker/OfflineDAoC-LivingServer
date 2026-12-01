@@ -5,10 +5,10 @@ using NUnit.Framework;
 namespace DOL.GS.Tests
 {
     /// <summary>
-    /// #879 item 1 ("red" buffs) and item 3 (a Runemaster's bladeturn chant, spec point blank spells): a bot's
+    /// #879 item 1 ("red" buffs) and item 3 (a Runemaster's bladeturn chant, spec point blank spells): a companion's
     /// specialization spell lines reach the points it trained in the line, as a player's do, not 75% of its level whatever
-    /// it trained. Every bot type: /spawn, /bot and hired companions and autonomous gamebots. Tests only until seen in a
-    /// PC log.
+    /// it trained. Owner 91A (2026-12-01): companions only (/spawn and /raid helpers, /bot and hired companions);
+    /// autonomous gamebots keep the 75% estimate until it is tuned with raid reruns. Tests only until seen in a PC log.
     /// </summary>
     [TestFixture]
     public class UT_BotSpecSpells879
@@ -42,6 +42,21 @@ namespace DOL.GS.Tests
         });
 
         [Test]
+        public void CompanionsUseTheirTrainingGamebotsKeepTheEstimate() => Assert.Multiple(() =>
+        {
+            Assert.That(Specialization.UsesTrainedSpecLines(autonomousWorldBot: false, hiredCompanion: false), Is.True,
+                "a /spawn helper or /bot companion");
+            Assert.That(Specialization.UsesTrainedSpecLines(autonomousWorldBot: true, hiredCompanion: true), Is.True, "a hired companion");
+            Assert.That(Specialization.UsesTrainedSpecLines(autonomousWorldBot: true, hiredCompanion: false), Is.False,
+                "an autonomous gamebot (Epic Special Forces and buffbots included)");
+            Assert.That(Specialization.BotSpecLineLevel(50, 50, companion: true), Is.EqualTo(50), "a companion: Suppression 50, Runic Wall");
+            Assert.That(Specialization.BotSpecLineLevel(1, 50, companion: true), Is.EqualTo(1));
+            Assert.That(Specialization.BotSpecLineLevel(50, 50, companion: false), Is.EqualTo(38), "a gamebot: 75% of 50, as before");
+            Assert.That(Specialization.BotSpecLineLevel(1, 50, companion: false), Is.EqualTo(38), "a gamebot: training aside, as before");
+            Assert.That(Specialization.BotSpecLineLevel(30, 1, companion: false), Is.EqualTo(1));
+        });
+
+        [Test]
         public void EveryBotUsesTheRule()
         {
             string dir = TestContext.CurrentContext.TestDirectory;
@@ -53,8 +68,9 @@ namespace DOL.GS.Tests
             int next = source.IndexOf("// default - not a player", bot, System.StringComparison.Ordinal);
             Assert.That(bot, Is.GreaterThan(0));
             string branch = source[bot..next];
-            Assert.That(branch, Does.Contain("int spellSpecLevel = BotSpecLineLevel(level, living.Level);"));
-            Assert.That(branch, Does.Not.Contain("living.Level >> 2"), "no 75% estimate for any bot");
+            Assert.That(branch, Does.Contain("int spellSpecLevel = BotSpecLineLevel(level, living.Level,\n" +
+                "\t\t\t\t\tUsesTrainedSpecLines(bot.IsAutonomousWorldBot, bot.IsAutonomousWorldBot && bot.IsHiredCompanion));"));
+            Assert.That(branch, Does.Not.Contain("living.Level >> 2"), "the estimate lives in BotSpecLineLevel only");
             Assert.That(branch, Does.Not.Contain("eCharacterClass.Bonedancer"), "one rule for every class");
         }
     }

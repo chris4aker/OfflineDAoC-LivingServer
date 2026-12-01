@@ -43,13 +43,15 @@ public class UT_CompanionBonedancerSpellRanks
     [TestCase(true, false, true, 15, 15, 15)]
     [TestCase(true, false, true, 17, 1, 1)]
     [TestCase(true, false, true, 14, 14, 14)]
-    // #879: every bot's spec lines reach its trained rank, not only a /spawn Bonedancer's (75% of the level before).
-    [TestCase(false, true, true, 17, 17, 17)]
-    [TestCase(true, true, true, 17, 17, 17)]
+    // #879 (owner 91A): every companion's spec lines reach its trained rank, not only a /spawn Bonedancer's; an
+    // autonomous gamebot keeps 75% of its level, trained or not.
+    [TestCase(false, true, true, 17, 17, 13)]
+    [TestCase(true, true, true, 17, 17, 13)]
     [TestCase(true, false, false, 17, 17, 17)]
-    [TestCase(false, true, false, 17, 1, 1)]
+    [TestCase(false, true, false, 17, 1, 13)]
     [TestCase(false, false, false, 17, 30, 17)]
-    public void ActualSpellCatalogUsesTrainedRankForEveryBot(
+    [TestCase(false, false, false, 17, 1, 1)]
+    public void ActualSpellCatalogUsesTrainedRankForCompanions(
         bool helper, bool world, bool bone, int characterLevel, int trained, int expected)
     {
         var bot = (Bot)RuntimeHelpers.GetUninitializedObject(typeof(Bot));
