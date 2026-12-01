@@ -211,6 +211,96 @@ namespace DOL.GS.Tests
             Assert.That(stuck.GetDistanceTo(scene.Player), Is.LessThan(PartyRally.ArrivedRadius), "moved to him after the check");
         }
 
+        /// <summary>A walker that can't walk: its brain stopped, standing where it is.</summary>
+        private static void Freeze(GameBot bot)
+        {
+            bot.Brain?.Stop();
+            bot.StopMovingOnPath();
+            bot.StopMoving();
+        }
+
+        /// <summary>The bot is in a fight of its own: a monster beside it on its aggro list.</summary>
+        private static GameNPC IntoAFight(Scene scene, GameBot bot)
+        {
+            GameNPC monster = Monster(scene, "its own monster", bot.X - 60, bot.Y);
+            ((BotBrain)bot.Brain).ForceAddToAggroList(monster, 500);
+            Assert.That(PartyRally.Fighting(bot), Is.True, "in its own fight");
+            return monster;
+        }
+
+        [Test]
+        public void ARallyNeverMovesAFarBotOutOfItsOwnFight()
+        {
+            using Scene scene = Make(5_000, -1);
+            GameBot far = scene.Group[0], other = scene.Group[1];
+            Freeze(far);
+            IntoAFight(scene, far);
+            string reply = PartyRally.Rally(scene.Player, "command", out bool rallied);
+            Assert.That(rallied, Is.True, reply);
+            Assert.That(reply, Does.Contain("1 still fighting"));
+            Assert.That(far.GetDistanceTo(scene.Player), Is.GreaterThan(4_000), "the fighting bot stays in its fight");
+            Assert.That(other.CurrentRegionID, Is.EqualTo(Field), "control: the idle one in another region came over");
+        }
+
+        [Test]
+        public void TheStuckCheckNeverMovesAWalkerThatGotIntoAFight()
+        {
+            using Scene scene = Make(1_200, 1_200);
+            GameBot fighter = scene.Group[0], stuck = scene.Group[1];
+            PartyRally.Rally(scene.Player, "command", out bool rallied);
+            Assert.That(rallied, Is.True);
+            Freeze(fighter);
+            Freeze(stuck);
+            IntoAFight(scene, fighter); // a monster jumps it on its way
+            scene.World.Run(PartyRally.StuckCheckMilliseconds / 1000.0 + 1);
+            Assert.That(fighter.GetDistanceTo(scene.Player), Is.GreaterThan(1_000), "not taken out of its fight");
+            Assert.That(stuck.GetDistanceTo(scene.Player), Is.LessThan(PartyRally.ArrivedRadius), "control: the idle stuck one is moved");
+        }
+
+        [Test]
+        public void TheStuckCheckMovesNobodyOnceThePlayerIsInCombat()
+        {
+            using Scene scene = Make(1_200);
+            GameBot stuck = scene.Group[0];
+            PartyRally.Rally(scene.Player, "command", out bool rallied);
+            Assert.That(rallied, Is.True);
+            Freeze(stuck);
+            scene.Player.attackComponent.AttackState = true; // a fight starts before the check
+            scene.World.Run(PartyRally.StuckCheckMilliseconds / 1000.0 + 1);
+            Assert.That(stuck.GetDistanceTo(scene.Player), Is.GreaterThan(1_000), "no move once the player fights (84A)");
+            scene.Player.attackComponent.AttackState = false;
+            Assert.That(PartyRally.CheckWalkers(scene.Player), Is.Zero, "the check is spent: nothing moves later by itself");
+            Assert.That(stuck.GetDistanceTo(scene.Player), Is.GreaterThan(1_000));
+        }
+
+        // ---- the /spawn helpers' 3000 pull-back and the camp (#846) ----
+
+        [Test]
+        public void TheCampTurnsOffAHelpersPullBackAndItsEndTurnsItOn()
+        {
+            using Scene scene = Make(0);
+            GameBot helper = scene.Group[0];
+            // A /spawn helper of this player (the flags the /spawn path sets).
+            typeof(GameBot).GetProperty(nameof(GameBot.IsTemporaryGroupHelper))!.SetValue(helper, true);
+            typeof(GameBot).GetProperty(nameof(GameBot.Owner))!.SetValue(helper, scene.Player);
+            Assert.That(helper.IsTemporaryGroupHelper && helper.Owner == scene.Player, Is.True);
+            PartyCamp.Make(scene.Player, "command", out bool set);
+            Assert.That(set, Is.True);
+            Assert.That(PartyCamp.Holds(helper), Is.True);
+            Freeze(helper);
+
+            scene.Player.MoveInRegionTo(X + TemporaryCompanionRecovery.MaximumLeaderDistance + 1_000, Y);
+            Assert.That(helper.GetDistanceTo(scene.Player), Is.GreaterThan(TemporaryCompanionRecovery.MaximumLeaderDistance));
+            Assert.That(helper.TryReturnTemporaryCompanionToLeader(), Is.False, "camped: no pull-back");
+            Assert.That(From(helper, X, Y), Is.LessThan(400), "it stays at the camp");
+
+            PartyCamp.Follow(scene.Player, "command");
+            scene.World.Run(TemporaryCompanionRecovery.CheckIntervalMilliseconds / 1000.0 + 0.5);
+            Freeze(helper);
+            helper.TryReturnTemporaryCompanionToLeader();
+            Assert.That(helper.GetDistanceTo(scene.Player), Is.LessThan(400), "camp over: the pull-back brings it to him");
+        }
+
         [Test]
         public void ARallyIsRefusedInCombatAndDuringItsCooldown()
         {

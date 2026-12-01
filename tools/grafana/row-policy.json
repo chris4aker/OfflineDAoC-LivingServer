@@ -98,7 +98,7 @@
     "BG_MUSTER_PARTY": "one per autonomous gamebot party formed or joined at a battleground wave's muster, at most every 10 s per realm and keep (#530 step 5b)",
     "GROUP_ORDER": "one per order the player gives his group (/order or a /group word) and one when it ends (next order, fight over, target gone, back, timeout): at most a few per fight (#667)",
     "GROUP_CAMP": "one per /camp the player makes, moves or ends (follow, regroup, rally, region change): a few per hunting session (#846)",
-    "GROUP_RALLY": "one per rally the player gives his group (ran or refused) and one per stuck check that moved a bot: at most one rally per 30 s cooldown (#898)",
+    "GROUP_RALLY": "one per rally the player gives his group and one per stuck check that moved a bot (at most one rally per 30 s cooldown), plus at most one refused try per player every 5 s (#898)",
     "COMPANION_RVR_FORMATION": "at most one per player's group per 10 s while its casters and healers walk for their places in an RvR fight in the frontier, battlegrounds or Darkness Falls (#665)",
     "COMPANION_RVR_ENGAGE": "change-only: one per player's group each time its own pick in the frontier, battlegrounds or Darkness Falls changes call (engage, hold or drop) or target",
     "DRAGON_RALLY_ROUTE_RETRY": "one per failed plan of a raider's safe route to an open-world boss rally: at most one per raider every 30 seconds while the plans fail (#767)",

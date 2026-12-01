@@ -39,12 +39,13 @@ namespace DOL.GS
         /// <summary>After a rally that ran, the next one waits this long. A design value (84A: "a short cooldown").</summary>
         public const long CooldownMilliseconds = 30_000;
 
-        public enum Step : byte { Walk, Move, Ride }
+        public enum Step : byte { Walk, Move, Ride, Fighting }
 
         private sealed class State
         {
             public long LastRally;
             public long Token;
+            public long LastRefusedLog;
             public readonly List<(GameBot Bot, int StartDistance)> Walkers = new();
         }
 
@@ -57,9 +58,18 @@ namespace DOL.GS
         public static string Refusal(bool inCombat, long now, long lastRally) =>
             inCombat ? "combat" : lastRally > 0 && now - lastRally < CooldownMilliseconds ? "cooldown" : null;
 
-        /// <summary>What the rally does with one bot: a ride finishes, another region or too far is moved, else it walks. Pure.</summary>
-        public static Step Plan(bool riding, bool sameRegion, int distance) =>
-            riding ? Step.Ride : !sameRegion || distance > WalkDistance ? Step.Move : Step.Walk;
+        /// <summary>
+        /// What the rally does with one bot: a ride finishes; a bot in its own fight is never moved out of it (84A: no
+        /// teleport mid-fight; it follows once its fight ends); another region or too far is moved; else it walks. Pure.
+        /// </summary>
+        public static Step Plan(bool riding, bool fighting, bool sameRegion, int distance) =>
+            riding ? Step.Ride : fighting ? Step.Fighting : !sameRegion || distance > WalkDistance ? Step.Move : Step.Walk;
+
+        /// <summary>A refused rally is logged at most this often per player (a spammed macro or /group word).</summary>
+        public const long RefusedLogMilliseconds = 5_000;
+
+        /// <summary>The bot is in a fight of its own: something on its aggro list, or in combat.</summary>
+        public static bool Fighting(GameBot bot) => bot != null && (bot.Brain is BotBrain { HasAggro: true } || bot.InCombat);
 
         /// <summary>A walking bot is stuck after <see cref="StuckCheckMilliseconds"/>: not arrived and no headway, or out of the region. Pure.</summary>
         public static bool Stuck(bool sameRegion, int startDistance, int distanceNow) =>
@@ -91,7 +101,13 @@ namespace DOL.GS
             lock (state) refused = Refusal(InCombat(player), now, state.LastRally);
             if (refused != null)
             {
-                Note(player, "refused", via, 0, 0, refused);
+                bool log;
+                lock (state)
+                {
+                    log = state.LastRefusedLog <= 0 || now - state.LastRefusedLog >= RefusedLogMilliseconds;
+                    if (log) state.LastRefusedLog = now;
+                }
+                if (log) Note(player, "refused", via, 0, 0, refused);
                 return refused == "combat"
                     ? "You can't rally in combat. Use /order regroup to call your group back in a fight."
                     : $"Your group was rallied moments ago. Wait {Math.Max(1, (CooldownMilliseconds - (now - state.LastRally) + 999) / 1000)} s.";
@@ -101,14 +117,17 @@ namespace DOL.GS
             PartyCamp.End(player, "rally", via);
             if (PlayerGroupOrders.Current(player) != GroupOrder.None) PlayerGroupOrders.Cancel(player, "rally");
 
-            int walked = 0, moved = 0, ordinal = 0;
+            int walked = 0, moved = 0, fighting = 0, ordinal = 0;
             var walkers = new List<(GameBot, int)>();
             foreach (GameBot bot in obeying)
             {
                 bool sameRegion = bot.CurrentRegionID == player.CurrentRegionID;
                 int distance = sameRegion ? (int)bot.GetDistanceTo(player) : int.MaxValue;
-                switch (Plan(bot.IsOnStableMasterRoute, sameRegion, distance))
+                switch (Plan(bot.IsOnStableMasterRoute, Fighting(bot), sameRegion, distance))
                 {
+                    case Step.Fighting:
+                        fighting++;
+                        break;
                     case Step.Move:
                         if (MoveBeside(bot, player, ordinal++)) moved++;
                         break;
@@ -134,9 +153,10 @@ namespace DOL.GS
                     return 0;
                 }, StuckCheckMilliseconds);
             rallied = true;
-            Note(player, "rally", via, walked, moved, null);
+            Note(player, "rally", via, walked, moved, fighting > 0 ? $"fighting:{fighting}" : null);
             PlayerGroupOrders.SayInGroup(obeying, "Coming to you."); // promise: true (every bot walks to the player or is moved beside him)
-            return $"Your group: RALLY. {walked} walking to you, {moved} brought to your side. One that is stuck in " +
+            string fightingNote = fighting > 0 ? $" {fighting} still fighting, and they follow you once that fight is over." : string.Empty;
+            return $"Your group: RALLY. {walked} walking to you, {moved} brought to your side.{fightingNote} One that is stuck in " +
                    $"{StuckCheckMilliseconds / 1000} s is brought to you too, if you are out of combat.";
         }
 
@@ -166,6 +186,9 @@ namespace DOL.GS
             {
                 if (bot == null || !bot.IsAlive || bot.ObjectState != GameObject.eObjectState.Active ||
                     bot.IsOnStableMasterRoute || !PlayerGroupOrders.Obeys(bot, player))
+                    continue;
+                // A bot that got into a fight on its way is not stuck: it is never moved out of it (84A).
+                if (Fighting(bot))
                     continue;
                 bool sameRegion = bot.CurrentRegionID == player.CurrentRegionID;
                 int distance = sameRegion ? (int)bot.GetDistanceTo(player) : int.MaxValue;

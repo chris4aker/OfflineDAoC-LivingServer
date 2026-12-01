@@ -69,11 +69,14 @@ public class UT_PartyCampRally846
     {
         Assert.Multiple(() =>
         {
-            Assert.That(R.Plan(false, true, 800), Is.EqualTo(R.Step.Walk), "near: walks");
-            Assert.That(R.Plan(false, true, R.WalkDistance), Is.EqualTo(R.Step.Walk));
-            Assert.That(R.Plan(false, true, R.WalkDistance + 1), Is.EqualTo(R.Step.Move), "too far: moved");
-            Assert.That(R.Plan(false, false, 0), Is.EqualTo(R.Step.Move), "another region: moved");
-            Assert.That(R.Plan(true, false, 0), Is.EqualTo(R.Step.Ride), "a stablemaster ride finishes");
+            Assert.That(R.Plan(false, false, true, 800), Is.EqualTo(R.Step.Walk), "near: walks");
+            Assert.That(R.Plan(false, false, true, R.WalkDistance), Is.EqualTo(R.Step.Walk));
+            Assert.That(R.Plan(false, false, true, R.WalkDistance + 1), Is.EqualTo(R.Step.Move), "too far: moved");
+            Assert.That(R.Plan(false, false, false, 0), Is.EqualTo(R.Step.Move), "another region: moved");
+            Assert.That(R.Plan(true, false, false, 0), Is.EqualTo(R.Step.Ride), "a stablemaster ride finishes");
+            Assert.That(R.Plan(false, true, false, 0), Is.EqualTo(R.Step.Fighting), "never moved out of its own fight (84A)");
+            Assert.That(R.Plan(false, true, true, R.WalkDistance + 1), Is.EqualTo(R.Step.Fighting));
+            Assert.That(R.Plan(false, true, true, 800), Is.EqualTo(R.Step.Fighting), "not a walker the stuck check could move");
         });
     }
 
