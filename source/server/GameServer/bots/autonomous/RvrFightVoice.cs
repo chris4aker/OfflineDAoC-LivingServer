@@ -212,6 +212,25 @@ public static class RvrFightVoice
         return best;
     }
 
+    /// <summary>The combatant of <paramref name="side"/> whose live object is <paramref name="living"/>, or null. Pure.</summary>
+    public static RvrCombatant ByLiving(ImmutableArray<RvrCombatant> side, GameLiving living)
+    {
+        if (living != null)
+            foreach (RvrCombatant combatant in side)
+                if (combatant != null && ReferenceEquals(combatant.Living, living))
+                    return combatant;
+        return null;
+    }
+
+    /// <summary>The combatant of <paramref name="side"/> with <paramref name="key"/>, or null. Pure.</summary>
+    public static RvrCombatant ByKey(ImmutableArray<RvrCombatant> side, long key)
+    {
+        foreach (RvrCombatant combatant in side)
+            if (combatant != null && combatant.Key == key)
+                return combatant;
+        return null;
+    }
+
     /// <summary>The enemy heads (pets not counted) of <paramref name="realm"/> and their centre. Pure.</summary>
     public static int Heads(ImmutableArray<RvrCombatant> enemies, eRealm realm, out Vector3 centre)
     {
