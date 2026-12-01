@@ -223,7 +223,7 @@ public class UT_KeepGateSeal924
                 }
                 foreach (var st in outerStarts) foreach (var t in targets) plan.Outside.Add((st, t));
                 foreach (var st in innerStarts) foreach (var t in targets.Where(t => t.Kind == "lord")) plan.Inner.Add((st, t));
-                Measure(nav, plan, nodes, plan.Before, sealUnregistered: false);
+                Measure(nav, plan, nodes, plan.Before, crossingRule: false);
             }
 
             // The seal, in load order, every door knowing the doors round it (as at the end of DoorMgr.Init).
@@ -239,7 +239,7 @@ public class UT_KeepGateSeal924
             }
             TestContext.Progress.WriteLine($"KEEPGATE924 seal: {widened} doors widened, {addedPolys} Door polygons added, {allDoors.Count(d => !d.Registered)} doors still with none");
             foreach (var plan in plans.Where(p => p.Why == null))
-                Measure(nav, plan, nodes, plan.After, sealUnregistered: true);
+                Measure(nav, plan, nodes, plan.After, crossingRule: true);
 
             foreach (var plan in plans)
             {
@@ -267,12 +267,23 @@ public class UT_KeepGateSeal924
                     foreach (string leak in m.OuterShut) TestContext.WriteLine($"  LEAK {stage} outer-shut {plan.Name}: {leak}");
                     foreach (string leak in m.Inner) TestContext.WriteLine($"  LEAK {stage} inner-gate {plan.Name}: {leak}");
                 }
+                TestContext.WriteLine($"  SIEGE {plan.Name}: before {plan.Before.SiegeLordComplete}/{plan.Before.SiegeLord}, after {after.SiegeLordComplete}/{after.SiegeLord} " +
+                                      "outside walks to the lord complete with the gates open and the posterns shut");
                 if (plan.Frontier)
                 {
                     frontierProbed++;
                     if (plan.Before.OpenOuter == 0) failures.Add($"{plan.Name}: no interior floor reached from outside with every gate open");
-                    if (after.Open < plan.Before.Open) failures.Add($"{plan.Name}: the seal broke open-gate walks ({after.Open} of {plan.Before.Open} still complete)");
                 }
+                // Every probed keep, battlegrounds included (#955 review, 3b): the seal keeps every open-gate walk, every
+                // siege walk, and leaves no way in from outside past a shut gate (130A and Q131 A); the inner-gate stair walks
+                // (Q132 A, not changed yet) may not grow.
+                if (after.Open < plan.Before.Open) failures.Add($"{plan.Name}: the seal broke open-gate walks ({after.Open} of {plan.Before.Open} still complete)");
+                if (after.SiegeLordComplete < after.SiegeLord)
+                    failures.Add($"{plan.Name}: with the gates open and the posterns shut, {after.SiegeLord - after.SiegeLordComplete} of {after.SiegeLord} outside walks to the lord fail");
+                if (after.AllShut.Count + after.OuterShut.Count > 0)
+                    failures.Add($"{plan.Name}: {after.AllShut.Count} / {after.OuterShut.Count} walks from outside past a shut gate after the seal: {after.AllShut.Concat(after.OuterShut).First()}");
+                if (after.Inner.Count > plan.Before.Inner.Count)
+                    failures.Add($"{plan.Name}: inner-gate walks grew from {plan.Before.Inner.Count} to {after.Inner.Count}");
             }
             Emit(rows);
             Assert.That(frontierProbed, Is.EqualTo(27), "the 27 frontier keeps (#924)");
@@ -292,7 +303,7 @@ public class UT_KeepGateSeal924
     private sealed class Measured
     {
         public List<string> AllShut = new(), OuterShut = new(), Inner = new();
-        public int Open, OpenOuter;
+        public int Open, OpenOuter, SiegeLord, SiegeLordComplete;
     }
 
     private sealed class KeepPlan(int id, string name, int region, Vector3 center, List<ProbeDoor> doors, bool frontier)
@@ -313,10 +324,10 @@ public class UT_KeepGateSeal924
     /// <summary>
     /// One keep's walks: with every door open (each must complete), every door shut (outside starts to every target, inner
     /// gate starts to the lord), and only the outer gates and posterns shut (outside starts). A complete walk with doors shut
-    /// is a leak; with <paramref name="sealUnregistered"/>, one across a shut door that has no polygons is blocked, as the
+    /// is a leak; with <paramref name="crossingRule"/>, one across a shut door that has no polygons is blocked, as the
     /// live mover blocks it.
     /// </summary>
-    private static void Measure(LocalPathfindingMgr nav, KeepPlan plan, WrappedPathfindingNode[] nodes, Measured into, bool sealUnregistered)
+    private static void Measure(LocalPathfindingMgr nav, KeepPlan plan, WrappedPathfindingNode[] nodes, Measured into, bool crossingRule)
     {
         var doors = plan.Doors;
         SetDoors(nav, doors, _ => false);
@@ -325,11 +336,27 @@ public class UT_KeepGateSeal924
         into.Open = openOutside.Count + openInner.Count;
         into.OpenOuter = openOutside.Count;
         SetDoors(nav, doors, _ => true);
-        into.AllShut = Leaks(nav, plan.Zone, openOutside, doors, plan.Center, plan.Ring, nodes, sealUnregistered);
-        into.Inner = Leaks(nav, plan.Zone, openInner, doors, plan.Center, plan.Ring, nodes, sealUnregistered);
+        into.AllShut = Leaks(nav, plan.Zone, openOutside, doors, plan.Center, plan.Ring, nodes, crossingRule);
+        into.Inner = Leaks(nav, plan.Zone, openInner, doors, plan.Center, plan.Ring, nodes, crossingRule);
         SetDoors(nav, doors, d => d.Outer || d.Postern);
-        into.OuterShut = Leaks(nav, plan.Zone, openOutside, doors, plan.Center, plan.Ring, nodes, sealUnregistered);
+        into.OuterShut = Leaks(nav, plan.Zone, openOutside, doors, plan.Center, plan.Ring, nodes, crossingRule);
+        // The siege state: every gate open or broken, the posterns shut as the server keeps them, the crossing rule on.
+        // Every outside walk to the lord that completes with all doors open must still complete (#955 review, 3c).
+        SetDoors(nav, doors, d => d.Postern);
+        var lordWalks = openOutside.Where(p => p.To.Kind == "lord").ToList();
+        into.SiegeLord = lordWalks.Count;
+        into.SiegeLordComplete = lordWalks.Count(p => CompletePath(nav, plan.Zone, p.From.Floor, p.To.Floor, nav.BlockingDoorAvoidanceFilters, nodes, out var walk) &&
+                                                       !(crossingRule && CrossingRuleBlocks(walk, doors)));
         SetDoors(nav, doors, _ => false);
+    }
+
+    /// <summary>Whether the #924 crossing rule blocks the walk, as Pathfinder does: it crosses a shut door that has no
+    /// polygons or that Q131 lists (KeepGateSeal.CrossingRuleDoorIds).</summary>
+    private static bool CrossingRuleBlocks(List<(Vector3 At, EDtPolyFlags Flags)> walk, List<ProbeDoor> doors)
+    {
+        var points = walk.Select(w => w.At).ToList();
+        return doors.Any(d => (!d.Registered || KeepGateSeal.CrossingRuleDoorIds.Contains(d.Id)) && d.State == eDoorState.Closed &&
+                              KeepGateSeal.WalkCrossesDoor(points, d.At, d.Heading));
     }
 
     /// <summary>Doors' states as the scenario asks; open doors are flagged first, so a polygon two doors share ends shut
@@ -343,14 +370,13 @@ public class UT_KeepGateSeal924
 
     /// <summary>The pairs that still complete: each a leak, with where its walk first enters the outer gate ring.</summary>
     private static List<string> Leaks(IPathfindingMgr nav, Zone zone, List<(Start From, Target To)> pairs, List<ProbeDoor> doors,
-        Vector3 center, float ring, WrappedPathfindingNode[] nodes, bool sealUnregistered)
+        Vector3 center, float ring, WrappedPathfindingNode[] nodes, bool crossingRule)
     {
         var leaks = new List<string>();
         foreach (var (origin, goal) in pairs)
         {
             if (!CompletePath(nav, zone, origin.Floor, goal.Floor, nav.BlockingDoorAvoidanceFilters, nodes, out var walk)) continue;
-            if (sealUnregistered && doors.Any(d => !d.Registered && d.State == eDoorState.Closed &&
-                    KeepGateSeal.WalkCrossesDoor(walk.Select(w => w.At).ToList(), d.At, d.Heading))) continue;
+            if (crossingRule && CrossingRuleBlocks(walk, doors)) continue;
             leaks.Add($"from {origin.Label} to {goal.Kind}: {Crossing(walk, doors, center, ring)}");
             // OFFLINE_DAOC_KEEPGATE_WALKS: append every leaking walk, point by point, for a local look at the crossing.
             string dump = Environment.GetEnvironmentVariable("OFFLINE_DAOC_KEEPGATE_WALKS");

@@ -65,6 +65,17 @@ namespace DOL.UnitTests
             Assert.That(KeepGateSeal.WalkCrossesDoor(null, Door, 0), Is.False);
         }
 
+        [Test]
+        public void TheSegmentTestMatchesTheWalkTest()
+        {
+            Vector3 a = new(1000, 800, 500), b = new(1000, 1200, 500), c = new(1300, 1200, 500);
+            Assert.That(KeepGateSeal.SegmentCrossesDoor(a, b, Door, 0), Is.True);
+            Assert.That(KeepGateSeal.SegmentCrossesDoor(b, a, Door, 0), Is.True, "either way through");
+            Assert.That(KeepGateSeal.SegmentCrossesDoor(new(1300, 800, 500), c, Door, 0), Is.False);
+            Assert.That(KeepGateSeal.SegmentCrossesDoor(a, b, Door, 0, halfWidth: 160, height: 1), Is.True);
+            Assert.That(KeepGateSeal.SegmentCrossesDoor(new(1000, 800, 520), new(1000, 1200, 520), Door, 0, height: 10), Is.False);
+        }
+
         /// <summary>A fake mesh: Door polygons on a grid of 32-wide cells, each cell its own polygon id.</summary>
         private static Func<Vector3, IReadOnlyList<ulong>> Cells(Func<int, int, bool> door)
         {
@@ -89,9 +100,11 @@ namespace DOL.UnitTests
             var polys = KeepGateSeal.GatePolys(Door, 0, mesh, []);
             Assert.That(polys.Select(CellX).OrderBy(x => x), Is.EqualTo(Enumerable.Range(26, 11)), "every cell of the opening");
 
-            // A second Door strip beyond a long gap belongs to something else.
-            var gapped = Cells((x, y) => y == 31 && (x >= 29 && x <= 33 || x == 40));
-            Assert.That(KeepGateSeal.GatePolys(Door, 0, gapped, []).Select(CellX), Has.No.Member(40), "after two empty columns");
+            // A second Door strip beyond a gap belongs to something else: cell 37 lies within MaxHalfWidth (about 200 from the
+            // door), so only the two-empty-columns rule stops the search before it.
+            var gapped = Cells((x, y) => y == 31 && (x >= 29 && x <= 33 || x == 37));
+            Assert.That(Math.Abs(37 * 32 + 16 - Door.X), Is.LessThan(KeepGateSeal.MaxHalfWidth), "the strip is within reach");
+            Assert.That(KeepGateSeal.GatePolys(Door, 0, gapped, []).Select(CellX), Has.No.Member(37), "after two empty columns");
         }
 
         [Test]

@@ -67,15 +67,20 @@ namespace DOL.GS
 				doors = new List<GameDoorBase>(m_doors.Values);
 				m_keepGatesWidened = true;
 			}
-			if (PathfindingProvider.Instance is not LocalPathfindingMgr local)
-				return;
-			foreach (GameDoorBase door in doors)
+			if (PathfindingProvider.Instance is LocalPathfindingMgr local)
 			{
-				int count = WidenKeepGate(local, door, doors);
-				if (count <= 0)
-					continue;
-				widened++;
-				added += count;
+				foreach (GameDoorBase door in doors)
+				{
+					int count = WidenKeepGate(local, door, doors);
+					if (count <= 0)
+						continue;
+					widened++;
+					added += count;
+				}
+			}
+			lock (Lock)
+			{
+				UpdateCrossingDoors();
 			}
 			if (log.IsInfoEnabled)
 				log.Info($"KEEP_GATE_SEAL on={ServerProperties.Properties.KEEP_GATE_SEAL} widened={widened} addedPolys={added} " +
@@ -188,14 +193,38 @@ namespace DOL.GS
 
 				m_doors[door.DoorId] = door;
 
-				if (m_keepGatesWidened && PathfindingProvider.Instance is LocalPathfindingMgr local)
-					WidenKeepGate(local, door, m_doors.Values);
+				if (m_keepGatesWidened)
+				{
+					if (PathfindingProvider.Instance is LocalPathfindingMgr local)
+						WidenKeepGate(local, door, m_doors.Values);
+					UpdateCrossingDoors();
+				}
 			}
+		}
+
+		/// <summary>The doors the #924 crossing rule covers (KeepGateSeal.CrossingDoors), from the doors known now. Under Lock.</summary>
+		private static void UpdateCrossingDoors()
+		{
+			var doors = new List<GameDoorBase>();
+			foreach (GameDoorBase door in m_doors.Values)
+				if (KeepGateSeal.NeedsCrossingRule(door, IsUnregisteredInNavmesh(door)))
+					doors.Add(door);
+			KeepGateSeal.SetCrossingDoors(doors);
 		}
 
 		public static void UnregisterDoor(int doorID)
 		{
-			m_doors.Remove(doorID);
+			lock (Lock)
+			{
+				if (!m_doors.Remove(doorID, out GameDoorBase door))
+					return;
+				m_unregisteredInNavmesh.TryRemove(doorID, out _);
+				// #924: its polygons go back to open doorway, and the crossing rule forgets it.
+				if (PathfindingProvider.Instance is LocalPathfindingMgr local)
+					local.UnregisterDoor(door);
+				if (m_keepGatesWidened)
+					UpdateCrossingDoors();
+			}
 		}
 
 		/// <summary>

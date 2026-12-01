@@ -30,15 +30,23 @@ public sealed class AutonomousKeepApproachNavigation : PathfindingMgrBase
         // keep), so a shut relic gate of an enemy keep did not block a planned walk at all (UT_RelicShrineReach: it lies
         // on the open walk to every shrine). Such doors are checked against the planned walk below.
         var unregistered = DoorMgr.UnregisteredInNavmesh
+            .Concat(KeepGateSeal.CrossingDoors(region.ID))
             .OfType<DOL.GS.Keeps.GameKeepDoor>()
-            .Where(d => d.CurrentRegionID == region.ID && d.State == eDoorState.Closed &&
-                        // #924: a postern has no health, so "alive" left every unregistered enemy postern out (the probe's
-                        // walks through Dun Scathaig's 03 and 05). It blocks while shut, as a registered one does.
-                        (d.IsAlive || !d.IsAttackableDoor && KeepGateSeal.Seals(d)) &&
-                        d.Component?.Keep is { } keep && keep.Realm != realm)
+            .Distinct()
+            .Where(d => BlocksPlannedWalk(d, region.ID, realm))
             .Select(d => new Vector3(d.X,d.Y,d.Z)).ToArray();
         return new AutonomousKeepApproachNavigation(nav, doors, unregistered);
     }
+
+    /// <summary>
+    /// Whether a shut door the navmesh does not mark (unregistered, or a gate of the #924 crossing rule) blocks a walk this
+    /// realm plans: an enemy keep's door that is shut and either standing (not broken) or, under the #924 seal, a postern.
+    /// A postern has no health, so "standing" alone left every unregistered enemy postern out (#924: Dun Scathaig 03, 05).
+    /// </summary>
+    public static bool BlocksPlannedWalk(DOL.GS.Keeps.GameKeepDoor d, ushort regionId, eRealm realm) =>
+        d.CurrentRegionID == regionId && d.State == eDoorState.Closed &&
+        (d.IsAlive || !d.IsAttackableDoor && KeepGateSeal.Seals(d)) &&
+        d.Component?.Keep is { } keep && keep.Realm != realm;
 
     public override PathfindingResult GetPathStraight(Zone zone, Vector3 start, Vector3 end,
         EDtPolyFlags[] filters, Span<WrappedPathfindingNode> destination)

@@ -272,7 +272,7 @@ namespace DOL.GS
                         Owner.CurrentRegion.GetInRadius(point, eGameObjectType.DOOR, DOOR_SEARCH_DISTANCE, pathBuffer.Doors[node]);
                     }
 
-                    NoteUnregisteredDoors(pathBuffer, position, rentedNodeBuffer, nodeCount);
+                    NoteCrossingRuleDoors(pathBuffer, position, rentedNodeBuffer, nodeCount);
                 }
 
                 return pathfindingResult.Status;
@@ -284,36 +284,49 @@ namespace DOL.GS
         }
 
         /// <summary>
-        /// Issue #924 (owner decision 130A): a door the navmesh has no Door polygon for (DoorMgr.UnregisteredInNavmesh) is
-        /// not on any path node's door list, so a shut one never stopped the mover (the probe's walks through Castle Myrddin's
-        /// relic gate, Dun Scathaig's posterns). Each such door the path crosses is listed on the first node past it, as a
-        /// door the path's Door polygons would list it: TryFindClosedUnopenableDoor then holds or detours at it while it is
-        /// shut, and a bot of its realm passes it by interaction (TryUsePathDoor), as at any keep door.
+        /// Issue #924 (owner decision 130A, and Q131 A): a door the navmesh has no Door polygon for (DoorMgr.UnregisteredInNavmesh)
+        /// is not on any path node's door list, so a shut one never stopped the mover (the probe's walks through Castle
+        /// Myrddin's relic gate); nor did the two gates Q131 lists, whose opening is walkable beside their polygons. Each such
+        /// door the path crosses (KeepGateSeal.CrossingDoors) is listed on the first queued node past it, as the path's Door
+        /// polygons would list it: TryFindClosedUnopenableDoor then holds or detours at it while it is shut, and a bot of its
+        /// realm passes it by interaction (TryUsePathDoor), as at any keep door. Per path: one lookup by region (most regions
+        /// have none), a bounding-box test per door, no allocation unless a door is crossed.
         /// </summary>
-        private void NoteUnregisteredDoors(PathBuffer pathBuffer, Vector3 position, WrappedPathfindingNode[] nodes, int nodeCount)
+        private void NoteCrossingRuleDoors(PathBuffer pathBuffer, Vector3 position, WrappedPathfindingNode[] nodes, int nodeCount)
         {
-            if (Owner.CurrentRegion == null || DoorMgr.UnregisteredInNavmesh.Count == 0 || pathBuffer.Nodes.Count == 0)
+            GameDoorBase[] doors = KeepGateSeal.CrossingDoors(Owner.CurrentRegionID);
+            if (doors.Length == 0 || pathBuffer.Nodes.Count == 0 || nodeCount <= 0)
                 return;
-            List<GameDoorBase> doors = KeepGateSeal.UnregisteredDoors(Owner.CurrentRegionID);
-            if (doors.Count == 0)
-                return;
-            var walk = new List<Vector3>(nodeCount + 1) { position };
+            Vector3 min = position, max = position;
             for (int i = 0; i < nodeCount; i++)
-                walk.Add(nodes[i].Position);
+            {
+                min = Vector3.Min(min, nodes[i].Position);
+                max = Vector3.Max(max, nodes[i].Position);
+            }
+            const float margin = KeepGateSeal.CrossingHalfWidth;
             foreach (GameDoorBase door in doors)
             {
+                if (door.X < min.X - margin || door.X > max.X + margin || door.Y < min.Y - margin || door.Y > max.Y + margin ||
+                    door.Z < min.Z - KeepGateSeal.CrossingHeight || door.Z > max.Z + KeepGateSeal.CrossingHeight)
+                    continue;
                 Vector3 at = new(door.X, door.Y, door.Z);
-                for (int i = 0; i + 1 < walk.Count; i++)
+                ushort heading = door.Heading;
+                Vector3 previous = position;
+                for (int i = 0; i < nodeCount; i++)
                 {
-                    if (!KeepGateSeal.WalkCrossesDoor([walk[i], walk[i + 1]], at, door.Heading))
+                    Vector3 next = nodes[i].Position;
+                    if (!KeepGateSeal.SegmentCrossesDoor(previous, next, at, heading))
+                    {
+                        previous = next;
                         continue;
-                    // walk[i + 1] is nodes[i]; the first node is queued only when it is a door, so take the first queued one
-                    // at or after it.
+                    }
+                    // The step ends at nodes[i]; the first node is queued only when it is a door, so take the first queued
+                    // node at or after it.
                     WrappedPathfindingNode key = pathBuffer.Nodes.Peek(0);
                     for (int n = 0; n < pathBuffer.Nodes.Count; n++)
                     {
                         WrappedPathfindingNode queued = pathBuffer.Nodes.Peek(n);
-                        if (queued.Position == nodes[i].Position)
+                        if (queued.Position == next)
                         {
                             key = queued;
                             break;
@@ -328,13 +341,13 @@ namespace DOL.GS
             }
         }
 
-        /// <summary>Whether a path still crosses a shut door the navmesh does not know that this NPC cannot pass (#924): such a
-        /// path is no detour.</summary>
-        private bool CrossesShutUnregisteredDoor(PathBuffer pathBuffer)
+        /// <summary>Whether a path still crosses a shut door of the crossing rule that this NPC cannot pass (#924): such a path
+        /// is no detour.</summary>
+        private bool CrossesShutSealedDoor(PathBuffer pathBuffer)
         {
             foreach (List<GameDoorBase> doors in pathBuffer.Doors.Values)
                 foreach (GameDoorBase door in doors)
-                    if (door.State is eDoorState.Closed && !door.CanBeOpenedViaInteraction && DoorMgr.IsUnregisteredInNavmesh(door) &&
+                    if (door.State is eDoorState.Closed && !door.CanBeOpenedViaInteraction && KeepGateSeal.IsCrossingDoor(door) &&
                         !(door is GameKeepDoor keepDoor && CanUseFriendlyKeepDoor(Owner, keepDoor)))
                         return true;
             return false;
@@ -662,7 +675,7 @@ namespace DOL.GS
             // Stop here if the alternative path isn't complete.
             // This prevents NPCs from trying to get closer to their target by walking to the other side of a keep.
             // Basically, if the primary path contains an impassable doors, take the alternative path unless it isn't complete.
-            if (altStatus is PathfindingStatus.PathFound && !CrossesShutUnregisteredDoor(_calculationBuffer))
+            if (altStatus is PathfindingStatus.PathFound && !CrossesShutSealedDoor(_calculationBuffer))
             {
                 (_activePath, _calculationBuffer) = (_calculationBuffer, _activePath);
                 UpdatePathState(altStatus, target);

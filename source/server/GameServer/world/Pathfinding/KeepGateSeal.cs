@@ -18,6 +18,8 @@ namespace DOL.GS
     /// gates among them): a walk that crosses it (<see cref="WalkCrossesDoor"/>) is treated as blocked by the live mover
     /// (<c>Pathfinder</c>) and the keep planners, as a registered shut gate is.</item>
     /// </list>
+    /// Owner decision Q131 A adds the crossing rule at two registered gates the navmesh leaves open beside their polygons
+    /// (<see cref="CrossingRuleDoorIds"/>).
     /// Per keep and reversible: <c>keep_gate_seal</c> off restores the old handling everywhere, and <c>keep_gate_seal_off</c>
     /// leaves keeps (KeepID) or single doors (door id) out. Restart to change the door polygons. What still leaks after this is
     /// a wall or gatehouse hole for the owner (130A): it is listed, never patched here.
@@ -45,20 +47,69 @@ namespace DOL.GS
         public static bool Seals(GameDoorBase door)
         {
             if (!ServerProperties.Properties.KEEP_GATE_SEAL || door is not GameKeepDoor keepDoor) return false;
-            return !IsListedOff(ServerProperties.Properties.KEEP_GATE_SEAL_OFF, keepDoor.Component?.Keep?.KeepID, door.DoorId);
+            HashSet<int> off = OffIds(ServerProperties.Properties.KEEP_GATE_SEAL_OFF);
+            if (off.Count == 0) return true;
+            int? keepId = keepDoor.Component?.Keep?.KeepID;
+            return !off.Contains(door.DoorId) && !(keepId.HasValue && off.Contains(keepId.Value));
+        }
+
+        private sealed record OffCache(string Raw, HashSet<int> Ids);
+        private static volatile OffCache _off = new(string.Empty, []);
+
+        /// <summary>The off list's ids, parsed once per value of the setting (cached by the string's reference).</summary>
+        private static HashSet<int> OffIds(string raw)
+        {
+            OffCache cache = _off;
+            if (ReferenceEquals(cache.Raw, raw ?? string.Empty)) return cache.Ids;
+            var ids = new HashSet<int>();
+            if (!string.IsNullOrWhiteSpace(raw))
+                foreach (string token in raw.Split([',', ';', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries))
+                    if (int.TryParse(token, out int id)) ids.Add(id);
+            _off = new OffCache(raw ?? string.Empty, ids);
+            return ids;
+        }
+
+        /// <summary>
+        /// Owner decision Q131 A (#924, 2026-12-01): registered gates whose opening the navmesh leaves walkable beside the
+        /// Door polygons, so the crossing rule also holds there. Caer Berkstead (51) and Caer Caledon (31), outer gate 01.
+        /// Each stays per keep and reversible through <c>keep_gate_seal_off</c>.
+        /// </summary>
+        public static readonly int[] CrossingRuleDoorIds = [14078701, 250000301];
+
+        /// <summary>Whether the crossing rule holds at this door: the navmesh has no polygons for it, or Q131 lists it.</summary>
+        public static bool NeedsCrossingRule(GameDoorBase door, bool unregistered) =>
+            door != null && !door.CanBeOpenedViaInteraction && (unregistered || Array.IndexOf(CrossingRuleDoorIds, door.DoorId) >= 0) &&
+            Seals(door);
+
+        private static volatile Dictionary<ushort, GameDoorBase[]> _crossingDoors = new();
+        private static volatile HashSet<GameDoorBase> _crossingSet = new();
+
+        /// <summary>
+        /// The doors the crossing rule covers, by region: built once all doors are loaded (DoorMgr.WidenKeepGates) and again
+        /// when a door registers later, and swapped whole, so the live mover reads it without a lock. Empty while
+        /// <c>keep_gate_seal</c> is off (read live).
+        /// </summary>
+        public static GameDoorBase[] CrossingDoors(ushort regionId) =>
+            ServerProperties.Properties.KEEP_GATE_SEAL && _crossingDoors.TryGetValue(regionId, out GameDoorBase[] doors) ? doors : [];
+
+        /// <summary>Whether the door is one the crossing rule covers (see <see cref="CrossingDoors"/>).</summary>
+        public static bool IsCrossingDoor(GameDoorBase door) =>
+            ServerProperties.Properties.KEEP_GATE_SEAL && door != null && _crossingSet.Contains(door);
+
+        /// <summary>Replaces the crossing rule's doors (DoorMgr).</summary>
+        public static void SetCrossingDoors(IEnumerable<GameDoorBase> doors)
+        {
+            var list = doors.Where(d => d != null).Distinct().ToList();
+            _crossingSet = new HashSet<GameDoorBase>(list);
+            _crossingDoors = list.GroupBy(d => d.CurrentRegionID).ToDictionary(g => g.Key, g => g.ToArray());
         }
 
         /// <summary>Whether <paramref name="offList"/> (KeepIDs or door ids, separated by commas, semicolons or spaces) names
         /// the keep or the door.</summary>
         public static bool IsListedOff(string offList, int? keepId, int doorId)
         {
-            if (string.IsNullOrWhiteSpace(offList)) return false;
-            foreach (string token in offList.Split([',', ';', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries))
-            {
-                if (!int.TryParse(token, out int id)) continue;
-                if (id == doorId || keepId.HasValue && id == keepId.Value) return true;
-            }
-            return false;
+            HashSet<int> ids = OffIds(offList);
+            return ids.Contains(doorId) || keepId.HasValue && ids.Contains(keepId.Value);
         }
 
         /// <summary>The direction through a door, from its heading (0-4095).</summary>
@@ -142,40 +193,23 @@ namespace DOL.GS
         public static bool WalkCrossesDoor(IReadOnlyList<Vector3> walk, Vector3 door, ushort heading,
             float halfWidth = CrossingHalfWidth, float height = CrossingHeight)
         {
-            if (walk == null || walk.Count < 2) return false;
-            Vector2 wall = WallAxis(heading), through = ThroughAxis(heading), at = new(door.X, door.Y);
+            if (walk == null) return false;
             for (int i = 0; i + 1 < walk.Count; i++)
-            {
-                Vector3 a = walk[i], b = walk[i + 1];
-                float sa = Vector2.Dot(new Vector2(a.X, a.Y) - at, through), sb = Vector2.Dot(new Vector2(b.X, b.Y) - at, through);
-                if (sa == 0 && sb == 0 || sa > 0 && sb > 0 || sa < 0 && sb < 0) continue;
-                float t = sa == sb ? 0 : sa / (sa - sb);
-                Vector3 c = a + (b - a) * t;
-                if (Math.Abs(Vector2.Dot(new Vector2(c.X, c.Y) - at, wall)) <= halfWidth && Math.Abs(c.Z - door.Z) <= height)
+                if (SegmentCrossesDoor(walk[i], walk[i + 1], door, heading, halfWidth, height))
                     return true;
-            }
             return false;
         }
 
-        /// <summary>The first shut door of <paramref name="doors"/> the walk crosses, or null.</summary>
-        public static GameDoorBase CrossedShutDoor(IReadOnlyList<Vector3> walk, IEnumerable<GameDoorBase> doors)
+        /// <summary>One step of <see cref="WalkCrossesDoor"/>; allocates nothing (the live mover calls it per path).</summary>
+        public static bool SegmentCrossesDoor(Vector3 a, Vector3 b, Vector3 door, ushort heading,
+            float halfWidth = CrossingHalfWidth, float height = CrossingHeight)
         {
-            foreach (GameDoorBase door in doors)
-                if (door.State == eDoorState.Closed && WalkCrossesDoor(walk, new Vector3(door.X, door.Y, door.Z), door.Heading))
-                    return door;
-            return null;
-        }
-
-        /// <summary>The doors the navmesh does not know in this region that the seal covers, open or shut (the state is read
-        /// when the walk is checked).</summary>
-        public static List<GameDoorBase> UnregisteredDoors(ushort regionId)
-        {
-            if (!ServerProperties.Properties.KEEP_GATE_SEAL) return [];
-            var doors = new List<GameDoorBase>();
-            foreach (GameDoorBase door in DoorMgr.UnregisteredInNavmesh)
-                if (door.CurrentRegionID == regionId && !door.CanBeOpenedViaInteraction && Seals(door))
-                    doors.Add(door);
-            return doors;
+            Vector2 wall = WallAxis(heading), through = ThroughAxis(heading), at = new(door.X, door.Y);
+            float sa = Vector2.Dot(new Vector2(a.X, a.Y) - at, through), sb = Vector2.Dot(new Vector2(b.X, b.Y) - at, through);
+            if (sa == 0 && sb == 0 || sa > 0 && sb > 0 || sa < 0 && sb < 0) return false;
+            float t = sa == sb ? 0 : sa / (sa - sb);
+            Vector3 c = a + (b - a) * t;
+            return Math.Abs(Vector2.Dot(new Vector2(c.X, c.Y) - at, wall)) <= halfWidth && Math.Abs(c.Z - door.Z) <= height;
         }
     }
 }
