@@ -46,7 +46,7 @@ namespace DOL.GS
         /// <summary>The hair colours of the chosen look (its hair set in the period hair.csv; 0 or 1 = no choice).</summary>
         public static int HairCount(Design d) => ClassicFigures165.HairColourCount(Model(d));
 
-        // Classic figures : each face + hair style is its own model (ClassicFigures165, from the client's
+        // Classic figures: each face + hair style is its own model (ClassicFigures165, from the client's
         // fig3tofigmain.csv), so the counts depend on race and sex and the preview shows the exact look.
         // One LOOK picker (owner 2026-10-30: "merge the buttons into one option"): every classic look of the race and sex,
         // each a fixed face + hair (ClassicFigures165.Looks). Design.Face holds the look index; hair and hair colour are

@@ -6,8 +6,9 @@ namespace DOL.GS
 {
     // 1.2.3 (#569 step 3).
     /// <summary>
-    /// Where a forming PvE party meets (owner 2026-11-10): at a town every member can reach, often the leader's own,
-    /// then the party walks to the camp together. Logs 11/10: a rendezvous moved 20k+ in its region had a 35-37% no-show
+    /// Where a forming PvE party meets (the reference build's design, 2026-11-10, not this project's owner): at a
+    /// town every member can reach, often the leader's own,
+    /// then the party walks to the camp together. Its logs of 11/10: a rendezvous moved 20k+ in its region had a 35-37% no-show
     /// rate against 7% for a kept one, all no-shows having waited the full fixed 15 minutes.
     /// Pure rules; the coordinator feeds them per-member travel estimates in minutes.
     /// </summary>
@@ -61,7 +62,7 @@ namespace DOL.GS
         }
 
         /// <summary>The meetup wait for a farthest-member estimate: 2.5x the estimate plus 5 minutes, 15 to 20 minutes
-        /// (owner 2026-11-10 approved the 20-minute cap).</summary>
+        /// (the reference build's design of 2026-11-10 set the 20-minute cap; not this project's owner).</summary>
         public static long MeetupWindowMs(double farthestMinutes)
         {
             if (double.IsNaN(farthestMinutes) || farthestMinutes <= 0)

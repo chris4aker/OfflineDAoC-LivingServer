@@ -15,7 +15,7 @@ namespace DOL.UnitTests;
 
 /// <summary>
 /// #571 (owner, 2026-11-27, relayed on #571:
-/// "37B: yes. Hired companions under the bracket get experience from PvP kills. Under the owner's "only add" rule, the player's own share is never lowered by it."):
+/// "37B: yes. Hired companions under the bracket get experience from PvP kills […]. Under the owner's "only add" rule, the player's own share is never lowered by it."):
 /// hired companions earn experience from PvP kills, a hire below the
 /// battleground bracket included. Hired companions only; the player is never paid or charged by this path.
 /// </summary>

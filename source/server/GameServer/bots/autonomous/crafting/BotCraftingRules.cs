@@ -45,8 +45,9 @@ public static class BotCraftingRules
     public const double SessionChance = 0.5;
 
     /// <summary>Sessions one craft trip may work in a row (ours): after a session the trip plans the next at the same
-    /// station while coin, bag room and <see cref="TripWorkMilliseconds"/> allow. The trips made one session, and its
-    /// night of 2026-11-04 left the median crafter at skill 8 (top 28): a Crafter spent about 1% of its time crafting.</summary>
+    /// station while coin, bag room and <see cref="TripWorkMilliseconds"/> allow. Another project's every-bot
+    /// crafters made one session a trip, and their night of 2026-11-04 left the median crafter at skill 8 (top 28): a
+    /// Crafter spent about 1% of its time crafting.</summary>
     public const int SessionsPerTrip = 3;
 
     /// <summary>No session starts after a trip has run this long, and a session's copies are cut to what fits before it

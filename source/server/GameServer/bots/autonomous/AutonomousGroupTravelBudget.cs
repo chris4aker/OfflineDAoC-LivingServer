@@ -7,7 +7,8 @@ namespace DOL.GS
 {
     // 1.2.3 (#569 step 3).
     /// <summary>
-    /// A formed PvE party picks camps it can reach within its task time (owner 2026-11-10). Logs 11/10: 97 of 596 PvE
+    /// A formed PvE party picks camps it can reach within its task time (the reference build's design, 2026-11-10,
+    /// not this project's owner). Its logs of 11/10: 97 of 596 PvE
     /// tasks never reached any camp; most had re-picked a camp mid-task with no travel limit, often in another region.
     /// Applied after the quiet-camp filter; never empties a non-empty list.
     /// </summary>
@@ -35,7 +36,8 @@ namespace DOL.GS
             estimateMinutes + (dungeon ? DungeonSurchargeMinutes : 0);
 
         /// <summary>
-        /// Owner 2026-11-10 (round-3 review): the surcharge only weighs a dungeon camp against outdoor ones, and never
+        /// The reference build's design review (2026-11-10, round 3; not this project's owner): the surcharge only
+        /// weighs a dungeon camp against outdoor ones, and never
         /// once the leader is in that dungeon's region. An all-dungeon list (SelectCamp's environment roll) gets none,
         /// so dungeon parties are no longer all cut to the same nearest few camps.
         /// </summary>

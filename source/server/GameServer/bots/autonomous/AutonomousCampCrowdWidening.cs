@@ -7,9 +7,9 @@ using DOL.GS.ServerProperties;
 namespace DOL.GS
 {
     /// <summary>
-    /// Solo camp choice when the camps a bot may take are all crowded (owner
-    /// 2026-11-10, "camps").
-    /// Logs 11/08-11/10: Hibernian level 9-13 solo bots ended 16.8% of their attempts EmptyCamp (Albion 2.8%, Midgard
+    /// Solo camp choice when the camps a bot may take are all crowded (the reference
+    /// build's design, 2026-11-10, "camps"; not this project's owner).
+    /// Its logs of 11/08-11/10: Hibernian level 9-13 solo bots ended 16.8% of their attempts EmptyCamp (Albion 2.8%, Midgard
     /// 3.2%). After a death a bot may only take GREEN camps for a while, and in Hibernia that left a handful of level-7
     /// camps with 15-30 bots each; a bot sent away by the 15-second crowded exit often picked a copy of the same monster
     /// beside it next.

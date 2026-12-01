@@ -326,7 +326,7 @@ each row counts only when seen on the owner's PC on the release-candidate line.
 | Tales: the storyteller, asked-for tales, fireside tales | Merged | Seen on earlier builds; a tale that starts by itself not seen |
 | Bots that play with you: bot-led groups B1-B4, raid invites, RvR perception, replies that don't give bots away, cosmetics | Merged | Bot-led groups, a raid invite and dyes seen on builds 3 to 6; RvR perception has no played record |
 | Play with friends and the character passport (experimental) | Merged | A second client joined and made its account (build 7); no session played together, no passport trip between PCs |
-| Movement, flanking and style choice; boss and camp fixes | Merged | Tests only |
+| Movement, flanking and style choice; bot, boss and camp fixes | Merged | Tests only |
 | Every big boss (in 1.2 since 2026-11-14): the Darkness Falls raid AI, Legion, Behemoth, the level 70+ bosses with no plan yet, the open-world bosses | Being built: Legion; the rest of Darkness Falls; then the epic dungeons' remaining bosses and the open-world bosses | Before this work, on `e3b8238`: Midgard's raid killed Legion in one attempt; Hibernia's lost to him twice |
 | Install: 1.1.4 updated through Setup; a new install | Built | Not done |
 | Bots as people (moved from 2.0, owner 2026-11-17; [BOTS-AS-PEOPLE-1.2.md](BOTS-AS-PEOPLE-1.2.md)): item 2 skill that varies and improves (WP1, WP2, raid learning WP2R), item 4 knowing only what a player would know (WP3, WP4), item 5 movement that doesn't look scripted (WP5), item 6 personal milestones (WP6) | Merged (#316-#318, #322, #324, #327, #328); WP6 built on `feat/bap-wp6-milestones` | Tests only |

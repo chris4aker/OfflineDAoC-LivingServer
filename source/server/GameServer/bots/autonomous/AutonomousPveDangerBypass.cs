@@ -10,7 +10,8 @@ namespace DOL.GS;
 /// (<see cref="AutonomousPveBossDanger"/>). Pure decisions, testable; the controller checks every bend on the
 /// navmesh before walking it.
 ///
-/// Bends solo bots around named and far-above monsters, as RvR warbands are bent. Why (2026-10-19): a merucha pack (levels 30-33) on the Connacht road killed 30 bots of
+/// Bends solo bots around named and far-above monsters (another project bent RvR warbands this way; Living Server
+/// has no warband bend). Why (2026-10-19): a merucha pack (levels 30-33) on the Connacht road killed 30 bots of
 /// levels 10-17 in two hours; 22 of them had already seen it and chosen the existing one-monster sidestep (13) or a
 /// new camp (9), and died anyway, some three times running from the same bind point.
 /// </summary>
@@ -24,7 +25,8 @@ public static class AutonomousPveDangerBypass
     public const float LookAhead = 3_000;
     public const float Margin = 200;
     /// <summary>A bend costs at most this many extra units, otherwise the ordinary route-threat rules decide. Longer than
-    /// the 4,000 for warbands: a solo level 12 walking into three level-30 meruchas dies, so the long way is worth it.</summary>
+    /// another project's 4,000 for warbands (no such rule here): a solo level 12 walking into three level-30 meruchas
+    /// dies, so the long way is worth it.</summary>
     public const float MaximumDetour = 6_000;
     /// <summary>The radius kept around a remembered death spot.</summary>
     public const float RememberedSpotRadius = 1_650;

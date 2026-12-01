@@ -12,7 +12,8 @@ namespace DOL.GS;
 
 /// <summary>
 /// Crafter gamebots have the best piece of a session enchanted by their realm's spellcrafter and alchemist gamebots,
-/// who must have the skill and are paid (Crafting 2.0 WP4): the gems and the tincture come from real recipes the enchanters can make, with the real
+/// who must have the skill and are paid (Crafting 2.0 WP4): the gems and the tincture come from real recipes the
+/// enchanters can make, with the real
 /// gem bonuses and imbue limits (the item's maximum from its level and quality, the spellcrafter's cap of skill / 20, no
 /// overcharge, so nothing ever explodes) and the real tincture effects (a proc, or charges by quality); the crafter pays
 /// every recipe's materials plus a 10% fee to each enchanter, and the enchanters gain skill as for the gems or the

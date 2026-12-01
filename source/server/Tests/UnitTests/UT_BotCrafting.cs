@@ -20,7 +20,8 @@ namespace DOL.UnitTests
     /// <summary>
     /// Crafting 2.0 WP4: gamebot crafting. Crafting tests on
     /// CraftRecipeInfo and CraftRules, plus these rules: Crafter-only, orders by
-    /// realm weights, the bot pace, titles, the best-of-session and enchanting, the bounded work per tick, the seams with the switch off, the station hangout, the voice's truth rule.
+    /// realm weights, the bot pace, titles, the best-of-session and enchanting, the bounded work per tick, the seams
+    /// with the switch off, the station hangout, the voice's truth rule.
     /// Tests only: nothing here was seen in game.
     /// </summary>
     [TestFixture, NonParallelizable]

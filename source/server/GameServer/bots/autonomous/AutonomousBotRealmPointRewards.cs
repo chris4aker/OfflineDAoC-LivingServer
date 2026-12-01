@@ -463,7 +463,7 @@ public static class AutonomousBotRealmPointRewards
 
     /// <summary>
     /// #571 (owner, 2026-11-27, relayed on #571:
-    /// "37B: yes. Hired companions under the bracket get experience from PvP kills. Under the owner's "only add" rule, the player's own share is never lowered by it."):
+    /// "37B: yes. Hired companions under the bracket get experience from PvP kills […]. Under the owner's "only add" rule, the player's own share is never lowered by it."):
     /// a hired companion earns experience from a PvP kill (an enemy player or
     /// gamebot), by the player-kill rule, including a hire below the battleground's level bracket. Hired companions only:
     /// other gamebots, /spawn helpers and /bot companions are unchanged. The share is the hire's group's: the players and

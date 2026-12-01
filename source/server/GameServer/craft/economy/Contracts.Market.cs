@@ -24,7 +24,7 @@ namespace DOL.GS.CraftingEconomy
         int MinQuality, int Count, long EscrowCopper, bool PayUpFront, CraftOrderState State, string ItemObjectId,
         DateTime CreatedUtc, DateTime ExpiresUtc);
 
-    /// <summary>The order board (WP5 implements it by porting AutonomousBotCraftOrders).</summary>
+    /// <summary>The order board (WP5 implements it as AutonomousBotCraftOrders).</summary>
     public interface ICraftOrderBoard
     {
         /// <summary>Posts an order; false when refused (no crafter, no coin, a duplicate id).</summary>

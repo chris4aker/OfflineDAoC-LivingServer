@@ -411,7 +411,7 @@ namespace DOL.GS.CraftingEconomy
             public override string ToString() => _text;
         }
 
-        /// <summary>A copper sum and how many moves made it, written as copper/count (format).</summary>
+        /// <summary>A copper sum and how many moves made it, written as copper/count.</summary>
         public readonly struct CopperCount : IFormattable
         {
             public CopperCount(long copper, long count) { Copper = copper; Count = count; }

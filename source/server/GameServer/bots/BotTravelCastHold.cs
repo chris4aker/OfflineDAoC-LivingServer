@@ -12,7 +12,8 @@ namespace DOL.GS
     public static class BotTravelCastHold
     {
         /// <summary>
-        /// The party counts as travelling this long after it was last seen walking (owner 2026-11-10): longer
+        /// The party counts as travelling this long after it was last seen walking (the reference build's design,
+        /// 2026-11-10, not this project's owner): longer
         /// than the slowest travel AI turn, so a leader's pause between path legs never counts as standing still.
         /// </summary>
         public const long SettleMilliseconds = 6_000;
