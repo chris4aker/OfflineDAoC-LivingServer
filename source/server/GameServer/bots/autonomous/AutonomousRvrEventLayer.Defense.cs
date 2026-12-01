@@ -163,6 +163,15 @@ namespace DOL.GS
         public static bool BattlegroundSiegeIsNew(long previousTick, long now) =>
             previousTick == 0 || now - previousTick >= BattlegroundSiegeQuietMilliseconds;
 
+        // #853 (rc.3 PC log: "X's forces are assaulting the unclaimed Thidranki Faste" 127 times in 11 hours, no capture): a
+        // bots-only assault on an unclaimed keep is announced again for the same realm only after this long. A siege of a
+        // held keep, one a player is in, and the capture itself are announced as before.
+        public const long UnclaimedAssaultRepeatMilliseconds = 30 * 60_000L;
+        private static readonly Dictionary<(int Keep, eRealm Attacker), long> UnclaimedAssaultAnnounced = new();
+
+        public static bool BattlegroundSiegeAnnounced(bool fresh, bool unclaimed, bool playerInvolved, long lastAnnounced, long now) =>
+            fresh && (!unclaimed || playerInvolved || lastAnnounced == 0 || now - lastAnnounced >= UnclaimedAssaultRepeatMilliseconds);
+
         private static void ObserveBattlegroundSiege(AbstractGameKeep keep, eRealm attacker, long now, bool playerInvolved)
         {
             if (!BattlegroundBrackets.IsBattlegroundRegion(keep.Region)) return;
@@ -178,12 +187,22 @@ namespace DOL.GS
                 BattlegroundSiegePressure[key] = now;
             }
             if (!fresh) return;
+            bool unclaimed = keep.Realm == eRealm.None;
+            bool announce;
+            lock (UnclaimedAssaultAnnounced)
+            {
+                var key = ((int)keep.KeepID, attacker);
+                announce = BattlegroundSiegeAnnounced(fresh, unclaimed, playerInvolved, UnclaimedAssaultAnnounced.GetValueOrDefault(key), now);
+                if (announce && unclaimed)
+                    UnclaimedAssaultAnnounced[key] = now;
+            }
             string battleground = BattlegroundBrackets.ForRegion(keep.Region)?.Name ?? "the battleground";
-            GameWideAnnouncements.Queue(AnnouncementKind.RvrBattleground,
+            if (announce)
+                GameWideAnnouncements.Queue(AnnouncementKind.RvrBattleground,
                 GameWideAnnouncements.BattlegroundSiegeStarted(attacker, keep.Name, battleground, keep.Realm));
             var log = DOL.Logging.LoggerManager.Create(typeof(AutonomousRvrEventLayer));
             if (log.IsInfoEnabled) log.Info($"BG_SIEGE_STARTED keep=\"{keep.Name}\" region={keep.Region} attacker={GlobalConstants.RealmToName(attacker)} " +
-                $"holder={(keep.Realm == eRealm.None ? "unclaimed" : GlobalConstants.RealmToName(keep.Realm))}");
+                $"holder={(keep.Realm == eRealm.None ? "unclaimed" : GlobalConstants.RealmToName(keep.Realm))} announced={announce}");
         }
 
         /// <summary>When an enemy realm last damaged this keep (0 if never).</summary>
