@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using DOL.AI.Brain;
 using DOL.Database;
 using DOL.Events;
+using DOL.GS.PacketHandler;
 using NUnit.Framework;
 
 namespace DOL.GS.Tests;
