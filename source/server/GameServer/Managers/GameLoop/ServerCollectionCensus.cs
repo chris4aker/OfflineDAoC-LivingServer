@@ -586,6 +586,8 @@ namespace DOL.GS
             header.WeakMilliseconds = weakMs;
             foreach (string line in Lines(header, counts))
                 Log.Info(line);
+            // Issue #731 (owner decision 75A): the handle owners on the same 30-minute run, still off the game loop.
+            ServerHandleOwners.Write();
         }
 
         /// <summary>The thread, timer and GC figures of part 1.</summary>
@@ -607,8 +609,8 @@ namespace DOL.GS
                 };
                 try
                 {
-                    using Process process = Process.GetCurrentProcess();
-                    header.Threads = process.Threads.Count;
+                    using CountedProcess process = HandleOwners.CurrentProcess();
+                    header.Threads = process.Value.Threads.Count;
                 }
                 catch { }
                 ReadOnlySpan<GCGenerationInfo> generations = info.GenerationInfo;

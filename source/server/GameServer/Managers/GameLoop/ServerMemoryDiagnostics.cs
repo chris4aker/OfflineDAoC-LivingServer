@@ -160,7 +160,8 @@ namespace DOL.GS
                 _pauseTotalMs = _pauseMaxMs = 0;
                 _longPauses = 0;
             }
-            using Process process = Process.GetCurrentProcess();
+            using CountedProcess counted = HandleOwners.CurrentProcess();
+            Process process = counted.Value;
             Log.Info(FormattableString.Invariant(
                 $"SERVER_MEMORY heapMB={info.HeapSizeBytes / 1048576} liveMB={LiveAfterFullCollectionMegabytes()} gen0MB={Gen(0)} gen1MB={Gen(1)} gen2MB={Gen(2)} lohMB={Gen(3)} pohMB={Gen(4)} ") +
                 FormattableString.Invariant($"fragmentedMB={info.FragmentedBytes / 1048576} committedMB={info.TotalCommittedBytes / 1048576} workingSetMB={process.WorkingSet64 / 1048576} ") +

@@ -37,20 +37,28 @@ namespace DOL.GS
 
             IGameService targetService = GameServiceContext.Current.Value ?? GameLoopService.Instance;
             using ManualResetEvent completed = new(false);
+            HandleOwners.Opened(HandleOwnerKind.WaitHandle); // #731: one kernel event per cross-thread Send
 
-            targetService.Post(static state =>
+            try
             {
-                try
+                targetService.Post(static state =>
                 {
-                    state.d(state.state);
-                }
-                finally
-                {
-                    state.completed.Set();
-                }
-            }, (d, state, completed));
+                    try
+                    {
+                        state.d(state.state);
+                    }
+                    finally
+                    {
+                        state.completed.Set();
+                    }
+                }, (d, state, completed));
 
-            completed.WaitOne();
+                completed.WaitOne();
+            }
+            finally
+            {
+                HandleOwners.Closed(HandleOwnerKind.WaitHandle);
+            }
         }
     }
 

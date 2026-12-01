@@ -25,6 +25,7 @@ namespace DOL.GS
         public BackgroundSnapshotBuilder(string name, Func<TInput, TResult> build)
         {
             _build = build ?? throw new ArgumentNullException(nameof(build));
+            HandleOwners.Opened(HandleOwnerKind.WaitHandle); // #731: _ready is a kernel event
             _worker = new Thread(Run) { Name = name, IsBackground = true };
             // Never inherit an actor/service's AsyncLocal state or continuations.
             if (ExecutionContext.IsFlowSuppressed()) _worker.Start();
@@ -105,6 +106,7 @@ namespace DOL.GS
                 _error = null;
             }
             _ready.Dispose();
+            HandleOwners.Closed(HandleOwnerKind.WaitHandle);
         }
     }
 }
