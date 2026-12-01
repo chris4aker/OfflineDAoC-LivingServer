@@ -114,8 +114,10 @@ namespace DOL.GS.Tests
             Assert.That(scene.Bombers.All(bot => (bot.Brain as BotBrain)?.IsOrderBomber() == true), Is.True, "precondition: two bombers");
             string reply = PlayerGroupOrders.Give(scene.Player, GroupOrder.Bomb, "command", out bool given);
             Assert.That(given, Is.True, reply);
+            string diag = string.Join("; ", scene.Bombers.Select(b => $"{b.Name} ignoresMez={(b.Brain as BotBrain).RvrTacticsBlastIgnoresMez(scene.Pile[1])} mezzed={scene.Pile[1].IsMezzed} breakable={BotBrain.IsBreakablyControlled(scene.Pile[1])}"));
             var first = Run(scene, 15);
-            string picture = string.Join("\n", first.Select(kv => $"{kv.Key.Name} {(eCharacterClass)kv.Key.CharacterClass.ID} " +
+            diag += " | after: " + string.Join("; ", scene.Bombers.Select(b => $"{b.Name} ignoresMez={(b.Brain as BotBrain).RvrTacticsBlastIgnoresMez(scene.Pile[1])} sleeperAlive={scene.Pile[1].IsAlive} mezzed={scene.Pile[1].IsMezzed} dist={b.GetDistanceTo(scene.Pile[1])}"));
+            string picture = "DIAG " + diag + "\n" + string.Join("\n", first.Select(kv => $"{kv.Key.Name} {(eCharacterClass)kv.Key.CharacterClass.ID} " +
                 $"bomb at {kv.Value.At} ms, {kv.Value.FromPile} from the sleeper; now {kv.Key.GetDistanceTo(scene.Pile[1])}"));
             Assert.Multiple(() =>
             {
@@ -129,6 +131,7 @@ namespace DOL.GS.Tests
                     Assert.That(Math.Abs(at[0] - at[1]), Is.LessThanOrEqualTo(RvrBombPlan.SyncHoldMilliseconds + 1_000),
                         "together: the first held for the other\n" + picture);
             });
+            Assert.Fail(picture);
         }
 
         [Test]
