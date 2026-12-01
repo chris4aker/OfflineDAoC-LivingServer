@@ -296,6 +296,8 @@ namespace DOL.GS
         private int _quietEarlyPulls;
         // Per encounter, kept while the raid turns to another one and back (Krondon's Beran and Scurceol, 2026-11-05).
         private readonly Dictionary<GameNPC, MusterProgress> _musterProgress = new();
+        // #843 (2A): the current muster's short-start clock; reset with each new muster target and each pull.
+        private readonly ShortMuster _shortMuster = new();
         // The log line of the reason a muster set its encounter aside (pull unreached, stalled); null for an empty muster.
         private string _setAsideLine;
         // A stalled muster with a party's worth of the raid pinned elsewhere: the encounter pinning them, which the route
@@ -372,6 +374,64 @@ namespace DOL.GS
                 return mustered < needed && now - BestSince >= MusterStalledMilliseconds;
             }
         }
+
+        // ---- #843 (owner decision 2A): a muster that sits just short starts after ten minutes --------------------------------
+
+        /// <summary>
+        /// The share of a muster's target that may start it short (owner decision 2A, #843, 2026-11-29: "start it after 10
+        /// minutes at 90% or more of the muster target (45 of 50)"). rc.3 PC log (build 1226c04e6f56, Krondon): after Lurfos
+        /// the Herald the muster for Orshom Brong sat at 48 of 50 and was set aside as stalled, and the one for Krevo Ricik sat
+        /// at 49 of 50 until the raid's 60-minute stall clock ended it ("Timed out", named=2).
+        /// </summary>
+        public const int ShortMusterPercent = 90;
+        /// <summary>How long a muster stays at or over <see cref="ShortMusterFloor"/> before it starts short.</summary>
+        public const long ShortMusterMilliseconds = 10 * 60_000;
+
+        /// <summary>The fewest raiders that may start a muster short (pure): 90% of <paramref name="needed"/>, rounded up
+        /// (45 of 50, 63 of 70).</summary>
+        public static int ShortMusterFloor(int needed) =>
+            needed <= 0 ? 0 : (needed * ShortMusterPercent + 99) / 100;
+
+        /// <summary>The muster is short of its target but at or over its 90% floor (pure).</summary>
+        public static bool InShortWindow(int mustered, int needed) =>
+            needed > 0 && mustered < needed && mustered >= ShortMusterFloor(needed);
+
+        /// <summary>
+        /// The 20-minute stall sets a muster aside (pure) unless it is inside its short window: a muster at 90% or more
+        /// starts after <see cref="ShortMusterMilliseconds"/> instead (2A), and one below keeps the stall rule as before
+        /// ("a muster at 44 of 50 keeps waiting until the stall rule ends it").
+        /// </summary>
+        public static bool StallSetsAside(bool stalled, bool inShortWindow) => stalled && !inShortWindow;
+
+        /// <summary>
+        /// The short-start clock of one muster (2A): since when it has stood in its short window. Leaving the window (a
+        /// raider fell or walked off below the floor, or the muster filled) stops the clock; coming back starts it again.
+        /// </summary>
+        public sealed class ShortMuster
+        {
+            /// <summary>When the muster entered its short window (null: not in it).</summary>
+            public long? Since { get; private set; }
+
+            /// <summary>The muster now has <paramref name="mustered"/> of <paramref name="needed"/>; true when it has stood in
+            /// its short window for <see cref="ShortMusterMilliseconds"/> and starts short.</summary>
+            public bool Observe(int mustered, int needed, long now)
+            {
+                if (!InShortWindow(mustered, needed)) { Since = null; return false; }
+                Since ??= now;
+                return now - Since.Value >= ShortMusterMilliseconds;
+            }
+
+            public void Reset() => Since = null;
+        }
+
+        /// <summary>The REALM_EXPEDITION_SHORT_MUSTER_START line (pure).</summary>
+        public static string ShortMusterStartLine(ushort region, string target, int present, int required, int living,
+            long shortMilliseconds, long musterMilliseconds, int attempt) =>
+            $"REALM_EXPEDITION_SHORT_MUSTER_START region={region} target=\"{target}\" present={present} required={required} " +
+            $"floor={ShortMusterFloor(required)} living={living} shortMinutes={shortMilliseconds / 60_000.0:0.0} " +
+            $"minutes={musterMilliseconds / 60_000.0:0.0} attempt={attempt} " +
+            $"reason=\"the muster stood at {ShortMusterPercent}% or more of its target for {ShortMusterMilliseconds / 60_000} minutes; " +
+            $"the raid goes in short\"";
 
         public sealed class PullContact
         {
@@ -1017,6 +1077,7 @@ namespace DOL.GS
             _pulls.Begin();
             // A pull is progress: the next muster for this encounter starts its own count.
             _musterProgress.Remove(_target);
+            _shortMuster.Reset();
             // A reset encounter is back at full health: damage from there is progress again (the lowest health seen
             // was the last attempt's).
             _targetLowestHealth = _targetLastHealth = _target.Health;
@@ -1754,6 +1815,7 @@ namespace DOL.GS
                 _musterUnreachable = false;
                 _setAsideLine = null;
                 _pulls.Reset();
+                _shortMuster.Reset();
                 // Away from its home (out chasing raiders), the raid musters for it at home: the front is the approach there.
                 Vector3 reference = MusterReference(_target);
                 if (Vector3.Distance(reference, new Vector3(_target.X, _target.Y, _target.Z)) > 1 &&
@@ -1945,7 +2007,12 @@ namespace DOL.GS
             }
             if (!_musterProgress.TryGetValue(_target, out MusterProgress progress) || progress.StaleAt(now))
                 _musterProgress[_target] = progress = new();
-            bool musterStalled = progress.Observe(mustered, needed, now);
+            // #843 (owner decision 2A): a first muster (not a regroup after a wipe) at 90% or more of its target starts after
+            // ten minutes, and the stall doesn't set it aside meanwhile; below 90% the stall rule applies as before.
+            bool shortWindow = !_regrouping && InShortWindow(mustered, needed);
+            if (_regrouping) _shortMuster.Reset();
+            bool shortStart = !_regrouping && _shortMuster.Observe(mustered, needed, now);
+            bool musterStalled = StallSetsAside(progress.Observe(mustered, needed, now), shortWindow);
             if (musterStalled && MusterWaitsForWave(_musterPoint, Wave, now))
             {
                 // Most of the raid may be in a wave walking here: the muster waits for it (sweep 6e, T-1).
@@ -2032,9 +2099,12 @@ namespace DOL.GS
                     return false;
                 }
             }
-            if (mustered >= needed && rested)
+            if ((mustered >= needed || shortStart) && rested)
             {
                 bool retry = _regrouping;
+                if (mustered < needed)
+                    log.Warn(ShortMusterStartLine(_region, _target.Name, mustered, needed, living,
+                        now - (_shortMuster.Since ?? now), now - _musterSince, FailedAttempts(_target.Name) + 1));
                 BeginAttempt(musteredRaiders, now);
                 Destination = Front;
                 log.Info($"REALM_EXPEDITION_FINAL_ENGAGE region={_region} target=\"{_target.Name}\" mustered={mustered} needed={needed} " +
