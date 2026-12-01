@@ -245,19 +245,86 @@ class Builds(unittest.TestCase):
         self.assertIn("No route row", text)
 
 
+class RotatedFiles(unittest.TestCase):
+    """The server archives server.log daily and above 100 MB: only a run's first file has its FORK_BUILD."""
+
+    def test_a_continuation_file_counts_as_its_runs_build(self):
+        first = Log().start(name="1.2.3-rc3", commit="1226c04e6f56").back_off(10).recovery(20, id=8)
+        for i in range(5):
+            first.decide(30 + i, "roam.next", what="intent", id=50 + i)
+        rest = Log().add(1800, "a continuation's first line").recovery(1810).recovery(1820, id=9)
+        for i in range(5):
+            rest.decide(1830 + i, "roam.next", what="intent", id=60 + i)
+        rest.add(3600, "the run's last line")
+        code, data = run(first, rest)
+        self.assertEqual(code, 0)
+        self.assertEqual(data["not_judged"], [])
+        [b] = data["builds"]
+        self.assertEqual((b["build"], b["runs"], b["hours"], b["rvr_decides"]), ("1.2.3-rc3", 1, 1.0, 10))
+        self.assertEqual(b["recoveries"]["rows"], 3)
+        region = b["recoveries"]["by_region"][0]
+        self.assertEqual((region["per_hour"], region["per_1000_decides"]), (3.0, 300.0))
+
+    def test_a_continuation_keeps_the_runs_per_bot_history(self):
+        first = Log().start().back_off(10)
+        rest = Log().add(30, "rotated").recovery(60)
+        code, data = run(first, rest)
+        self.assertEqual(data["builds"][0]["recoveries"]["kinds"]["sight_back_off"]["right_before"], 1)
+
+    def test_continuations_of_different_runs_are_never_merged(self):
+        a = Log().add(0, "a continuation of some run").recovery(10)
+        b = Log().start(20, name="1.2.3-rc3", commit="1226c04e6f56").recovery(30)
+        c = Log().add(40, "a continuation of rc3").recovery(50)
+        code, data = run(a, b, c)
+        self.assertEqual(code, 0)
+        self.assertEqual([(x["build"], x["runs"], x["recoveries"]["rows"]) for x in data["builds"]], [("1.2.3-rc3", 1, 2)])
+        self.assertEqual([n["recoveries"] for n in data["not_judged"]], [1])        # a's row: not rc3's
+        # Two runs with no FORK_BUILD (a continuation, then a start that wrote none, and its continuation) stay apart.
+        d = Log().add(60, "Current directory is: C:\\x", "DBG", "DOL.GS.GameServer").recovery(70)
+        e = Log().add(80, "its continuation").recovery(90).recovery(95)
+        code, data = run(a, d, e)
+        self.assertEqual(code, 2)
+        self.assertEqual([(n["where"].rsplit("server", 1)[1], n["recoveries"]) for n in data["not_judged"]],
+                         [("0.log:1", 1), ("1.log:1", 3)])
+
+    def test_text_lists_the_unjudged_runs(self):
+        code, text = run(Log().add(0, "x").recovery(10), as_json=False)
+        self.assertEqual(code, 2)
+        self.assertIn("Not judged", text)
+        self.assertIn("recoveries 1", text)
+
+    def test_the_clock_counts_on_across_new_year(self):
+        global T0
+        saved = T0
+        try:
+            T0 = dt.datetime(2026, 12, 31, 23, 50, 0)
+            first = Log().start().recovery(10)
+            rest = Log().add(1200, "rotated after midnight").recovery(1210)
+            code, data = run(first, rest)
+        finally:
+            T0 = saved
+        b = data["builds"][0]
+        self.assertEqual((b["recoveries"]["rows"], b["hours"]), (2, round(1210 / 3600, 2)))
+
+
 class Masking(unittest.TestCase):
     def test_player_names_are_masked_in_quoted_lines(self):
         log = (Log().start()
                .decide(1, "exec.engage", what="target", to="player", player="Sirthomas")
                .recovery(5, target="Sirthomas")
-               .add(10, 'AUTONOMOUS_BOT_DEATH bot="Brann" id=9 killer="Sirthomas" killerKind=Player')
+               .add(10, 'AUTONOMOUS_BOT_DEATH bot="Brann" id=9 killer="Sirthomas" killerKind=player')
                .recovery(20, bot="Brann", id=9))
         code, text = run(log, as_json=False)
         self.assertEqual(code, 0)
         self.assertNotIn("Sirthomas", text)
-        self.assertIn('target="<player>"', text)
+        self.assertIn("target=<name>", text)
+        self.assertIn('target="" region=200', text)                       # travel stays readable
+        # A target= name the log never gave as a player's is masked in a quoted recovery all the same.
+        code, text = run(Log().start().recovery(5, target="Lonelyknight"), as_json=False)
+        self.assertNotIn("Lonelyknight", text)
         masker = rr.Masker()
-        self.assertEqual(masker('X bot=Brann killer="Sirthomas" killerKind=Player'), "X bot=Brann killer=<player> killerKind=Player")
+        self.assertEqual(masker('X bot=Brann killer="Sirthomas" killerKind=player'), "X bot=Brann killer=<player> killerKind=player")
+        self.assertEqual(masker('X killer="Sirthomas" killerKind=bot'), 'X killer="Sirthomas" killerKind=bot')
         masker.learn("BG_POPULATION player=1 owner=Albion")
         self.assertEqual(masker.names, set())
 

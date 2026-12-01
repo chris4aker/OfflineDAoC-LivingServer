@@ -22,6 +22,8 @@ What it prints, per build (FORK_BUILD name and commit; builds are never mixed):
     crew_release     RVR_SIEGE action=crew_released
     side_ground      AUTONOMOUS_ROUTE_POCKET_ESCAPE ground=side (#845)
   "Right before" is the latest of these; "within the window" counts every kind seen (one row can have several).
+  RVR_DECIDE is written only when a decision's value changes, so a trail or destination decided more than the window
+  before a row (a long battlegroup trail) reads as none: a longer --window takes it in.
   A spot also says how many side-ground escapes (ground=side, from=) the log has in the same cell.
 * Keep-route failures (RVR_KEEP_ROUTE_FAILED) per keep: rows, bots, realms, reasons, the origin cells of from= and what
   came before; --keep lists every origin cell of one keep.
@@ -32,8 +34,12 @@ What it prints, per build (FORK_BUILD name and commit; builds are never mixed):
 
 The kinds are read from rows, so they say what came before, not what caused it. Logs stay out of git (AGENTS.md). Player
 names are masked as rc_checklist.py masks them (player=, account=, owner=, guest=), and so is a killer that was a
-player; every name the log gives in a player= or guest= field is masked anywhere in a quoted line, and the tables name
-no bot or player.
+player; every name the log gives in a player= or guest= field is masked anywhere in a quoted line, a quoted recovery's
+target= is masked, and the tables name no bot or player.
+
+Give every file of a run in time order, the first (the one with FORK_BUILD) first: the server archives server.log daily
+and above 100 MB, and a file that doesn't open with a server start counts as the previous file's run. A run whose
+FORK_BUILD isn't among the files is listed as not judged, never mixed with a build. --year is the first file's year.
 
 Exit code: 0 a report was made, 2 nothing to report (no route row, or no section of the build asked).
 """
@@ -70,6 +76,8 @@ EMPTY = {"", "-", "none", "null"}
 DEATH_TAGS = {"AUTONOMOUS_BOT_DEATH", "BOT_GROUP_RELEASE", "BOT_GROUP_RELEASE_REROUTE", "BOT_RELEASE_RETRY"}
 VECTOR_RE = re.compile(r"<\s*(-?[\d.]+),\s*(-?[\d.]+),\s*(-?[\d.]+)\s*>")
 KILLER_PLAYER_RE = re.compile(r'\bkiller=("[^"]*"|\S+)')
+KILLER_KIND_PLAYER_RE = re.compile(r"\bkillerKind=(game)?player\b", re.IGNORECASE)
+TARGET_RE = re.compile(r'\btarget=("[^"]*"|\S+)')
 PLAYER_FIELD_RE = re.compile(r'\b(player|guest)=("[^"]+"|[^\s"]+)')
 NOT_NAMES = {"none", "null", "true", "false", "yes", "no", "albion", "midgard", "hibernia", "player", "<player>"}
 
@@ -134,7 +142,7 @@ class Masker:
 
     def __call__(self, message: str) -> str:
         text = rc.quote(message)
-        if "killerKind=Player" in text or "killerKind=GamePlayer" in text:
+        if KILLER_KIND_PLAYER_RE.search(text):   # AutonomousDeathDiagnostics.KillerKind writes "player"
             text = KILLER_PLAYER_RE.sub("killer=<player>", text)
         for name in sorted(self.names, key=len, reverse=True):
             text = re.sub(rf"(?<![\w]){re.escape(name)}(?![\w])", "<player>", text)
@@ -146,8 +154,10 @@ class Masker:
 class Build:
     """Everything counted for one build (FORK_BUILD name and commit), over all its sections."""
 
-    def __init__(self, name, commit, masker=None):
+    def __init__(self, name, commit, masker=None, judged=True, where=None):
         self.name, self.commit = name, commit
+        self.judged, self.where = judged, where   # judged=False: a section with no FORK_BUILD, at file:line `where`
+        self.key = (name, commit) if judged else ("before-FORK_BUILD", where)
         self.masker = masker or Masker()   # lines are masked when reported, after every player name is known
         self.seconds = 0.0
         self.sections = 0
@@ -157,6 +167,14 @@ class Build:
         self.stucks: list = []
         self.resumes: list = []
         self.side_cells: Counter = Counter()   # (region, cell) of ground=side escapes' from=
+
+    def absorb(self, other: "Build"):
+        self.seconds += other.seconds
+        self.sections += other.sections
+        self.decides += other.decides
+        for name in ("recoveries", "keep_failures", "stucks", "resumes"):
+            getattr(self, name).extend(getattr(other, name))
+        self.side_cells.update(other.side_cells)
 
 
 class Section:
@@ -170,6 +188,7 @@ class Section:
         self.tier: dict = {}                          # id -> last RVR_SIGHT_SIZE_UP tier
         self.destination: dict = {}                   # id -> last RVR_DECIDE what=destination to=
         self.first_t = self.last_t = None
+        self.where = None                             # file:line of the section's first line
 
     def note(self, bot, t, kind, detail=None):
         if bot is None:
@@ -214,29 +233,29 @@ def join(sec: Section, bot, t) -> dict:
 
 
 def read(paths, year, window=WINDOW_S, stuck_window=STUCK_WINDOW_S, masker=None):
-    """Builds by (name, commit), in order of first appearance; a section with no FORK_BUILD is 'before-FORK_BUILD'."""
+    """Builds in order of first appearance: one per FORK_BUILD (name, commit), and one per section that has no FORK_BUILD
+    (judged=False, keyed by the file and line it starts at, never merged with another).
+
+    The files are one run's in time order. The server archives server.log daily and above 100 MB (logconfig.xml), so
+    only a run's first file has its FORK_BUILD: a file that doesn't open with a server start ("Current directory is:")
+    goes on with the previous file's section, its build and its per-bot history. One clock runs across the files, so
+    --year is the first file's year and a run that crosses New Year counts on."""
     masker = masker or Masker()
     builds: dict = {}
     wanted = TARGETS | PRECURSORS | {"FORK_BUILD"}
+    clock = pcl.Clock(year)
+    state = {"sec": Section(window, stuck_window), "build": None, "named": False}
+
+    def close():
+        sec, build = state["sec"], state["build"]
+        if sec.first_t is not None and build is not None:
+            build.seconds += (sec.last_t - sec.first_t).total_seconds()
+            build.sections += 1
+
     for path in paths:
-        clock = pcl.Clock(year)
-        sec = Section(window, stuck_window)
-        build, named = None, False
-
-        def close():
-            if sec.first_t is not None and build is not None:
-                build.seconds += (sec.last_t - sec.first_t).total_seconds()
-                build.sections += 1
-
-        def get_build(name, commit):
-            key = (name, commit)
-            if key not in builds:
-                builds[key] = Build(name, commit, masker)
-            return builds[key]
-
         with open(path, encoding="utf-8", errors="replace") as handle:
             for line_no, raw in enumerate(handle, 1):
-                head = pcl.parse_head(raw.lstrip("﻿") if line_no == 1 else raw)
+                head = pcl.parse_head(raw.lstrip("\ufeff") if line_no == 1 else raw)
                 if head is None:
                     continue
                 t = clock.at(*head[:5])
@@ -249,22 +268,33 @@ def read(paths, year, window=WINDOW_S, stuck_window=STUCK_WINDOW_S, masker=None)
                 starts = logger == "DOL.GS.GameServer" and message.startswith("Current directory is:")
                 tag = message.split(" ", 1)[0].rstrip(":")
                 fork = tag == "FORK_BUILD"
+                sec = state["sec"]
                 # A new section at each server start, and at a second FORK_BUILD in one process (as rc_checklist).
-                if (starts and sec.first_t is not None) or (fork and build is not None and named):
+                if (starts and sec.first_t is not None) or (fork and state["named"]):
                     close()
-                    sec = Section(window, stuck_window)
-                    build, named = None, False
+                    sec = state["sec"] = Section(window, stuck_window)
+                    state["build"], state["named"] = None, False
                 if fork:
                     f = pcl.kv(message)
-                    build, named = get_build(f.get("name", "?"), f.get("commit", "?")), True
-                sec.first_t = sec.first_t or t
+                    key = (f.get("name", "?"), f.get("commit", "?"))
+                    named = builds.setdefault(key, Build(*key, masker))
+                    unbuilt = state["build"]
+                    if unbuilt is not None and not unbuilt.judged:
+                        # Rows of this process logged before its FORK_BUILD belong to that build.
+                        named.absorb(unbuilt)
+                        builds.pop(unbuilt.key, None)
+                    state["build"], state["named"] = named, True
+                if sec.first_t is None:
+                    sec.first_t, sec.where = t, f"{path}:{line_no}"
                 sec.last_t = t
+                if state["build"] is None:
+                    unbuilt = Build("before-FORK_BUILD", "-", masker, judged=False, where=sec.where)
+                    builds[unbuilt.key] = unbuilt
+                    state["build"] = unbuilt
                 if fork or tag not in wanted:
                     continue
-                if build is None:
-                    build = get_build("before-FORK_BUILD", "-")
-                feed(build, sec, t, tag, message)
-        close()
+                feed(state["build"], sec, t, tag, message)
+    close()
     return list(builds.values())
 
 
@@ -399,7 +429,9 @@ def summarize(build: Build, top=10, region=None, keep=None, window=WINDOW_S) -> 
 
     examples = {}
     for r in rec:
-        examples.setdefault(r["before"], build.masker(r["line"]))
+        # target= is a name field (LOG-ROWS.md): it may name the player, so a quoted example never shows it.
+        examples.setdefault(r["before"], TARGET_RE.sub(
+            lambda m: m.group(0) if m.group(1) in ('""', "-") else "target=<name>", build.masker(r["line"])))
 
     keeps = []
     by_keep = defaultdict(list)
@@ -526,26 +558,38 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("logs", nargs="+", type=Path, help="server.log files, in time order")
     ap.add_argument("--build", help="a FORK_BUILD name or commit prefix (default: every build, each on its own)")
-    ap.add_argument("--year", type=int, default=dt.date.today().year, help="the year of the log's first line")
+    ap.add_argument("--year", type=int, default=dt.date.today().year,
+                    help="the year of the first file's first line (the clock counts on across files and New Year)")
     ap.add_argument("--window", type=int, default=WINDOW_S, help="seconds before a row that count as 'before' (180)")
     ap.add_argument("--region", type=int, help="spots, sight holds and stuck rows of one region only")
     ap.add_argument("--keep", help="a keep id (rvr-keep-51) to list first, with every origin cell")
     ap.add_argument("--top", type=int, default=10, help="spots, keeps and goals listed (10)")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
-    builds = read(args.logs, args.year, window=args.window)
+    builds = [b for b in read(args.logs, args.year, window=args.window)
+              if b.recoveries or b.keep_failures or b.resumes or b.stucks]
+    # A section with no FORK_BUILD is never judged and never merged with another (the build it came from is unknown).
+    unjudged = [b for b in builds if not b.judged]
+    builds = [b for b in builds if b.judged]
     if args.build:
         builds = [b for b in builds if b.name == args.build or (len(args.build) >= 4 and (b.commit or "").startswith(args.build))]
-    builds = [b for b in builds if b.recoveries or b.keep_failures or b.resumes or b.stucks]
     blocks = [summarize(b, top=args.top, region=args.region, keep=args.keep, window=args.window) for b in builds]
+    not_judged = [{"where": b.where, "recoveries": len(b.recoveries), "keep_failures": len(b.keep_failures),
+                   "sight_resumes": len(b.resumes), "stuck_15m": len(b.stucks)} for b in unjudged]
     if args.json:
-        json.dump({"builds": blocks}, sys.stdout, indent=1, default=str)
+        json.dump({"builds": blocks, "not_judged": not_judged}, sys.stdout, indent=1, default=str)
         sys.stdout.write("\n")
-    elif not blocks:
-        sys.stdout.write("No route row (AUTONOMOUS_ROUTE_RECOVERY, RVR_KEEP_ROUTE_FAILED, RVR_SIGHT_RESUME, "
-                         "AUTONOMOUS_STUCK_15M_RECOVERY) in the log(s)" + (f" for {args.build}" if args.build else "") + ".\n")
     else:
+        if not blocks:
+            sys.stdout.write("No route row (AUTONOMOUS_ROUTE_RECOVERY, RVR_KEEP_ROUTE_FAILED, RVR_SIGHT_RESUME, "
+                             "AUTONOMOUS_STUCK_15M_RECOVERY) in the log(s)" + (f" for {args.build}" if args.build else "")
+                             + ".\n")
         print_report(blocks)
+        if not_judged:
+            sys.stdout.write("\nNot judged (no FORK_BUILD for the run; give its first file before it):\n")
+            for n in not_judged:
+                sys.stdout.write(f"  - {n['where']}: recoveries {n['recoveries']}, keep failures {n['keep_failures']}, "
+                                 f"sight resumes {n['sight_resumes']}, stuck-15m {n['stuck_15m']}\n")
     return 0 if blocks else 2
 
 
