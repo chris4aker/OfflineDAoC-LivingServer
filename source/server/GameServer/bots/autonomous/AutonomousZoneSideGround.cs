@@ -28,7 +28,7 @@ public static class AutonomousZoneSideGround
 
     public readonly record struct Entry(ushort Region, ushort Zone, int Area, Vector3 Witness, string Name);
 
-    /// <summary>The listed side ground (navmesh-v1; #845).</summary>
+    /// <summary>The listed side ground (navmesh-v1; #845, #923).</summary>
     public static readonly Entry[] Listed =
     [
         new(200, 200, 69468, new(319949, 483614, 11303), "Lough Derg shelf"),
@@ -39,6 +39,48 @@ public static class AutonomousZoneSideGround
         new(200, 202, 61355, new(350157, 614861, 7700), "Shannon Estuary rim (Sheeroe B)"),
         new(200, 216, 65664, new(352717, 647629, 7072), "Sheeroe Hills rim"),
         new(200, 205, 1942, new(352717, 713165, 7469), "Bog of Cullen rim"),
+
+        // #923 (owner decision 129A: every side-ground area of the network the sweep confirms). The rest of the region-200
+        // rim networks, from tools/navmesh/side_ground_sweep.py on navmesh-v1: not a zone's main ground, no world row
+        // (Mob, ZonePoint, BindPoint, Teleport, PathPoints) and no code post on it, no step onto it in 728 main-ground trips
+        // (seam_route_sim.py) nor in the trips from the 200:6081 camps and the Darkness Falls loop point, and at most one
+        // listed crossing straight to main ground. Witness: the road anchor nearest the middle of the area's anchors.
+        // The network of the first eight (its main-ground links: 200:69687>206:61486 and 201:61615>202:29993):
+        new(200, 200, 69687, new(383232, 545054, 9698), "Lough Derg east rim"),
+        new(200, 202, 61143, new(287181, 622848, 4598), "Shannon Estuary west rim"),
+        new(200, 203, 58525, new(221645, 452659, 1155), "Cliffs of Moher rim"),
+        new(200, 204, 73072, new(297011, 743373, 7280), "Lough Gur south rim"),
+        new(200, 205, 62054, new(393267, 774912, 5780), "Bog of Cullen south rim"),
+        new(200, 206, 11220, new(436368, 485632, 9175), "Valley of Bri Leith north rim"),
+        new(200, 206, 62333, new(428073, 547072, 9414), "Valley of Bri Leith south rim"),
+        new(200, 207, 7416, new(309260, 420054, 4859), "Connacht north rim"),
+        new(200, 208, 73111, new(512768, 522496, 7871), "Cursed Forest rim"),
+        new(200, 210, 65214, new(436480, 481536, 9660), "Mount Collory east rim"),
+        new(200, 211, 64030, new(325786, 417536, 8525), "Cruachan Gorge west rim"),
+        // The Cruachan Gorge network (its main-ground links: 212:62631>210:45892, and 200:6081, approach ground with camps
+        // and 28 crossings into 206's main ground, which is not listed):
+        new(200, 207, 69404, new(348274, 446473, 7022), "Connacht east rim"),
+        new(200, 210, 62701, new(385485, 463104, 5659), "Mount Collory west rim"),
+        new(200, 210, 65110, new(401459, 481536, 6489), "Mount Collory north rim"),
+        new(200, 211, 63772, new(374938, 413850, 9286), "Cruachan Gorge east rim"),
+        new(200, 211, 64207, new(358656, 417536, 11981), "Cruachan Gorge north rim"),
+        new(200, 212, 62631, new(385485, 401562, 6967), "Breifine west rim"),
+        // The Emain Macha network (its main-ground link: 214:62383>212:62732):
+        new(200, 211, 63405, new(327936, 354560, 8279), "Cruachan Gorge south rim"),
+        new(200, 212, 1721, new(405760, 352717, 8157), "Breifine south rim"),
+        new(200, 214, 62383, new(421939, 351078, 8194), "Emain Macha rim"),
+    ];
+
+    /// <summary>
+    /// Non-main areas of the same networks the #923 sweep left off the list, with the reason (navmesh-v1). The navmesh job's
+    /// <c>UT_SideGround923</c> checks that every non-main area of region 200's seam file is listed or here.
+    /// </summary>
+    public static readonly (ushort Zone, int Area, string Why)[] NotListed =
+    [
+        (200, 6081, "approach ground: three camps (Spackit, spraggon, orchard nipper) and 28 crossings into 206's main ground"),
+        (206, 10136, "on the Hibernian Darkness Falls approach (AutonomousDarknessFallsPolicy.IsAuditedHiberniaExteriorLoop)"),
+        (201, 61664, "no road anchor to witness it; five crossings, all straight to 202's main ground"),
+        (206, 57548, "no road anchor to witness it; two crossings"),
     ];
 
     private static readonly Lazy<Dictionary<(ushort Region, ushort Zone), Entry[]>> Active = new(() => Build(Listed, Valid));
