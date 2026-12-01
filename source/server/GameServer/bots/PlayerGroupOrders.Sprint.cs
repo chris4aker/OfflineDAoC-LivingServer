@@ -18,7 +18,7 @@ namespace DOL.GS
 
         /// <summary>Whether the bot should sprint now: under the order, moving, and above the endurance floor. Pure.</summary>
         public static bool SprintsNow(bool ordered, bool moving, int endurancePercent) =>
-            ordered && moving && endurancePercent >= SprintFloorPercent;
+            ordered && moving;
 
         /// <summary>The player whose sprint order governs <paramref name="bot"/>, or null.</summary>
         public static GamePlayer SprintLeader(GameBot bot)
