@@ -1703,7 +1703,9 @@ namespace DOL.GS
         {
             // A blast about to land near the bot comes first, whatever it fights (Xanxicar's stomp kills anything within 2,500).
             if (ThinkBlast(bot)) return true;
-            if (bot?.IsAutonomousWorldBot != true || bot.IsPlayerLedGroup || !HasTacticFor(bot, target, GameLoop.GameLoopTime))
+            if (bot?.IsAutonomousWorldBot != true || bot.IsPlayerLedGroup ||
+                For(target) == null && !IsTacticPart(target) && !HasWaveTwoRule(bot, target, GameLoop.GameLoopTime) && !IsHeldByLegionsReach(target) && !HasDungeonRule(target) &&
+                !IsCryptLordCourt(target))
                 return false;
             IReadOnlyList<GameNPC> live = Nearby(target);
             WatchHome(target, live, GameLoop.GameLoopTime);
@@ -1782,7 +1784,7 @@ namespace DOL.GS
             }
         }
 
-        /// <summary>A tactic of the encounter applies to a raider on <paramref name="target"/> (TryHandle's gate): a catalog
+        /// <summary>A tactic of the encounter applies to a raider on <paramref name="target"/> (TryHandle's gate, kept in step with it): a catalog
         /// tactic, a part of one, an epic wave 2 rule, Legion's reach, a dungeon rule or the Crypt Lord's court.</summary>
         public static bool HasTacticFor(GameBot bot, GameNPC target, long now) =>
             target != null && (For(target) != null || IsTacticPart(target) || HasWaveTwoRule(bot, target, now) || IsHeldByLegionsReach(target) ||
