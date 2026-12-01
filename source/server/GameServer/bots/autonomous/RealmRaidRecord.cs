@@ -81,7 +81,7 @@ public static class RealmRaidRecord
     public static void Add(string raidId, string outcome, bool forced = false, bool withSpecialForces = false, double? sizePercent = null)
     {
         if (forced) return;
-        var result = new RaidResult(outcome, withSpecialForces, sizePercent);
+        var result = new RaidResult(outcome, false, sizePercent);
         List<RaidResult> before;
         lock (Sync)
         {
