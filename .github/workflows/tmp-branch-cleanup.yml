@@ -1,0 +1,38 @@
+name: tmp-branch-cleanup
+# Issue #964 (owner, 2026-12-01: option A). Deletes the throwaway tmp/<pr>-<what> branches that mutation and review
+# checks push (docs/CI.md, "Targeted test runs") once their newest commit is more than a day old. The agents' workspaces
+# can't delete branches, so the repo's own token does it here. Only tmp/ branches; a branch an open pull request uses,
+# or a protected one, is kept; nothing is tagged. The daily run deletes; a manual run is a dry run unless `apply` is
+# ticked. tools/release/tmp_branch_cleanup.py has the rules; tools/release/tests/test_tmp_branch_cleanup.py tests them.
+on:
+  schedule:
+    - cron: "17 7 * * *"
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Delete the old tmp/ branches (unticked: dry run, list only)"
+        type: boolean
+        default: false
+permissions:
+  contents: write
+  pull-requests: read
+concurrency:
+  group: tmp-branch-cleanup
+  cancel-in-progress: false
+jobs:
+  tmp-branches:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Test the cleanup rules
+        run: python3 -m unittest discover -s tools/release/tests -p test_tmp_branch_cleanup.py -v
+      - name: List (and on the daily run or with apply, delete)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          APPLY: ${{ github.event_name == 'schedule' || inputs.apply == true }}
+        run: |
+          if [ "$APPLY" = "true" ]; then flag=--apply; else flag=; fi
+          python3 tools/release/tmp_branch_cleanup.py $flag --repo "$GITHUB_REPOSITORY" --summary "$GITHUB_STEP_SUMMARY"
