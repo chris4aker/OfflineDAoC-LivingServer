@@ -9,7 +9,7 @@ namespace DAoCLivingServer.Launcher;
 /// code to send them. Starting asks Windows once for the firewall rules and starts the server if it is stopped, or offers
 /// to restart it when it runs (a running server keeps listening on this PC only until it restarts; owner's playtest
 /// 2026-11-13: the dialog said "You are hosting" while friends could not join yet).
-/// Hand port from rambodolphin13/DividedRealms af1fcf8 and b0744a2, Living Server 1.2: the password is always needed
+/// Living Server 1.2: the password is always needed
 /// (the owner's decision, 2026-11-08), internet mode is off unless the host ticks it, and there is no friend list.
 /// </summary>
 internal sealed class HostForFriendsForm : Form

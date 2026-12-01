@@ -7,9 +7,9 @@ using NUnit.Framework;
 namespace DOL.UnitTests.Gameserver;
 
 /// <summary>
-/// True165's BOT_MONEY_LEDGER_165 test (shadowofze, a8c793e and df86f9f, via True165, GPL-3.0), adapted to the port
+/// BOT_MONEY_LEDGER_165 test, on the economy ledger
 /// (Crafting 2.0 WP2): the sums are EconomyFlowLedger's, per realm, fed through WP0's flow sink, and the hourly line is
-/// ECON_FLOWS with True165's in_&lt;kind&gt;=copper/count keys. The hour itself is the ledger's (UT_EconomyLedgerSnapshot).
+/// ECON_FLOWS with the in_&lt;kind&gt;=copper/count keys. The hour itself is the ledger's (UT_EconomyLedgerSnapshot).
 /// </summary>
 [TestFixture, NonParallelizable]
 public class UT_BotMoneyLedger165
@@ -108,7 +108,7 @@ public class UT_BotMoneyLedger165
     [Test]
     public void ARefundInTheSameMemberCancelsInTheKindsNet()
     {
-        // TrySpend then AddMoney when the ticket could not be used (True165 filed both under Travel; ours is StableTicket).
+        // TrySpend then AddMoney when the ticket could not be used (both under StableTicket, not Travel).
         _ledger.Record(1, -500, EconomyFlowKind.Unattributed, @"C:\src\GameBot.cs", "ContinueReturnJourney");
         _ledger.Record(1, 500, EconomyFlowKind.Unattributed, @"C:\src\GameBot.cs", "ContinueReturnJourney");
         EconomyFlowLedger.Window window = _ledger.TakeWindow();

@@ -5,10 +5,10 @@ using DOL.GS.PropertyCalc;
 namespace DOL.GS
 {
     /// <summary>
-    /// From shadowofze (1edbcf5), via True165, GPL-3.0. Crafting 2.0 WP6 ports it unchanged; in our tree it is read only
+    /// Crafting 2.0 WP6. It is read only
     /// while bot_crafters is on (AutonomousBotEconomy.FitValue and the set score of <see cref="BotGearSet"/>, which builds
-    /// the template-aware valuation on these weights and caps). True165's FitValue also added WeaponSpecBonus and
-    /// WastedFocus from earlier True165 commits that are not ported, so our FitValue is EquipmentValue plus
+    /// the template-aware valuation on these weights and caps). FitValue has no WeaponSpecBonus or
+    /// WastedFocus, so FitValue is EquipmentValue plus
     /// <see cref="Adjustment"/> only.
     ///
     /// Gear value by class, up to each bonus's cap (veteran-bots review 2026-11-11, M9 / economy G3).

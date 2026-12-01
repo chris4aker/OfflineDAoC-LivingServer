@@ -2683,7 +2683,10 @@ namespace DOL.AI.Brain
             // support-only actor merely because a group exists.
             bool minstrelAtRange = !groupedSupport && !UsesMinstrelHybridCombat && (eCharacterClass)bot.CharacterClass.ID == eCharacterClass.Minstrel &&
                                     !IsUnderImmediateMeleePressure();
-            if (immediateCombat && !minstrelAtRange)
+            // #860 item 6: in a raid or epic fight a Minstrel or Bard switches to its power-regeneration song while a healer of its
+            // party is short of power (RaidHealerPower); every other fight keeps the song it held, as before.
+            bool raidPowerSong = immediateCombat && !minstrelAtRange && RaidPowerSongDue(bot);
+            if (immediateCombat && !minstrelAtRange && !raidPowerSong)
             {
                 // A combat song (not the speed song) plays on through the fight; a grouped performer whose song needs
                 // its instrument keeps it in hand.
@@ -2737,7 +2740,7 @@ namespace DOL.AI.Brain
             GameLiving[] audience = bot.Group?.GetMembersInTheGroup()
                 .Where(member => member.IsAlive && member.CurrentRegionID == bot.CurrentRegionID &&
                                  bot.IsWithinRadius(member, 2000)).ToArray() ?? [bot];
-            eSpellType? wanted = BotSongTwistPolicy.PerformerHold(_songTraveling, immediateCombat,
+            eSpellType? wanted = raidPowerSong ? eSpellType.PowerRegenBuff : BotSongTwistPolicy.PerformerHold(_songTraveling, immediateCombat,
                 audience.Any(member => Short(member, m => m.MaxMana > 0 && m.ManaPercent < 85)),
                 audience.Any(member => Short(member, m => m.HealthPercent < 85)),
                 audience.Any(member => Short(member, m => m.EndurancePercent < 85)),
@@ -2783,6 +2786,8 @@ namespace DOL.AI.Brain
             {
                 _activeTwistedSongId = song.ID;
                 _songHoldUntil = GameLoop.GameLoopTime + BotSongTwistPolicy.HoldMilliseconds;
+                if (raidPowerSong)
+                    RaidHealerPowerLog.Song(bot, GameLoop.GameLoopTime);
             }
 
             // Actual casts, child lifetimes and skill reuse own the timing, not
@@ -3164,7 +3169,7 @@ namespace DOL.AI.Brain
                 return false;
 
             Spell shield = Body.MiscSpells
-                .Where(spell => IsShortCombatShield(spell) && !AutonomousPetSupport.IsDisabledBotDamageShield(BotBody, spell) &&
+                .Where(spell => IsShortCombatShield(spell) && !AutonomousPetSupport.RequiresManagedPetFocusShield(BotBody, spell) &&
                                 CanCastDefensiveSpell(spell))
                 .OrderByDescending(spell => spell.Level)
                 .FirstOrDefault();
@@ -4044,7 +4049,7 @@ namespace DOL.AI.Brain
             return Body.Spells?.Where(spell => spell != null && spell.IsHarmful &&
                     spell.Level <= Body.Level && spell.Target is eSpellTarget.ENEMY or eSpellTarget.AREA or eSpellTarget.CONE &&
                     spell.SpellType is not eSpellType.Charm and not eSpellType.Amnesia and not eSpellType.Confusion and not eSpellType.Taunt &&
-                    !AutonomousPetSupport.IsDisabledBotDamageShield(BotBody, spell) &&
+                    !AutonomousPetSupport.RequiresManagedPetFocusShield(BotBody, spell) &&
                     AnimistSingleTargetPolicy.AllowsAutomatedSpell(BotBody, spell))
                 .Select(spell => spell.Target == eSpellTarget.AREA && spell.Range <= 0
                     ? Math.Max(1, spell.Radius) : Math.Max(1, spell.CalculateEffectiveRange(Body)))
@@ -4174,7 +4179,7 @@ namespace DOL.AI.Brain
                     spell.Target is eSpellTarget.ENEMY or eSpellTarget.AREA or eSpellTarget.CONE &&
                     spell.SpellType is not eSpellType.Charm and not eSpellType.Amnesia and
                         not eSpellType.Confusion and not eSpellType.Taunt &&
-                    !AutonomousPetSupport.IsDisabledBotDamageShield(BotBody, spell) &&
+                    !AutonomousPetSupport.RequiresManagedPetFocusShield(BotBody, spell) &&
                     !BotSpellPower.BlocksAttackerRotation(BotBody, spell) &&
                     !IsOutclassedDamageSpell(spell) &&
                     AnimistSingleTargetPolicy.AllowsAutomatedSpell(BotBody, spell))
@@ -4640,6 +4645,10 @@ namespace DOL.AI.Brain
             // interruptible-spell selector below; handle that command pipeline
             // explicitly while retaining all native cost, queue, range and
             // servant-cast behavior.
+            // #860 item 6: in a raid fight the Necromancer's Gift goes to the raid healer lowest on power (RaidHealerPower).
+            if (TryRaidPowerTransfer())
+                return true;
+
             if (TryIssueNecromancerServantCommand(type))
                 return true;
 
@@ -6069,6 +6078,11 @@ namespace DOL.AI.Brain
                 BotHealTriage165.IsBossTarget(AssistedPlayer?.TargetObject) ||
                 BotHealTriage165.IsBossTarget(Body.Group?.LivingLeader?.TargetObject);
             bool periodRules = BotHealTriage165.Applies(BotHealTriage165.On, raidSupport, bossFight);
+            // #860 item 6 (owner decision 90A): in a raid or epic fight a healer under 30% power heals only raiders under 50% until
+            // its power is back to 50% (RaidHealerPower).
+            bool powerTriage = UpdatePowerTriage(IsHealer && InRaidPowerFight(raidSupport, bossFight));
+            // The most hurt patient in reach, for triage when the turn's pick is above its line.
+            GameLiving mostHurt = null;
             // B4's tank: the most hurt living tank in reach, found in the group walk below (no second walk, no allocation).
             GameLiving preHotTank = null;
             int healerNeedAt = BotHealTriage165.HealerNeedAt(periodRules);
@@ -6094,6 +6108,7 @@ namespace DOL.AI.Brain
                     if (deficit > 0)
                     {
                         amountToHeal += deficit;
+                        if (mostHurt == null || member.HealthPercent < mostHurt.HealthPercent) mostHurt = member;
                         if (RaidCurePoison.InDanger(member.HealthPercent, member.IsPoisoned, painRules)) partyInDanger++;
                         int triage = TriageHealth(member);
 
@@ -6268,6 +6283,8 @@ namespace DOL.AI.Brain
                     if (m.IsAlive && m.CurrentRegionID == Body.CurrentRegionID && m.HealthPercent < 80 &&
                         Body.IsWithinRadius(m, 1800) && (raidPatient == null || m.HealthPercent < raidPatient.HealthPercent))
                         raidPatient = m;
+                if (raidPatient != null && (mostHurt == null || raidPatient.HealthPercent < mostHurt.HealthPercent))
+                    mostHurt = raidPatient;
                 if (raidPatient != null && (spellTarget == null || raidPatient.HealthPercent < spellTarget.HealthPercent))
                 {
                     spellTarget = raidPatient;
@@ -6309,6 +6326,28 @@ namespace DOL.AI.Brain
                     amountToHeal = Math.Max(amountToHeal, other.MaxHealth - other.Health);
                     numNeedHealing = Math.Max(1, numNeedHealing);
                     if (other.HealthPercent < 40) numEmergency = Math.Max(1, numEmergency);
+                }
+                else
+                {
+                    spellTarget = null;
+                    numNeedHealing = 0;
+                    numEmergency = 0;
+                }
+            }
+
+            // #860 item 6: a healer in power triage heals only a raider under 50%: the turn's pick if it is one, else the most hurt
+            // patient in reach if that is one and the Green Knight's hold (#412) does not leave it be, else none. Cures and
+            // resurrection are not heals and are unchanged.
+            RaidHealerPower.TriageChoice triageChoice = !powerTriage || spellTarget == null ? RaidHealerPower.TriageChoice.Pick :
+                RaidHealerPower.TriagePatient(spellTarget.HealthPercent, mostHurt?.IsAlive == true ? (int?)mostHurt.HealthPercent : null,
+                    mostHurt != null && EpicEncounterTactics.GreenKnightHoldsHeal(BotBody, mostHurt));
+            if (triageChoice != RaidHealerPower.TriageChoice.Pick)
+            {
+                RaidHealerPowerLog.Held(Body, GameLoop.GameLoopTime);
+                if (triageChoice == RaidHealerPower.TriageChoice.MostHurt)
+                {
+                    spellTarget = mostHurt;
+                    numNeedHealing = Math.Max(1, numNeedHealing);
                 }
                 else
                 {
@@ -6454,7 +6493,7 @@ namespace DOL.AI.Brain
 
             // B4: a heal over time on the tank as a fight wears it down (below 90%, before it needs a heal), never moving
             // or stopping the healer: the tank already in range, a cast-time one only on a healer standing free.
-            if (spellToCast == null && periodPicks && numEmergency == 0 && partyInFight && !BotBody.IsCasting &&
+            if (spellToCast == null && periodPicks && numEmergency == 0 && !powerTriage && partyInFight && !BotBody.IsCasting &&
                 BotBody.HealOverTime is Spell preHot && CheckHealSpell(preHot) &&
                 BotHealTriage165.PreHotHealerFree(preHot.IsInstantCast, Body.IsAttacking, Body.IsMoving))
             {

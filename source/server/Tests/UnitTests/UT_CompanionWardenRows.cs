@@ -32,7 +32,7 @@ namespace DOL.UnitTests
         [Test]
         public void TheWardenRoleRowSharesTheRoleKey()
         {
-            // Living Server: the Warden's Role row is not offered (its off-healer and main-healer roles steer True 1.65 AI)
+            // Living Server: the Warden's Role row is not offered (its off-healer and main-healer roles steer an AI Living Server does not have)
             Assert.That(CompanionOptions165.Option(CompanionOptions165.KindWardenRole), Is.Null);
         }
     }

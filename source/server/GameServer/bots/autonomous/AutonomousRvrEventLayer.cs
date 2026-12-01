@@ -143,8 +143,8 @@ public static partial class AutonomousRvrEventLayer
     public const long CampaignRetryMaximumMilliseconds = 30 * 60_000;
     /// <summary>
     /// A campaign ends after this long without progress (a sentinel keep taken), not six hours after it began (relic
-    /// audit 2026-10-31, L1: every step is a full muster, march and siege, 1-2 hours in True 1.65, and at least four of
-    /// the six sentinel keeps must fall). Scaled with the True 1.65 travel time.
+    /// audit 2026-10-31, L1: every step is a full muster, march and siege, 1-2 hours, and at least four of
+    /// the six sentinel keeps must fall). Scaled with the travel time.
     /// </summary>
     public static long CampaignIdleMilliseconds => 6 * 60 * 60_000L;
     /// <summary>A campaign whose last three steps took no sentinel keep (or lost them again) gives up.</summary>
@@ -983,10 +983,13 @@ public static partial class AutonomousRvrEventLayer
     /// #854: a warband defending one keep of its realm answers another of its realm's keeps whose siege has begun and whose
     /// defense is under half its cap, while the defense it leaves keeps at least half its own (RealmEventPolicy.
     /// DefenderBreaksOffToDefend, the thresholds of the owner's home-defense-first rule of 2026-10-20). A player-attack
-    /// defense keeps its own redirect rule (CanRedirectDefense) and is neither a source nor a target here.
+    /// defense keeps its own redirect rule (CanRedirectDefense) and is neither a source nor a target here. A keep that holds
+    /// a relic right now never sends help (owner, 2026-12-01, 89A: RealmEventPolicy.DefenseSendsHelp), read live on every
+    /// call so it follows relics as they move; any keep, one holding a relic included, can still receive help.
     /// </summary>
     private static ActiveEvent OtherDefenseTarget(ActiveEvent defense, eRealm realm, int memberCount) =>
-        !SiegeScheduling || defense.DefenseReaction || defense.DefenderRealm != realm ? null : Events.Values
+        !SiegeScheduling || defense.DefenseReaction || defense.DefenderRealm != realm ||
+        !RealmEventPolicy.DefenseSendsHelp(MountedRelicsAt(defense.Target)) ? null : Events.Values
             .Where(active => active != defense && active.DefenderRealm == realm && !active.DefenseReaction && active.BattleStarted)
             .OrderBy(active => active.Defenders.Values.Sum())
             .FirstOrDefault(active => RealmEventPolicy.DefenderBreaksOffToDefend(active.Defenders.Values.Sum(), DefenderCapFor(active),
@@ -1718,8 +1721,7 @@ public static partial class AutonomousRvrEventLayer
     /// <summary>
     /// True while the last live-clock pass is under <see cref="ExpireIntervalMilliseconds"/> old. Before the first pass
     /// (<c>long.MinValue</c>) <c>now - last</c> overflowed to a negative number, so every live call returned early and
-    /// muster deadlines, the march after them, repels and the four-hour cap never ran on the live clock (found by
-    /// stefanrows/OfflineDAoC 0.345.0).
+    /// muster deadlines, the march after them, repels and the four-hour cap never ran on the live clock.
     /// </summary>
     public static bool ExpireThrottled(long nowTick, long lastTick) =>
         lastTick != long.MinValue && nowTick >= lastTick && nowTick - lastTick < ExpireIntervalMilliseconds;
@@ -2036,6 +2038,24 @@ public static partial class AutonomousRvrEventLayer
     private static bool OnCooldown(string targetId, long nowTick) => Cooldowns.TryGetValue(targetId, out long until) && until > nowTick;
 
     /// <summary>Whether the relic keep holds a relic that belongs to this realm (a retake target).</summary>
+    /// <summary>
+    /// The relics mounted at <paramref name="keep"/> right now, of any realm (HoldsRelicOf without its realm filter): in the
+    /// keep's region and within AutonomousRelicShrine.PadKeepRadius of it. #854, 89A. A field so a test can fix it.
+    /// </summary>
+    private static Func<LiveObjective, int> MountedRelicsAt = CountMountedRelicsAt;
+
+    private static int CountMountedRelicsAt(LiveObjective keep)
+    {
+        if (keep == null) return 0;
+        int count = 0;
+        foreach (GameRelic relic in RelicMgr.GetRelics() ?? [])
+            if (relic != null && relic.IsMounted && relic.CurrentRegionID == keep.RegionId &&
+                Math.Abs(relic.X - keep.X) <= AutonomousRelicShrine.PadKeepRadius &&
+                Math.Abs(relic.Y - keep.Y) <= AutonomousRelicShrine.PadKeepRadius)
+                count++;
+        return count;
+    }
+
     private static bool HoldsRelicOf(LiveObjective relicKeep, eRealm realm)
     {
         foreach (GameRelic relic in RelicMgr.GetRelics())

@@ -5,7 +5,7 @@ using System.Globalization;
 namespace DOL.GS.Quests
 {
     /// <summary>
-    /// The forms of a data quest's QuestDependency entries ('|'-separated; every entry must be met). From lometur/HearthDAoC.
+    /// The forms of a data quest's QuestDependency entries ('|'-separated; every entry must be met).
     /// <list type="bullet">
     /// <item><c>Name</c>: a finished quest has that name (a finished scripted quest of that name counts too).</item>
     /// <item><c>#20188</c>: the data quest with that ID is finished.</item>

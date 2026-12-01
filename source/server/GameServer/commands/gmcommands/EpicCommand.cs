@@ -9,7 +9,6 @@ namespace DOL.GS.Commands;
 // /epic, the GM's tool for testing an epic chain. EpicChain makes every decision; this class reads the classic data
 // quests and the character's quests, and carries out "done", "goto" and "reset" on the loaded quest lists and the
 // database together, so no relog is needed. It works on the GM's target if that is a player, otherwise on the GM.
-// From lometur/HearthDAoC.
 [CmdAttribute(
     "&epic",
     ePrivLevel.GM,

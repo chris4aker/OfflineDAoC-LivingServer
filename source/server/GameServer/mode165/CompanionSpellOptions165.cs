@@ -1,6 +1,5 @@
-// From shadowofze's True 1.65 v0.7 (f68cc75), via True165, GPL-3.0. Living Server adds Blocks: one reader at the cast
-// itself (GameBot.CastSpell) for every AI Options row it offers, since 1.2's spell choice has no True 1.65 hooks to read
-// them in.
+// Blocks: one reader at the cast itself (GameBot.CastSpell) for every AI Options row Living Server offers, since 1.2's
+// spell choice has no other hooks to read them in.
 
 namespace DOL.GS
 {

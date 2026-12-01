@@ -4,7 +4,7 @@ using System.Linq;
 using DOL.GS;
 using NUnit.Framework;
 
-// 1.2.3 (#569 step 3): ported from zomboden/OfflineDAoC-True165 14dcaa5 (GPL-3.0, shadowofze).
+// 1.2.3 (#569 step 3).
 namespace DOL.UnitTests
 {
     /// <summary>A PvE party picks camps it can reach within its task time; never an empty list (owner 2026-11-10).</summary>

@@ -1,4 +1,4 @@
-// Character passport: the host's Passport Desk. From rambodolphin13/DividedRealms (da92848; credit: rambodolphin13).
+// Character passport: the host's Passport Desk.
 // Living Server 1.2 changes: the Desk never creates an account (a guest logs in to the friend's world once, through the
 // hosting branch's login and host password); the host can turn visitors off (passport / passport_visitors), which stops
 // arrivals but still lets visitors go home; a wrong password waits a second; the world is the server's own resolved

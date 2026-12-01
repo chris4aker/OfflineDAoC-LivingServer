@@ -96,7 +96,7 @@ public static class AutonomousFrontierTransport
     /// <summary>
     /// A full backpack at the medallion merchant keeps the bot there only while a sale actually made room.
     /// With nothing sellable it used to hold "Making room for frontier medallion" every turn until the
-    /// fifteen-minute watchdog sent it to its capital (from rambodolphin13/OfflineDAoC 092701e).
+    /// fifteen-minute watchdog sent it to its capital.
     /// </summary>
     public static bool KeepWaitingForMedallionRoom(bool backpackFull, bool soldTrash) => backpackFull && soldTrash;
 

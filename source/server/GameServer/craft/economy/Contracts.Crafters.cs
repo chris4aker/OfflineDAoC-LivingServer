@@ -53,9 +53,8 @@ namespace DOL.GS.CraftingEconomy
 
     /// <summary>
     /// The storage format of a gamebot's crafting skills in <c>offline_world_bots.SerializedCraftingSkills</c>:
-    /// "skill|value;skill|value", the primary craft first. From rambodolphin13's DividedRealms
-    /// (AutonomousBotCrafting.ParseSkills/SerializeSkills/Join/Gain, 93c25b69), GPL-3.0, unchanged but for the cap
-    /// parameter, so the ported bot crafting (WP4) and the economy read one format. Pure. Nothing writes the column
+    /// "skill|value;skill|value", the primary craft first (AutonomousBotCrafting.ParseSkills/SerializeSkills/Join/Gain
+    /// use the same format, with a cap parameter here), so the bot crafting (WP4) and the economy read one format. Pure. Nothing writes the column
     /// until WP4; while it is empty the economy's dead "trained crafter" branches stay dead.
     /// </summary>
     public static class BotCraftingSkills
@@ -94,7 +93,7 @@ namespace DOL.GS.CraftingEconomy
         }
 
         /// <summary>
-        /// <paramref name="points"/> more in a skill (1 in DR; WP4's pace may give more); a secondary (not
+        /// <paramref name="points"/> more in a skill (1 by default; WP4's pace may give more); a secondary (not
         /// <paramref name="primaryWork"/>) stops at <paramref name="secondaryCap"/>. An unknown skill changes nothing.
         /// </summary>
         public static string Gain(string saved, eCraftingSkill skill, bool primaryWork, int points = 1,

@@ -6,7 +6,7 @@ using System.Threading;
 namespace DOL.GS
 {
     /// <summary>
-    /// From Offline DAoC True 1.65 (shadowofze; its veteran review M6, 2026-11-11): knowing when to leave. Before this a bad pull always became a wipe: the only
+    /// Veteran review M6 (2026-11-11): knowing when to leave. Before this a bad pull always became a wipe: the only
     /// retreat came after deaths (AutonomousGroupDangerRetreat), and then came releases, bind walks, regroup walks and
     /// corpse walks. Period players called "RUN" early instead (Freddyshouse: "if a fight goes bad, let fighters die,
     /// retreat, and come back to rez rather than wipe"); the healer survives, the speed song goes up, the group runs back
@@ -21,7 +21,7 @@ namespace DOL.GS
     public static class BotGroupRetreat
     {
         [DOL.GS.ServerProperties.ServerProperty("bots", "bot_veteran_retreat",
-            "Knowing when to leave (from True 1.65): a gamebot party calls RUN before a wipe, a solo gamebot bails out of a fight it is losing badly, a solo caster steps back from a rooted monster, and a hired healer whose player died in a lost fight runs and comes back to raise. Off: bots fight on as before.", true)]
+            "Knowing when to leave: a gamebot party calls RUN before a wipe, a solo gamebot bails out of a fight it is losing badly, a solo caster steps back from a rooted monster, and a hired healer whose player died in a lost fight runs and comes back to raise. Off: bots fight on as before.", true)]
         public static bool Enabled = true;
 
         public const long CheckMilliseconds = 2_000;

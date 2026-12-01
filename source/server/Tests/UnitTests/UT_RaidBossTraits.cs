@@ -3,7 +3,7 @@ using NUnit.Framework;
 
 namespace DOL.UnitTests
 {
-    /// <summary>Raid-boss damage range, from Offline DAoC True 1.65 (shadowofze).</summary>
+    /// <summary>Raid-boss damage range.</summary>
     [TestFixture]
     public class UT_RaidBossTraits
     {

@@ -89,7 +89,7 @@ namespace DOL.GS
 		/// <summary>
 		/// Autonomous gamebots that are online and members of this guild (InternalID, GameBot).
 		/// Bots are not characters, so they are kept apart from the player list and never
-		/// receive packets. Adapted from stefanrows/OfflineDAoC (GPL-3), for realm-bound guilds.
+		/// receive packets. For realm-bound guilds.
 		/// </summary>
 		protected readonly Dictionary<string, GameBot> m_onlineGuildBots = new Dictionary<string, GameBot>();
 

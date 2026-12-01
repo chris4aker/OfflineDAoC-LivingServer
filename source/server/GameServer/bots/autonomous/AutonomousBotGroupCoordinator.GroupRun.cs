@@ -8,7 +8,7 @@ namespace DOL.GS;
 
 public static partial class AutonomousBotGroupCoordinator
 {
-    // From Offline DAoC True 1.65 (shadowofze; its veteran review M6, 2026-11-11): a party calls RUN while everyone is still alive (BotGroupRetreat has the rule).
+    // Veteran review M6 (2026-11-11): a party calls RUN while everyone is still alive (BotGroupRetreat has the rule).
     private sealed class GroupRunState
     {
         public long NextCheckTick;

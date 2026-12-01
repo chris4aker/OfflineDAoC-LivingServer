@@ -25,7 +25,7 @@ public static class RealmExchangeSaleLedger
     private static readonly ConditionalWeakTable<IObjectDatabase, State> States = new();
 
     /// <param name="TaxCopper">What the Exchange tax kept from the seller (Crafting 2.0; 0 while there is no tax).</param>
-    /// <param name="Crafted">The item was crafted, by a player or a gamebot (DividedRealms ceac061a), so crafted sales can
+    /// <param name="Crafted">The item was crafted, by a player or a gamebot, so crafted sales can
     /// be counted. Neither is a stored column yet: the ledger's subscribers (EconomySeams.SaleCommitted) read them.</param>
     public sealed record Sale(int Realm, string ItemName, int Quantity, long PriceCopper,
         string SellerId, string SellerName, string BuyerId, string BuyerName, DateTime SoldUtc,

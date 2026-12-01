@@ -6,7 +6,7 @@ using System.Runtime.CompilerServices;
 namespace DOL.GS;
 
 /// <summary>
-/// 1.2.3 (#569 step 2). Port of zomboden/OfflineDAoC-True165 fb7487a (GPL-3.0, shadowofze): a party that keeps losing
+/// 1.2.3 (#569 step 2): a party that keeps losing
 /// members to monsters far above them near one spot ends its task there instead of regrouping beside the killers again
 /// (AutonomousGroupDangerRetreat has the rule and the evidence). Autonomous gamebot PvE parties only: realm expeditions,
 /// parties hosting a real player, parties formed from a player's group and temporary helpers are never retreated.

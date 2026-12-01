@@ -8,8 +8,8 @@ namespace DOL.GS.CraftingEconomy
     /// The CRAFT_* and ECON_* log tags of Crafting 2.0 and their one line format, matching the AUTONOMOUS_* lines:
     /// <c>TAG key=value key="text" ...</c>, invariant culture, copper as whole numbers, one line per outcome. Anything
     /// frequent is summed hourly; per-craft lines are gated by <see cref="EconomyDiagnostics"/>. WP0 writes no line.
-    /// Ported lines keep their fork's tag as an alias where a tool already reads it (DividedRealms'
-    /// AUTONOMOUS_CRAFT_CATALOG and AUTONOMOUS_EXCHANGE_SOLD, True165's BOT_MONEY_LEDGER_165).
+    /// Older line tags are kept as aliases where a tool already reads them
+    /// (AUTONOMOUS_CRAFT_CATALOG, AUTONOMOUS_EXCHANGE_SOLD and BOT_MONEY_LEDGER_165).
     /// </summary>
     public static class EconomyLog
     {

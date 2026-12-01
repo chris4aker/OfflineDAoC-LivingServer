@@ -7,9 +7,6 @@ One of you **hosts**. Your server runs as usual and friends join your world. The
 game client, against your server. The host sends an **invite code** and a **password**. Friends paste the code in. No
 outside service is involved: the code simply holds the host's addresses.
 
-Hand port from rambodolphin13's [DividedRealms](https://github.com/rambodolphin13/DividedRealms) fork, with thanks. Join
-Friend first came from [stefanrows/OfflineDAoC](https://github.com/stefanrows/OfflineDAoC).
-
 ## What to know first
 
 - **You all need the same game and the same Living Server version.** A code made for another game is refused.

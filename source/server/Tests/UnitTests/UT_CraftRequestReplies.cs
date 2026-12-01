@@ -13,7 +13,7 @@ namespace DOL.UnitTests
     /// <summary>A craft request always gets an answer (player report 2026-11-08: level 40 endurance regen potions
     /// "did nothing, like the hotkey was dead"). The 1.130 client builds its recipe window from its own tdl.crf,
     /// so it offers recipe ids the world may lack or that belong to another realm.
-    /// From rambodolphin13's DividedRealms (abe7b327), GPL-3.0, for Crafting 2.0 WP1 (M0's FindBy already returns null).</summary>
+    /// Crafting 2.0 WP1 (M0's FindBy already returns null).</summary>
     [TestFixture, NonParallelizable]
     public class UT_CraftRequestReplies
     {

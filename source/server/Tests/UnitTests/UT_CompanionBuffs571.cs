@@ -13,7 +13,7 @@ using static DOL.GS.BotBuffTargetPolicy;
 namespace DOL.UnitTests
 {
     /// <summary>
-    /// #571 step 4 (True165 1ed3b24, "veteran buffing"): the buff decisions of a companion or a bot in a real player's group.
+    /// #571 step 4 ("veteran buffing"): the buff decisions of a companion or a bot in a real player's group.
     /// Weapon buffs go to weapon users, the base constitution and dexterity come before base strength and AF, and the
     /// group is buffed by job or by the hired companion's "Buff priority" AI option. Autonomous gamebots outside a player's
     /// group keep the #491 rules (UT_BotBuffTargets491).
@@ -122,7 +122,7 @@ namespace DOL.UnitTests
         {
             var row = CompanionOptions165.Option(CompanionOptions165.KindBuffPriority);
             Assert.That(row, Is.Not.Null);
-            Assert.That(row.Value.Key, Is.EqualTo("buffpriority"), "True165's stored key");
+            Assert.That(row.Value.Key, Is.EqualTo("buffpriority"), "the stored key");
             Assert.That(row.Value.Choices, Has.Length.EqualTo(3));
             Assert.That(row.Value.Choices[0], Does.StartWith("Automatic"));
             Assert.That(CompanionOptions165.StoredValue(CompanionOptions165.KindBuffPriority, 2), Is.EqualTo(BuffPrioritySpellUsers));

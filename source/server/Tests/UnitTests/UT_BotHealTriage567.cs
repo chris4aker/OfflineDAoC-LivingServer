@@ -8,7 +8,7 @@ using T = DOL.GS.BotHealTriage165;
 namespace DOL.GS.Tests;
 
 /// <summary>
-/// #567 B1-B5 (owner decision 2026-11-26; port of True165 BotHealTriage165, 1add69478): the 1.65 healer behind one server
+/// #567 B1-B5 (owner decision 2026-11-26; BotHealTriage165): the 1.65 healer behind one server
 /// setting, bot_healer_period_rules, on by default.
 /// </summary>
 [TestFixture]

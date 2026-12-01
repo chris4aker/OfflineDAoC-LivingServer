@@ -6,7 +6,7 @@ namespace DOL.GS.PacketHandler
     /// <summary>
     /// The address a client is told to use for a region's game (UDP) connection.
     ///
-    /// Hand port from rambodolphin13/DividedRealms 6f22a7a ("Add internet mode to Host for Friends"), Living Server 1.2.
+    /// Internet mode for Host for Friends, Living Server 1.2.
     /// Upstream sent every client one region address (or the address it connected on, for a few private prefixes only),
     /// so a friend on Tailscale (100.64/10) or 172.16/12 was told an address it could not use. The address checks moved to
     /// DOL.Network.NetworkTrust, and the choice is a pure function (<see cref="Choose"/>) so it is tested without a socket.

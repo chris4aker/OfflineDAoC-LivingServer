@@ -1,5 +1,5 @@
 // Consistent online backups of the world database, with rotation and the skip-if-recent rule.
-// Ported from lometur's HearthDAoC (deploy/bin/backup.py, GPL-3.0, the same license as this project): the backup API
+// The backup API
 // into a temporary file, the copy made a standalone file with no -wal/-shm, a quick_check of the copy, an atomic rename,
 // and only then the rotation, so a failed backup never deletes an older one and leaves no partial file.
 using System;

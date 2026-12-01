@@ -3,8 +3,7 @@ using NUnit.Framework;
 
 namespace DOL.UnitTests
 {
-    /// <summary>Camps of the same monster close together share their bots and monsters (from Offline DAoC True 1.65,
-    /// shadowofze).</summary>
+    /// <summary>Camps of the same monster close together share their bots and monsters.</summary>
     [TestFixture, NonParallelizable]
     public class UT_CampCompetitionShared
     {

@@ -84,7 +84,7 @@ namespace DOL.GS
             ReadOnlySpan<Vector3> corridor = route[..count];
 
             // A solo bot bends around monsters far above it, remembered death spots and its own repeat-death spots
-            // before the one-monster rules below (stefanrows' route bends; AutonomousPveDangerBypass). Level 50s too
+            // before the one-monster rules below (route bends; AutonomousPveDangerBypass). Level 50s too
             // since 2026-10-20: no level-50 bot ever bent a route, and two died 72 and 61 times to one glimmer pack.
             if (!grouped && !detouring && TryDangerBypass(bot, nav, zone, corridor))
                 return false;

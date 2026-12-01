@@ -6,7 +6,7 @@ using DOL.GS.ServerProperties;
 namespace DOL.GS
 {
     /// <summary>
-    /// From Offline DAoC True 1.65 (shadowofze; its veteran review M11, 2026-11-11): what a 2003 player knew about a hunting spot before walking there, worked out by
+    /// Veteran review M11 (2026-11-11): what a 2003 player knew about a hunting spot before walking there, worked out by
     /// the background camp builder once per catalog generation (no work on the game thread, nothing per bot turn):
     /// how tightly the monsters stand (pack factor), how many cast spells, what kind of creature they are and how wide
     /// the spot is. A camp choice reads it with a few multiplies:

@@ -61,7 +61,7 @@ public sealed record SocialExpansionSettings
     public bool LivingHolidays { get; init; } = true;
     /// <summary>Which Thanksgiving the holiday chatter marks: "us" (the default), "canada" or "off" (owner 2026-11-18).</summary>
     public string Thanksgiving { get; init; } = "us";
-    /// <summary>Players may hire companions with /hire (hired_companions, from True 1.65). On by default.</summary>
+    /// <summary>Players may hire companions with /hire (hired_companions). On by default.</summary>
     public bool HiredCompanions { get; init; } = true;
     public bool LivingLeeroy { get; init; } = true;
     /// <summary>The lore's screen-centre atmosphere lines (Living Server 1.2, docs/LORE.md). On by default.</summary>

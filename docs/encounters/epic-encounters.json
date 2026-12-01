@@ -47,7 +47,7 @@
   "source/server/GameServer/scripts/namedmobs/DarknessFalls/HighLordBaln.cs": "b13ba341e71eaa6aabd5c6370b26b9c18582686ee007ce661a28eda0a5617e22",
   "source/server/GameServer/scripts/namedmobs/DarknessFalls/HighLordOro.cs": "f96bc108d2e858edd2ffb64ffd984369aae2e6ab6b6f27cf7d25b6977097e26f",
   "source/server/GameServer/scripts/namedmobs/DarknessFalls/HighLordSaeor.cs": "cd2cfb4f2cdd265bf3061f3a33af97ef034bae88712e1f0ed3a40396e2878691",
-  "source/server/GameServer/scripts/namedmobs/DarknessFalls/Legion.cs": "3deee449c9cebeb1594bfcec9c0773ebae4e3e240b21aec9905b186f5026aaf4",
+  "source/server/GameServer/scripts/namedmobs/DarknessFalls/Legion.cs": "c3b3557103336cb37f30cbb9a336cde3eb7520638eccc5a845198da26eaaee63",
   "source/server/GameServer/scripts/namedmobs/DarknessFalls/PrinceAbdin.cs": "fa9b3318a8cfa33957552bfde7a2659f6438cb4a3c53f4dbbf7b829f6d42db09",
   "source/server/GameServer/scripts/namedmobs/DarknessFalls/PrinceAsmoien.cs": "53d2bd1b0496e80129543cca4e017ac6e5504d5410e629011ce357e6e573cadc",
   "source/server/GameServer/scripts/namedmobs/DarknessFalls/PrinceBaalorien.cs": "ec7005401968848e5295ecddf0d94ed26c02da0068e3de07559036cb3d65c0f4",
@@ -848,7 +848,7 @@
    "finals": [
     "OFGreenKnight"
    ],
-   "line": 3249
+   "line": 3248
   },
   {
    "id": "openworld-albion-coliath",
@@ -860,7 +860,7 @@
    "finals": [
     "Colialt"
    ],
-   "line": 3251
+   "line": 3250
   },
   {
    "id": "openworld-albion-emthoro",
@@ -872,7 +872,7 @@
    "finals": [
     "SpiritOfLordEmthoro"
    ],
-   "line": 3253
+   "line": 3252
   },
   {
    "id": "openworld-midgard-glaciergiant",
@@ -884,7 +884,7 @@
    "finals": [
     "GlacierGiant"
    ],
-   "line": 3256
+   "line": 3255
   },
   {
    "id": "openworld-midgard-wreth-jotun",
@@ -896,7 +896,7 @@
    "finals": [
     "WrethOfWinterJotun"
    ],
-   "line": 3258
+   "line": 3257
   },
   {
    "id": "openworld-midgard-wreth-arachite",
@@ -908,7 +908,7 @@
    "finals": [
     "WrethOfWinterArachite"
    ],
-   "line": 3260
+   "line": 3259
   },
   {
    "id": "openworld-midgard-wreth-spider",
@@ -920,7 +920,7 @@
    "finals": [
     "WrethOfWinterSpider"
    ],
-   "line": 3262
+   "line": 3261
   },
   {
    "id": "openworld-midgard-wreth-crab",
@@ -932,7 +932,7 @@
    "finals": [
     "WrethOfWinterCrab"
    ],
-   "line": 3264
+   "line": 3263
   },
   {
    "id": "openworld-midgard-wreth-scorpion",
@@ -944,7 +944,7 @@
    "finals": [
     "WrethOfWinterScorp"
    ],
-   "line": 3266
+   "line": 3265
   },
   {
    "id": "openworld-midgard-revenant",
@@ -956,7 +956,7 @@
    "finals": [
     "RaumarikRevenant"
    ],
-   "line": 3268
+   "line": 3267
   },
   {
    "id": "openworld-midgard-mortufoghus",
@@ -968,7 +968,7 @@
    "finals": [
     "Mortufoghus"
    ],
-   "line": 3270
+   "line": 3269
   },
   {
    "id": "openworld-hibernia-evern",
@@ -980,7 +980,7 @@
    "finals": [
     "Evern"
    ],
-   "line": 3273
+   "line": 3272
   },
   {
    "id": "openworld-hibernia-juggernaut",
@@ -992,7 +992,7 @@
    "finals": [
     "EpicJuggernaut"
    ],
-   "line": 3275
+   "line": 3274
   },
   {
    "id": "openworld-hibernia-curengkur",
@@ -1004,7 +1004,7 @@
    "finals": [
     "Curengkur"
    ],
-   "line": 3277
+   "line": 3276
   },
   {
    "id": "openworld-hibernia-marfoirwort",
@@ -1016,7 +1016,7 @@
    "finals": [
     "Marfoirwort"
    ],
-   "line": 3279
+   "line": 3278
   },
   {
    "id": "openworld-hibernia-mollunero",
@@ -1028,7 +1028,7 @@
    "finals": [
     "Mollunero"
    ],
-   "line": 3281
+   "line": 3280
   }
  ],
  "neutralObjectives": {
@@ -7514,7 +7514,7 @@
     },
     {
      "kind": "aggro_wipe",
-     "summary": "Lands with an empty aggro list: when it touches down at its spawn at the end of its daytime flight it clears the raiders its flight glare put on it; anyone within its aggro range is picked up again (1.2, True 1.65 port: before, a raider glared just before touchdown stayed on the list, so it never healed on a reset and never flew again).",
+     "summary": "Lands with an empty aggro list: when it touches down at its spawn at the end of its daytime flight it clears the raiders its flight glare put on it; anyone within its aggro range is picked up again (1.2 fix: before, a raider glared just before touchdown stayed on the list, so it never healed on a reset and never flew again).",
      "file": "source/server/GameServer/scripts/namedmobs/Dragons/HibCuuldurach.cs",
      "line": 465,
      "lineEnd": 465,
@@ -7655,7 +7655,7 @@
     }
    ],
    "raidAi": "dragon fight",
-   "notes": "Dragons have their own raid fight (RealmRaidDragonFight). Glare and the roaming glare pick from the whole raid, bots included (EncounterTargets, 1.2); before 1.2 they picked real players only. 1.2: the wing-gust throw is back (OpenDAoC-Core 3513bad, DragonEncounterThrow) and on for this dragon (AllowDragonThrow and AllowBotDisplacement per encounter): bots are thrown too and recover (EncounterDisplacementRecovery). The messenger waves are back behind AllowDragonMessengers, on for this dragon since 1.2 wave 2: the raid's casters and archers kill the runners. Other adds come from DragonEncounterAdds: at most six in a fight, one every 20 s at most, at 85/70/55/40/25/10% health. 1.2 (True 1.65 port): its full-health reset waits until it has been 8 s out of combat (EpicEncounterMechanics.FightIsOver), like every scripted boss; before, a moment with an empty aggro list in a big fight (a tether leash, the 6 s breath cast) healed it to full. 1.2 upstream port (tests only): SpawnHeading always returns the lair heading (OpenDAoC-Core b3b9a24f7's accessor fix), so the landing turn and a reset face the lair even when nothing set the heading. The rest of that commit (the flight ending at the spawn point, keeping FLYING until touchdown) was already done here by DragonFlightLanding; its FSM RETURN_TO_SPAWN call needs upstream's engine change and was not taken. 1.2 upstream port (tests only): its scripts' death overrides run in ProcessDeath instead of Die (OpenDAoC-Core 0b581e3fb), so a death's counters, flags and spawns happen once per death even when Die is called twice; no mechanic changed.",
+   "notes": "Dragons have their own raid fight (RealmRaidDragonFight). Glare and the roaming glare pick from the whole raid, bots included (EncounterTargets, 1.2); before 1.2 they picked real players only. 1.2: the wing-gust throw is back (OpenDAoC-Core 3513bad, DragonEncounterThrow) and on for this dragon (AllowDragonThrow and AllowBotDisplacement per encounter): bots are thrown too and recover (EncounterDisplacementRecovery). The messenger waves are back behind AllowDragonMessengers, on for this dragon since 1.2 wave 2: the raid's casters and archers kill the runners. Other adds come from DragonEncounterAdds: at most six in a fight, one every 20 s at most, at 85/70/55/40/25/10% health. 1.2 fix: its full-health reset waits until it has been 8 s out of combat (EpicEncounterMechanics.FightIsOver), like every scripted boss; before, a moment with an empty aggro list in a big fight (a tether leash, the 6 s breath cast) healed it to full. 1.2 upstream port (tests only): SpawnHeading always returns the lair heading (OpenDAoC-Core b3b9a24f7's accessor fix), so the landing turn and a reset face the lair even when nothing set the heading. The rest of that commit (the flight ending at the spawn point, keeping FLYING until touchdown) was already done here by DragonFlightLanding; its FSM RETURN_TO_SPAWN call needs upstream's engine change and was not taken. 1.2 upstream port (tests only): its scripts' death overrides run in ProcessDeath instead of Die (OpenDAoC-Core 0b581e3fb), so a death's counters, flags and spawns happen once per death even when Die is called twice; no mechanic changed.",
    "aiTactics": {
     "rangedAdds": [
      "CuuldurachMessenger"
@@ -8014,7 +8014,7 @@
     }
    ],
    "raidAi": "generic dungeon route + tactics (EpicEncounterTactics)",
-   "notes": "When he is first hit out of combat, every idle monster of his own kind within 3,000 (same realm, alive, not a pet, a gamebot or a peaceful NPC: EpicEncounterMechanics.IsOwnKind) attacks the raider who hit him. 1.2 (True 1.65 port): before, every idle NPC was told to, so a raid's own gamebots and pets turned on that raider.",
+   "notes": "When he is first hit out of combat, every idle monster of his own kind within 3,000 (same realm, alive, not a pet, a gamebot or a peaceful NPC: EpicEncounterMechanics.IsOwnKind) attacks the raider who hit him. 1.2 fix: before, every idle NPC was told to, so a raid's own gamebots and pets turned on that raider.",
    "aiTactics": {
     "rangedAdds": [
      "BalnMinion"
@@ -8352,7 +8352,7 @@
      "method": "TakeDamage",
      "subtype": "attacker_position",
      "condition": "if (!source.IsWithinRadius(this, distance))",
-     "tactic": "Everyone fights within 1,400 of him (casters too). Ranged gamebots cap their stand-off at 1,300 against him (he declares the 1,400 as RaidMaxDamageRange, IRaidBossTraits, 1.2 True 1.65 port), the raid AI steps a raider farther out in to 1,100, and since the 1.2 Legion plan casters, archers and healers stand 1,200 from him on the raid's side.",
+     "tactic": "Everyone fights within 1,400 of him (casters too). Ranged gamebots cap their stand-off at 1,300 against him (he declares the 1,400 as RaidMaxDamageRange, IRaidBossTraits, 1.2), the raid AI steps a raider farther out in to 1,100, and since the 1.2 Legion plan casters, archers and healers stand 1,200 from him on the raid's side.",
      "difficulty": "needs new raid AI",
      "verified": true,
      "key": "immune_while@240"
@@ -11640,7 +11640,7 @@
     }
    ],
    "raidAi": "generic dungeon route + tactics (EpicEncounterTactics)",
-   "notes": "Eight bodies, the cluster and the seven copies it spawns (GSCAdds), share one 100,000-health pool (damage to any body sets the others' health) and die together: killing any body kills the cluster with the same killer and removes the copies. 1.2 (True 1.65 port): the cluster alone pays out, for the attackers of every body; before, a copy that had been hit paid out too and the cluster died by its own hand. 1.2 upstream port (tests only): its scripts' death overrides run in ProcessDeath instead of Die (OpenDAoC-Core 0b581e3fb), so a death's counters, flags and spawns happen once per death even when Die is called twice; no mechanic changed.",
+   "notes": "Eight bodies, the cluster and the seven copies it spawns (GSCAdds), share one 100,000-health pool (damage to any body sets the others' health) and die together: killing any body kills the cluster with the same killer and removes the copies. 1.2 fix: the cluster alone pays out, for the attackers of every body; before, a copy that had been hit paid out too and the cluster died by its own hand. 1.2 upstream port (tests only): its scripts' death overrides run in ProcessDeath instead of Die (OpenDAoC-Core 0b581e3fb), so a death's counters, flags and spawns happen once per death even when Die is called twice; no mechanic changed.",
    "aiTactics": {
     "rangedAdds": [
      "GSCAdds"
@@ -12826,7 +12826,7 @@
     }
    ],
    "raidAi": "generic dungeon route + tactics (EpicEncounterTactics)",
-   "notes": "Level 87, 250,000 health, the final boss. Asleep until all four primals are dead. Spawns a copy of himself (Olcasgean2, a second body sharing his 250,000 health) when he wakes. The split-position puzzle (raiders must stand at two points or he spams his DD) and his throws are on since 1.2 wave 2. 1.2 wave 2: the safe spots, the throw (fixed as OpenDAoC-Core 3513bad: the fork's copy never started and could pick index -1) and the antipass are on for bots. 1.2 (True 1.65 port): killing either body ends both, and he alone pays out, for both bodies' attackers; before, Olcasgean2's death made him die by his own hand and both bodies could drop loot. 1.2 upstream port (tests only): both bodies' and the primals' deaths run in ProcessDeath instead of Die (OpenDAoC-Core 0b581e3fb's intent), so a primal counts once per death; the vortexes and antipass were already removed at his death here. Upstream's rewrite of the encounter (shared health pool, loop-path Air primal, per-instance state) was not taken: it conflicts with this fork's bot hooks.",
+   "notes": "Level 87, 250,000 health, the final boss. Asleep until all four primals are dead. Spawns a copy of himself (Olcasgean2, a second body sharing his 250,000 health) when he wakes. The split-position puzzle (raiders must stand at two points or he spams his DD) and his throws are on since 1.2 wave 2. 1.2 wave 2: the safe spots, the throw (fixed as OpenDAoC-Core 3513bad: the fork's copy never started and could pick index -1) and the antipass are on for bots. 1.2 fix: killing either body ends both, and he alone pays out, for both bodies' attackers; before, Olcasgean2's death made him die by his own hand and both bodies could drop loot. 1.2 upstream port (tests only): both bodies' and the primals' deaths run in ProcessDeath instead of Die (OpenDAoC-Core 0b581e3fb's intent), so a primal counts once per death; the vortexes and antipass were already removed at his death here. Upstream's rewrite of the encounter (shared health pool, loop-path Air primal, per-instance state) was not taken: it conflicts with this fork's bot hooks.",
    "aiTactics": {
     "since": "1.2",
     "summary": "Safe spots (AllowPositionPuzzle, on since 1.2): unless a raider stands within 200 of 40,170,62,600 (his copy) and one within 200 of 39,237,62,644 (him) he casts his Root DD without pause; the raid's two lowest-numbered parties hold one spot each the whole fight and fight the body that stands there (they share health), everyone else fights where it likes. Below half he throws one raider every 12-20 s who was not thrown before (bots too since 1.2): it walks back (EncounterDisplacementRecovery). The Waterfall Antipass pushes anyone who tries to leave back into the room until he dies. The party calls an empty spot in /group."
@@ -12941,7 +12941,7 @@
     }
    ],
    "raidAi": "generic dungeon route + tactics (EpicEncounterTactics)",
-   "notes": "Olcasgean's second body: it shares his 250,000-health pool. Killed, it kills Olcasgean with the same killer and passes him its attackers, so Olcasgean pays out for both and this body pays nothing (1.2, True 1.65 port). 1.2 upstream port (tests only): its death runs in ProcessDeath instead of Die (OpenDAoC-Core 0b581e3fb's intent); the main body still dies with the real killer and pays for both.",
+   "notes": "Olcasgean's second body: it shares his 250,000-health pool. Killed, it kills Olcasgean with the same killer and passes him its attackers, so Olcasgean pays out for both and this body pays nothing (1.2 fix). 1.2 upstream port (tests only): its death runs in ProcessDeath instead of Die (OpenDAoC-Core 0b581e3fb's intent); the main body still dies with the real killer and pays for both.",
    "aiTactics": {
     "summary": "The copy shares his 250,000 and answers each attacker with Olcasgean's Root (450, at most once a second per body): only the party holding the copy's safe spot fights it, everyone else fights Olcasgean, so one body roots the raid instead of two. (EpicEncounterTactics.Galladoria, Living Server 1.2; tests only)",
     "since": "1.2"
@@ -14866,7 +14866,7 @@
     },
     {
      "kind": "aggro_wipe",
-     "summary": "Lands with an empty aggro list: when it touches down at its spawn at the end of its daytime flight it clears the raiders its flight glare put on it; anyone within its aggro range is picked up again (1.2, True 1.65 port: before, a raider glared just before touchdown stayed on the list, so it never healed on a reset and never flew again).",
+     "summary": "Lands with an empty aggro list: when it touches down at its spawn at the end of its daytime flight it clears the raiders its flight glare put on it; anyone within its aggro range is picked up again (1.2 fix: before, a raider glared just before touchdown stayed on the list, so it never healed on a reset and never flew again).",
      "file": "source/server/GameServer/scripts/namedmobs/Dragons/MidGjalpinulva.cs",
      "line": 462,
      "lineEnd": 462,
@@ -15007,7 +15007,7 @@
     }
    ],
    "raidAi": "dragon fight",
-   "notes": "Dragons have their own raid fight (RealmRaidDragonFight). Glare and the roaming glare pick from the whole raid, bots included (EncounterTargets, 1.2); before 1.2 they picked real players only. 1.2: the wing-gust throw is back (OpenDAoC-Core 3513bad, DragonEncounterThrow) and on for this dragon (AllowDragonThrow and AllowBotDisplacement per encounter): bots are thrown too and recover (EncounterDisplacementRecovery). The messenger waves are back behind AllowDragonMessengers, on for this dragon since 1.2 wave 2: the raid's casters and archers kill the runners. Other adds come from DragonEncounterAdds: at most six in a fight, one every 20 s at most, at 85/70/55/40/25/10% health. 1.2 (True 1.65 port): its full-health reset waits until it has been 8 s out of combat (EpicEncounterMechanics.FightIsOver), like every scripted boss; before, a moment with an empty aggro list in a big fight (a tether leash, the 6 s breath cast) healed it to full. 1.2 upstream port (tests only): SpawnHeading always returns the lair heading (OpenDAoC-Core b3b9a24f7's accessor fix), so the landing turn and a reset face the lair even when nothing set the heading. The rest of that commit (the flight ending at the spawn point, keeping FLYING until touchdown) was already done here by DragonFlightLanding; its FSM RETURN_TO_SPAWN call needs upstream's engine change and was not taken. 1.2 upstream port (tests only): its scripts' death overrides run in ProcessDeath instead of Die (OpenDAoC-Core 0b581e3fb), so a death's counters, flags and spawns happen once per death even when Die is called twice; no mechanic changed.",
+   "notes": "Dragons have their own raid fight (RealmRaidDragonFight). Glare and the roaming glare pick from the whole raid, bots included (EncounterTargets, 1.2); before 1.2 they picked real players only. 1.2: the wing-gust throw is back (OpenDAoC-Core 3513bad, DragonEncounterThrow) and on for this dragon (AllowDragonThrow and AllowBotDisplacement per encounter): bots are thrown too and recover (EncounterDisplacementRecovery). The messenger waves are back behind AllowDragonMessengers, on for this dragon since 1.2 wave 2: the raid's casters and archers kill the runners. Other adds come from DragonEncounterAdds: at most six in a fight, one every 20 s at most, at 85/70/55/40/25/10% health. 1.2 fix: its full-health reset waits until it has been 8 s out of combat (EpicEncounterMechanics.FightIsOver), like every scripted boss; before, a moment with an empty aggro list in a big fight (a tether leash, the 6 s breath cast) healed it to full. 1.2 upstream port (tests only): SpawnHeading always returns the lair heading (OpenDAoC-Core b3b9a24f7's accessor fix), so the landing turn and a reset face the lair even when nothing set the heading. The rest of that commit (the flight ending at the spawn point, keeping FLYING until touchdown) was already done here by DragonFlightLanding; its FSM RETURN_TO_SPAWN call needs upstream's engine change and was not taken. 1.2 upstream port (tests only): its scripts' death overrides run in ProcessDeath instead of Die (OpenDAoC-Core 0b581e3fb), so a death's counters, flags and spawns happen once per death even when Die is called twice; no mechanic changed.",
    "aiTactics": {
     "rangedAdds": [
      "GjalpinulvaMessenger"
@@ -15184,7 +15184,7 @@
     },
     {
      "kind": "aggro_wipe",
-     "summary": "Lands with an empty aggro list: when it touches down at its spawn at the end of its daytime flight it clears the raiders its flight glare put on it; anyone within its aggro range is picked up again (1.2, True 1.65 port: before, a raider glared just before touchdown stayed on the list, so it never healed on a reset and never flew again).",
+     "summary": "Lands with an empty aggro list: when it touches down at its spawn at the end of its daytime flight it clears the raiders its flight glare put on it; anyone within its aggro range is picked up again (1.2 fix: before, a raider glared just before touchdown stayed on the list, so it never healed on a reset and never flew again).",
      "file": "source/server/GameServer/scripts/namedmobs/Dragons/AlbGolestandt.cs",
      "line": 463,
      "lineEnd": 463,
@@ -15325,7 +15325,7 @@
     }
    ],
    "raidAi": "dragon fight",
-   "notes": "Dragons have their own raid fight (RealmRaidDragonFight). Glare and the roaming glare pick from the whole raid, bots included (EncounterTargets, 1.2); before 1.2 they picked real players only. 1.2: the wing-gust throw is back (OpenDAoC-Core 3513bad, DragonEncounterThrow) and on for this dragon (AllowDragonThrow and AllowBotDisplacement per encounter): bots are thrown too and recover (EncounterDisplacementRecovery). The messenger waves are back behind AllowDragonMessengers, on for this dragon since 1.2 wave 2: the raid's casters and archers kill the runners. Other adds come from DragonEncounterAdds: at most six in a fight, one every 20 s at most, at 85/70/55/40/25/10% health. 1.2 (True 1.65 port): its full-health reset waits until it has been 8 s out of combat (EpicEncounterMechanics.FightIsOver), like every scripted boss; before, a moment with an empty aggro list in a big fight (a tether leash, the 6 s breath cast) healed it to full. 1.2 upstream port (tests only): SpawnHeading always returns the lair heading (OpenDAoC-Core b3b9a24f7's accessor fix), so the landing turn and a reset face the lair even when nothing set the heading. The rest of that commit (the flight ending at the spawn point, keeping FLYING until touchdown) was already done here by DragonFlightLanding; its FSM RETURN_TO_SPAWN call needs upstream's engine change and was not taken. 1.2 upstream port (tests only): its scripts' death overrides run in ProcessDeath instead of Die (OpenDAoC-Core 0b581e3fb), so a death's counters, flags and spawns happen once per death even when Die is called twice; no mechanic changed.",
+   "notes": "Dragons have their own raid fight (RealmRaidDragonFight). Glare and the roaming glare pick from the whole raid, bots included (EncounterTargets, 1.2); before 1.2 they picked real players only. 1.2: the wing-gust throw is back (OpenDAoC-Core 3513bad, DragonEncounterThrow) and on for this dragon (AllowDragonThrow and AllowBotDisplacement per encounter): bots are thrown too and recover (EncounterDisplacementRecovery). The messenger waves are back behind AllowDragonMessengers, on for this dragon since 1.2 wave 2: the raid's casters and archers kill the runners. Other adds come from DragonEncounterAdds: at most six in a fight, one every 20 s at most, at 85/70/55/40/25/10% health. 1.2 fix: its full-health reset waits until it has been 8 s out of combat (EpicEncounterMechanics.FightIsOver), like every scripted boss; before, a moment with an empty aggro list in a big fight (a tether leash, the 6 s breath cast) healed it to full. 1.2 upstream port (tests only): SpawnHeading always returns the lair heading (OpenDAoC-Core b3b9a24f7's accessor fix), so the landing turn and a reset face the lair even when nothing set the heading. The rest of that commit (the flight ending at the spawn point, keeping FLYING until touchdown) was already done here by DragonFlightLanding; its FSM RETURN_TO_SPAWN call needs upstream's engine change and was not taken. 1.2 upstream port (tests only): its scripts' death overrides run in ProcessDeath instead of Die (OpenDAoC-Core 0b581e3fb), so a death's counters, flags and spawns happen once per death even when Die is called twice; no mechanic changed.",
    "aiTactics": {
     "rangedAdds": [
      "GolestandtMessenger"
@@ -27851,7 +27851,7 @@
     }
    ],
    "raidAi": "dragon fight",
-   "notes": "1.2 (wave 2): below 50% each brain turn has a 5% chance to start a gust, and a gust throws ONE random raider (WindVictims) to one of three camps, whose monsters then attack it. The loop used to throw every raider within 2,000 (a one-element list per raider), in the original too. Bots are thrown too (AllowBotDisplacement on); the camp's own monsters attack, never bots or Moran. On his first aggro every monster of his own kind within 1,500 (EpicEncounterMechanics.IsOwnKind: same realm, alive, not a pet, a gamebot or a peaceful NPC) is set on the raiders within 2,250 of him; 1.2 (True 1.65 port): before, every NPC there was, the raid's own bots and pets included. 1.2 upstream port (tests only): its encounter state is per boss and per brain instead of static (OpenDAoC-Core fca5900d7, 403d084dc, 66dbe4220, \"shared variable safety\"), so a reset, a respawn or a second attempt starts clean; no mechanic changed.",
+   "notes": "1.2 (wave 2): below 50% each brain turn has a 5% chance to start a gust, and a gust throws ONE random raider (WindVictims) to one of three camps, whose monsters then attack it. The loop used to throw every raider within 2,000 (a one-element list per raider), in the original too. Bots are thrown too (AllowBotDisplacement on); the camp's own monsters attack, never bots or Moran. On his first aggro every monster of his own kind within 1,500 (EpicEncounterMechanics.IsOwnKind: same realm, alive, not a pet, a gamebot or a peaceful NPC) is set on the raiders within 2,250 of him; 1.2 fix: before, every NPC there was, the raid's own bots and pets included. 1.2 upstream port (tests only): its encounter state is per boss and per brain instead of static (OpenDAoC-Core fca5900d7, 403d084dc, 66dbe4220, \"shared variable safety\"), so a reset, a respawn or a second attempt starts clean; no mechanic changed.",
    "verified": true
   },
   {
@@ -28433,7 +28433,7 @@
     },
     {
      "kind": "reset",
-     "summary": "Resets when its aggro list is empty (after 8 s out of combat: EpicEncounterMechanics.FightIsOver): walks home at full health in his own form (template model, size and Strength), his sacrifice, demon and Shade removed; before 1.2's True 1.65 port only the later 30-35 s window restored his form, so a raid back within 30 s met Strength 800 and the demon model.",
+     "summary": "Resets when its aggro list is empty (after 8 s out of combat: EpicEncounterMechanics.FightIsOver): walks home at full health in his own form (template model, size and Strength), his sacrifice, demon and Shade removed; before the 1.2 fix only the later 30-35 s window restored his form, so a raid back within 30 s met Strength 800 and the demon model.",
      "file": "source/server/GameServer/scripts/namedmobs/SummonersHall/GrandSummonerGovannon.cs",
      "line": 234,
      "lineEnd": 258,
@@ -28607,7 +28607,7 @@
     }
    ],
    "raidAi": "generic dungeon route + tactics (EpicEncounterTactics)",
-   "notes": "Level 80, 200,000 health (AllowGovannonFullHealth, off by default until a played check, server property epic_govannon_full_health; on, the original 300,000), 40% melee and 70% magic resists, tether 1,300. At 80% he gains strength (650) and summons a sacrifice and a demon (6,000 health each, they never attack) at 31018,40889 and 33215,40883; they walk at 35 to his altar (32063,40896, beside his spawn) and die there, and only if both reach it the Shade of Aelfgar comes (10,000 health, a 500-radius stun, sends a raider to the gallery, bots too since 1.2). Killed on the way, no Shade. At 50% he turns into a demon (model 636): healed to 75% (AllowGovannonFullHeal, off by default, server property epic_govannon_full_heal; on, the original: healed to full), strength 800, a bleed on melee hits, and every 20-35 s Govannon's Shroud of Agony (Matter, 120 every 2 s for 24 s, radius 300 around his target); the sacrifice and demon come a second time: at once as he turns (he is at 75%, under the 80% mark), or when the demon falls to 80% with AllowGovannonFullHeal on. Each pair that both reach the altar brings a Shade, one at a time (1.2, True 1.65 port: before, the first Shade's death stopped every later Shade until a restart). A reset puts him back in his own form (template model, size and Strength) at once. Only his summoned Shade comes into the world: the database Shade that stood 137 from him is no longer loaded (1.2, True 1.65 port). 1.2 upstream port (tests only): its scripts' death overrides run in ProcessDeath instead of Die (OpenDAoC-Core 0b581e3fb), so a death's counters, flags and spawns happen once per death even when Die is called twice; no mechanic changed. The sacrifices' and demons' walk to the altar uses PathTo (navmesh-routed, a straight walk without a navmesh) instead of WalkTo (OpenDAoC-Core 12872751a); same spot, same speed 35. 1.2 upstream port by hand (tests only; OpenDAoC-Core fca5900d7, 403d084dc, 66dbe4220): his stage flags are per brain; the sacrifice and the demon tell their own Govannon (OwnerBrain) when they reach the centre instead of static kill counts, and the Shade's port target is per Shade. The one-Shade-at-a-time scan is ours. No mechanic changed.",
+   "notes": "Level 80, 200,000 health (AllowGovannonFullHealth, off by default until a played check, server property epic_govannon_full_health; on, the original 300,000), 40% melee and 70% magic resists, tether 1,300. At 80% he gains strength (650) and summons a sacrifice and a demon (6,000 health each, they never attack) at 31018,40889 and 33215,40883; they walk at 35 to his altar (32063,40896, beside his spawn) and die there, and only if both reach it the Shade of Aelfgar comes (10,000 health, a 500-radius stun, sends a raider to the gallery, bots too since 1.2). Killed on the way, no Shade. At 50% he turns into a demon (model 636): healed to 75% (AllowGovannonFullHeal, off by default, server property epic_govannon_full_heal; on, the original: healed to full), strength 800, a bleed on melee hits, and every 20-35 s Govannon's Shroud of Agony (Matter, 120 every 2 s for 24 s, radius 300 around his target); the sacrifice and demon come a second time: at once as he turns (he is at 75%, under the 80% mark), or when the demon falls to 80% with AllowGovannonFullHeal on. Each pair that both reach the altar brings a Shade, one at a time (1.2 fix: before, the first Shade's death stopped every later Shade until a restart). A reset puts him back in his own form (template model, size and Strength) at once. Only his summoned Shade comes into the world: the database Shade that stood 137 from him is no longer loaded (1.2 fix). 1.2 upstream port (tests only): its scripts' death overrides run in ProcessDeath instead of Die (OpenDAoC-Core 0b581e3fb), so a death's counters, flags and spawns happen once per death even when Die is called twice; no mechanic changed. The sacrifices' and demons' walk to the altar uses PathTo (navmesh-routed, a straight walk without a navmesh) instead of WalkTo (OpenDAoC-Core 12872751a); same spot, same speed 35. 1.2 upstream port by hand (tests only; OpenDAoC-Core fca5900d7, 403d084dc, 66dbe4220): his stage flags are per brain; the sacrifice and the demon tell their own Govannon (OwnerBrain) when they reach the centre instead of static kill counts, and the Shade's port target is per Shade. The one-Shade-at-a-time scan is ours. No mechanic changed.",
    "currentRaidAi": "2026-11-06 (build 86eddd8, the 1.1.2 RC): the Midgard raid lost Summoner's Hall to him. Attempt 1: engaged 11:11 with 55 mustered, 100% to 53% in 3 minutes with one death; at 11:14:45 he became the demon at full health (REALM_EXPEDITION_TARGET_HEALED 53->99, model 636). Then 88 raider deaths credited to him in 11:15-11:18, 47 in the first minute, 61 with no attacker on the raider (attackers=0: damage over time, the Shroud), 27 of them inside one 100-unit square (the raid stood in a pile on his target); healers were out of power (AUTONOMOUS_RESURRECTION_BLOCKED, mana 11-66 of about 420). WIPE 11:18 engaged=85 fallen=85 lowest=53. Attempt 2 (82 mustered, Special Forces in): 100% to 51% in 2.7 minutes, demon at 11:40:12, 101 deaths credited to him in 11:40-11:42 (61 in the first 48 s, 76 with attackers=0), WIPE 11:42 engaged=101 fallen=100 lowest=51. No sacrifice, demon or Shade line in the log; whether they spawned is not known. 2026-11-15 (owner's PC, build 1dc66b6): the sweep's Albion Summoner's Hall raid lost at Aidon the Archwizard (two wipes) and never reached him.",
    "aiTactics": {
     "spreadRadius": 300,
@@ -28848,14 +28848,14 @@
      "sourceClass": "SummonerLossren",
      "method": "TakeDamage",
      "condition": "if (NamedMobDamage.CountsAsAttacker(source)) && else (not (IsOutOfTetherRange)) && if (source is GameSummonedPet)",
-     "tactic": "Pets fight his souls and ghoul, not him: a gamebot's pet takes an add from its owner's aggro list instead, and one already on him is called off (BotBrain.PetTargetInsteadOfBoss, 1.2 True 1.65 port; tests only).",
+     "tactic": "Pets fight his souls and ghoul, not him: a gamebot's pet takes an add from its owner's aggro list instead, and one already on him is called off (BotBrain.PetTargetInsteadOfBoss, 1.2; tests only).",
      "difficulty": "easy for the current raid AI",
      "verified": true,
      "key": "damage_reduced@62"
     },
     {
      "kind": "adds",
-     "summary": "Spawns the infected ghoul (4,000 health, walks at 110 to a random raider and bursts for 1,000 in 500 there) once 20 or more tortured souls have died since the last ghoul (checked every 5-8 s), one ghoul at a time (1.2: before, it needed exactly 20 at the check, so a raid that killed two souls between checks never saw the ghoul again that fight). A reset removes the ghoul and clears its count, so it comes again on the next pull (1.2, True 1.65 port: before, a ghoul removed by a reset blocked every later ghoul until a restart).",
+     "summary": "Spawns the infected ghoul (4,000 health, walks at 110 to a random raider and bursts for 1,000 in 500 there) once 20 or more tortured souls have died since the last ghoul (checked every 5-8 s), one ghoul at a time (1.2: before, it needed exactly 20 at the check, so a raid that killed two souls between checks never saw the ghoul again that fight). A reset removes the ghoul and clears its count, so it comes again on the next pull (1.2 fix: before, a ghoul removed by a reset blocked every later ghoul until a restart).",
      "file": "source/server/GameServer/scripts/namedmobs/SummonersHall/SummonerLossren.cs",
      "line": 264,
      "lineEnd": 264,
@@ -32120,7 +32120,7 @@
     },
     {
      "kind": "empowered",
-     "summary": "Berserker stance: while he has foes, a stance comes 20-35 s after the pull or after the last stance ended. For 10-20 s he has Strength 850 (hits much harder), is slower (speed 200, his template's 250) and larger (size 75), then his template Strength, speed and size come back. A stance that falls due while he is dead, out of combat or without foes is skipped and the wait starts again on his next fight (1.2, True 1.65 port: before, such a stance left the flag set and no Suttung went berserk again until a server restart).",
+     "summary": "Berserker stance: while he has foes, a stance comes 20-35 s after the pull or after the last stance ended. For 10-20 s he has Strength 850 (hits much harder), is slower (speed 200, his template's 250) and larger (size 75), then his template Strength, speed and size come back. A stance that falls due while he is dead, out of combat or without foes is skipped and the wait starts again on his next fight (1.2 fix: before, such a stance left the flag set and no Suttung went berserk again until a server restart).",
      "file": "source/server/GameServer/scripts/namedmobs/TuscarianGlacier/ElderIcelordHjalmarAndSuttung.cs",
      "line": 154,
      "lineEnd": 185,
@@ -33877,7 +33877,7 @@
    "rules": [
     {
      "kind": "adds",
-     "summary": "Spawns his two tunnel guardians (hrimathursa tormentor, JailerAdd, 20,000 health each) at the jail the first time he is hit in a pull; again after a fight he survives ends (the 30-35 s window) and on every respawn (1.2, True 1.65 port: before, once he was killed the guardians never came again until a fight ended without a kill). 1.2.3: port of True165 78526630, tests only, the mechanic unchanged: his brain owns the pair and clears it on a reset or when he leaves the world, so they no longer stack; still two a pull.",
+     "summary": "Spawns his two tunnel guardians (hrimathursa tormentor, JailerAdd, 20,000 health each) at the jail the first time he is hit in a pull; again after a fight he survives ends (the 30-35 s window) and on every respawn (1.2 fix: before, once he was killed the guardians never came again until a fight ended without a kill). 1.2.3: tests only, the mechanic unchanged: his brain owns the pair and clears it on a reset or when he leaves the world, so they no longer stack; still two a pull.",
      "file": "source/server/GameServer/scripts/namedmobs/TuscarianGlacier/JailerVifil.cs",
      "line": 241,
      "lineEnd": 250,

@@ -2,7 +2,7 @@ namespace DOL.GS
 {
     public static class BotCasterPriority
     {
-        // #568 C2 (True165 a95ef07c4): a bomber is damage only when its payload is (root bombers carry Damage 50 too)
+        // #568 C2: a bomber is damage only when its payload is (root bombers carry Damage 50 too)
         public static bool IsDamage(Spell spell) => spell != null &&
             (spell.Damage > 0 && !BotControlSpells.IsControlBomber(spell) ||
              spell.SpellType is eSpellType.DirectDamage or eSpellType.Lifedrain or
@@ -15,7 +15,7 @@ namespace DOL.GS
                 eSpellType.Bolt or eSpellType.DirectDamageWithDebuff or eSpellType.DamageSpeedDecrease);
 
         /// <summary>
-        /// From shadowofze's True 1.65 v0.7 (f68cc75), via True165, GPL-3.0; read only by hired companions' AI Options
+        /// Read only by hired companions' AI Options
         /// (CompanionOptions165, CompanionSpellOptions165). A debuff: stat, attack-speed, armor and resist debuffs, and
         /// disease. Pure; no gamebot rule reads it.
         /// </summary>
@@ -33,7 +33,7 @@ namespace DOL.GS
         public const int SavePowerBelowPercent = 50;
         public const int FinishTargetBelowPercent = 30;
 
-        /// <summary>True 1.65 (period forums: stop casting at about half power): under half power no optional nuke while the
+        /// <summary>Under half power no optional nuke while the
         /// tank holds the monster, unless it is nearly dead. Read only by a hired companion's "Save power: Strict". Pure.</summary>
         public static bool SavePowerInGroup(int casterPowerPercent, int targetHealthPercent, bool tankHoldsTarget) =>
             tankHoldsTarget && casterPowerPercent < SavePowerBelowPercent && targetHealthPercent >= FinishTargetBelowPercent;
@@ -47,7 +47,7 @@ namespace DOL.GS
         public const int OpeningDebuffs = 2;
 
         /// <summary>
-        /// Pure (#568 C6, True165 2d1b010 / b9c4dc0; Prima: Runemaster, Spiritmaster, Sorcerer and Cabalist debuff first,
+        /// Pure (#568 C6; Prima: Runemaster, Spiritmaster, Sorcerer and Cabalist debuff first,
         /// then nuke): debuffing is worth its cast on a fresh target that will last - a player-like enemy, a monster of the
         /// caster's level or above, or any monster when grouped. Not on greys and blues solo, not on a target under 60%
         /// and not below 30% power, where the power belongs to the nukes.
@@ -59,7 +59,7 @@ namespace DOL.GS
             (targetIsPlayerLike || grouped || targetLevel >= casterLevel);
 
         /// <summary>
-        /// Pure (#568 C6, True165 269870b; Prima, Wizard: "forget bolts in large battles, since they'll often be blocked"): a
+        /// Pure (#568 C6; Prima, Wizard: "forget bolts in large battles, since they'll often be blocked"): a
         /// bolt is worth casting only at a target nobody else is meleeing.
         /// </summary>
         public static bool BoltWorthwhile(int othersMeleeingTarget) => othersMeleeingTarget <= 0;

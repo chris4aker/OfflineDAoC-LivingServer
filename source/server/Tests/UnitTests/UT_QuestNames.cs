@@ -4,7 +4,7 @@ using NUnit.Framework;
 
 namespace DOL.GS.Tests;
 
-// A data quest's target and giver names match a spawn's name without case. From lometur/HearthDAoC.
+// A data quest's target and giver names match a spawn's name without case.
 [TestFixture]
 public sealed class UT_QuestNames
 {

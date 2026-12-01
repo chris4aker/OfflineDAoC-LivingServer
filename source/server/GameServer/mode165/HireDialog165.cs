@@ -4,9 +4,8 @@ using System.Linq;
 using DOL.GS.Commands;
 using DOL.GS.PacketHandler;
 
-// Written for Living Server (owner plan 2026-11-16; overlay research of the same day). True 1.65 drew its hire window in
-// the original client with a private game.dll overlay that was never published, then dropped the original client. Living
-// Server builds the window from the stock client's own windows instead, all server side:
+// Owner plan 2026-11-16 (overlay research of the same day). No game.dll overlay draws a hire window in the original
+// client. Living Server builds the window from the stock client's own windows instead, all server side:
 // - the healer's and the companion's popup dialogs, whose [links] the client whispers back to the NPC it has targeted;
 // - the stock text window (SendCustomTextWindow) for the roster, stats, specs, realm abilities and AI options;
 // - the house-vault item window for gear (CompanionGearVault165) and the champion trainer window for specs

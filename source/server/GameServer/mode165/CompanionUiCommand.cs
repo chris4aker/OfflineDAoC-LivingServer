@@ -2,10 +2,10 @@ using System.Linq;
 namespace DOL.GS.Commands
 {
     /// <summary>
-    /// The hiring window's buttons (True 1.65 Mode, Hire165): every button in both clients sends one of these.
+    /// The hiring window's buttons (Hire165): every button in both clients sends one of these.
     /// /companionui test (GM) opens the window with sample data and a private preview figure.
     /// </summary>
-    [CmdAttribute("&companionui", ePrivLevel.Player, "True 1.65 Mode companion hiring window",
+    [CmdAttribute("&companionui", ePrivLevel.Player, "Companion hiring window",
         "/companionui race-|race+|class-|class+|gender|face-|face+|hair-|hair+|look|name [name]|hire|tab <n>|close",
         "/companionui summon|dismiss|release|revive <row>")]
     public sealed class CompanionUiCommandHandler : AbstractCommandHandler, ICommandHandler

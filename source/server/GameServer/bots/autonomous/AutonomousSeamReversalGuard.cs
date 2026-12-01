@@ -3,7 +3,7 @@ using System.Numerics;
 namespace DOL.GS
 {
     /// <summary>
-    /// #570 step 1. Port of True165 d1320e6 (last 2f0f143) AutonomousSeamReversalGuard, on our own reversal test
+    /// #570 step 1. The seam reversal guard, on our own reversal test
     /// (<see cref="AutonomousZoneBoundaryRouting.IsReversal"/>, the broader one). A bot whose zone steps take the same
     /// crossing back and forth for one goal (A>B, B>A, A>B) stands on ground that leads on in neither zone; each short hop
     /// counted as route progress. Our controller caught it at the third reversal; this stops it at the second, leaves a goal
@@ -13,7 +13,7 @@ namespace DOL.GS
     {
         /// <summary>A>B, B>A, A>B: two reversals in a row (the issue's "stops after the second turn").</summary>
         public const int TriggerReversals = 2;
-        /// <summary>A step older than this starts a new count (ours since 2026-10-28; True165 uses one minute).</summary>
+        /// <summary>A step older than this starts a new count (since 2026-10-28; not one minute).</summary>
         public const long WindowMilliseconds = 5 * 60_000;
         /// <summary>A goal moved more than this is a new trip (ours since 2026-10-28).</summary>
         public const float GoalTolerance = 500f;

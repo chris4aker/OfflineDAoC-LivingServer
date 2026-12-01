@@ -21,8 +21,8 @@ namespace DOL.GS.CraftingEconomy
 
     /// <summary>
     /// The economy ledger (Crafting 2.0 WP2; docs/ECONOMY-LEDGER.md), instrumentation only: it changes no amount. Coin
-    /// flows are summed by <see cref="EconomyFlowLedger"/> (True165's BotMoneyLedger165, a8c793e / df86f9f, via True165,
-    /// GPL-3.0) from WP0's AddMoney/TrySpend sink and the Exchange's SaleCommitted seam. At start-up a baseline snapshot
+    /// flows are summed by <see cref="EconomyFlowLedger"/> (BotMoneyLedger165's kinds)
+    /// from WP0's AddMoney/TrySpend sink and the Exchange's SaleCommitted seam. At start-up a baseline snapshot
     /// of the money supply is taken; at every UTC hour another, and one ECON_SUPPLY and one ECON_FLOWS line per realm
     /// (plus the All total) is logged and one offline_economy_ledger row per realm written. At shutdown a partial hour is
     /// logged (no row). Snapshots read the database on a background task, never on the game loop; the game loop only

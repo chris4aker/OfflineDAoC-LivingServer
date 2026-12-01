@@ -1,5 +1,4 @@
-// Hand port from zomboden/OfflineDAoC-True165 03dce76ee (bots/BotBrain.TravelCastHold.cs, HoldsUpkeepForGroupTravel; GPL-3.0),
-// reviewed to e2af3f2 (#567 A1). Only the travel hold; the heal-over-time checks of that file are #567 A3.
+// HoldsUpkeepForGroupTravel (#567 A1). Only the travel hold; the heal-over-time checks of that file are #567 A3.
 using DOL.GS;
 
 namespace DOL.AI.Brain

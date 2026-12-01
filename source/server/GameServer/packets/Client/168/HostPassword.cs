@@ -14,16 +14,16 @@ namespace DOL.GS.PacketHandler.Client.v168
     /// The password a host sets in Host for Friends, the gate for new accounts from other PCs. Accounts that already
     /// exist are unaffected, and so is this PC (loopback): single-player automatic account creation works as before.
     ///
-    /// Hand port from rambodolphin13/DividedRealms af1fcf8 ("Hosting: invite codes, one button, host password"), Living
+    /// Hosting: invite codes, one button, host password. Living
     /// Server 1.2, with the owner's changes of 2026-11-08:
-    /// - With no host password set, a new account from another PC is refused (the fork allowed it).
+    /// - With no host password set, a new account from another PC is refused.
     /// - Every friend has an own password; the host password is never an account's password. The login packet has one
     ///   password field (the legacy client sends at most 20 printable ASCII characters), so a friend's first login sends
     ///   <c>~</c> + a 6-character join token + the friend's own password (at most 13 characters): see
     ///   <see cref="Combine"/>. The token is the first 6 Crockford base-32 characters of SHA-256("LivingServerJoin:" +
     ///   the stored host password hash), so the host password itself never travels and the server checks the token from
     ///   the hash it already stores. The account is made with the own password only.
-    /// The salt is the fork's, so the hashes match. The launcher compiles this file too.
+    /// The salt is fixed, so the hashes match. The launcher compiles this file too.
     /// </summary>
     public static class HostPassword
     {

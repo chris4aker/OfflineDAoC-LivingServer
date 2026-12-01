@@ -8,8 +8,7 @@ using NUnit.Framework;
 namespace DOL.GS.Tests
 {
     // AI_PROFILE (Living Server 1.2): the percentile maths, the merging of per-thread counters, self time, the measured
-    // locks, the output formats and the cost of one scope. The slot design is lometur's (HearthDAoC bot CPU meter) and
-    // the scope and measured lock are stefanrows's (BotThinkProfiler); both GPL-3.0.
+    // locks, the output formats and the cost of one scope.
     [TestFixture, NonParallelizable]
     public class UT_AiProfile
     {

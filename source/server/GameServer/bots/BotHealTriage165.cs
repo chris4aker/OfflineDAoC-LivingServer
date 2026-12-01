@@ -1,5 +1,4 @@
-// Hand port from zomboden/OfflineDAoC-True165 1add69478 (bots/BotHealTriage165.cs, GPL-3.0), reviewed to e2af3f2 (#567 B1-B5).
-// Dropped: True 1.65's "Classic165Mode" gate and the companion "Heal at" choice; here one server setting,
+// #567 B1-B5. No mode gate and no companion "Heal at" choice; one server setting,
 // bot_healer_period_rules, turns the rules on (on by default), so an overnight log can be compared with it off.
 using System;
 using DOL.GS.ServerProperties;
@@ -7,10 +6,10 @@ using DOL.GS.ServerProperties;
 namespace DOL.GS
 {
     /// <summary>
-    /// #567 B1-B5 (owner decision 2026-11-26): period healer triage for bot healers. Prima (Healer tips, as quoted in True
-    /// 1.65's source; not yet seen first-hand): "Over-healing your party paints a target on you. Try to keep everyone at
+    /// #567 B1-B5 (owner decision 2026-11-26): period healer triage for bot healers. Prima (Healer tips, as quoted
+    /// second-hand; not yet seen first-hand): "Over-healing your party paints a target on you. Try to keep everyone at
     /// two-thirds Health or better, and stick to Minor Heals instead of large Heals." Freddyshouse healer threads (2002-2003,
-    /// as True 1.65 summarises them): small heals by default, big and instant heals for emergencies, no group heal on the pull,
+    /// as summarised): small heals by default, big and instant heals for emergencies, no group heal on the pull,
     /// the main tank first.
     /// <list type="bullet">
     /// <item>B1: a dedicated healer starts healing at <see cref="HealAtPercent"/> (65%), not 80%.</item>

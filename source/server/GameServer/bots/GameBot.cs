@@ -2685,7 +2685,7 @@ namespace DOL.GS
 
             foreach (Spell spell in Spells)
             {
-                if (spell == null || AutonomousPetSupport.IsDisabledBotDamageShield(this, spell) ||
+                if (spell == null || AutonomousPetSupport.RequiresManagedPetFocusShield(this, spell) ||
                     !AnimistSingleTargetPolicy.AllowsAutomatedSpell(this, spell))
                     continue;
 
@@ -3570,11 +3570,11 @@ namespace DOL.GS
             // A cast reveals the caster: a companion hidden with its player casts only heals until a fight starts.
             if (spell?.IsHealing != true && CompanionStealth.SuppressesCasting(this)) return false;
             if (AutonomousGroupFormationFollow.DeferBuff(this, spell)) return false;
-            // Final boundary as well as selection filtering: no rank of the
-            // disabled shield can keep a Cabalist/Enchanter bot channeling.
+            // Final boundary as well as selection filtering: only the managed
+            // decision starts a pet focus channel (timed damage shields are ordinary buffs, #879).
             // The pet focus shield is cast only by its own decision (BotBrain.TryStartPetFocusShield), never by upkeep.
             bool approvedPetShield = PetFocusShieldApproved && BotPetFocusShieldPolicy.IsPetFocusShield(spell);
-            if (AutonomousPetSupport.IsDisabledBotDamageShield(this, spell) && !approvedPetShield ||
+            if (AutonomousPetSupport.RequiresManagedPetFocusShield(this, spell) && !approvedPetShield ||
                 BotSpellPower.BlocksAttackerRotation(this, spell) ||
                 !AnimistSingleTargetPolicy.AllowsAutomatedSpell(this, spell) ||
                 !BotAnimistPolicy.MayPlant(this, spell))

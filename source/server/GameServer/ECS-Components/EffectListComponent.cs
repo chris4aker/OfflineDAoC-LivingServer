@@ -544,7 +544,7 @@ namespace DOL.GS
 
                             // An effect ended before this callback ran was already taken out of the store, and its stop callback is
                             // queued behind this one. Adding it here left it ticking forever (30 million effects and 326 ms per tick
-                            // on a 3,000-bot run; fix from rambodolphin13/OfflineDAoC 7a8ae69).
+                            // on a 3,000-bot run).
                             if (!effect.IsEnded && !effect.IsEnding)
                                 ServiceObjectStore.Add(effect);
                             effect.Owner.effectListComponent.RequestPlayerUpdate(EffectHelper.GetPlayerUpdateFromEffect(effect.EffectType));
@@ -1000,7 +1000,6 @@ namespace DOL.GS
                     // copy's to take away. Ending it as if it were the live one took the bonus away a second time, and
                     // the copy's own end a third, so group endurance regeneration sat at 0 with the song up. The speed
                     // song had its own flag for this (IsSuperseded); this covers every pulsing buff.
-                    // Port of FelixGagnonB/OfflineDAoC 471b04186 (found on its own in True165 3615e416d).
                     if (RetireStaleCopies && !existingEffects.Contains(effect))
                     {
                         effect.IsStaleCopy = true;

@@ -12,13 +12,13 @@ namespace DOL.AI.Brain
         /// <summary>#568 C7: no area mez attempt before this (60 s after the last one).</summary>
         private long _nextPvpAreaMez;
 
-        /// <summary>#568 C7 (DetShaft abd63c964): an area mez is held this long after an attempt.</summary>
+        /// <summary>#568 C7: an area mez is held this long after an attempt.</summary>
         public const long PvpAreaMezHoldMilliseconds = 60_000;
         /// <summary>#568 C7: an area mez with at least this cast time is a slow backup, tried after the others.</summary>
         public const int SlowAreaMezCastMilliseconds = 4_000;
 
         /// <summary>
-        /// Pure (#568 C7, DetShaft abd63c964 spec): an area mez only with two or more free (not mezzed, not immune) enemies in
+        /// Pure (#568 C7): an area mez only with two or more free (not mezzed, not immune) enemies in
         /// its area, and not again within 60 s of the last attempt (a pack already mezzed or immune is left alone).
         /// </summary>
         public static bool PvpAreaMezWorthwhile(int freeEnemiesInArea, long now, long heldUntil) =>
@@ -69,7 +69,7 @@ namespace DOL.AI.Brain
                     !CompanionPvpEngagement.Focused(Body,t) && !CompanionPvpEngagement.Defending(Body,t))
                 .OrderBy(Body.GetDistanceTo).Take(24).ToArray();
             if (enemies.Length == 0) return false;
-            // #568 C7 (DetShaft abd63c964): a quick area mez, a single mez, a slow backup area mez, then roots
+            // #568 C7: a quick area mez, a single mez, a slow backup area mez, then roots
             foreach (Spell spell in BotBody.CrowdControlSpells
                          .OrderBy(s=>PvpControlRank(s.SpellType==eSpellType.Mesmerize, s.Radius, s.CastTime))
                          .ThenByDescending(s=>s.Level))

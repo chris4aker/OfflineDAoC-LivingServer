@@ -239,7 +239,7 @@ namespace DOL.GS
         private string _namedOrderNext;
         private GameNPC _target;
         private int _probeCursor;
-        // From rambodolphin13/DividedRealms (RealmRaidDungeonRoute.cs, DR-dev-0.1g), whose overnight 4,500-bot run saw the
+        // An overnight 4,500-bot run saw the
         // next-encounter search spend 7.7 s in one game tick after "olcasar deepstalker" died in Galladoria: a candidate no
         // party can reach is tried from up to six anchors, each up to about forty corridor searches, three candidates a pass.
         // The search now stops once it has spent its time for this pass and goes on from the same candidate and anchor on the
@@ -1684,7 +1684,7 @@ namespace DOL.GS
                 if (homeRegion != 0 && !RealmRaidStaging.TryDungeonPost(nav, outside, new(outer.SourceX, outer.SourceY, outer.SourceZ), 0, [], out _))
                 { why.Add($"{id}: no staging post outside"); continue; }
                 // Through an approach dungeon (Summoner's Hall from Hall of the Corrupt): the walk from where the outer crossing
-                // lands to the inner crossing must exist (DividedRealms, night 2026-11-04: region 277 had no such walk on its
+                // lands to the inner crossing must exist (night 2026-11-04: region 277 had no such walk on its
                 // mesh, and 146 raiders were held there 72 minutes before the raid ended unreached).
                 if (outer.Id != inner.Id && !ApproachDungeonConnects(nav, outer, inner))
                 { why.Add($"{id}: no proven walk through region {outer.TargetRegion} to its crossing"); continue; }
@@ -1707,7 +1707,7 @@ namespace DOL.GS
         }
 
         /// <summary>A walk exists through the approach dungeon from where <paramref name="outer"/> lands to where
-        /// <paramref name="inner"/> leaves it (DividedRealms). Proven inside one zone's mesh; crossings in two zones of the
+        /// <paramref name="inner"/> leaves it. Proven inside one zone's mesh; crossings in two zones of the
         /// region are left to the bots' router.</summary>
         private static bool ApproachDungeonConnects(IPathfindingMgr nav, DbZonePoint outer, DbZonePoint inner)
         {
@@ -4121,7 +4121,7 @@ namespace DOL.GS
             // would retry the same expired failures and starve later rooms.
             for (int examined = 0; examined < candidates.Length && probes < 3; examined++)
             {
-                // Out of time for this pass: the next pass goes on with the next candidate (DividedRealms).
+                // Out of time for this pass: the next pass goes on with the next candidate.
                 if (examined > 0 && ProbeBudgetSpent(System.Diagnostics.Stopwatch.GetElapsedTime(probeStart).TotalMilliseconds)) break;
                 GameNPC npc = candidates[_probeCursor % candidates.Length];
                 _probeCursor = (_probeCursor + 1) % candidates.Length;

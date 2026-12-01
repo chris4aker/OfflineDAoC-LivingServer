@@ -6,7 +6,7 @@ using DOL.GS;
 using DOL.GS.PacketHandler;
 using DOL.GS.Scripts;
 
-// True 1.65 Prima encounters, set 2 (owner 2026-11-07). Evidence: tools\claude-version\true165\prima_batch_2026-11-07\
+// Prima encounters, set 2 (owner 2026-11-07). Evidence: tools\claude-version\true165\prima_batch_2026-11-07\
 // ENCOUNTER SPECS.md. Values the period does not give are marked CHOICE.
 
 namespace DOL.GS.Scripts

@@ -4,8 +4,8 @@ using DOL.GS;
 namespace DOL.AI.Brain
 {
     /// <summary>
-    /// #568 C6 (owner decision 2026-11-26), ported from True165 66f782d8d (bots/BotBrain.Playbook.cs) with the debuff opening
-    /// (2d1b010, b9c4dc0) and the bolt rule (269870b) it reads: the bot's <see cref="BotPlaybook"/> in CheckSpells - the fixed
+    /// #568 C6 (owner decision 2026-11-26), with the debuff opening
+    /// and the bolt rule it reads: the bot's <see cref="BotPlaybook"/> in CheckSpells - the fixed
     /// attack order that replaced the random pick, the resist debuffs that fit the caster's own damage, the opening debuffs
     /// and the bolt opener. The same path serves autonomous gamebots and hired companions; the companion's AI Options filter
     /// the candidates before this. Real players are not affected.

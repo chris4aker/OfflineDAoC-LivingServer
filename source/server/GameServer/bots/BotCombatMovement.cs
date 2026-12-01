@@ -9,8 +9,8 @@ namespace DOL.GS
 {
     /// <summary>
     /// Living Server 1.2 (planned as 1.2.1, "movement that doesn't look scripted", the first slice of 2.0's "Bots as people"
-    /// item 5): the pure rules of how an autonomous gamebot moves in a fight. Our own work; the fork survey of 2026-11-08 found
-    /// no fork with bot strafing. Each rule is a 2003 player's habit, not noise:
+    /// item 5): the pure rules of how an autonomous gamebot moves in a fight.
+    /// Each rule is a 2003 player's habit, not noise:
     /// <list type="bullet">
     /// <item>A melee bot hitting a monster that fights someone else circles a little now and then: a short arc around the
     /// monster at the distance it already stands, to stay on its side or back, to get out of a party member it stands in,

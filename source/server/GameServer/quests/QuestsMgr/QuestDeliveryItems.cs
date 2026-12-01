@@ -5,7 +5,7 @@ using System.Globalization;
 namespace DOL.GS.Quests
 {
     /// <summary>
-    /// When a data quest hands a Deliver or DeliverFinish step's item, and what a turn-in takes. From lometur/HearthDAoC.
+    /// When a data quest hands a Deliver or DeliverFinish step's item, and what a turn-in takes.
     /// - A delivery step's item is handed only if the player doesn't carry one ("Traveler's Way -- Supply Run" gave two
     ///   bundles). The copy being handed over doesn't count, so a step that hands the same item back still does.
     /// - Accepting a quest whose first step is a delivery hands that item, unless the delivery goes back to the giver,

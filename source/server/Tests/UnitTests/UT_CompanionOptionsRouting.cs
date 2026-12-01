@@ -15,7 +15,7 @@ namespace DOL.UnitTests
             Assert.That(CompanionWindows165.Verbs, Does.Contain("option"));
         }
 
-        // Living Server (2026-11-16): the rows its AI reads are offered; the other True 1.65 kinds are not (reserved)
+        // Living Server (2026-11-16): the rows its AI reads are offered; the other kinds are not (reserved)
         [Test]
         public void EveryGenericOptionKindIsKnown()
         {

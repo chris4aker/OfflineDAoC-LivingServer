@@ -7,7 +7,7 @@ using DOL.GS.Keeps;
 namespace DOL.AI.Brain
 {
     /// <summary>
-    /// #572 (port of zomboden/OfflineDAoC-True165 <c>16284ba</c>, bots/BotBrain.RvrSupport.cs, GPL-3.0): the RvR healer's
+    /// #572: the RvR healer's
     /// support target and the relic-carrier list, cached. Before it, every heal check of every autonomous gamebot healer on
     /// an RvR objective ran a 2,000-unit area search, a navmesh line-of-sight raycast for each keep guard in it and a sort,
     /// and walked the relic list with LINQ twice: thousands of raycasts a second at a keep fight. Now:

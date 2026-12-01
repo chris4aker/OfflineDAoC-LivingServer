@@ -24,7 +24,7 @@ namespace DOL.UnitTests
         [Test]
         public void TheRowOffersTheThreeStancesAfterAutomatic()
         {
-            // Living Server has no /passive: Automatic, Aggressive and Defensive (stored 0, 1, 2 as in True 1.65)
+            // Living Server has no /passive: Automatic, Aggressive and Defensive (stored 0, 1, 2)
             var row = CompanionOptions165.Option(CompanionOptions165.KindStance);
             Assert.That(row?.Key, Is.EqualTo("stance"));
             Assert.That(row?.Choices, Is.EqualTo(new[] { "Automatic (the group's stance)", "Aggressive", "Defensive" }));

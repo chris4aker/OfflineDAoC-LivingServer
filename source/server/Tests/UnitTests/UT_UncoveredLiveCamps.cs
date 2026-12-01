@@ -73,7 +73,7 @@ namespace DOL.UnitTests
         [Test]
         public void SpawnsOfMixedLevelsInOneCampCellBecomeACamp()
         {
-            // True 1.65's case: level 4-5 spraggons spread over 1,500-unit cells; one 4,200-unit cell holds four of them
+            // The case in point: level 4-5 spraggons spread over 1,500-unit cells; one 4,200-unit cell holds four of them
             var spawns = new[]
             {
                 S(201, 200, 340_300, 551_000, "spraggon", 4), S(201, 200, 341_900, 552_100, "spraggon", 5),

@@ -6,8 +6,8 @@ using NUnit.Framework;
 namespace DOL.UnitTests
 {
     /// <summary>
-    /// 1.2.3 (#569 step 3): the wiring of the True165 14dcaa5 meetup and travel-budget rules into Living Server's
-    /// coordinator and camp planner. The rules themselves are pinned by the ported UT_AutonomousMeetupPlanPolicy,
+    /// 1.2.3 (#569 step 3): the wiring of the meetup and travel-budget rules into Living Server's
+    /// coordinator and camp planner. The rules themselves are pinned by UT_AutonomousMeetupPlanPolicy,
     /// UT_AutonomousMeetupWindow and UT_AutonomousGroupTravelBudget.
     /// </summary>
     public class UT_MeetupTravel569
