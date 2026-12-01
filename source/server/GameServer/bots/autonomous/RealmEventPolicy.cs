@@ -96,6 +96,14 @@ namespace DOL.GS
         public static bool DefenderBreaksOffToDefend(int homeDefenders, int homeCap, int sourceDefenders, int sourceCap, int forceSize) =>
             BreaksOffToDefend(homeDefenders, homeCap, sourceDefenders, sourceCap, forceSize);
 
+        /// <summary>
+        /// Whether a defense may send its warbands to another of its realm's keeps (#854). A keep that holds a relic now
+        /// (<paramref name="mountedRelics"/>: the relics mounted there at this moment) never does: it keeps its full defence,
+        /// and only other keeps send help under DefenderBreaksOffToDefend. A relic keep whose relic has been taken sends help
+        /// like any other keep. Any keep can still receive help. Owner, 2026-12-01 (89A: "a keep that holds a relic").
+        /// </summary>
+        public static bool DefenseSendsHelp(int mountedRelics) => mountedRelics <= 0;
+
         /// <summary>How full a defense is: its defenders over its cap (#854: a free defender answers the emptiest first). Pure.</summary>
         public static double DefenseFill(int defenders, int cap) => defenders / (double)Math.Max(1, cap);
 
