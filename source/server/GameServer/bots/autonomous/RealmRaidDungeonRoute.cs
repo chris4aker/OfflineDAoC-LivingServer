@@ -623,14 +623,20 @@ namespace DOL.GS
             {
                 _returners.Clear();
                 _backInsideSince = 0;
-                SetReturnersHeld(false);
+                _tetherHeld = false;
+                // The no-new-low clock waits while the raid is not on the attempt's boss (its adds, or no attempt).
+                _newLowTick = Math.Max(_newLowTick, now - 1_000);
+                SetReturnersHeld(false, null, now);
                 return;
             }
             bool outNow = SafeOutOfTether(_target);
             if (outNow) _backInsideSince = 0;
             else if (_backInsideSince == 0) _backInsideSince = now;
-            bool held = HoldsReturners(_musterEngaged, _skirmishHeld,
-                StillOutOfTether(outNow, ReturnersHeld, outNow ? 0 : now - _backInsideSince));
+            _tetherHeld = HoldsReturners(_musterEngaged, _skirmishHeld,
+                StillOutOfTether(outNow, _tetherHeld, outNow ? 0 : now - _backInsideSince));
+            NoteNewLow(outNow, now);
+            bool stalled = HoldsReturnersStalled(_musterEngaged, _skirmishHeld, outNow, now - _newLowTick);
+            bool held = _tetherHeld || stalled;
             foreach (GameLiving p in participants ?? [])
             {
                 bool released = Released(p.CurrentRegionID == _region, p is GameBot { IsReturningAfterRelease: true });
@@ -638,13 +644,82 @@ namespace DOL.GS
                 // While nobody is held, one back inside has rejoined the raid as before: it is not held later.
                 else if (!held) _returners.Remove(p);
             }
-            SetReturnersHeld(held);
+            SetReturnersHeld(held, _tetherHeld ? HoldWhyTether : stalled ? HoldWhyNoNewLow : null, now);
         }
 
-        private void SetReturnersHeld(bool held)
+        // ---- #850, owner's decision 82A (2026-11-30): returners also wait while the attempt makes no new low ---------------
+
+        /// <summary>
+        /// Owner's decision 82A on #850: returners are also held at the muster while a committed attempt inside the boss's
+        /// tether has made no new low on it for five minutes, the no-damage rule's length (<see cref="TargetNoProgressMilliseconds"/>)
+        /// (pure). rc.3 PC log (build 1226c04e6f56, 2026-11-29): 05:43-05:52 Summoner Roesia stood at 24%, healing herself
+        /// under 25% (her Summoner Heal) while being hit, so the no-damage clock kept moving and return waves kept walking in to
+        /// die. Out of its tether the tether hold (<see cref="HoldsReturners"/>) already applies, and the clock waits there. The
+        /// hold lifts on the first new low, so a fight that keeps making new lows (Golestandt's return-wave kill) never holds.
+        /// </summary>
+        public static bool HoldsReturnersStalled(bool attemptOpen, bool skirmishHeld, bool bossOutOfTether, long sinceNewLowMilliseconds) =>
+            attemptOpen && !skirmishHeld && !bossOutOfTether && sinceNewLowMilliseconds >= TargetNoProgressMilliseconds;
+
+        /// <summary>The boss's health is a new low of the attempt (pure): below its lowest yet, in health points (a percent of a
+        /// 100,000-health boss is 1,000 points).</summary>
+        public static bool IsNewLow(int health, int lowest) => health < lowest;
+
+        /// <summary>
+        /// The boss healed itself by its script since the last look (pure): up by at least <see cref="ScriptedHealPercent"/> of its
+        /// health in one look. Its fight starts a new stretch there: the attempt's lowest becomes the healed health and the
+        /// no-new-low clock starts again, as the no-damage clock counts a boss worn down again after its own heal
+        /// (<see cref="TargetTookDamage"/>). Grand Summoner Govannon heals to 75% when he turns demon at 50%; Easmarach takes an
+        /// eighth back on the waterfall top. Summoner Roesia's Summoner Heal (1,250 points a tick on 100,000) is not one: her
+        /// stall at 24% still holds.
+        /// </summary>
+        public static bool IsScriptedHeal(int health, int last, int maxHealth) =>
+            last > 0 && maxHealth > 0 && (long)(health - last) * 100 >= (long)maxHealth * ScriptedHealPercent;
+        public const int ScriptedHealPercent = 10;
+
+        public const string HoldWhyTether = "tether", HoldWhyNoNewLow = "no-new-low";
+
+        // The tether hold (with its edge grace), the attempt boss's lowest health and last look, and when its last new low came.
+        private bool _tetherHeld;
+        private int _newLowHealth = int.MaxValue, _newLowLast;
+        private long _newLowTick;
+        private string _heldWhy;
+
+        private void StartNewLowClock(long now)
         {
-            if (held == ReturnersHeld) return;
+            _newLowHealth = _newLowLast = SafeHealthPoints(_target);
+            _newLowTick = now;
+            _tetherHeld = false;
+        }
+
+        private void NoteNewLow(bool outOfTether, long now)
+        {
+            int health = SafeHealthPoints(_target);
+            if (IsNewLow(health, _newLowHealth) || IsScriptedHeal(health, _newLowLast, SafeMaxHealth(_target)))
+            {
+                _newLowHealth = health;
+                _newLowTick = now;
+            }
+            _newLowLast = health;
+            // Led home outside its tether it takes no damage: the clock waits, as the no-damage clock does (LeadHomeTurn).
+            if (outOfTether) _newLowTick = Math.Max(_newLowTick, now - 1_000);
+        }
+
+        private static int SafeHealthPoints(GameLiving living)
+        {
+            try { return living?.Health ?? 0; } catch { return 0; }
+        }
+
+        private static int SafeMaxHealth(GameLiving living)
+        {
+            try { return living?.MaxHealth ?? 0; } catch { return 0; }
+        }
+
+        private void SetReturnersHeld(bool held, string why, long now)
+        {
+            if (held == ReturnersHeld && (!held || why == _heldWhy)) return;
+            string was = _heldWhy;
             ReturnersHeld = held;
+            _heldWhy = held ? why : null;
             GameNPC boss = _target;
             int fromSpawn = -1, tether = -1;
             try
@@ -655,11 +730,20 @@ namespace DOL.GS
             {
                 // Distance and tether unknown: -1.
             }
-            // Returners start or stop waiting at the muster for the open attempt's boss (outside its tether), #850.
-            log.Info($"REALM_EXPEDITION_RETURNERS_HELD region={_region} target=\"{boss?.Name}\" held={held} returners={_returners.Count} " +
-                     $"fromSpawn={fromSpawn} tether={tether} attempt={Attempts?.CurrentId ?? "-"} " +
+            int max = SafeMaxHealth(boss);
+            int lowPercent = _newLowHealth == int.MaxValue || max <= 0 ? -1 : (int)((long)_newLowHealth * 100 / max);
+            string reason = held
+                ? why == HoldWhyNoNewLow
+                    ? "no new low on the boss for five minutes inside its tether: raiders coming back wait at the muster until one comes"
+                    : "the boss is outside its tether, where it takes no damage: raiders coming back wait at the muster"
+                : was == HoldWhyNoNewLow ? "a new low on the boss: returners walk in as before" : "returners walk in as before";
+            // Returners start or stop waiting at the muster for the open attempt's boss (outside its tether, or no new low on
+            // it for five minutes: owner's decision 82A), #850.
+            log.Info($"REALM_EXPEDITION_RETURNERS_HELD region={_region} target=\"{boss?.Name}\" held={held} why={(held ? why : was) ?? "-"} " +
+                     $"returners={_returners.Count} fromSpawn={fromSpawn} tether={tether} attempt={Attempts?.CurrentId ?? "-"} " +
+                     $"health={boss?.HealthPercent ?? -1} lowest={lowPercent} sinceLowS={(_newLowTick > 0 ? Math.Max(0, (now - _newLowTick) / 1000) : -1)} " +
                      $"muster={(int)_musterPoint.X},{(int)_musterPoint.Y},{(int)_musterPoint.Z} " +
-                     $"reason=\"{(held ? "the boss is outside its tether, where it takes no damage: raiders coming back wait at the muster" : "returners walk in as before")}\"");
+                     $"reason=\"{reason}\"");
         }
 
         public static bool IsResetWithRaidStanding(int engaged, int fallen, int healthPercent, int lowestPercent) =>
@@ -1007,6 +1091,8 @@ namespace DOL.GS
             _engaged.Clear();
             _fellInAttempt.Clear();
             _returners.Clear();
+            // #850 (82A): the no-new-low clock starts with the attempt.
+            StartNewLowClock(now);
             _engaged.UnionWith(raiders);
             _attemptRaidSize = AttemptRaidSize(_attemptParticipants?.Count(p => p.IsAlive && p.CurrentRegionID == _region) ?? 0,
                 _attemptParticipants?.Count(p => p.IsAlive) ?? 0);
