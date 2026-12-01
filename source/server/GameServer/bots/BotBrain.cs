@@ -6622,6 +6622,8 @@ namespace DOL.AI.Brain
         }
 
         private long _nextSiegeRaiseScanTick;
+        // #854: the last siege raise, so a raise that did not land backs this healer off that corpse.
+        private readonly AutonomousSiegeResurrection.RaiseMemory<GameBot> _siegeRaises = new();
 
         /// <summary>
         /// A siege attacker's healer raises fallen realm-mates near it, not only its own party (AutonomousSiegeResurrection).
@@ -6638,6 +6640,9 @@ namespace DOL.AI.Brain
             if (resurrection == null || now < _nextSiegeRaiseScanTick || Body.IsCasting)
                 return false;
             _nextSiegeRaiseScanTick = now + 3_000;
+            // #854: a raise that did not land (cancelled under fire, or the cast refused) frees its corpse for another healer.
+            if (_siegeRaises.Settle(Body.IsCasting, dead => !dead.IsAlive && dead.ObjectState == GameObject.eObjectState.Active, now) is { } missed)
+                AutonomousSiegeResurrection.Release(missed, BotBody);
             // An RvR healer of the realm that is not in the siege army itself (a roaming group at the battle) raises the
             // army's dead too, as any realm-mate would (run 27: 20-100 such checks per 5 minutes with dead beside them).
             if (!AutonomousSiegeResurrection.IsSiegeAttacker(BotBody) &&
@@ -6646,7 +6651,10 @@ namespace DOL.AI.Brain
                 _nextSiegeRaiseScanTick = now + 15_000;
                 return false;
             }
-            if (fighting && now - Body.LastAttackedByEnemyTick < AutonomousSiegeResurrection.QuietMilliseconds)
+            // #854: never start a raise that the Resurrect cast's own continue rule (BotGroupSupport.ContinueResurrection) would
+            // cancel on the next think.
+            if (!AutonomousSiegeResurrection.MayStartRaise(fighting, Body.IsBeingInterruptedByOther, now - Body.LastAttackedByEnemyTick,
+                    Body.attackComponent.AttackerTracker.Attackers.Any(a => a.IsAlive && a.TargetObject == Body)))
             {
                 AutonomousSiegeResurrection.Note(AutonomousSiegeResurrection.Check.UnderAttack);
                 return false;
@@ -6656,7 +6664,7 @@ namespace DOL.AI.Brain
                 AutonomousSiegeResurrection.Note(AutonomousSiegeResurrection.Check.CannotCast);
                 return false;
             }
-            GameBot corpse = AutonomousSiegeResurrection.ClaimCorpse(BotBody, fighting, out bool enemyBlocked);
+            GameBot corpse = AutonomousSiegeResurrection.ClaimCorpse(BotBody, fighting, dead => _siegeRaises.Skips(dead, now), out bool enemyBlocked);
             AutonomousSiegeResurrection.Note(corpse != null ? AutonomousSiegeResurrection.Check.Corpse :
                 enemyBlocked ? AutonomousSiegeResurrection.Check.EnemyByCorpse : AutonomousSiegeResurrection.Check.NoCorpse);
             if (corpse == null)
@@ -6677,11 +6685,13 @@ namespace DOL.AI.Brain
             BotBody.TargetObject = corpse;
             if (BotBody.CastSpell(resurrection, m_mobSpellLine, false))
             {
+                _siegeRaises.Cast(corpse, now);
                 log.Info($"AUTONOMOUS_SIEGE_RESURRECTION healer=\"{BotBody.Name}\" corpse=\"{corpse.Name}\" realm={GlobalConstants.RealmToName(BotBody.Realm)} " +
                          $"region={BotBody.CurrentRegionID} at={BotBody.X},{BotBody.Y},{BotBody.Z}");
                 return true;
             }
             BotBody.TargetObject = previous;
+            AutonomousSiegeResurrection.Release(corpse, BotBody);
             return false;
         }
 

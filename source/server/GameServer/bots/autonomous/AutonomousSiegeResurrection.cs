@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 
 namespace DOL.GS
 {
@@ -51,12 +53,78 @@ namespace DOL.GS
             return false;
         }
 
+        /// <summary>How long a healer leaves a corpse alone after its raise of that corpse did not land (#854).</summary>
+        public const long BackoffMilliseconds = 15_000;
+
+        /// <summary>
+        /// Whether a siege healer may start a raise now. It must not be under fire by the rule that cancels a Resurrect cast
+        /// (<see cref="BotGroupSupport.UnderAttack(bool, long, bool)"/>), and in the battle it must also have gone
+        /// <see cref="QuietMilliseconds"/> without a hit. #854, rc.3 build 1226c04e6f56: the start rule was only the 5 quiet
+        /// seconds, so a healer an enemy had targeted (not hitting it) started the cast, had it cancelled on its next think,
+        /// and claimed the same corpse again 3 s later (Zharette cast on Chloe 61 times). Pure.
+        /// </summary>
+        public static bool MayStartRaise(bool fighting, bool interrupted, long millisecondsSinceHit, bool targetedByLivingAttacker) =>
+            !BotGroupSupport.UnderAttack(interrupted, millisecondsSinceHit, targetedByLivingAttacker) &&
+            (!fighting || millisecondsSinceHit >= QuietMilliseconds);
+
+        /// <summary>Another living healer holds a live claim on this corpse.</summary>
+        public static bool IsClaimedByOther(GameBot corpse, GameBot healer) =>
+            corpse != null && Claims.TryGetValue(corpse, out var claim) && claim.Healer != healer &&
+            GameLoop.GameLoopTime < claim.Until && claim.Healer?.IsAlive == true;
+
+        /// <summary>Frees a healer's claim on a corpse, so another healer may take it.</summary>
+        public static void Release(GameBot corpse, GameBot healer)
+        {
+            if (corpse != null && Claims.TryGetValue(corpse, out var claim) && claim.Healer == healer)
+                Claims.TryRemove(new(corpse, claim));
+        }
+
+        /// <summary>
+        /// One healer's memory of its last siege raise (#854). When the healer is free again and the corpse it cast on still
+        /// lies dead, the raise did not land: the healer leaves that corpse for <see cref="BackoffMilliseconds"/> and its claim
+        /// goes to whoever else can raise it. Pure apart from the callbacks.
+        /// </summary>
+        public sealed class RaiseMemory<T> where T : class
+        {
+            private T _last;
+            private long _lastTick;
+            private readonly Dictionary<T, long> _skip = new();
+
+            public void Cast(T corpse, long now)
+            {
+                _last = corpse;
+                _lastTick = now;
+            }
+
+            /// <summary>Settles the last raise; returns its corpse when it did not land (null otherwise).</summary>
+            public T Settle(bool casting, Func<T, bool> stillDead, long now)
+            {
+                if (_last == null || casting) return null;
+                T failed = stillDead(_last) ? _last : null;
+                if (failed != null)
+                {
+                    if (_skip.Count > 64) _skip.Clear();
+                    _skip[failed] = now + BackoffMilliseconds;
+                }
+                _last = null;
+                return failed;
+            }
+
+            public bool Skips(T corpse, long now) => _skip.TryGetValue(corpse, out long until) && now < until;
+
+            public long LastTick => _lastTick;
+        }
+
         /// <summary>The nearest fallen realm-mate within <see cref="RaiseRadius"/> (in the fight) or <see cref="SearchRadius"/>
         /// that no other healer is raising.</summary>
         public static GameBot ClaimCorpse(GameBot healer, bool fighting = false) => ClaimCorpse(healer, fighting, out _);
 
         /// <summary>As <see cref="ClaimCorpse(GameBot, bool)"/>; enemyBlocked: a corpse lay in range but an enemy stood by it.</summary>
-        public static GameBot ClaimCorpse(GameBot healer, bool fighting, out bool enemyBlocked)
+        public static GameBot ClaimCorpse(GameBot healer, bool fighting, out bool enemyBlocked) =>
+            ClaimCorpse(healer, fighting, null, out enemyBlocked);
+
+        /// <summary>As above; <paramref name="skip"/>: corpses this healer leaves alone for now (its raise there did not land).</summary>
+        public static GameBot ClaimCorpse(GameBot healer, bool fighting, Func<GameBot, bool> skip, out bool enemyBlocked)
         {
             enemyBlocked = false;
             long now = GameLoop.GameLoopTime;
@@ -69,6 +137,9 @@ namespace DOL.GS
                     !dead.IsAutonomousWorldBot || dead.ObjectState != GameObject.eObjectState.Active)
                     continue;
                 if (Claims.TryGetValue(dead, out var claim) && claim.Healer != healer && now < claim.Until && claim.Healer.IsAlive)
+                    continue;
+                // #854: not a corpse this healer just failed to raise, nor one its own party's healer has reserved.
+                if (skip?.Invoke(dead) == true || BotGroupSupport.IsResurrectionReservedByOther(dead, healer))
                     continue;
                 if (fighting && EnemyNear(dead))
                 {

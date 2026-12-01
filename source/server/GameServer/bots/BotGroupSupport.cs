@@ -75,9 +75,27 @@ namespace DOL.GS
         public static double ProjectedHealthPercent(int health, int maxHealth, double incoming) =>
             100.0 * (health + Math.Max(0, incoming)) / Math.Max(1, maxHealth);
 
-        private static bool UnderAttack(GameBot bot) => bot.IsBeingInterruptedByOther ||
-            GameLoop.GameLoopTime - bot.LastAttackedByEnemyTick < 3000 ||
-            bot.attackComponent.AttackerTracker.Attackers.Any(a => a.IsAlive && a.TargetObject == bot);
+        /// <summary>
+        /// Whether a healer is under fire for a resurrection: being interrupted, hit within the last 3 s, or targeted by a
+        /// living attacker. A Resurrect cast is cancelled while this holds (<see cref="ContinueResurrection"/>), so a siege
+        /// raise must not start while it holds either (#854: rc.3 build 1226c04e6f56 logged 8,628 siege raise casts, 57% the
+        /// same healer on the same corpse within 10 s, because a targeted healer started the cast and had it cancelled at once).
+        /// </summary>
+        public static bool UnderAttack(GameBot bot) => UnderAttack(bot.IsBeingInterruptedByOther,
+            GameLoop.GameLoopTime - bot.LastAttackedByEnemyTick,
+            bot.attackComponent.AttackerTracker.Attackers.Any(a => a.IsAlive && a.TargetObject == bot));
+
+        /// <summary>The rule of <see cref="UnderAttack(GameBot)"/>. Pure.</summary>
+        public static bool UnderAttack(bool interrupted, long millisecondsSinceHit, bool targetedByLivingAttacker) =>
+            interrupted || millisecondsSinceHit < 3000 || targetedByLivingAttacker;
+
+        /// <summary>A group healer other than <paramref name="caster"/> has reserved this corpse's raise (#854).</summary>
+        public static bool IsResurrectionReservedByOther(GameLiving corpse, GameBot caster)
+        {
+            object scope = corpse is GameBot bot ? AutonomousRealmRaid.SupportScope(bot) : null;
+            return scope != null && States.TryGetValue(scope, out State state) &&
+                state.Resurrection.IsReservedByOther(corpse, caster, GameLoop.GameLoopTime);
+        }
 
         public static bool ContinueResurrection(GameBot bot)
         {
@@ -213,6 +231,8 @@ namespace DOL.GS
             {
                 if (!HasCorpseLineOfSight(bot, corpse)) continue;
                 if (corpse.TempProperties.GetProperty<GameLiving>("RESURRECT_CASTER") != null) continue;
+                // A siege healer of another party is already raising this corpse (#854).
+                if (corpse is GameBot siegeCorpse && AutonomousSiegeResurrection.IsClaimedByOther(siegeCorpse, bot)) continue;
                 // A player who just said no (to release, or to wait for someone else) isn't asked again for a minute.
                 if (RecentlyDeclined(corpse.TempProperties.GetProperty<long>(DOL.GS.Spells.ResurrectSpellHandler.RESURRECT_DECLINED_AT_PROPERTY),
                         GameLoop.GameLoopTime)) continue;
