@@ -1,0 +1,3 @@
+# Whole files shipped by content patches (tools/fork-build/content-patches.json) are checked by their SHA-256:
+# never convert their line endings on checkout (a Windows runner would otherwise turn LF into CRLF, #847).
+tools/fork-build/content/** -text

@@ -79,8 +79,8 @@ namespace LivingServerSetup
                     // A package for another Offline DAoC release needs a Setup that downloads and updates to that release.
                     if (Payload.NewestRelease(got.Contents.BaseRelease) != Payload.BaseRelease)
                     {
-                        Fallback(newest, "it is made for base game " + got.Contents.BaseRelease + ", and this Setup installs " + Payload.BaseRelease +
-                                         "; a newer Setup is on the release page", inside);
+                        Log.Write("Newest package: base game " + got.Contents.BaseRelease + "; this Setup installs " + Payload.BaseRelease);
+                        Fallback(newest, "it is made for another release of the base game than this Setup installs; a newer Setup is on the release page", inside);
                         return;
                     }
                     var bytes = File.ReadAllBytes(got.Path);

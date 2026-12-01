@@ -364,7 +364,7 @@ time-out sends a party more, up to 24. Each raid's own
 size follows the same record: it starts at the period's raid size there and shrinks after wins and grows after losses,
 70-150% of it, aiming at two wins in three ([RAID-SIZES.md](RAID-SIZES.md)). They arrive at the raid's muster hub, walk in
 like a late party, take no loot and leave when the raid ends. Two failed attempts and the raid is **Defeated** and goes
-home. Dungeon raids have done this since 0.37-se.2; dragon raids do it since 2026-10-30 (Beta 1.1.1): an attempt at the
+home. Dungeon raids have done this since the Social Expansion; dragon raids do it since 2026-10-30 (Beta 1.1.1): an attempt at the
 dragon ends when it is out of combat after the approach or has taken no damage for five minutes while a trickle keeps
 it busy, and it was a wipe by the same half-the-raid-fallen or healed-back-to-95% rule (a raider who died and released
 counts as fallen even though it is back on its feet, since dragon raiders release to a bind in the dragon's own

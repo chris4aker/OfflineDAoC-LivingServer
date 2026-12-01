@@ -1,3 +1,5 @@
+import hashlib
+import json
 import sys
 import tempfile
 import unittest
@@ -61,6 +63,113 @@ class BrandCheckTests(unittest.TestCase):
     def test_the_repository_passes(self):
         problems, _ = cb.check()
         self.assertEqual(problems, [], "\n".join(f"{p[0]}:{p[1]}: {p[2]}" for p in problems))
+
+
+class VersionCheckTests(unittest.TestCase):
+    """Issue #847 (owner, 2026-11-28: "all the '.37' stuff has got to go"): a reintroduced player-visible "0.37" fails."""
+
+    run_on = BrandCheckTests.run_on
+
+    def test_every_spelling_of_the_old_version_fails(self):
+        lines = ["OFFLINE DAOC 0.37", "the 0.37b edition", "the 0.37c new client", "base files v0.37", "since 0.37-se.2",
+                 "VERSION 0.37", "see RELEASE-0.37.md", "(0.37)", "0.37."]
+        problems, _ = self.run_on({"docs/README.md": "\n".join(lines) + "\n"})
+        self.assertEqual([p[1] for p in problems], list(range(1, len(lines) + 1)))
+        self.assertEqual({p[3] for p in problems}, {"0.37"})
+
+    def test_other_numbers_pass(self):
+        problems, _ = self.run_on({"docs/README.md": "10.37 seconds, 0.375 of a level, version 0.36 and 1.2.3, 20.37x\n"})
+        self.assertEqual(problems, [])
+
+    def test_urls_and_link_targets_are_not_read(self):
+        problems, _ = self.run_on({"docs/README.md":
+            "[the base files](https://github.com/chris4aker/OfflineDAoC-base-files/releases/tag/v0.37)\n"
+            "[the earlier guide](history/PLAY-0.37.md), and https://example.org/v0.37/x.zip\n"})
+        self.assertEqual(problems, [])
+
+    def test_a_link_text_still_counts(self):
+        problems, _ = self.run_on({"docs/README.md": "[PLAY-0.37.md](history/PLAY-0.37.md)\n"})
+        self.assertEqual([p[1] for p in problems], [1])
+
+    def test_a_setup_string_fails_and_a_comment_after_code_does_not(self):
+        problems, _ = self.run_on({"src/Engine.cs": 'Add("Update the game to 0.37");\n'
+                                                    'public string Release;  // e.g. "0.37", from the manifest\n'
+                                                    '// "0.37" in a comment\n'})
+        self.assertEqual([(p[1], p[3]) for p in problems], [(1, "0.37")])
+
+    def test_a_script_message_fails(self):
+        problems, _ = self.run_on({"scripts/install.ps1": "Write-Host 'This needs 0.37b'\n# 0.37 in a comment\n"})
+        self.assertEqual([p[1] for p in problems], [1])
+
+    def test_an_allowlisted_line_passes(self):
+        allow = {"files": {}, "lines": {"src/Info.cs": [{"text": "BaseRelease = \"0.37\"", "why": "internal"}]}}
+        problems, allowed = self.run_on({"src/Info.cs": 'public const string BaseRelease = "0.37";\n'}, allow)
+        self.assertEqual(problems, [])
+        self.assertEqual([a[3] for a in allowed], ["internal"])
+
+
+class PastedReleaseTests(unittest.TestCase):
+    """#847: Setup's step label was "Update the game to " + Payload.BaseRelease; such a line fails, a log line doesn't."""
+
+    def test_a_label_with_the_release_fails(self):
+        for line in ['Add(StepId.UpdateGame, "Update the game to " + Payload.BaseRelease, 1);',
+                     'c.Lines.Add(("Made for " + Payload.FitsLabel + ".", Theme.Danger));']:
+            self.assertTrue(cb.pastes_release("tools/installer/src/Engine.cs", "cs", line), line)
+            self.assertTrue(cb.pastes_release("source/tools/DAoCLivingServer.Launcher/MainForm.cs", "cs", line), line)
+            self.assertIn("base release in text", cb.line_problems("tools/installer/src/Engine.cs", "cs", line))
+
+    def test_log_lines_comments_other_code_and_plain_reads_pass(self):
+        rel = "tools/installer/src/Program.cs"
+        self.assertFalse(cb.pastes_release(rel, "cs", 'Log.Write("for base game " + Payload.BaseRelease);'))
+        self.assertFalse(cb.pastes_release(rel, "cs", '// "Update the game to " + Payload.BaseRelease'))
+        self.assertFalse(cb.pastes_release(rel, "cs", 'if (g.Release == Payload.BaseRelease) return;'))
+        self.assertFalse(cb.pastes_release(rel, "cs", 'public static string BaseRelease => NewestRelease(Get("BaseRelease"));'))
+        self.assertFalse(cb.pastes_release("source/server/GameServer/X.cs", "cs", 'Say("v" + BaseRelease);'))
+
+
+class BaseDocsTests(unittest.TestCase):
+    """#847: Living Server's readme and notes replace the base game's, through whole-file content patches."""
+
+    ROOT = cb.REPO / "tools/fork-build/content/base-docs"
+    PATCHES = cb.REPO / "tools/fork-build/content-patches.json"
+    BASELINE = cb.REPO / "source/tools/release-baselines/0.37/0.37b-package.sha256"
+
+    def entries(self):
+        return {e["Path"]: e for e in json.loads(self.PATCHES.read_text(encoding="utf-8"))
+                if e.get("File", "").startswith("content/base-docs/")}
+
+    def test_every_replacement_is_listed_with_its_hash_and_size(self):
+        files = {p.relative_to(self.ROOT).as_posix(): p.read_bytes() for p in self.ROOT.rglob("*") if p.is_file()}
+        entries = self.entries()
+        self.assertIn("READ ME FIRST.txt", files)
+        self.assertEqual(sorted(entries), sorted(files))
+        for rel, data in files.items():
+            e = entries[rel]
+            self.assertEqual(e["File"], "content/base-docs/" + rel)
+            self.assertEqual((e["Fixed"], e["Size"]), (hashlib.sha256(data).hexdigest(), len(data)), rel)
+            self.assertFalse(e.get("Keep"), f"{rel}: rollback must put the base game's file back")
+
+    def test_each_replaces_the_released_file(self):
+        released = {}
+        for line in self.BASELINE.read_text(encoding="utf-8").splitlines():
+            h, _, name = line.partition("  ")
+            released[name] = h
+        for rel, e in self.entries().items():
+            self.assertEqual(e["Released"], released.get(rel), rel)
+
+    def test_the_replacements_are_read_by_the_check(self):
+        read = {rel for _, rel, _ in cb.surface_files(cb.REPO)}
+        for rel in self.entries():
+            self.assertIn("tools/fork-build/content/base-docs/" + rel, read)
+
+    def test_a_reintroduced_version_in_a_replacement_fails(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            doc = root / "tools/fork-build/content/base-docs/READ ME FIRST.txt"
+            doc.parent.mkdir(parents=True)
+            doc.write_text("OFFLINE DAOC 0.37\r\n", encoding="utf-8")
+            problems, _ = cb.check(root, {"files": {}, "lines": {}})
+        self.assertEqual([(p[0], p[3]) for p in problems], [("tools/fork-build/content/base-docs/READ ME FIRST.txt", "0.37")])
 
 
 NAMING = """# Naming
