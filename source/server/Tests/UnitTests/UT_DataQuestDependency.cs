@@ -5,7 +5,7 @@ using NUnit.Framework;
 namespace DOL.GS.Tests;
 
 // A data quest's QuestDependency entries: a quest name, quest IDs ("#20188", any one of "#20157/20469") and closing
-// entries ("!#20478": not while that quest is active or finished). From lometur/HearthDAoC.
+// entries ("!#20478": not while that quest is active or finished).
 [TestFixture]
 public sealed class UT_DataQuestDependency
 {

@@ -90,7 +90,7 @@ namespace DOL.GS
 
         // ---- Holding one song like a player (owner 2026-10-30: "the twisting ... is too much sound diarrhea")
         // Performers no longer twist a second song in and out; each situation has one song, held until the situation
-        // changes, and never changed sooner than HoldMilliseconds after the last change. Normal and True 1.65 Mode.
+        // changes, and never changed sooner than HoldMilliseconds after the last change.
         public const int HoldMilliseconds = 10_000;
         public const int TravelAfterMovingMilliseconds = 3_000;  // short steps (a pull, a reposition) are not travel
         public const int StayTravelingMilliseconds = 5_000;      // short stops keep the speed song

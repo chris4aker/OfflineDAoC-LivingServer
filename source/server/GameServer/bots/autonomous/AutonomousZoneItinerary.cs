@@ -251,7 +251,7 @@ namespace DOL.GS
         }
 
         /// <summary>
-        /// #570 (port of True165 d1320e6): a step the seam reversal guard caught leaves the shared memory and is remembered as
+        /// #570: a step the seam reversal guard caught leaves the shared memory and is remembered as
         /// failed, so the next bot from the same spot to the same goal isn't handed the crossing that turns back. A held group
         /// member forgets without remembering it failed (rememberFailed false): it plans again from the same spot after its
         /// hold, and a failed step there would end its trip and drop its group's camp (#570 review).

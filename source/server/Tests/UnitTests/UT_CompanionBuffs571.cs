@@ -13,7 +13,7 @@ using static DOL.GS.BotBuffTargetPolicy;
 namespace DOL.UnitTests
 {
     /// <summary>
-    /// #571 step 4 (True165 1ed3b24, "veteran buffing"): the buff decisions of a companion or a bot in a real player's group.
+    /// #571 step 4 ("veteran buffing"): the buff decisions of a companion or a bot in a real player's group.
     /// Weapon buffs go to weapon users, the base constitution and dexterity come before base strength and AF, and the
     /// group is buffed by job or by the hired companion's "Buff priority" AI option. Autonomous gamebots outside a player's
     /// group keep the #491 rules (UT_BotBuffTargets491).

@@ -9,7 +9,7 @@ using NUnit.Framework;
 namespace DOL.GS.Tests;
 
 /// <summary>
-/// Route give-up fixes ported from stefanrows/OfflineDAoC (0.314-0.328): goal snap boxes and height guard, the floor
+/// Route give-up fixes: goal snap boxes and height guard, the floor
 /// step budget, foreign failures, the give-up memory and crossing steer, the pocket-escape rule, and the keep gate rule
 /// adapted to Living Server's realm ownership.
 /// </summary>
@@ -55,7 +55,7 @@ public sealed class UT_AutonomousRouteGoalFix
     [Test]
     public void AGoalHighAboveTheFloorSnapsInTheFirstWideBox()
     {
-        // stefanrows' Druim Ligen goal hung 210 units above the floor: outside 32/32/64, inside 96/96/512.
+        // A Druim Ligen goal hung 210 units above the floor: outside 32/32/64, inside 96/96/512.
         var goal = new Vector3(335449, 421910, 5401);
         var floor = new Vector3(335449, 421910, 5191);
         var nav = new FloorNavigation(floor);

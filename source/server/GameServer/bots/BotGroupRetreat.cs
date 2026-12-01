@@ -6,7 +6,7 @@ using System.Threading;
 namespace DOL.GS
 {
     /// <summary>
-    /// From Offline DAoC True 1.65 (shadowofze; its veteran review M6, 2026-11-11): knowing when to leave. Before this a bad pull always became a wipe: the only
+    /// Veteran review M6 (2026-11-11): knowing when to leave. Before this a bad pull always became a wipe: the only
     /// retreat came after deaths (AutonomousGroupDangerRetreat), and then came releases, bind walks, regroup walks and
     /// corpse walks. Period players called "RUN" early instead (Freddyshouse: "if a fight goes bad, let fighters die,
     /// retreat, and come back to rez rather than wipe"); the healer survives, the speed song goes up, the group runs back

@@ -11815,7 +11815,7 @@ namespace DOL.GS
 
             // Port of OpenDAoC-Core 22197f1f6: the journal limit, the duplicate check, the free slot and the add are one
             // step under the quest list lock. The journal holds 25 quests, and a quest the player is on isn't added
-            // again (HearthDAoC). The slot is the lowest one no quest holds (owner 2026-10-30: two quests on one slot
+            // again. The slot is the lowest one no quest holds (owner 2026-10-30: two quests on one slot
             // showed as one); with no queue of freed slots, a slot taken by a quest moved in from past the 25th can't be
             // handed out twice.
             lock (_questListLock)

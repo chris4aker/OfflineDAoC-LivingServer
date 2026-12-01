@@ -5,7 +5,7 @@ using System.Threading;
 
 namespace DOL.GS.Quests;
 
-// Part of the quest indicators (QuestIndicators.cs). From lometur/HearthDAoC.
+// Part of the quest indicators (QuestIndicators.cs).
 
 // Where a client knows an NPC: the object ID and region it was sent under (a client knows objects by ID).
 public readonly record struct SentPlace(int ObjectId, ushort Region);

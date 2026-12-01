@@ -74,7 +74,7 @@ namespace DOL.GS.ServerRules
 			DarknessFallOwner = OwnerByKeepCount(DarknessFallOwner);
 		}
 
-		// The realm with the most keeps; a tie keeps a tied holder (AutonomousDarknessFallsPolicy.NextOwner, from True 1.65).
+		// The realm with the most keeps; a tie keeps a tied holder (AutonomousDarknessFallsPolicy.NextOwner).
 		private static eRealm OwnerByKeepCount(eRealm currentOwner) =>
 			AutonomousDarknessFallsPolicy.NextOwner(currentOwner,
 				GameServer.KeepManager.GetKeepCountByRealm(eRealm.Albion),
@@ -91,7 +91,7 @@ namespace DOL.GS.ServerRules
 		{
 			if (arguments is not KeepEventArgs)
 				return;
-			// Recount every realm, not only the one that took the keep (True 1.65, DF L3): a capture by a third realm can
+			// Recount every realm, not only the one that took the keep (DF L3): a capture by a third realm can
 			// take the lead from the holder, and a capture must never hand Darkness Falls to a realm that still has fewer
 			// keeps than another (with no holder, any capture used to).
 			eRealm oldOwner = DarknessFallOwner;

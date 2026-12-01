@@ -4,7 +4,7 @@ using NUnit.Framework;
 
 namespace DAoCLivingServer.Launcher.Tests;
 
-// Hand port from rambodolphin13/DividedRealms (JoinFriendTests at 3c6cc9d, 6f22a7a, af1fcf8), Living Server 1.2: the original
+// Living Server 1.2: the original
 // client only (no modern 1.130 client), LS invite codes, and the host's own account name "offline" is refused.
 
 public sealed class JoinFriendTests
@@ -55,7 +55,7 @@ public sealed class JoinFriendTests
         File.WriteAllText(ProfilePath, "{ not json");
         Assert.That(JoinFriendProfile.Load(ProfilePath).GuestAccount, Is.Empty);
 
-        // stefanrows' profile files also carry HostAccount; it is ignored.
+        // Older profile files also carry HostAccount; it is ignored.
         File.WriteAllText(ProfilePath, "{\"HostAddress\":\"100.64.0.1\",\"HostAccount\":\"offline\",\"ProtectedPassword\":\"not-base64!\"}");
         JoinFriendProfile loaded = JoinFriendProfile.Load(ProfilePath);
         Assert.That(loaded.HostAddress, Is.EqualTo("100.64.0.1"));

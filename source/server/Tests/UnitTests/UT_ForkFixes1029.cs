@@ -11,8 +11,7 @@ namespace DOL.UnitTests
     [TestFixture]
     public class UT_ForkFixes1029
     {
-        // 01: before the first pass, now - long.MinValue overflowed and the live clock always returned early (found by
-        // stefanrows/OfflineDAoC 0.345.0).
+        // 01: before the first pass, now - long.MinValue overflowed and the live clock always returned early.
         [Test]
         public void TheFirstLiveSiegeExpiryPassRuns()
         {
@@ -29,7 +28,7 @@ namespace DOL.UnitTests
             Assert.That(AutonomousRvrEventLayer.ExpireThrottled(999_000, 1_000_000), Is.False, "a clock behind the last pass runs");
         }
 
-        // 02: an ended effect left in the service pulsed forever (from rambodolphin13/OfflineDAoC 7a8ae69).
+        // 02: an ended effect left in the service pulsed forever.
         [Test]
         public void EndedEffectsLeaveTheServiceUnlessRestarting()
         {

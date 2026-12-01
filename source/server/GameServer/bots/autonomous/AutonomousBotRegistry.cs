@@ -20,7 +20,7 @@ public static class AutonomousBotRegistry
     // any group or the save sweep.
     private static readonly ConcurrentDictionary<long, GameBot> BuffBots = new();
     public static int BuffBotsOnline => BuffBots.Count;
-    // Players' hired companions (HiredCompanions165, from True 1.65): persistent bot rows their players log in and out.
+    // Players' hired companions (HiredCompanions165): persistent bot rows their players log in and out.
     // Found by id like any gamebot and saved by the save sweep, but never part of the population count, the planners'
     // roster (Snapshot), the realm guilds or friends lists: no raid, siege, guild group or chat planner ever picks one.
     private static readonly ConcurrentDictionary<long, GameBot> Hired = new();

@@ -47,8 +47,8 @@ namespace DOL.GS
     }
 
     /// <summary>
-    /// #568 C6 (owner decision 2026-11-26), ported from zomboden/OfflineDAoC-True165 66f782d8d (GPL-3.0, bots/BotPlaybook.cs;
-    /// its veteran review M1, 2026-11-11): the "veteran playbook". Instead of a random pick among the attack spells that are
+    /// #568 C6 (owner decision 2026-11-26;
+    /// veteran review M1, 2026-11-11): the "veteran playbook". Instead of a random pick among the attack spells that are
     /// legal now, each bot (gamebot or hired companion) keeps a small table worked out once whenever its spell list is
     /// built (level, training, respec: GameBot.SortSpells) and reads it in order on each cast:
     /// <list type="number">
@@ -68,7 +68,7 @@ namespace DOL.GS
     /// the order of casts that were already legal. The spells come from what the bot knows, which its era build
     /// (docs/ERA-BUILDS-1.2.md) decides, so no separate spell list is kept. The skill-mistake layer (BotSkillMistakes) still
     /// sits on top as the human variation. The companion's AI Options still filter the list before it gets here.
-    /// The 60/50/30% thresholds are True165's reading of Prima; they are not yet checked against a scan of the guides.
+    /// The 60/50/30% thresholds are a reading of Prima; they are not yet checked against a scan of the guides.
     /// </summary>
     public sealed class BotPlaybook
     {

@@ -15,11 +15,11 @@ namespace DOL.GS
             public int SpellId; public eSpellType SpellType; public long NotCastingSince;
         }
 
-        /// <summary>#568 C7 (DetShaft abd63c964): a claim outlives its cast by this much (the cast may still be queued).</summary>
+        /// <summary>#568 C7: a claim outlives its cast by this much (the cast may still be queued).</summary>
         public const long ClaimGraceMilliseconds = 1_000;
 
         /// <summary>
-        /// Pure (#568 C7, DetShaft abd63c964 spec): a crowd-control claim holds only while its time runs, the target is not
+        /// Pure (#568 C7): a crowd-control claim holds only while its time runs, the target is not
         /// immune to it, and the claiming cast is still running (or stopped less than a second ago). Before this a claim
         /// ended only by time or the caster's death, so an interrupted cast kept its target off limits for up to 10 s.
         /// </summary>

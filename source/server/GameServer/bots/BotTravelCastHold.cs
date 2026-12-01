@@ -1,5 +1,4 @@
-// Hand port from zomboden/OfflineDAoC-True165 03dce76ee (bots/BotTravelCastHold.cs, GPL-3.0), reviewed to e2af3f2 (#567 A1).
-// Changed: the settle runs from when this bot last saw its party walk (our MovementComponent keeps no last-walk tick), and
+// #567 A1. The settle runs from when this bot last saw its party walk (our MovementComponent keeps no last-walk tick), and
 // only the buffs the formation follow would refuse anyway (CompanionFollowPolicy.IsOrdinaryBuff) are held.
 namespace DOL.GS
 {
@@ -13,7 +12,8 @@ namespace DOL.GS
     public static class BotTravelCastHold
     {
         /// <summary>
-        /// The party counts as travelling this long after it was last seen walking. True 1.65 (owner 2026-11-10): longer
+        /// The party counts as travelling this long after it was last seen walking (the reference build's design,
+        /// 2026-11-10, not this project's owner): longer
         /// than the slowest travel AI turn, so a leader's pause between path legs never counts as standing still.
         /// </summary>
         public const long SettleMilliseconds = 6_000;

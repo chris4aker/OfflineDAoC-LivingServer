@@ -3958,7 +3958,7 @@ public static partial class AutonomousBotChatCoordinator
     }
 
     private static bool Eligible(GameBot bot) => bot?.IsAutonomousWorldBot == true && !bot.IsTemporaryGroupHelper &&
-        !bot.IsHiredCompanion &&   // hired companions never join the world's talk (CompanionChat165, from True 1.65)
+        !bot.IsHiredCompanion &&   // hired companions never join the world's talk (CompanionChat165)
         bot.IsAlive && bot.ObjectState == GameObject.eObjectState.Active && !bot.InCombat && !bot.IsCasting &&
         !bot.IsOnStableMasterRoute && !bot.IsOnHorse && !AutonomousBeggars.Is(bot);   // beggars talk only on their corner
 

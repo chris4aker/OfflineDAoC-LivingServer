@@ -10,16 +10,12 @@ namespace DOL.GS.CraftingEconomy
 {
     /// <summary>
     /// Crafting 2.0 WP7: gamebots' gear wears like a player's and they pay to have it repaired at a natural task break.
-    /// <para>Ported from shadowofze's True165 (<c>mode165/ItemWear165.cs</c> and the repair reason of
-    /// <c>mode165/TownErrands165.cs</c>, 36358de; ItemWear165 as of 2e4212e), GPL-3.0. Changes in the port: gated by
-    /// <c>bot_upkeep</c> (with <c>bot_crafters</c>) instead of True165's 1.65 Mode; autonomous gamebots only (True165 also
-    /// wears hired companions' gear); the errand is an <see cref="IBotTownVisitNeed"/> and the repair a merchant
+    /// <para>Gated by <c>bot_upkeep</c> (with <c>bot_crafters</c>); autonomous gamebots only; the errand is an <see cref="IBotTownVisitNeed"/> and the repair a merchant
     /// <see cref="IBotServiceStep"/> (WP0's seams) instead of edits to the brain and the controller; a crafter's repair
-    /// skill comes from its saved crafting skills (<see cref="BotCraftingSkills"/>) instead of True165's single craft
-    /// level; the price and the durability follow the player's upkeep (<see cref="UpkeepPolicy"/>: light by default, half
+    /// skill comes from its saved crafting skills (<see cref="BotCraftingSkills"/>), not a single craft level; the price and the durability follow the player's upkeep (<see cref="UpkeepPolicy"/>: light by default, half
     /// the smith's price and no durability lost), so a gamebot repairs exactly as a player does on this server; the
     /// wear amount is the player's own formula (<see cref="GameInventoryItem.ConditionLoss"/>); the ECON_WEAR (hourly)
-    /// and ECON_REPAIR lines keep True165's BOT_REPAIRED_165 keys.</para>
+    /// and ECON_REPAIR lines keep the BOT_REPAIRED_165 keys.</para>
     /// Wear: 5% (item_condition_loss_chance) of swings, hits taken and harmful spells, the con-based amount, doubled below
     /// 91%, never below 70%. The errand: below 88% a gamebot with the coin goes to a merchant at its next task break; there
     /// it repairs what is below 90%, worst first, with its own skill first, then at the nearer of a smith or a crafter
@@ -32,16 +28,16 @@ namespace DOL.GS.CraftingEconomy
         /// <summary>Gear never wears below this (the player rule).</summary>
         public const int WearStopsAtPercent = 70;
 
-        /// <summary>True165 (veteran review Q33): worn gear is worth a town errand below 88% (period: repair before 90%).</summary>
+        /// <summary>Worn gear is worth a town errand below 88% (period: repair before 90%).</summary>
         public const int RepairErrandBelowPercent = 88;
 
-        /// <summary>True165: in town everything below 90% is repaired.</summary>
+        /// <summary>In town everything below 90% is repaired.</summary>
         public const int RepairBelowPercent = 90;
 
-        /// <summary>True165: one repair errand per bot every 30 minutes, so a town without a smith cannot loop it.</summary>
+        /// <summary>One repair errand per bot every 30 minutes, so a town without a smith cannot loop it.</summary>
         public const long ErrandCooldownMilliseconds = 30 * 60_000;
 
-        /// <summary>True165: the smith or crafter gamebot is looked for within this radius of the bot, in one scan.</summary>
+        /// <summary>The smith or crafter gamebot is looked for within this radius of the bot, in one scan.</summary>
         public const int ServiceRadius = 3000;
 
         private static readonly ConcurrentDictionary<long, long> LastErrand = new();
@@ -111,14 +107,14 @@ namespace DOL.GS.CraftingEconomy
         public static long PriceOf(DbInventoryItem item, UpkeepPolicy.Mode mode) =>
             item?.Template == null || item.Template.MaxCondition <= 0 ? 0 : UpkeepPolicy.RepairCost(Math.Max(0, item.RepairCost), mode);
 
-        /// <summary>True165's errand rule: the worst piece is below 88% and the bot can pay for it.</summary>
+        /// <summary>The errand rule: the worst piece is below 88% and the bot can pay for it.</summary>
         public static bool WantsErrand(IEnumerable<DbInventoryItem> items, long coin, UpkeepPolicy.Mode mode)
         {
             DbInventoryItem worst = WornPieces(items, RepairErrandBelowPercent).FirstOrDefault();
             return worst != null && coin >= PriceOf(worst, mode);
         }
 
-        /// <summary>True165: the player repair roll (Repair.CalculateSuccessChances) for a skill value, 0-100.</summary>
+        /// <summary>The player repair roll (Repair.CalculateSuccessChances) for a skill value, 0-100.</summary>
         public static int RepairChance(int skill, DbInventoryItem item)
         {
             int craftLevel = item == null ? 0 : CraftingMgr.GetItemCraftLevel(item);
@@ -127,7 +123,7 @@ namespace DOL.GS.CraftingEconomy
             return Math.Clamp((int)(90 / (craftLevel * 0.5) * skill) - 80, 0, 100);
         }
 
-        /// <summary>True165: whether a craft works the material a repair needs (weaponcraft: metal, wood, leather;
+        /// <summary>Whether a craft works the material a repair needs (weaponcraft: metal, wood, leather;
         /// armorcraft: metal, leather, cloth; tailoring: cloth, leather; fletching and siegecraft: wood).</summary>
         public static bool WorksMaterial(eCraftingSkill craft, eCraftingSkill secondary) => craft switch
         {
@@ -140,7 +136,7 @@ namespace DOL.GS.CraftingEconomy
 
         /// <summary>
         /// A gamebot's skill in the secondary skill a repair needs, from its saved skills: the secondary's own value, or its
-        /// primary craft's value when that craft works the material (True165: secondaries grow with the main craft).
+        /// primary craft's value when that craft works the material (secondaries grow with the main craft).
         /// </summary>
         public static int RepairSkill(string savedSkills, eCraftingSkill secondary)
         {
@@ -164,7 +160,7 @@ namespace DOL.GS.CraftingEconomy
         private static bool CoolingDown(GameBot bot) =>
             LastErrand.TryGetValue(bot.DatabaseID, out long last) && Now() - last < ErrandCooldownMilliseconds;
 
-        /// <summary>The errand was run (True165's Visited): no other repair errand for 30 minutes.</summary>
+        /// <summary>The errand was run (Visited): no other repair errand for 30 minutes.</summary>
         public static void ErrandDone(GameBot bot)
         {
             if (bot == null)
@@ -173,7 +169,7 @@ namespace DOL.GS.CraftingEconomy
             AutonomousBotEconomy.MarkEconomyChanged(bot.DatabaseID);
         }
 
-        /// <summary>The repair errand (True165's "repair" town reason) as WP0's town-visit need.</summary>
+        /// <summary>The repair errand (the "repair" town reason) as WP0's town-visit need.</summary>
         public sealed class Errand : IBotTownVisitNeed
         {
             public static readonly Errand Instance = new();
@@ -223,14 +219,14 @@ namespace DOL.GS.CraftingEconomy
         }
 
         /// <summary>
-        /// True165's TryBotRepair: own skill first (a failed roll wastes the try), then in town the nearer of a smith or a
+        /// TryBotRepair: own skill first (a failed roll wastes the try), then in town the nearer of a smith or a
         /// crafter gamebot that repairs the piece every time, paying each piece's price worst first as far as the coin goes.
         /// </summary>
         public static Outcome Repair(GameBot bot, List<DbInventoryItem> worn, bool atTown)
         {
             UpkeepPolicy.Mode mode = UpkeepPolicy.Current;
             Blacksmith smith = null;
-            List<GameBot> crafters = null; // one NPC scan per errand, not one per piece (True165, veteran review Q33)
+            List<GameBot> crafters = null; // one NPC scan per errand, not one per piece (veteran review Q33)
             if (atTown)
             {
                 foreach (GameNPC npc in bot.GetNPCsInRadius(ServiceRadius))
@@ -302,7 +298,7 @@ namespace DOL.GS.CraftingEconomy
             return outcome;
         }
 
-        /// <summary>The ECON_REPAIR line, with True165's BOT_REPAIRED_165 keys (own_skill, paid, copper, by).</summary>
+        /// <summary>The ECON_REPAIR line, with BOT_REPAIRED_165 keys (own_skill, paid, copper, by).</summary>
         public static string RepairLine(GameBot bot, int worstPercent, Outcome outcome, bool smithNear) =>
             EconomyLog.Line(EconomyLog.EconRepair, ("bot", bot?.Name), ("id", bot?.DatabaseID ?? 0), ("realm", bot?.Realm ?? eRealm.None),
                 ("level", bot?.Level ?? 0), ("worst", worstPercent), ("own_skill", outcome.Own), ("paid", outcome.Paid),

@@ -8,7 +8,7 @@ using S = DOL.GS.Quests.DataQuest.eStepType;
 namespace DOL.GS.Tests;
 
 // The quest indicator rules and the meaning-to-wire table: turn in (blue), then the current step (white), then a quest
-// to take (yellow) whose minimum level is at most 15 below the player's. From lometur/HearthDAoC.
+// to take (yellow) whose minimum level is at most 15 below the player's.
 [TestFixture]
 public sealed class UT_QuestIndicators
 {

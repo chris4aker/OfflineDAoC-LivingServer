@@ -4,7 +4,7 @@ using NUnit.Framework;
 namespace DOL.UnitTests
 {
     /// <summary>
-    /// Nikse77's follower-stutter guard (b0fcd555, via rambodolphin13/DividedRealms 0996fff6ea): a group follower no
+    /// The follower-stutter guard: a group follower no
     /// longer takes its own faster route from the follow step every turn.
     /// </summary>
     [TestFixture]

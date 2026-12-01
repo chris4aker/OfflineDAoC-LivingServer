@@ -56,7 +56,7 @@ namespace DOL.GS
 
 			TurnTo(player, 5000); // Face the player upon interact
 
-			// Hired companions (from True 1.65): any healer of the realm brings a dead companion back, free (owner 2026-10-30),
+			// Hired companions: any healer of the realm brings a dead companion back, free (owner 2026-10-30),
 			// and offers hiring with a [companions] link (HireDialog165; Living Server has no traveler's inns yet)
 			HiredCompanions165.OfferHealer(player, this);
 			HireDialog165.HealerGreeting(player, this);

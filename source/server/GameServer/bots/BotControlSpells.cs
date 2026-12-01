@@ -4,13 +4,12 @@ using System.Runtime.CompilerServices;
 namespace DOL.GS
 {
     /// <summary>
-    /// #568 C2 and C3 (owner decision 2026-11-26), ported from zomboden/OfflineDAoC-True165 a95ef07c4 (last 9422a13, GPL-3.0,
-    /// bots/BotControlSpells.cs): crowd control on the bot's own target used like a veteran player. Against a monster no
+    /// #568 C2 and C3 (owner decision 2026-11-26): crowd control on the bot's own target used like a veteran player. Against a monster no
     /// mez, root or nearsight on the kill target (the next hit breaks it, or it only slows the kill); a snare only on a
     /// runner; a stun only to interrupt a cast or peel the monster off a non-tank; a long-reuse stun only in an emergency.
     /// Against a player-like enemy (PvP) the old control stays. Snare-nukes count as damage. Adds keep their own rules
     /// (TryPveAddControl, TryBardPveAddMez, TryShamanPveAddRoot and the raid CC posts are not read through this).
-    /// True165 gates its rules behind Classic165Mode; Living Server has no such mode, so these are always on
+    /// No mode gate: these are always on
     /// (owner 2026-11-26: no switch). Gamebots and companions alike; real players are not affected.
     /// </summary>
     public static class BotControlSpells

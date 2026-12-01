@@ -6,7 +6,7 @@ using NUnit.Framework;
 namespace DOL.GS.Tests;
 
 // /epic's decisions: a class's epic chain from the classic data quests' dependency entries, each step's state for a
-// character, and what "/epic done <level>" marks finished. From lometur/HearthDAoC.
+// character, and what "/epic done <level>" marks finished.
 [TestFixture]
 public sealed class UT_EpicChain
 {

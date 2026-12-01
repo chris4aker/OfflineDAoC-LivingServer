@@ -11,8 +11,8 @@ namespace DAoCLivingServer.Launcher;
 
 /// <summary>
 /// Host for Friends: lets friends on the home network, Tailscale or (internet mode, opt-in) the internet join this game's
-/// server. Hand port from rambodolphin13/DividedRealms (3c6cc9d, 6f22a7a, af1fcf8, b0744a2), Living Server 1.2; the
-/// Character passport (da78651f) is not part of it.
+/// server. Living Server 1.2; the
+/// Character passport is not part of it.
 ///
 /// The server normally listens on 127.0.0.1 only. Hosting makes it listen on every network (IP and UdpIP 0.0.0.0), so
 /// this PC's own client keeps using 127.0.0.1 and friends reach it on the home network or Tailscale address. RegionIP

@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace DOL.GS;
 
 /// <summary>
-/// The party pull-stall monitor (1.2.3, #569). Port of zomboden/OfflineDAoC-True165 0e0a397 (GPL-3.0, shadowofze):
+/// The party pull-stall monitor (1.2.3, #569). Pull-camp stall check:
 /// AutonomousPartyPullStall has the rules and switches. Autonomous gamebot PvE parties only: realm expeditions hold on
 /// their own staging orders, and a party hosting a real player (bot-led groups) or formed from a player's group is
 /// never watched here, so the player's own group is never ended by it.

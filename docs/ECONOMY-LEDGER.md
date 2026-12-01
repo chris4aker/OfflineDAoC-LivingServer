@@ -6,8 +6,7 @@ a log on the owner's PC.**
 
 - Setting: `bots / economy_ledger_enabled`, on by default (owner decision 8). Off: nothing is counted or written.
 - Cost: a few `Interlocked` adds per coin move. Once an hour a background task reads the database (never the game loop).
-- Code: `source/server/GameServer/craft/economy/ledger/`. The coin-flow sums are a port of shadowofze's
-  `BotMoneyLedger165` (a8c793e, df86f9f), via True165, GPL-3.0.
+- Code: `source/server/GameServer/craft/economy/ledger/`. The coin-flow sums use the `BotMoneyLedger165` kinds.
 
 ## When lines are written
 
@@ -62,7 +61,7 @@ ECON_FLOWS hour=… realm=Albion window=3600 faucets=… sinks=… net=… per_o
   transfers_in=… transfers_out=… moves=…
   exchange_sales=… exchange_copper=… exchange_tax=… exchange_crafted=…
   exchange_bots_paid=… exchange_bots_received=… exchange_players_paid=… exchange_players_received=…
-  in_lootcoin=copper/count out_vendorgear=copper/count … (True165's keys, one per kind that moved)
+  in_lootcoin=copper/count out_vendorgear=copper/count … (one key per kind that moved)
   earned_21_30=… net_21_30=… (per level band)
   unattributed="File.cs:Member in … out … xN" (All line only, when a caller could not be named)
 ```
@@ -81,11 +80,11 @@ Kinds today (classified from the caller, no call site was edited): `lootcoin` (a
 `siege`, `dye`, `beggargift`, `exchangesale`. `unattributed` means a new call site that passes no kind; the unit test
 `UT_EconomyFlowClassifier` fails until it is named.
 
-## True165's line
+## The BOT_MONEY_LEDGER_165 line
 
-Once an hour, beside the All lines, True165's own `BOT_MONEY_LEDGER_165 window=3600s in_total=… out_total=… net=…
+Once an hour, beside the All lines, a `BOT_MONEY_LEDGER_165 window=3600s in_total=… out_total=… net=…
 in_<kind>=copper/count …` is written as well (every realm together, the `AddMoney`/`TrySpend` moves only, nothing in an
-idle hour), so a tool written for True165's logs reads ours unchanged.
+idle hour), so a tool written for that line reads ours unchanged.
 
 ## The table
 

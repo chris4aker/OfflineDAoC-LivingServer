@@ -5,7 +5,7 @@ using NUnit.Framework;
 
 namespace DOL.GS.Tests;
 
-// HearthDAoC: ScriptMgr.LoadCommands puts every command name and alias into one case-blind dictionary, so a name two
+// ScriptMgr.LoadCommands puts every command name and alias into one case-blind dictionary, so a name two
 // commands claim throws at start, and whichever loads second loses it. /transfercorpse's "/tc" alias did that to
 // OfflineDAoC's /tc (teleport to the Realm Exchange); in the other load order the Realm Exchange command would vanish.
 [TestFixture]

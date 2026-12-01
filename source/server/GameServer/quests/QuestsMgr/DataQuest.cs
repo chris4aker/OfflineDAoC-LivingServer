@@ -1063,7 +1063,7 @@ namespace DOL.GS.Quests
 			}
 
 			// check to see if this quest requires another to be done first
-			// An entry is a quest name or a quest ID form ("#id", "#a/b", "!#a/b"; QuestDependencies, from HearthDAoC).
+			// An entry is a quest name or a quest ID form ("#id", "#a/b", "!#a/b"; QuestDependencies).
 			if (m_questDependencies.Count > 0)
 			{
 				var finishedNames = new List<string>();
@@ -1668,7 +1668,7 @@ namespace DOL.GS.Quests
 					{
 						// Allow StepItemTemplate to be empty, assume quest player received item in a previous step or outside of the quest
 
-						// Not a second copy of an item the player carries or the finishing step hands (HearthDAoC).
+						// Not a second copy of an item the player carries or the finishing step hands.
 						string deliveryItem = m_stepItemTemplates[Step].Trim();
 						if (QuestDeliveryItems.ShouldHand(deliveryItem, CarriedItemIds(QuestPlayer), stepTemplates))
 						{
@@ -1801,7 +1801,7 @@ namespace DOL.GS.Quests
 
 		/// <summary>
 		/// Advances the step for an item the player hands over. The item is still in the backpack until the step has
-		/// advanced, so it is marked for CarriedItemIds, which leaves it out (HearthDAoC).
+		/// advanced, so it is marked for CarriedItemIds, which leaves it out.
 		/// </summary>
 		protected bool AdvanceQuestStepHandingOver(GameObject obj, DbInventoryItem item)
 		{
@@ -1816,7 +1816,7 @@ namespace DOL.GS.Quests
 			}
 		}
 
-		/// <summary>The backpack's item ids that count as carried: all but the item being handed over (HearthDAoC).</summary>
+		/// <summary>The backpack's item ids that count as carried: all but the item being handed over.</summary>
 		protected List<string> CarriedItemIds(GamePlayer player)
 		{
 			lock (player.Inventory.Lock)
@@ -1829,7 +1829,7 @@ namespace DOL.GS.Quests
 
 		/// <summary>
 		/// For a turn-in that needs <paramref name="needed"/> items ("id;N"), the other backpack items to take with the one
-		/// handed over; empty when one is needed, null (and the player is told) when there are too few (HearthDAoC).
+		/// handed over; empty when one is needed, null (and the player is told) when there are too few.
 		/// </summary>
 		protected static List<(DbInventoryItem Item, int Count)> OtherCollectItems(GamePlayer player, GameObject obj, DbInventoryItem item, string id, int needed)
 		{
@@ -2494,7 +2494,7 @@ namespace DOL.GS.Quests
 
 		/// <summary>
 		/// Tells the player and returns true when the journal is full; checked before any record, item or text exists,
-		/// so a refused quest isn't half-started (HearthDAoC).
+		/// so a refused quest isn't half-started.
 		/// </summary>
 		private static bool RefuseWhenJournalFull(GamePlayer player)
 		{
@@ -2523,7 +2523,7 @@ namespace DOL.GS.Quests
 					return;
 
 				// A quest whose first step is a delivery hands that item on accept (nothing "begins" step 1), unless the
-				// delivery goes back to the giver; with no free slot the quest does not start (HearthDAoC).
+				// delivery goes back to the giver; with no free slot the quest does not start.
 				DbItemTemplate firstItem = null;
 				if (m_stepTypes.Count > 0 && (m_stepTypes[0] == eStepType.Deliver || m_stepTypes[0] == eStepType.DeliverFinish))
 				{
@@ -2651,7 +2651,7 @@ namespace DOL.GS.Quests
 			// stays where the quest is offered (QuestLevelWindow).
 			if (QuestNames.Same(TargetName, obj.Name) && (TargetRegion == obj.CurrentRegionID || TargetRegion == 0))
 			{
-				// An entry "id;N" (N >= 2) needs N of the item; any other entry is read as before (HearthDAoC).
+				// An entry "id;N" (N >= 2) needs N of the item; any other entry is read as before.
 				(string collectId, int collectNeeded) = (null, 1);
 				if (m_collectItems.Count >= Step)
 					(collectId, collectNeeded) = QuestDeliveryItems.CollectEntry(m_collectItems[Step - 1]);
@@ -3392,7 +3392,7 @@ namespace DOL.GS.Quests
 			else
 			{
 				// An abandoned repeat keeps its count but goes back to step 0, as a finish leaves it; with its step kept
-				// the next login put it back in the journal (HearthDAoC).
+				// the next login put it back in the journal.
 				m_charQuest.Step = 0;
 				GameServer.Database.SaveObject(m_charQuest);
 			}

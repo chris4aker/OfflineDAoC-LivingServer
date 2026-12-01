@@ -11,16 +11,15 @@ namespace DOL.GS;
 
 /// <summary>
 /// Milestone crafted sets, the board's second source of the bots' own orders (Crafting 2.0 WP5).
-/// <para>Ported from shadowofze's True165 (CraftOrders165, f6dbe48), GPL-3.0: a veteran bought a crafted 94-99% set from a
+/// <para>A veteran bought a crafted 94-99% set from a
 /// realm crafter around levels 20, 30 and 40 (FreddysHouse: "Get saving for your next SC"). A gamebot that has reached a
 /// milestone works out once (cached) the crafted set it would wear there - its heaviest usable armour for each body slot
 /// and its main weapon - leaves out slots whose worn piece is already as good as a 97% crafted copy, and posts one order
 /// per slot once its coin covers the whole set above its reserve.</para>
-/// <para>Changes in the port: outside True165's 1.65 Mode, behind bot_crafters and bot_craft_orders (both off by default);
-/// the orders go on DividedRealms' board with the coin held in escrow, each to a crafter picked as DR picks one (an able
-/// crafter at a craft break soon), and are made on its craft trip and handed over at its task break, instead of
-/// True165's queue filled by a crafter on its town errand; the price is the board's (DR's materials + 25%, plan §5
-/// decision 2) rather than True165's materials x 1.75; the upgrade test is our TryGetEquipmentUpgrade; only at a natural
+/// <para>Behind bot_crafters and bot_craft_orders; the orders go on the craft order board with the coin held in
+/// escrow, each to a crafter picked as the board picks one (an able crafter at a craft break soon), and are made on its
+/// craft trip and handed over at its task break; the price is the board's (materials + 25%, plan §5
+/// decision 2) rather than materials x 1.75; the upgrade test is our TryGetEquipmentUpgrade; only at a natural
 /// task break. A slot with no able crafter is left out of the set; the buyer may try again after <see cref="Retry"/>.</para>
 /// </summary>
 public static class MilestoneCraftSets
@@ -28,9 +27,9 @@ public static class MilestoneCraftSets
     private static readonly Logger Log = LoggerManager.Create(typeof(MilestoneCraftSets));
 
     public static readonly int[] Milestones = [20, 30, 40];
-    /// <summary>True165: an order nobody fills in two hours lapses and the buyer may post again (ours: the board's lifetime).</summary>
+    /// <summary>An order nobody fills in two hours lapses and the buyer may post again (ours: the board's lifetime).</summary>
     public static readonly TimeSpan Retry = TimeSpan.FromHours(2);
-    /// <summary>The quality a crafted piece is judged at when deciding whether the slot wants it (True165).</summary>
+    /// <summary>The quality a crafted piece is judged at when deciding whether the slot wants it.</summary>
     public const int JudgedQuality = 97;
 
     public static readonly eInventorySlot[] BodySlots =
@@ -51,7 +50,7 @@ public static class MilestoneCraftSets
 
     private static readonly ConcurrentDictionary<long, BuyerState> Buyers = new();
 
-    /// <summary>The highest milestone at or below the level, 0 below the first (True165).</summary>
+    /// <summary>The highest milestone at or below the level, 0 below the first.</summary>
     public static int MilestoneFor(int level)
     {
         int found = 0;
@@ -61,16 +60,16 @@ public static class MilestoneCraftSets
         return found;
     }
 
-    /// <summary>Whether a buyer with this coin and reserve can pay for the whole set (True165).</summary>
+    /// <summary>Whether a buyer with this coin and reserve can pay for the whole set.</summary>
     public static bool CanAfford(long coin, long reserve, IEnumerable<Piece> plan) =>
         plan != null && coin - reserve >= plan.Sum(piece => piece.Price);
 
-    /// <summary>A recipe's product fits a milestone set: from two levels below the milestone to one above, never above the buyer (True165).</summary>
+    /// <summary>A recipe's product fits a milestone set: from two levels below the milestone to one above, never above the buyer.</summary>
     public static bool FitsMilestone(int productLevel, int milestone, int buyerLevel) =>
         productLevel >= milestone - 2 && productLevel <= Math.Min(milestone + 1, buyerLevel);
 
     /// <summary>
-    /// Picks per slot (True165): the heaviest armour (absorb), then the level nearest the milestone, then the higher armour
+    /// Picks per slot: the heaviest armour (absorb), then the level nearest the milestone, then the higher armour
     /// factor or damage. <paramref name="candidates"/> are the recipes the buyer could wear, with their slot. Pure.
     /// </summary>
     public static Piece[] PickPlan(IEnumerable<(CraftRecipeInfo Recipe, DbItemTemplate Product, eInventorySlot Slot)> candidates, int milestone) =>
@@ -109,7 +108,7 @@ public static class MilestoneCraftSets
                 if (recipe == null || recipe.Stackable || !FitsMilestone(recipe.ProductLevel, milestone, bot.Level) ||
                     !(recipe.Realm == 0 || recipe.Realm == (int)bot.Realm) || Probe(recipe) is not DbInventoryItem probe ||
                     !AutonomousBotEconomy.TryGetEquipmentUpgrade(bot, probe, out eInventorySlot slot))
-                    continue; // not wearable, or the worn piece is already as good (True165 leaves such a slot out)
+                    continue; // not wearable, or the worn piece is already as good (such a slot is left out)
                 bool body = Array.IndexOf(BodySlots, slot) >= 0;
                 bool weapon = slot is eInventorySlot.RightHandWeapon or eInventorySlot.TwoHandWeapon &&
                               BotWeaponStats.IsMeleeWeapon((eObjectType)probe.Object_Type);
@@ -124,7 +123,7 @@ public static class MilestoneCraftSets
         return PickPlan(candidates, milestone);
     }
 
-    /// <summary>Whether the bot still wants the piece: an upgrade over what it wears in the slot (True165's WantsPiece).</summary>
+    /// <summary>Whether the bot still wants the piece: an upgrade over what it wears in the slot (WantsPiece).</summary>
     public static bool WantsPiece(GameBot bot, Piece piece) =>
         Probe(piece?.Recipe) is DbInventoryItem probe && AutonomousBotEconomy.TryGetEquipmentUpgrade(bot, probe, out _);
 

@@ -1,6 +1,5 @@
-// Hand port from zomboden/OfflineDAoC-True165 d2187a498 (BotBrain.Flank.cs, by shadowofze, GPL-3.0), first added
-// there in 7ac71824. Ported for Living Server 1.2.1 ("positional styles, step 2"): only the gamebot rule. Dropped: the
-// True 1.65 Mode gate (Classic165Mode) and the companion "Positioning" option (CompanionOptions165); companions never
+// Living Server 1.2.1 ("positional styles, step 2"): only the gamebot rule. No mode gate and no companion
+// "Positioning" option (CompanionOptions165); companions never
 // flank here. Added: raids, epic encounters, player-led groups and tanks are left alone, the style filter is ours
 // (BotMeleeStylePolicy), and the bot only walks to a flank spot the navigation mesh says it can reach on foot.
 using System.Linq;
@@ -13,7 +12,7 @@ namespace DOL.AI.Brain
 {
     /// <summary>
     /// A damage-dealing autonomous gamebot steps to the back (or side) of a monster that is fighting someone else, so its
-    /// back and side styles and the chains after them fire (True165's class audit, 2026-11-05: Prima has Berserkers,
+    /// back and side styles and the chains after them fire (the class audit, 2026-11-05: Prima has Berserkers,
     /// Blademasters, Mercenaries and Infiltrators attack from behind while the tank holds the monster). It tries for at
     /// most four seconds, only when it knows such a style for the weapon in hand, and tries again when the monster has
     /// turned more than 45 degrees or moved more than 100 units, at most every three seconds.
@@ -52,7 +51,7 @@ namespace DOL.AI.Brain
         /// <summary>Parry or evade chance (percent) from which a monster is worth fighting from behind without a back style.</summary>
         public const int FrontDefenceFlankPercent = 40;
 
-        /// <summary>Pure rule (from Offline DAoC True 1.65, shadowofze): a monster whose parry or evade is this high is
+        /// <summary>Pure rule: a monster whose parry or evade is this high is
         /// fought from behind.</summary>
         public static bool DefendsFromTheFront(int parryChance, int evadeChance) =>
             parryChance >= FrontDefenceFlankPercent || evadeChance >= FrontDefenceFlankPercent;
@@ -143,7 +142,7 @@ namespace DOL.AI.Brain
                 return false;
             }
             Style style = FlankStyle();
-            // True 1.65 (df-bosses, Prince Abdin's parry 70): a monster parries only from the front and evades only from the
+            // A monster parries only from the front and evades only from the
             // front half, so a damage dealer with no back or side style still steps behind one that defends this well, as a
             // veteran does. Raids keep their own positions (EpicEncounterTactics: MeleeBehind).
             if (style == null && !(target is GameNPC defender && DefendsFromTheFront(defender.ParryChance, defender.EvadeChance)))

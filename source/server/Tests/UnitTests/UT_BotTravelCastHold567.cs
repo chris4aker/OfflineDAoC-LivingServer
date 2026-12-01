@@ -4,7 +4,7 @@ using NUnit.Framework;
 
 namespace DOL.GS.Tests;
 
-/// <summary>#567 A1 (port of True165 03dce76ee): an autonomous party casts no ordinary buffs until it has stopped.</summary>
+/// <summary>#567 A1: an autonomous party casts no ordinary buffs until it has stopped.</summary>
 [TestFixture]
 public class UT_BotTravelCastHold567
 {

@@ -5,7 +5,7 @@ using DOL.GS;
 namespace DOL.AI.Brain
 {
     /// <summary>
-    /// Event wake-ups. Port of zomboden/OfflineDAoC-True165 8abbc61a8 (its veteran review M12, 2026-11-11). Being attacked
+    /// Event wake-ups (veteran review M12, 2026-11-11). Being attacked
     /// already wakes a bot at once (OnAttackedByEnemy, NotifyNearbyGroupBots). These three events do the same for the bot
     /// that should react, instead of leaving it to its next think (2.6-5 s for an efficient bot at 1,500 bots):
     /// <list type="bullet">

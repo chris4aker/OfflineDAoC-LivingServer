@@ -16,10 +16,9 @@ namespace DOL.GS.Crafting
 
     /// <summary>
     /// Every valid recipe of the world, loaded at once and indexed, plus where crafting happens (masters, stations,
-    /// material sellers). Crafting 2.0 WP1. Ported from rambodolphin13's DividedRealms
-    /// (AutonomousBotCrafting.BuildCatalog, 93c25b69), GPL-3.0, which matched every key without case, as the server does
-    /// (SQLite's NOCASE columns and the lower-cased ItemTemplate cache; docs/CRAFTING-M0-FINDINGS.md 1.1). Changed in the
-    /// port: every craft and every valid skill type instead of DR's four plus the secondaries; a recipe is hidden by the
+    /// material sellers). Crafting 2.0 WP1. Every key is matched without case, as the server does
+    /// (SQLite's NOCASE columns and the lower-cased ItemTemplate cache; docs/CRAFTING-M0-FINDINGS.md 1.1). It covers
+    /// every craft and every valid skill type, not only four crafts plus the secondaries; a recipe is hidden by the
     /// server's whole rule (RecipeDB.FindProblem, so the catalog and a player's click agree); alchemy tables (model 820)
     /// are indexed beside forges and lathes; the catalog is the <see cref="IRecipeCatalog"/> and
     /// <see cref="ICraftWorldIndex"/> registered in <see cref="RecipeCatalogs"/>; and the start-up line
@@ -178,7 +177,7 @@ namespace DOL.GS.Crafting
             }
         }
 
-        /// <summary>Indexes the loaded world's masters, stations and material merchants (housing regions left out, as DR did).</summary>
+        /// <summary>Indexes the loaded world's masters, stations and material merchants (housing regions left out).</summary>
         public void IndexWorld(IEnumerable<Region> regions)
         {
             foreach (Region region in regions ?? Enumerable.Empty<Region>())
@@ -304,7 +303,7 @@ namespace DOL.GS.Crafting
                 ("lathes", _lathes.Count), ("tables", _tables.Count), ("onSale", _sellers.Count), ("materials", _materials.Count));
         }
 
-        /// <summary>DividedRealms' AUTONOMOUS_CRAFT_CATALOG line, kept as an alias for tools that read it (plus tables=).</summary>
+        /// <summary>The AUTONOMOUS_CRAFT_CATALOG line, kept as an alias for tools that read it (plus tables=).</summary>
         public string DividedRealmsCatalogLine() =>
             $"{EconomyLog.DividedRealmsCatalog} recipes={_byId.Count} materials={_materials.Count} onSale={_sellers.Count} " +
             $"masters={_masters.Count} forges={_forges.Count} lathes={_lathes.Count} tables={_tables.Count}";

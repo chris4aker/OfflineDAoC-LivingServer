@@ -8,10 +8,10 @@ request; `release/1.1` goes to `main` (and is published) once it has been built,
 | Branch | Pull request | What it brings | State (2026-10-28) |
 |---|---|---|---|
 | `feature/talking-update` | #28 | The talking update and the living world, holiday chatter and Leeroy; the issue #25 stall fix (064a387) | Merged at `29fdca8`; still being worked on, merge again for later commits |
-| `fixes/fork-picks` | #27 | Fixes from other forks: effect leak, siege expiry, healer casts, low-power Animists, medallion full bag, siege weapon owner | Merged; CI passed |
+| `fixes/fork-picks` | #27 | Bot and siege fixes: effect leak, siege expiry, healer casts, low-power Animists, medallion full bag, siege weapon owner | Merged; CI passed |
 | `upstream/0.38-server` | #30 | Offline DAoC 0.38's server fixes; a build can fit several releases | Merged; CI passed |
-| `bots/stefanrows-routes-reactions` | (pushed) | stefanrows route-failure fixes; bots react to attacks like players | Merged; tests pass locally |
-| `quests/hearth` | (pushed) | HearthDAoC quest fixes (name matching, deliveries, 25-quest journal), quest markers, epic chains | Merged; tests pass locally |
+| `bots/stefanrows-routes-reactions` | (pushed) | Route-failure fixes; bots react to attacks like players | Merged; tests pass locally |
+| `quests/hearth` | (pushed) | Quest fixes (name matching, deliveries, 25-quest journal), quest markers, epic chains | Merged; tests pass locally |
 | `installer/all-in-one` | #26 | All-in-one themed Setup | Merged at `e543dfa`; still being worked on, merge again for later commits; not run by hand on a real PC |
 | `art/living-server-splash` | (pushed) | New loading screen, welcome art and shortcut icon | Merged 2026-10-29; seen in game |
 | `launcher/living-server-tab-second` | (pushed) | Living Server tab second | Merged 2026-10-29; seen in game |

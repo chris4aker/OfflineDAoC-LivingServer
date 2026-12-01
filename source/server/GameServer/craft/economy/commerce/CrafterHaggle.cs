@@ -10,7 +10,6 @@ namespace DOL.GS.CraftingEconomy
     /// plus half its fee (the board's minimum fee for a stranger), so no haggle makes a crafter work at a loss. At most
     /// <see cref="MaxRounds"/> counters; a third lowball ends the talk.
     /// </summary>
-    /// <remarks>Written for this project; no fork had player haggling.</remarks>
     public static class CrafterHaggle
     {
         public const int MaxRounds = 3;

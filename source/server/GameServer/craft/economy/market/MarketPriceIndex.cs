@@ -92,7 +92,7 @@ public static class PriceIndexMath
 /// <summary>
 /// The price index per band (Crafting 2.0 WP5, written new), registered as WP0's <see cref="PriceIndexes.Current"/>. It
 /// adds stock and demand per band (realm, object type, slot, five-level band, quality tier; <see cref="MarketBand"/>) to
-/// today's valuation; WP6 ports True165's ItemValue165 as the base of the floor and fair price on top of it. It hears of
+/// today's valuation; WP6 ports ItemValue165 as the base of the floor and fair price on top of it. It hears of
 /// listings (WP0's IBotItemPolicy.OnListed), sales (EconomySeams.SaleCommitted), demand (an order placed for a band) and
 /// recounts the whole Exchange hourly. Nothing in WP5 prices by it yet: the index is read by /lscraft index and by WP6;
 /// its answers change no amount until a package uses them. Its rows (offline_exchange_index) and ECON_INDEX lines are

@@ -151,7 +151,7 @@ internal sealed partial class MainForm : Form
     private readonly Button _startButton;
     private readonly Button _stopButton;
     private readonly Button _playButton;
-    // Living Server 1.2, play with friends (from rambodolphin13/DividedRealms 3c6cc9d).
+    // Living Server 1.2, play with friends.
     private readonly Button _joinFriendButton;
     private readonly Button _hostFriendsButton;
     private readonly Button _aboutButton;
@@ -3232,7 +3232,7 @@ internal sealed partial class MainForm : Form
             _serverReadinessPoll.Stop();
     }
 
-    // Shared with Join Friend (ClientDisplayPreferences, from rambodolphin13/DividedRealms 3c6cc9d).
+    // Shared with Join Friend (ClientDisplayPreferences).
     private void EnsureBorderlessFullscreen() => ClientDisplayPreferences.EnsureBorderlessFullscreen(_clientDirectory);
 
     private Process? FindExactServerProcess()
