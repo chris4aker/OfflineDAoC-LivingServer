@@ -2253,6 +2253,9 @@ namespace DOL.GS
             // Not while a gate on the way is the raid's fight: the dungeon's own route has no turn then.
             bool held = raid.Transit == null && route.ReturnersHeld;
             step = RealmRaidReturnWave.WhileReturnersHeld(step, outside, fallen, held);
+            // The wave already walking in is returners too: it waits at the muster when its walk ends there (#850).
+            if (held && raid.Walk is { } walking)
+                route.NoteReturning(raid.Support.OfType<GameBot>().Where(b => walking.Members.Contains(b.DatabaseID)));
             switch (step)
             {
                 case RealmRaidReturnWave.Step.Gather:

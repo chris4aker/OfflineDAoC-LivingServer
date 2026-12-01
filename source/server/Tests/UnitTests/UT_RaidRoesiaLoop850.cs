@@ -251,9 +251,12 @@ namespace DOL.UnitTests
             Move(outside, (int)MusterAt.X, (int)MusterAt.Y, (int)MusterAt.Z);
             Call(route, "NoteReturners", participants, 61_000L);
             Assert.That(route.HoldsReturner(outside), Is.True);
-            // Back inside her tether: everyone walks in as before, and those already in are not held again later.
+            // Back inside her tether: for a short while still held (a boss at the edge doesn't flip the waves every turn)...
             Move(roesia, SpawnX, SpawnY - 400, SpawnZ);
             Call(route, "NoteReturners", participants, 62_000L);
+            Assert.That(route.ReturnersHeld, Is.True, "back inside a moment ago");
+            // ...then everyone walks in as before, and those already in are not held again later.
+            Call(route, "NoteReturners", participants, 62_000L + RealmRaidDungeonRoute.ReturnHoldReleaseMilliseconds);
             Assert.Multiple(() =>
             {
                 Assert.That(route.ReturnersHeld, Is.False);
@@ -261,13 +264,88 @@ namespace DOL.UnitTests
                 Assert.That(route.ReturnGoal, Is.EqualTo(route.Destination), "as before");
             });
             Move(roesia, SpawnX, SpawnY - 3095, SpawnZ);
-            Call(route, "NoteReturners", participants, 63_000L);
+            Call(route, "NoteReturners", participants, 80_000L);
             Assert.That(route.ReturnersHeld, Is.True);
             Assert.That(route.HoldsReturner(outside), Is.False, "it rejoined while nobody was held: it is in the fight now");
             // The attempt ends: nobody is held.
             Set(route, "_musterEngaged", false);
-            Call(route, "NoteReturners", participants, 64_000L);
+            Call(route, "NoteReturners", participants, 81_000L);
             Assert.That(route.ReturnersHeld, Is.False);
+        }
+
+        [Test]
+        public void AWaveAlreadyInsideWhenSheCrossesHerTetherWaitsAtTheMusterWhenItsWalkEnds()
+        {
+            var roesia = Roesia();
+            List<GameLiving> fighting = Raiders(10, 0);
+            RealmRaidDungeonRoute route = OpenAttempt(roesia, fighting, 24);
+            // Walking in with a wave inside the dungeon; its after-release flag was cleared on its next turn
+            // (HandOverReleaseReturnToGroup), so it is not "released" by itself.
+            var back = Npc<Raider850>(SpawnX, SpawnY - 4000, SpawnZ, "Back");
+            GameLiving[] participants = [.. fighting, back];
+            Call(route, "NoteReturners", participants, 60_000L);
+            Assert.That(route.ReturnersHeld, Is.False, "inside her tether: nobody held");
+            route.NoteReturning([back]);
+            Assert.That(route.HoldsReturner(back), Is.False, "a wave noted while nobody is held is not held");
+            // She crosses her tether: the wave is re-aimed at the muster and its raiders are returners (PulseReturnWave).
+            Move(roesia, SpawnX, SpawnY - 3095, SpawnZ);
+            Call(route, "NoteReturners", participants, 61_000L);
+            route.NoteReturning([back]);
+            Assert.That(route.ReturnGoal, Is.EqualTo(MusterAt));
+            // Its walk ends at the muster (it leaves the wave): it stays there, never walks on to her alone.
+            Move(back, (int)MusterAt.X, (int)MusterAt.Y, (int)MusterAt.Z);
+            Call(route, "NoteReturners", participants, 62_000L);
+            Assert.Multiple(() =>
+            {
+                Assert.That(route.HoldsReturner(back), Is.True, "review of b05cf238: it took the party's view, the front");
+                Assert.That(route.HoldsReturner(fighting[3]), Is.False, "the fighters stay in the fight");
+            });
+            // The hold lifts: it walks in with the others.
+            Move(roesia, SpawnX, SpawnY - 400, SpawnZ);
+            Call(route, "NoteReturners", participants, 63_000L);
+            Call(route, "NoteReturners", participants, 63_000L + RealmRaidDungeonRoute.ReturnHoldReleaseMilliseconds);
+            Assert.That(route.HoldsReturner(back), Is.False);
+        }
+
+        [Test]
+        public void TheHoldOutlastsABriefStepBackInsideTheTether()
+        {
+            long grace = RealmRaidDungeonRoute.ReturnHoldReleaseMilliseconds;
+            Assert.Multiple(() =>
+            {
+                Assert.That(RealmRaidDungeonRoute.StillOutOfTether(true, false, 0), Is.True);
+                Assert.That(RealmRaidDungeonRoute.StillOutOfTether(false, true, grace - 1), Is.True, "held, back inside a moment");
+                Assert.That(RealmRaidDungeonRoute.StillOutOfTether(false, true, grace), Is.False);
+                Assert.That(RealmRaidDungeonRoute.StillOutOfTether(false, false, 0), Is.False, "never held: no grace");
+            });
+        }
+
+        // ---- the out-of-tether turn itself ---------------------------------------------------------------------------------
+
+        [Test]
+        public void TheTurnThatLeadsHerHomeEndsAnAttemptSheResetInOrElseLeadsHerHome()
+        {
+            var roesia = Roesia();
+            Move(roesia, SpawnX, SpawnY - 2101, SpawnZ);
+            RealmRaidDungeonRoute route = OpenAttempt(roesia, Raiders(20, 16), 24);
+            Call(route, "LeadHomeTurn", 60_000L);
+            Assert.Multiple(() =>
+            {
+                Assert.That(Get(route, "_musterEngaged"), Is.False, "build 1226c04e6f56: this turn left the attempt open");
+                Assert.That(route.Hold, Is.True);
+                Assert.That(route.Destination, Is.EqualTo(MusterAt));
+                Assert.That(route.FailedAttempts("Summoner Roesia"), Is.EqualTo(1));
+            });
+            // Still hurt out there: led home as before, the attempt open.
+            roesia.Hp = 30;
+            RealmRaidDungeonRoute hurt = OpenAttempt(roesia, Raiders(20, 4), 24);
+            Call(hurt, "LeadHomeTurn", 60_000L);
+            Assert.Multiple(() =>
+            {
+                Assert.That(Get(hurt, "_musterEngaged"), Is.True);
+                Assert.That(hurt.Hold, Is.False);
+                Assert.That(hurt.Status, Does.StartWith("Drawing Summoner Roesia back to its lair"));
+            });
         }
 
         [Test]
