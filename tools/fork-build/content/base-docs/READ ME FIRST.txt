@@ -1,0 +1,45 @@
+DAOC - LIVING SERVER
+
+This folder is your game: the original game client, your own server with
+Living Server's bots, your world and the launcher. Everything runs on this PC.
+
+BEFORE THE FIRST START
+Turn on the Windows feature ".NET Framework 3.5 (includes .NET 2.0 and 3.0)":
+  1. Start menu, type "Turn Windows features on or off", and open it.
+  2. Tick .NET Framework 3.5, click OK, and let Windows install it.
+  3. Restart the PC if Windows asks.
+The original game client needs it. Setup offers to turn it on for you;
+everything else (the modern .NET runtime) is already in tools\dotnet.
+
+PLAY
+1. Keep this whole folder together.
+2. Open DAoC - Living Server from the Start menu or the desktop (or
+   double-click START OFFLINE DAOC.cmd here: it opens the same launcher).
+3. Click START SERVER and wait until the launcher shows RUNNING.
+4. Click ENTER REALM. Your own local account is created the first time.
+5. A new world starts empty: add bots with the buttons on each realm's card.
+6. To finish: quit the game, click STOP SERVER, and wait for it to save.
+Only one server can run at a time.
+
+LIVING SERVER
+The launcher's Living Server tab has every Living Server switch: bot guilds,
+personalities and voices, server life, XP by level range and more. Living
+Server's features are on by default; change them with the server stopped.
+
+UPDATES
+Click Check for updates in the launcher. Every update is checked before it
+installs, backs up every file it replaces, and keeps your account,
+characters, bots and settings.
+
+COMING FROM AN OLDER GAME?
+Run Setup: it updates an older game in place, keeping your saves. For a very
+old game, run IMPORT PROGRESS FROM OLD OFFLINE DAOC.cmd here and pick your
+old folder. It brings over your account, characters, items, money, houses
+and bots. Your old folder is not changed, and this folder is backed up first.
+
+MORE HELP
+docs\fork-build-<version>\    Living Server's guides for the version you have
+QUICK COMMANDS.txt            handy in-game commands
+ALL SERVER COMMANDS.txt       every command
+Online guide, release notes and known issues:
+  https://github.com/chris4aker/OfflineDAoC-LivingServer

@@ -56,7 +56,7 @@ section 5 requires. Third-party notices for dependencies, tools and data sources
 
 ## Formerly
 
-Living Server was first published as **the Social Expansion** (0.36-se.1 to 0.37-se.2), then as **Offline DAoC:
+Living Server was first published as **the Social Expansion**, then as **Offline DAoC:
 Living Server** (1.0 to 1.2.2), an add-on to Offline DAoC. From 1.2.3 it is named **DAoC - Living Server** (owner,
 2026-11-25, issue #641). The GitHub repositories keep their names, and older releases keep theirs.
 

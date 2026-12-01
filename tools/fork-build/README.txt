@@ -1,8 +1,8 @@
 DAOC - LIVING SERVER                       (github.com/chris4aker/OfflineDAoC-LivingServer)
 ===========================================================================================
 
-Living Server for the base game (also on games of the older 0.37b edition and the 0.37c new
-client) makes the world feel like a live 2003 server. It replaces the server (GameServer.dll and,
+Living Server for the base game (also on games of the older Sluaghbinder and new-client
+editions) makes the world feel like a live 2003 server. It replaces the server (GameServer.dll and,
 from 1.1.2, its libraries CoreBase, CoreDatabase and CoreServer) and the launcher
 (DAoCLivingServer.exe from 1.2.3, with its Living Server tab; the game's OfflineDAoC.exe becomes a
 copy that opens it, so the game's start file and your shortcuts keep working).
@@ -17,11 +17,11 @@ ALWAYS ON (the bots' own game, nothing to switch):
   - talking to bots by name: /send <bot> gets an answer, /invite <name> and /target <name> work
     on nearby bots, and bots read short chat ("ty", "lol", "inc") and answer like a player
   - a dead bot's corpse stays where it fell until it releases
-  - fixed game files: Hall of the Corrupt's navmesh (Lord Gildas's room) and, on 0.37c, eight
+  - fixed game files: Hall of the Corrupt's navmesh (Lord Gildas's room) and, with the new client, eight
     keep and hall gates whose portcullis never rose in the new client and the new client's quest
     marker script (the NPC of your current quest step was coloured as if the quest were in
     progress elsewhere) (see INSTALL)
-  - on 0.37c, 14 more new-client scripts from the base game's final code: abilities (Sprint,
+  - with the new client, 14 more new-client scripts from the base game's final code: abilities (Sprint,
     Stealth ...) drag onto the quickbar; a Stealth row in the Abilities window, /stealth and
     /hide; SELL in the merchant window (APPRAISE stays hidden: it needs the 1.2
     MMOEngine.dll); one PLAY click enters the world once; names hide behind walls; fog per
@@ -60,8 +60,8 @@ INSTALL
 2. Put this folder INSIDE your game folder (the folder with START OFFLINE DAOC.cmd).
 3. Double-click INSTALL.cmd. If Windows warns about an unknown app: More info -> Run anyway.
 
-The installer checks that the game is 0.37 / 0.37b (with or without the 0.37c new client; its
-launcher in new-client\runtime is replaced too), refuses while anything is running, backs up
+The installer checks that the game is the base game this build is made for (or a game of the older
+Sluaghbinder or new-client edition; the new client's launcher in new-client\runtime is replaced too), refuses while anything is running, backs up
 every file it replaces (runtime\server\deployment-backups\fork-build-<time>) and checks every
 copy. It also puts three settings helpers in tools\claude-version and these docs in
 docs\fork-build-<name>.
@@ -74,7 +74,9 @@ play since). To restore one by hand, see BACKUPS below.
 It also fixes a few game files in place (listed in content-patches.json). It changes a file only
 if it is exactly the released one, checks the result, and backs the original up first; a file
 that was changed by something else is left alone and named in the output. ROLLBACK.cmd and
-PREPARE-FOR-UPDATE.cmd put the originals back.
+PREPARE-FOR-UPDATE.cmd put the originals back. Among them are the base game's own readme and
+release notes (READ ME FIRST.txt, README.md and the files in docs): Living Server's versions
+replace them, so the folder describes the game you have now.
 
 The loading screen is Living Server's own and is the exception. The installer puts the Living
 Server loading screen over the base game's or over an earlier Living Server one (1.1); any other
@@ -86,18 +88,18 @@ Check: start the game as usual. The server log shows a line like
   FORK_BUILD name=1.2 commit=... bot_guilds=on ... bot_voices=on ... living=memory,grats,...
 (a switch you turned off in the tab shows as off there).
 
-Had an earlier Social Expansion build (0.36-se.N or 0.37-se.N)? Just run INSTALL.cmd: your
+Had an earlier Social Expansion build? Just run INSTALL.cmd: your
 characters, bots, bot guilds, bot memory and settings stay where they are.
 
-Coming from 0.36 with an earlier build installed? The 0.37 update applies only to the released
-0.36 files, and it tells the game's version by the launcher, so:
+Coming from 0.36 with an earlier build installed? The base game's update applies only to the
+released 0.36 files, and it tells the game's version by the launcher, so:
   1. Put this folder in the game folder and double-click PREPARE-FOR-UPDATE.cmd here. It puts the
      released 0.36 server and launcher back from the installer's backups and checks each one.
-  2. Update the game to 0.37 with its downloader (choose 1, Update). Your saves stay where they are,
+  2. Update the game with its downloader (choose 1, Update). Your saves stay where they are,
      the Living Server's tables and settings included.
   3. Double-click INSTALL.cmd in this folder.
 This build refuses a 0.36 game.
-If you installed 0.37 fresh instead and brought your progress over, the game's transfer leaves out
+If you made a fresh install instead and brought your progress over, the game's transfer leaves out
 the Living Server's own tables (bot guilds, bot memory, heard lines). Bot guilds are on by
 default, so before the first server start copy them from the old game folder:
   python tools\claude-version\carry_social_tables.py --from "C:\path\to\old\game" --apply
@@ -154,13 +156,13 @@ to keep it and delete opendaoc.sqlite3.db-wal and -shm if present. Copy the back
 opendaoc.sqlite3.db (an installer copy's -wal file too, renamed to match), then start the server.
 The log line DB_INTEGRITY ... result=ok confirms it.
 
-BEFORE THE NEXT OFFLINE DAOC UPDATE
------------------------------------
+BEFORE THE NEXT BASE GAME UPDATE
+--------------------------------
 Double-click PREPARE-FOR-UPDATE.cmd first. It puts the released server, launcher and game files
 back so the update can apply (the Living Server loading screen stays), then install the Living
 Server build for that version.
 
-DON'T install this build on any other release (0.36 or older, or 0.38 or later): it would
+DON'T install this build on any other release of the base game (older or newer): it would
 change that release's server. The installer refuses it.
 
 BUILD-INFO.txt names the build, the git commit and the SHA-256 of the files.
