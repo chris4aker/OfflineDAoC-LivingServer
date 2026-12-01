@@ -263,12 +263,19 @@ public class UT_PeriodItemDataRepair922
         "Exquisite_Avernal_Malison_Quarterstaff | Condition:1>50000, Durability:1>50000",
         "Gilded_Sea_Spear | Condition:1>50000, Durability:1>50000",
         "Guardians_Bow | Condition:1>50000, Durability:1>50000",
-        "Ancient Vitriolic Fang | Charges:10>0",
-        "Bane_of_Life | Charges:10>0",
-        "Blackened_Granite_Shield | Charges:5>0",
-        "Burr's_Prey_Seeker | Charges:10>0",
-        "Seething_Ember | Charges:10>0",
     ];
+
+    /// <summary>Everything of a held copy the repair could touch, plus its stack count and owner.</summary>
+    private static (int Color, int Condition, int Durability, int Charges, int Count, string Owner) Snapshot(DbInventoryItem c) =>
+        (c.Color, c.Condition, c.Durability, c.Charges, c.Count, c.OwnerID);
+
+    /// <summary>The snapshot with this rule's repaired fields at their new values.</summary>
+    private static (int, int, int, int, int, string) Expected((int Color, int Condition, int Durability, int Charges, int Count, string Owner) before, Parsed rule)
+    {
+        int value(Field field, int was) => rule.Changes.FirstOrDefault(c => c.Field == field) is var c && c != default ? c.New : was;
+        return (value(Field.Color, before.Color), value(Field.Condition, before.Condition), value(Field.Durability, before.Durability),
+            value(Field.Charges, before.Charges), before.Count, before.Owner);
+    }
 
     private static void SetCopyField(DbInventoryItem copy, Field field, int value) =>
         typeof(DbInventoryItem).GetProperty(field.ToString())!.SetValue(copy, value);
@@ -292,33 +299,53 @@ public class UT_PeriodItemDataRepair922
         Assert.That(template, Is.Not.Null, "the copy rule's item is a corrected row");
         store.Items[copyRule.Id] = template;
 
-        var broken = new DbInventoryItem { ITemplate_Id = copyRule.Id, Color = 7, Condition = 3, Durability = 3, Charges = 2 };
+        var broken = new DbInventoryItem { ITemplate_Id = copyRule.Id, Color = 7, Condition = 3, Durability = 3, Charges = 2, Count = 4, OwnerID = "player-a" };
         foreach (var change in copyRule.Changes) SetCopyField(broken, change.Field, change.Old);
-        var changed = new DbInventoryItem { ITemplate_Id = copyRule.Id, Color = 7, Condition = 3, Durability = 3, Charges = 2 };
+        var changed = new DbInventoryItem { ITemplate_Id = copyRule.Id, Color = 7, Condition = 3, Durability = 3, Charges = 2, Count = 4, OwnerID = "bot-b" };
         foreach (var change in copyRule.Changes) SetCopyField(changed, change.Field, change.Old);
         var first = copyRule.Changes[0];
         int otherValue = first.Old + 7 == first.New ? first.Old + 8 : first.Old + 7;
         SetCopyField(changed, first.Field, otherValue);
         var other = new DbInventoryItem { ITemplate_Id = "someone_elses_item", Color = 0, Condition = 1, Durability = 1, Charges = 10 };
         store.Copies.AddRange([broken, changed, other]);
+        var brokenBefore = Snapshot(broken);
+        var changedBefore = Snapshot(changed);
+        var otherBefore = Snapshot(other);
 
         Apply(store);
         Assert.Multiple(() =>
         {
-            foreach (var change in copyRule.Changes)
-            {
-                Assert.That(GetCopy(broken, change.Field), Is.EqualTo(change.New), $"held copy {change.Field}");
-                Assert.That(GetCopy(changed, change.Field), Is.EqualTo(change.Field == first.Field ? otherValue : change.Old),
-                    $"changed copy {change.Field} stays");
-            }
-            Assert.That(broken.Color, Is.EqualTo(copyRule.Changes.Any(c => c.Field == Field.Color) ? copyRule.Changes.First(c => c.Field == Field.Color).New : 7),
-                "nothing else of the copy changes");
-            Assert.That((other.Color, other.Condition, other.Durability, other.Charges), Is.EqualTo((0, 1, 1, 10)), "another item's copy");
+            Assert.That(Snapshot(broken), Is.EqualTo(Expected(brokenBefore, copyRule)),
+                "the held copy: the repaired fields at their new values, colour, condition, durability, charges, count and owner otherwise unchanged");
+            Assert.That(Snapshot(changed), Is.EqualTo(changedBefore), "a copy someone changed stays exactly as it was");
+            Assert.That(Snapshot(other), Is.EqualTo(otherBefore), "another item's copy");
             Assert.That(store.CopySaves, Is.EqualTo(1), "one copy saved");
         });
 
         Apply(store);
         Assert.That(store.CopySaves, Is.EqualTo(1), "a second run saves no copy");
+    }
+
+    /// <summary>Held copies of the five cleared charges keep their own charges (outside the owner's 1A).</summary>
+    [TestCase("Ancient Vitriolic Fang", 10)]
+    [TestCase("Bane_of_Life", 10)]
+    [TestCase("Blackened_Granite_Shield", 5)]
+    [TestCase("Burr's_Prey_Seeker", 10)]
+    [TestCase("Seething_Ember", 10)]
+    public void HeldCopies_OfClearedCharges_KeepTheirCharges(string id, int charges)
+    {
+        var store = new FakeStore();
+        Parsed row = Parse(Rows.Single(r => Parse(r).Id == id));
+        var template = new DbItemTemplate { Id_nb = id };
+        foreach (var change in row.Changes) SetField(template, change.Field, change.Old);
+        store.Items[id] = template;
+        var copy = new DbInventoryItem { ITemplate_Id = id, Charges = charges, Count = 1, OwnerID = "player-a" };
+        store.Copies.Add(copy);
+        var before = Snapshot(copy);
+        Apply(store);
+        Assert.That(template.MaxCharges, Is.Zero, "the template's charge is cleared");
+        Assert.That(Snapshot(copy), Is.EqualTo(before), "the held copy keeps its charges and everything else");
+        Assert.That(store.CopySaves, Is.Zero);
     }
 
     [Test]

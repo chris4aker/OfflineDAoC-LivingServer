@@ -20,9 +20,9 @@ namespace DOL.GS
 	/// <para>Copies already held (owner decision 1A on #922): a copy keeps its own colour, condition, durability and charges,
 	/// so the <c>Inventory</c> rows of a corrected template (players', gamebots', vaults and consignment) are repaired too,
 	/// only where the copy still holds the broken value and only once the template is right (<see cref="Fix.Copy"/>): dye
-	/// bottles get their colour, the three weapons stuck at condition and durability 1 become whole (1 of 50000 would read as
-	/// 1% and hit at about 1%), and charges left on a cleared charge go to 0. Nothing else of a copy changes, and no charge is
-	/// ever refilled.</para>
+	/// bottles get their colour, and the three weapons stuck at condition and durability 1 become whole (1 of 50000 would
+	/// read as 1% and hit at about 1%). Nothing else of a copy changes. Held copies of the five cleared charges keep their own
+	/// charges (outside 1A).</para>
 	/// </summary>
 	public static class PeriodItemDataRepair
 	{
@@ -48,7 +48,7 @@ namespace DOL.GS
 
 		/// <summary>
 		/// One corrected item template: every change applies, or none. <see cref="Copy"/>: the changes to each held copy's own
-		/// fields (Color, Condition, Durability, Charges), again all or none, made while the copy holds every old value.
+		/// fields (Color, Condition, Durability), again all or none, made while the copy holds every old value.
 		/// </summary>
 		public sealed record Fix(string ItemId, string Reason, string Source, params Change[] Changes)
 		{
@@ -196,10 +196,7 @@ namespace DOL.GS
 
 		private static Fix ClearCharge(string id, int spell, int charges) =>
 			new(id, "charge names a missing spell", Unreferenced,
-				MissingSpell(Field.SpellID, spell), To(Field.Charges, charges, 0), To(Field.MaxCharges, charges, 0))
-			{
-				Copy = [To(Field.Charges, charges, 0)],
-			};
+				MissingSpell(Field.SpellID, spell), To(Field.Charges, charges, 0), To(Field.MaxCharges, charges, 0));
 
 		private static Fix Wearable(string id, int slot, string source, params Change[] more) =>
 			new(id, "quest gear the quest tells you to wear", "Allakhazam walkthrough, " + source,
