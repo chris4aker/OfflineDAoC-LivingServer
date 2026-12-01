@@ -90,6 +90,8 @@ namespace DOL.GS.Tests.Rehearsal
         private readonly List<Action> _undo = new();
         private readonly List<GameLiving> _livings = new();
         private readonly ErrorCapture _errors;
+        private readonly FreshServiceStores _stores;
+        private readonly PinnedStatics _statics;
         private long _nextBotId;
 
         public int Seed { get; }
@@ -163,6 +165,10 @@ namespace DOL.GS.Tests.Rehearsal
             SynchronizationContext.SetSynchronizationContext(_previousContext);
             ThreadPoolField.SetValue(null, pool);
 
+            // #605: the services tick their objects in store order, so each world starts with empty stores (what earlier
+            // tests left there would otherwise change the order the bots think in, and a seed would not repeat)
+            _stores = new FreshServiceStores();
+            _statics = new PinnedStatics();
             _previousNav = PathfindingProvider.Instance;
             PathfindingProvider.SetPathfindingMgr(Nav = new FlatNavmesh(seed));
             _random = Util.SeededScope(seed);
@@ -406,6 +412,8 @@ namespace DOL.GS.Tests.Rehearsal
                 MovementService.Instance.Tick();
                 ZoneService.Instance.Tick();
             }
+            _stores.Dispose();
+            _statics.Dispose();
             for (int i = _undo.Count - 1; i >= 0; i--)
                 _undo[i]();
             foreach (ushort id in _addedRegions)
@@ -425,6 +433,158 @@ namespace DOL.GS.Tests.Rehearsal
                 field.SetValue(null, value);
             Clock.SetValue(null, _previousClock);
             GameServer.LoadTestDouble(_previousServer);
+        }
+
+        /// <summary>
+        /// #605: the server's service object stores (ServiceObjectStore: brains, components, effects, timers, sub-zone
+        /// objects), emptied for the world's life. The services tick their objects in store order, and a store reuses and
+        /// compacts its slots, so whatever earlier tests left in them changed the order the bots thought in from one run of a
+        /// seed to the next. The stores' own state is set aside and put back when the world ends; whatever is still in the
+        /// world's stores then (a timer or an effect that outlived it) goes back into the server's own, as it would have.
+        /// </summary>
+        private sealed class FreshServiceStores : IDisposable
+        {
+            private static readonly FieldInfo ArraysField = typeof(ServiceObjectStore).GetField("_serviceObjectArrays", HiddenStatic);
+            private static readonly MethodInfo AddMethod = typeof(ServiceObjectStore).GetMethod(nameof(ServiceObjectStore.Add));
+            private readonly List<(object Array, FieldInfo Field, object Value)> _saved = new();
+            private readonly List<object> _arrays = new();
+
+            public FreshServiceStores()
+            {
+                foreach (object entry in (IEnumerable)ArraysField.GetValue(null))
+                {
+                    object array = entry.GetType().GetProperty("Value").GetValue(entry);
+                    _arrays.Add(array);
+                    foreach (FieldInfo field in array.GetType().GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+                    {
+                        object value = field.GetValue(array);
+                        _saved.Add((array, field, value));
+                        field.SetValue(array, Empty(field, value));
+                    }
+                }
+            }
+
+            private static object Empty(FieldInfo field, object value)
+            {
+                Type type = field.FieldType;
+                if (type == typeof(int))
+                    return field.Name == "_lastValidIndex" ? -1 : 0;
+                if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(List<>))
+                    return Activator.CreateInstance(type, ((IList)value)?.GetType().GetProperty("Capacity")?.GetValue(value) ?? 16);
+                return type.GetConstructor(Type.EmptyTypes) != null ? Activator.CreateInstance(type) : Activator.CreateInstance(type, 1024);
+            }
+
+            public void Dispose()
+            {
+                var leftovers = new List<(Type Type, IServiceObject Item)>();
+                foreach (object array in _arrays)
+                {
+                    array.GetType().GetMethod("Update").Invoke(array, null);
+                    Type itemType = array.GetType().GetGenericArguments()[0];
+                    var items = (IList)array.GetType().GetProperty("Items").GetValue(array);
+                    foreach (object item in items)
+                        if (item is IServiceObject { ServiceObjectId.IsSet: true } serviceObject)
+                        {
+                            serviceObject.ServiceObjectId.Unset();
+                            leftovers.Add((itemType, serviceObject));
+                        }
+                }
+                foreach (var (array, field, value) in _saved)
+                    field.SetValue(array, value);
+                foreach (var (type, item) in leftovers)
+                    AddMethod.MakeGenericMethod(type).Invoke(null, new object[] { item });
+            }
+        }
+
+        /// <summary>
+        /// #605: the server's process-wide pulse clocks and serials that a fight moves (<c>Pinned</c>:
+        /// AutonomousBotGroupCoordinator._nextRvrFormationTick, RvrPartyKey._nextSerial,
+        /// AutonomousBotRegistry._populationForBrainTick and the like) and the force intents keyed by bot id. Each world starts its clock at <see cref="Start"/>, so what the last world left there (a pulse due at its
+        /// own end, a serial further on, an intent for the same bot ids) made the next run of a seed start from another
+        /// state. Every world starts them from the values the first world of the process found; the intents are set aside
+        /// for the world's life.
+        /// </summary>
+        private sealed class PinnedStatics : IDisposable
+        {
+            /// <summary>The pulse clocks and serials a fight was seen to move (a diagnosis run on PR #946 listed every static a
+            /// fight changed); each is "type.field".</summary>
+            private static readonly string[] Pinned =
+            [
+                "DOL.AI.Brain.BotBrain._relicCarriersUntil",
+                "DOL.GS.AutonomousBotGroupCoordinator._lastMaintenanceTick",
+                "DOL.GS.AutonomousBotGroupCoordinator._nextBattlegroundBattlegroupTick",
+                "DOL.GS.AutonomousBotGroupCoordinator._nextBattlegroupTick",
+                "DOL.GS.AutonomousBotGroupCoordinator._nextBrokenSessionSweep",
+                "DOL.GS.AutonomousBotGroupCoordinator._nextGroupPveFormationTick",
+                "DOL.GS.AutonomousBotGroupCoordinator._nextMusterPartyTick",
+                "DOL.GS.AutonomousBotGroupCoordinator._nextRvrFormationTick",
+                "DOL.GS.AutonomousBotGroupCoordinator._nextSiegePartyTick",
+                "DOL.GS.AutonomousBotRegistry._nextPopulationSampleTick",
+                "DOL.GS.AutonomousBotRegistry._populationForBrainTick",
+                "DOL.GS.AutonomousBotSchedule._nextLinkdeadRoll",
+                "DOL.GS.AutonomousBotSchedule._nextLogoutScan",
+                "DOL.GS.AutonomousChatBudget._playerRegionsAt",
+                "DOL.GS.AutonomousEpicSpecialForces._nextCleanup",
+                "DOL.GS.AutonomousLivingServer._nextEngageScan",
+                "DOL.GS.AutonomousLivingServer._nextMemoryScan",
+                "DOL.GS.AutonomousLivingServer._nextPulse",
+                "DOL.GS.AutonomousLivingServer._nextRealmScan",
+                "DOL.GS.AutonomousRealmRaid._nextForcedRecruitment",
+                "DOL.GS.AutonomousRealmRaid._nextPlayerInvitePulse",
+                "DOL.GS.AutonomousRealmRaid._nextPulse",
+                "DOL.GS.AutonomousRvrEventLayer._lastExpireTick",
+                "DOL.GS.AutonomousRvrEventLayer._nextDefensePulse",
+                "DOL.GS.AutonomousRvrEventLayer._nextStragglerSweep",
+                "DOL.GS.AutonomousTales._nextPulse",
+                "DOL.GS.AutonomousWorldBotController._campCapturedTick",
+                "DOL.GS.AutonomousWorldBotController._nextCampCaptureTick",
+                "DOL.GS.BotGroupRetreat+Order._nextId",
+                "DOL.GS.BotLedGroups._nextPulse",
+                "DOL.GS.BotMovementHabitsRuntime._budgetSecond",
+                "DOL.GS.BotMovementHabitsRuntime._budgetUsed",
+                "DOL.GS.EpicPlaytestSweep._nextPulse",
+                "DOL.GS.LoreAtmosphere._nextPulse",
+                "DOL.GS.NoLiferBuffBots._nextPulse",
+                "DOL.GS.RealmWarbandSupport._next",
+                "DOL.GS.RvrPartyKey._nextSerial",
+            ];
+            private static List<(FieldInfo Field, object Value)> _baseline;
+            private static readonly FieldInfo IntentsField = typeof(AutonomousRvrEventLayer).GetField("ForceIntents", HiddenStatic);
+            private readonly List<DictionaryEntry> _intents = new();
+
+            public PinnedStatics()
+            {
+                _baseline ??= Fields().Select(field => (field, field.GetValue(null))).ToList();
+                foreach (var (field, value) in _baseline)
+                    field.SetValue(null, value);
+                if (IntentsField?.GetValue(null) is IDictionary intents)
+                {
+                    foreach (DictionaryEntry entry in intents)
+                        _intents.Add(entry);
+                    intents.Clear();
+                }
+            }
+
+            private static IEnumerable<FieldInfo> Fields()
+            {
+                Assembly assembly = typeof(GameServer).Assembly;
+                foreach (string name in Pinned)
+                {
+                    int dot = name.LastIndexOf('.');
+                    FieldInfo field = assembly.GetType(name[..dot])?.GetField(name[(dot + 1)..],
+                        BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+                    if (field != null && !field.IsLiteral && !field.IsInitOnly)
+                        yield return field;
+                }
+            }
+
+            /// <summary>The clocks and serials stay where the world left them (as before #605); the intents set aside come back.</summary>
+            public void Dispose()
+            {
+                if (IntentsField?.GetValue(null) is IDictionary intents)
+                    foreach (DictionaryEntry entry in _intents)
+                        intents[entry.Key] = entry.Value;
+            }
         }
 
         /// <summary>

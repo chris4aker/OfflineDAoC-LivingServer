@@ -19,11 +19,12 @@ namespace DOL.GS.Tests.Rehearsal
         public const double FightSeconds = 120;
 
         /// <summary>
-        /// The settings that make a fight repeat by seed. The server's own frontier scan (notices, reaction delays, calls)
-        /// and the bots' strafe and circle habits draw from BotRandom, which follows the world's seeded scope since #605
-        /// step 1, but their order still follows process-wide serials; so until a scenario is shown to repeat with them on,
-        /// enemy gamebots are acquired as before the perception rule (rvr_bot_perception_bots off) and the habits are off.
-        /// Noticing is rehearsed in scenario 3 and by the rehearsal's own scan (<see cref="RvrFightScan"/>, seeded rolls).
+        /// The settings the fight scenarios ran with before #605 step 1: enemy gamebots acquired as before the perception rule
+        /// (rvr_bot_perception_bots off) and the movement habits off, because those paths drew from Random.Shared. They draw
+        /// from BotRandom now (seeded by the world's scope), so the rehearsal's scenarios run with the shipped settings
+        /// (perception and habits on) and repeat by seed. Only the older harness tests that pinned their numbers on these
+        /// settings still pass them (UT_RamCrews572, UT_BattlegroundFights617 and others); a scenario may pass them as its
+        /// <c>settings</c> to compare with before.
         /// </summary>
         public static readonly IReadOnlyDictionary<string, object> Repeatable = new Dictionary<string, object>
         {
@@ -93,7 +94,7 @@ namespace DOL.GS.Tests.Rehearsal
 
         public sealed record OpenFieldResult(string Row, IReadOnlyList<string> Detail, int Errors, RvrOpening Albion = null,
             RvrOpening Midgard = null, IReadOnlyList<RvrBombCast> Bombs = null,
-            IReadOnlyList<(long At, GameLiving Bomber)> BombHolds = null, RvrFightDepth Depth = null);
+            IReadOnlyList<(long At, GameLiving Bomber)> BombHolds = null, RvrFightDepth Depth = null, IReadOnlyList<string> Trace = null);
 
         /// <summary>How long after a side's first engage its members' first engages count as its opening.</summary>
         public const long OpeningMilliseconds = 10_000;
@@ -117,9 +118,11 @@ namespace DOL.GS.Tests.Rehearsal
         /// get the stand-in bomb. 1 or more: that many of Albion's back line get it instead (a Wizard first, then the other
         /// nukers, then the rest, the area mezzer last), so Albion fights beside its Sorcerer's area mez with a lone bomber or
         /// with two. The roster built for seed 520 has no Wizard, Runemaster or Spiritmaster.</param>
-        public static OpenFieldResult OpenField(int seed, double seconds = FightSeconds, int gap = 2_600, int albionBombers = -1)
+        /// <param name="settings">Server settings over the shipped defaults (null: the shipped settings, as in game).</param>
+        public static OpenFieldResult OpenField(int seed, double seconds = FightSeconds, int gap = 2_600, int albionBombers = -1,
+            IReadOnlyDictionary<string, object> settings = null)
         {
-            using var world = new RvrFightWorld(seed, Repeatable);
+            using var world = new RvrFightWorld(seed, settings);
             Region region = world.AddRegion(FrontierRegion, FrontierZone, "Hadrian's Wall flat stand-in (rehearsal)");
             List<GameBot> albion = Eight(world, region, eRealm.Albion, 30_000, 30_000, 3072, 50, "A", out RvrRoster albionRoster);
             List<GameBot> midgard = Eight(world, region, eRealm.Midgard, 30_000 + gap, 30_000, 1024, 50, "M", out RvrRoster midgardRoster);
@@ -167,7 +170,7 @@ namespace DOL.GS.Tests.Rehearsal
             detail.Add(actives.Row(world.Seed, world.Recorder));
             string row = OpenFieldRow(world, scan, albion, midgard, depth);
             return new OpenFieldResult(row, detail, world.ServiceErrors, Opening(scan, albion), Opening(scan, midgard),
-                world.Recorder.Bombs.ToList(), world.Recorder.BombHolds.ToList(), depth);
+                world.Recorder.Bombs.ToList(), world.Recorder.BombHolds.ToList(), depth, world.Recorder.Trace.ToList());
         }
 
         private static string Shadow(eRealm realm)
@@ -251,7 +254,8 @@ namespace DOL.GS.Tests.Rehearsal
         // ---------------------------------------------------------------------------------------------------------
         // Scenario 2: a 24-bot storm on a battleground lord's floor
 
-        public sealed record StormResult(string Row, IReadOnlyList<string> Detail, int Errors, int LordHealthPercentAtEnd);
+        public sealed record StormResult(string Row, IReadOnlyList<string> Detail, int Errors, int LordHealthPercentAtEnd,
+            IReadOnlyList<string> Trace = null);
 
         /// <summary>
         /// Three Albion eights (level 35, Caledonia's bracket) on the floor of Caer Caledon's Midgard lord, the doors already
@@ -261,9 +265,10 @@ namespace DOL.GS.Tests.Rehearsal
         /// <see cref="GuardLord"/> (his TakeDamage range rule, his health times three), with a stand-in keep (no doors, so not
         /// shielded) and a stand-in level.
         /// </summary>
-        public static StormResult Storm(int seed, double seconds = FightSeconds, byte lordLevel = 40, byte botLevel = 35)
+        public static StormResult Storm(int seed, double seconds = FightSeconds, byte lordLevel = 40, byte botLevel = 35,
+            IReadOnlyDictionary<string, object> settings = null)
         {
-            using var world = new RvrFightWorld(seed, Repeatable);
+            using var world = new RvrFightWorld(seed, settings);
             Region region = world.AddRegion(BattlegroundRegion, BattlegroundZone, "Caledonia flat stand-in (rehearsal)");
             const int lordX = 40_000, lordY = 40_000;
             RehearsalLord lord = RehearsalLord.Make(region);
@@ -305,7 +310,7 @@ namespace DOL.GS.Tests.Rehearsal
             detail.Add($"lord: brain={lord.Brain?.GetType().Name} level={lord.Level} hp={lord.HealthPercent}%");
             detail.AddRange(stormers.Take(8).Select(State));
             detail.AddRange(world.Errors.Take(10).Select(e => "error: " + e));
-            return new StormResult(row, detail, world.ServiceErrors, lord.IsAlive ? lord.HealthPercent : 0);
+            return new StormResult(row, detail, world.ServiceErrors, lord.IsAlive ? lord.HealthPercent : 0, world.Recorder.Trace.ToList());
         }
 
         private static void StormStep(GameBot bot, GuardLord lord)
@@ -376,9 +381,9 @@ namespace DOL.GS.Tests.Rehearsal
         /// muster pass (AutonomousBotGroupCoordinator.FormMusterParties) runs once; the row shows the parties and each party's
         /// fight board against the eight, before (one solo bot) and after (the party).
         /// </summary>
-        public static MusterResult MusterGroups(int seed)
+        public static MusterResult MusterGroups(int seed, IReadOnlyDictionary<string, object> settings = null)
         {
-            using var world = new RvrFightWorld(seed, Repeatable);
+            using var world = new RvrFightWorld(seed, settings);
             Region region = world.AddRegion(BattlegroundRegion, BattlegroundZone, "Caledonia flat stand-in (rehearsal)");
             const int sx = 40_000, sy = 40_000;
             var staging = new System.Numerics.Vector3(sx, sy, 0);
@@ -449,9 +454,10 @@ namespace DOL.GS.Tests.Rehearsal
         /// the attack, the battlegroup holds) and the Albion parties fight the eight in the open; once a second the row
         /// samples both parties' published plans, as scenario 5 does. The outcome is reported, not judged.
         /// </summary>
-        public static BattlegroundBattlegroupResult BattlegroundBattlegroup(int seed, double seconds = 90)
+        public static BattlegroundBattlegroupResult BattlegroundBattlegroup(int seed, double seconds = 90,
+            IReadOnlyDictionary<string, object> settings = null)
         {
-            using var world = new RvrFightWorld(seed, Repeatable);
+            using var world = new RvrFightWorld(seed, settings);
             AutonomousBotGroupCoordinator.ResetBattlegroundBattlegroups();
             var parties = new List<Group>();
             try
@@ -588,9 +594,9 @@ namespace DOL.GS.Tests.Rehearsal
         /// RealmWarbandSupport.Pulse); then the fight runs. The row shows who linked, each Albion bot's support roster and the
         /// bots standing at the end. The outcome is reported, not judged.
         /// </summary>
-        public static BattlegroupResult Battlegroup(int seed, double seconds = 60)
+        public static BattlegroupResult Battlegroup(int seed, double seconds = 60, IReadOnlyDictionary<string, object> settings = null)
         {
-            using var world = new RvrFightWorld(seed, Repeatable);
+            using var world = new RvrFightWorld(seed, settings);
             AutonomousBotGroupCoordinator.ResetBattlegroups();
             try
             {
@@ -690,9 +696,9 @@ namespace DOL.GS.Tests.Rehearsal
         /// what forms instead (FewerId). The row shows who joined, each Albion bot's support roster and the bots standing at the
         /// end. The outcome is reported, not judged.
         /// </summary>
-        public static ZergResult Zerg(int seed, double seconds = 60)
+        public static ZergResult Zerg(int seed, double seconds = 60, IReadOnlyDictionary<string, object> settings = null)
         {
-            using var world = new RvrFightWorld(seed, Repeatable);
+            using var world = new RvrFightWorld(seed, settings);
             AutonomousBotGroupCoordinator.ResetBattlegroups();
             try
             {
@@ -772,7 +778,7 @@ namespace DOL.GS.Tests.Rehearsal
             var world = new RvrFightWorld(seed, new Dictionary<string, object> { ["rvr_bot_group_lookers"] = true });
             Region region = world.AddRegion(FrontierRegion, FrontierZone, "Hadrian's Wall flat stand-in (rehearsal)");
             List<GameBot> eight = Eight(world, region, eRealm.Midgard, 30_000, 30_000, 1024, 50, "N", out _);
-            // the eight only looks: its brains are stopped, so the server's own scan (Random.Shared) never engages the player
+            // the eight only looks: its brains are stopped, so the server's own scan never engages the player
             // and the time to notice is the rule's alone
             foreach (GameBot bot in eight)
                 bot.Brain?.Stop();
