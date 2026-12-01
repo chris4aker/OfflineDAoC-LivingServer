@@ -3000,12 +3000,17 @@ namespace DOL.GS
 
 			if (killer != null)
 			{
-				if (this is GameBot)
+				if (this is GameBot bot)
 				{
+					// An RvR kill gets the classic realm-coloured "X was just killed by Y" line (GameBotDeathMessages, #528);
+					// a PvE or same-realm death, or one over the region's rate cap, keeps the local "X dies!" line.
 					// Owner 2026-10-07: an enemy gamebot's real name showed in the death line. Each viewer reads the name
 					// they see (its race for an enemy realm's gamebot; AutonomousNameMask).
-					foreach (GamePlayer viewer in GetPlayersInRadius(WorldMgr.INFO_DISTANCE))
-						viewer.Out.SendMessage($"{AutonomousNameMask.NameFor(viewer, this, 0, true)} dies!", eChatType.CT_PlayerDied, eChatLoc.CL_SystemWindow);
+					if (!GameBotDeathMessages.TryAnnounce(bot, killer))
+					{
+						foreach (GamePlayer viewer in GetPlayersInRadius(WorldMgr.INFO_DISTANCE))
+							viewer.Out.SendMessage($"{AutonomousNameMask.NameFor(viewer, this, 0, true)} dies!", eChatType.CT_PlayerDied, eChatLoc.CL_SystemWindow);
+					}
 				}
 				else
 				{
