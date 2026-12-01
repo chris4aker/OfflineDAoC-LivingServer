@@ -19,6 +19,16 @@ public static class RvrKeepFightWizards
     public static bool IsIceWizard(eCharacterClass characterClass, string eraRole) =>
         characterClass == eCharacterClass.Wizard && eraRole == IceRole;
 
+    /// <summary>The era build of the Fire Wizard (era-builds-165.json, wizard-fire-earth: Fire 50 / Earth 18 / Cold 9).</summary>
+    public const string FireBuildId = "wizard-fire-earth";
+
+    /// <summary>
+    /// Whether a bot of this class and era build is a Fire Wizard (#603, owner's answer 97B, 2026-12-01: the ice-bomb eight's
+    /// third bomber when no third Ice Wizard is free). The Earth build and a Wizard without an era build are not. Pure.
+    /// </summary>
+    public static bool IsFireWizard(eCharacterClass characterClass, string eraBuildId) =>
+        characterClass == eCharacterClass.Wizard && eraBuildId == FireBuildId;
+
     /// <summary>
     /// A keep event's recruiting rank for a force (0 first): a force carrying an Ice Wizard comes before one without, so
     /// keep defence and sieges prefer the ice spec. Pure.
