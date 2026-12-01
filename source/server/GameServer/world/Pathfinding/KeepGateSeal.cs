@@ -86,7 +86,7 @@ namespace DOL.GS
         public const float CaledonGateRadius = 200f;
 
         /// <summary>The radius of a gate that takes the side-entry test, or 0 for the line test.</summary>
-        public static float SideEntryRadius(int doorId) => doorId == CaledonOuterGate ? CaledonGateRadius : 0f;
+        public static float SideEntryRadius(int doorId) => 0f;
 
         /// <summary>Whether one step of a walk is blocked by this door of the crossing rule (line test, or the side-entry test
         /// for the gates that take it). Allocates nothing.</summary>
