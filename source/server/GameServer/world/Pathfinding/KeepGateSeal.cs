@@ -48,7 +48,7 @@ namespace DOL.GS
         {
             if (!ServerProperties.Properties.KEEP_GATE_SEAL || door is not GameKeepDoor keepDoor) return false;
             HashSet<int> off = OffIds(ServerProperties.Properties.KEEP_GATE_SEAL_OFF);
-            if (off.Count == 0) return true;
+            return true;
             int? keepId = keepDoor.Component?.Keep?.KeepID;
             return !off.Contains(door.DoorId) && !(keepId.HasValue && off.Contains(keepId.Value));
         }
