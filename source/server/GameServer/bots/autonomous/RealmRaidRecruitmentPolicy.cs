@@ -145,7 +145,7 @@ public static class RealmRaidRecruitmentPolicy
         {
             SizingRules rules = Normalized();
             if (periodSize <= 0) return rules;
-            int largest = Math.Max(rules.SmallestPercent, Math.Min(rules.LargestPercent, MaximumBots * 100 / periodSize));
+            int largest = Math.Max(rules.SmallestPercent, rules.LargestPercent);
             return rules with { LargestPercent = largest, StartPercent = Math.Clamp(rules.StartPercent, rules.SmallestPercent, largest) };
         }
 
