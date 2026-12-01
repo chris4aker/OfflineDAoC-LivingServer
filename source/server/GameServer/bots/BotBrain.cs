@@ -4658,6 +4658,8 @@ namespace DOL.AI.Brain
             }
             else if (!casted && type == eCheckSpellType.Offensive)
             {
+                // #667 step 2c: the player's PBAoE order first (walk in on his target, hold for the other bombers, bomb).
+                if (TryGroupOrderBomb()) return true;
                 // df-bosses L2: from where the target takes no damage, no attack spell: the caller walks in to range
                 if (BeyondTargetDamageRange()) return false;
                 if (TryPvpCrowdControl()) return true;

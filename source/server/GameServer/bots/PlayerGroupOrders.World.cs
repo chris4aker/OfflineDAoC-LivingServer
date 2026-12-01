@@ -78,11 +78,17 @@ namespace DOL.GS
                 return OnlyThere;
             }
             GameLiving target = null;
-            if (order == GroupOrder.Attack)
+            if (OnTarget(order))
             {
                 target = player.TargetObject as GameLiving;
                 if (!PlayerLedPullCoordinator.ValidTarget(player, target))
-                    return "Select an enemy near you to attack first.";
+                    return order == GroupOrder.Bomb ? "Select an enemy near you to bomb first." : "Select an enemy near you to attack first.";
+            }
+            // #667 step 2c: a group without a bomber says so, and nothing changes.
+            if (order == GroupOrder.Bomb && Bombers(obeying).Count == 0)
+            {
+                SayInGroup(obeying, NoBomberLine);
+                return via == "command" ? "No bot in your group has a PBAoE. Nothing changes." : null;
             }
 
             // The order before this one ends first and puts back the stance from before it, so that is the stance saved.
@@ -116,6 +122,7 @@ namespace DOL.GS
             switch (order)
             {
                 case GroupOrder.Attack:
+                case GroupOrder.Bomb:
                     PlayerLedPullCoordinator.OrderAttack(player, target, obeying);
                     warn = Warns(order, AutonomousWorldBotController.IsBattleground(player),
                         CompanionRvrEngage.SizeUpAgainst(player, target).Call);
@@ -159,6 +166,7 @@ namespace DOL.GS
             GroupOrder.Regroup => "They break off and come back to you, then defend you and the group; one that can't get back (rooted, or below half health) fights back.",
             GroupOrder.Spread => "Healers and casters take their places behind the front and apart, even before contact, until your next order or the fight ends.",
             GroupOrder.Stack => "Every bot holds close to you and fights only from there, until your next order or the fight ends.",
+            GroupOrder.Bomb => "Your PBAoE casters run in on your target, wait a moment for each other and bomb together (a mezzed pile too, for that first bomb), then keep bombing; the rest attack it. Until it falls, your next order or the fight ends.",
             GroupOrder.Kite => "Casters and healers step back from the nearest enemy melee in short legs and fight between them, never past 1,000 from you; melee hold a line in front of them. Until your next order or the fight ends.",
             _ => string.Empty,
         };
@@ -200,12 +208,19 @@ namespace DOL.GS
             lock (state) return state.Warned;
         }
 
+        /// <summary>When the player's order running now was given (0: none).</summary>
+        internal static long GivenAt(GamePlayer player)
+        {
+            if (player == null || !States.TryGetValue(player, out State state)) return 0;
+            lock (state) return state.Order == GroupOrder.None ? 0 : state.GivenAt;
+        }
+
         /// <summary>The player's order now (its end rule looked at first), or None.</summary>
         public static GroupOrder Current(GamePlayer player) => Check(player, out _);
 
         /// <summary>The attack order's target, while it runs.</summary>
         public static GameLiving AttackTarget(GamePlayer player) =>
-            Check(player, out GameLiving target) == GroupOrder.Attack ? target : null;
+            OnTarget(Check(player, out GameLiving target)) ? target : null;
 
         /// <summary>Under assist or regroup the group picks nothing of its own.</summary>
         public static bool SuppressesOwnPick(GamePlayer player) => SuppressesOwnPick(Current(player));
@@ -286,7 +301,7 @@ namespace DOL.GS
             GamePlayer leader = Commander(bot, out GroupOrder order, out GameLiving ordered);
             if (leader == null || !Focuses(order, BotPartyRoles.IsSupport(bot))) return null;
             applies = true;
-            return order == GroupOrder.Attack ? ordered : PlayerLedPullCoordinator.FindLeaderTarget(leader);
+            return OnTarget(order) ? ordered : PlayerLedPullCoordinator.FindLeaderTarget(leader);
         }
 
         private static GroupOrder Check(GamePlayer player, out GameLiving target)

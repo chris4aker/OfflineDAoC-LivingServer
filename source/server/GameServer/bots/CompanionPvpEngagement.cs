@@ -173,7 +173,7 @@ namespace DOL.GS
             }
             if (focus == null) return;
             // #667: under attack or assist every bot that obeys the player takes the focus, gamebots of his group too.
-            bool byOrder = focus == ordered && (order is GroupOrder.Attack or GroupOrder.Assist);
+            bool byOrder = focus == ordered && (order is GroupOrder.Attack or GroupOrder.Bomb or GroupOrder.Assist);
             foreach (GameLiving member in leader.Group.GetMembersInTheGroup())
                 if (member is GameBot bot &&
                     (groupPick ? CompanionRvrEngage.Joins(bot, leader) && CompanionEngagementMode.Allows(bot, focus) :
