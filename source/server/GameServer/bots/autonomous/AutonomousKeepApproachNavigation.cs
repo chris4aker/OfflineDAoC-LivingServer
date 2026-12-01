@@ -45,7 +45,7 @@ public sealed class AutonomousKeepApproachNavigation : PathfindingMgrBase
     /// </summary>
     public static bool BlocksPlannedWalk(DOL.GS.Keeps.GameKeepDoor d, ushort regionId, eRealm realm) =>
         d.CurrentRegionID == regionId && d.State == eDoorState.Closed &&
-        (d.IsAlive || !d.IsAttackableDoor && KeepGateSeal.Seals(d)) &&
+        d.IsAlive &&
         d.Component?.Keep is { } keep && keep.Realm != realm;
 
     public override PathfindingResult GetPathStraight(Zone zone, Vector3 start, Vector3 end,
