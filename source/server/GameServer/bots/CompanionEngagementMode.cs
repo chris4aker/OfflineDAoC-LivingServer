@@ -79,7 +79,8 @@ namespace DOL.GS
         /// #663 place with bot_companion_rvr_engage on), so its brain drops what <see cref="Allows"/> refuses.
         /// </summary>
         public static bool Restricts(GameLiving actor) =>
-            DefensiveLeader(actor) != null || CompanionRvrEngage.Restricting(actor) != null || PlayerGroupOrders.Restricts(actor);
+            DefensiveLeader(actor) != null || CompanionRvrEngage.Restricting(actor) != null || PlayerGroupOrders.Restricts(actor) ||
+            PartyCamp.Restricts(actor);
         public static GamePlayer DefensiveLeader(GameLiving actor)
         {
             // Include companion pets, never human pets or autonomous bots.
@@ -111,6 +112,8 @@ namespace DOL.GS
             if (!CompanionRvrEngage.MayFight(actor, target)) return false;
             // #667: regroup fights nothing hostile on the way back to the player.
             if (!PlayerGroupOrders.MayFight(actor, target)) return false;
+            // #846: /camp fights only what is at the camp or hitting it (an explicit fight order lets its target through).
+            if (!PartyCamp.MayFight(actor, target)) return false;
             GamePlayer leader = DefensiveLeader(actor);
             return leader == null || target != null && target.CurrentRegionID == leader.CurrentRegionID &&
                 (leader.IsWithinRadius(target, DefensiveRadius) || CompanionPvpEngagement.Defending(actor, target) ||

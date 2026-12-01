@@ -1589,6 +1589,9 @@ namespace DOL.GS
             if (!afterRevival && GameLoop.GameLoopTime < _nextCompanionRecallTick)
                 return false;
             _nextCompanionRecallTick = GameLoop.GameLoopTime + TemporaryCompanionRecovery.CheckIntervalMilliseconds;
+            // #846: a camped helper stays at the camp however far the player walks off to pull (a release still returns).
+            if (!afterRevival && !IsReturningAfterRelease && PartyCamp.Holds(this))
+                return false;
             bool sameGroup = Group != null && Group == Owner.Group && Group.IsInTheGroup(this) && Group.IsInTheGroup(Owner);
             if (!TemporaryCompanionRecovery.ShouldRecall(true, IsAlive, ObjectState == eObjectState.Active,
                 sameGroup, PlayerGroupLeader == Owner, IsOnStableMasterRoute, Owner.IsOnHorse,

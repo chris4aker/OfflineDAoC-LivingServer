@@ -1230,9 +1230,11 @@ namespace DOL.AI.Brain
 
             GamePlayer leader = AssistedPlayer;
             CabalistRestDiagnostics.Observe(bot, leader);
-            bool atPlayer = leader?.IsAlive == true && bot.Group == leader.Group &&
+            // #846: a camped bot rests at the camp, whatever the player does out there.
+            bool atCamp = PartyCamp.AtCamp(bot);
+            bool atPlayer = atCamp || leader?.IsAlive == true && bot.Group == leader.Group &&
                             leader.CurrentRegionID == bot.CurrentRegionID && bot.IsWithinRadius(leader, 350);
-            bool movementBlocksRest = !CanSettleForCompanionRest(bot, leader) && (leader == null || AutonomousRestPolicy.MovementBlocksRest(
+            bool movementBlocksRest = atCamp ? bot.IsMoving : !CanSettleForCompanionRest(bot, leader) && (leader == null || AutonomousRestPolicy.MovementBlocksRest(
                 bot.IsMoving,
                 leader.IsMoving,
                 _ambientWanderMovement));
@@ -1364,6 +1366,22 @@ namespace DOL.AI.Brain
                 return;
             }
 
+            // #846: under /camp the camp spot, not the player, is the centre of the bot's formation slot.
+            if (!ambientWander && PartyCamp.For(BotBody) is { } camp)
+            {
+                _ambientWanderMovement = false;
+                Vector3 slot = PartyCamp.Slot(BotBody, camp);
+                var campPoint = new Point3D((int)slot.X, (int)slot.Y, (int)slot.Z);
+                if (Body.GetDistanceTo(campPoint) > PartyCamp.ArrivalTolerance)
+                {
+                    if (Body.FollowTarget != null) Body.StopFollowing();
+                    if (CompanionFollowPolicy.Applies(BotBody)) CompanionFollowPolicy.BeginFormation(BotBody, slot);
+                    Body.PathTo(slot, Body.MaxSpeed);
+                }
+                else if (Body.FollowTarget == leader)
+                    Body.StopFollowing();
+                return;
+            }
             bool tightInterior = Body.CurrentRegion?.IsDungeon == true;
             bool companionTravel = CompanionFollowPolicy.Applies(BotBody);
             // Do not run native owner-follow and formation orders concurrently.
@@ -3366,12 +3384,13 @@ namespace DOL.AI.Brain
                 // non-temporary playerbots until companion behavior is proven.
                 if (!_brain.BotBody.IsTemporaryGroupHelper)
                 {
+                    bool atCamp = PartyCamp.AtCamp(_brain.BotBody); // #846: rests at the camp
                     bool rest = AutonomousRestPolicy.ShouldRest(
-                        leader.CurrentRegionID == _brain.Body.CurrentRegionID &&
+                        atCamp || leader.CurrentRegionID == _brain.Body.CurrentRegionID &&
                             _brain.Body.IsWithinRadius(leader, 350),
                         AutonomousRestPolicy.MovementBlocksRest(
                             _brain.Body.IsMoving,
-                            leader.IsMoving,
+                            leader.IsMoving && !atCamp,
                             _brain._ambientWanderMovement),
                         BotRestRecovery.BlocksRest(_brain.BotBody),
                         _brain.BotBody.IsRecoveryResting,
@@ -5940,7 +5959,9 @@ namespace DOL.AI.Brain
         /// </summary>
         private bool ApproachSupportTarget(GameLiving target)
         {
+            // #846: a camped healer or buffer doesn't walk out of the camp; the player comes back to it.
             if (target == null || target == Body || !InSupportReach(target) || LeavesPlayerToSupport(target) ||
+                PartyCamp.LeavesCamp(BotBody, target) ||
                 !_supportReach.KeepApproaching(target, Body.GetDistanceTo(target), GameLoop.GameLoopTime))
                 return false;
             BotBody.WalkTo(new Point3D(target.X, target.Y, target.Z), BotBody.MaxSpeed);
