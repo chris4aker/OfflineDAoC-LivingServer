@@ -106,7 +106,6 @@ namespace DOL.GS.ServerProperties
 			new("1.2.3", "starting_msg", "Welcome to Offline DAoC, a private Classic and Shrouded Isles world built to play alone or with player bot companions.", "Welcome to DAoC - Living Server, a private Classic and Shrouded Isles world built to play alone or with player bot companions."),
 			// 1.2.3 raid auto-size (#858): -5 a win, +10 a loss (a new setting), +5 a win with the Special Forces (a new setting),
 			// never under 100% of the period size (owner decision 2A, 2026-12-01).
-			new("1.2.3.1", "realm_raid_win_trim_percent", "10", "5"),
 			new("1.2.3.1", "realm_raid_smallest_size_percent", "70", "100"),
 		];
 
