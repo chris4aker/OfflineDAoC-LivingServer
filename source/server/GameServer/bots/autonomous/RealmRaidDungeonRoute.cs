@@ -522,6 +522,146 @@ namespace DOL.GS
             return EndAttempt(now, "reset to full");
         }
 
+        /// <summary>
+        /// #850: the open attempt's boss is outside its tether (or its home), the turn that leads it back, and it has reset there
+        /// (<see cref="EndAttemptIfReset"/>): the attempt ends and is judged, and the raid holds at the muster. rc.3 PC log
+        /// (build 1226c04e6f56, 2026-11-29, Summoner's Hall, Hibernia): Summoner Roesia healed 30% to 100% at 05:56:54 with
+        /// fromSpawn=2101 (her tether is 1,300), and attempt summoners-hibernia.4 stayed open to the end of the log, 66 minutes
+        /// and 940 deaths: the out-of-tether turn returned before the muster's own reset check ran. True when the attempt
+        /// ended here (the turn is used).
+        /// </summary>
+        private bool ResetOutsideTether(long now)
+        {
+            if (!_musterEngaged || _target == null || _musterTarget != _target || !IsMusteredEncounter(_target)) return false;
+            if (EndAttemptIfReset(now) is not bool wiped) return false;
+            if (wiped && Defeated) return true;
+            Destination = _musterPoint; Hold = true;
+            Status = $"Regrouping at the muster: {_target.Name} reset outside its tether";
+            _targetProgressTick = now;
+            return true;
+        }
+
+        /// <summary>
+        /// The turn for a target outside its tether or its home (it takes no damage out there while the raid leads it home):
+        /// not a stall, and the raid goes on leading it back. #850: first, an open attempt on it that healed back to full out
+        /// there has reset and ends now (<see cref="ResetOutsideTether"/>); this turn never reaches the muster's own check, so
+        /// a heal past the tether kept Roesia's attempt open for an hour.
+        /// </summary>
+        private void LeadHomeTurn(long now)
+        {
+            if (ResetOutsideTether(now)) return;
+            // The no-damage clock waits while it is led home: it can't be hurt out there, so no damage is no stall. Without
+            // a reset the attempt ends when it leaves combat or resets, as at the muster.
+            _targetProgressTick = Math.Max(_targetProgressTick, now - 1_000);
+            Hold = false; Status = $"Drawing {_target.Name} back to its lair ({_target.HealthPercent}%)";
+        }
+
+        // ---- #850: returners wait at the muster while the attempt's boss is out of its tether -------------------------------
+
+        /// <summary>
+        /// Raiders coming back to an open attempt hold at the muster instead of walking to the fight (pure) while an attempt
+        /// the whole raid committed to is open (a held skirmish already holds everyone at the muster) and its boss stands
+        /// outside its tether, where it takes no damage (Summoner Roesia's script) and the game heals it to full and sends it
+        /// home. rc.3 PC log (build 1226c04e6f56, 2026-11-29): Roesia was dragged 3,095-6,635 from her spawn at 05:52-05:56
+        /// while return waves (20 REALM_RAID_RETURN_WAVE rows, 9-48 raiders each) walked in to her one after another; 112
+        /// raiders died 940 times in that one attempt. Inside the tether nothing changes: waves still join a fight the raid can
+        /// win (Golestandt's second kill in the same log was finished by return waves).
+        /// </summary>
+        public static bool HoldsReturners(bool attemptOpen, bool skirmishHeld, bool bossOutOfTether) =>
+            attemptOpen && !skirmishHeld && bossOutOfTether;
+
+        /// <summary>
+        /// Once returners are held, the hold lasts until the boss has stood back inside its tether this long (pure), so a boss
+        /// at the edge of its tether doesn't flip the waves between the muster and the fight on every turn.
+        /// </summary>
+        public static bool StillOutOfTether(bool outNow, bool wasHeld, long backInsideMilliseconds) =>
+            outNow || wasHeld && backInsideMilliseconds < ReturnHoldReleaseMilliseconds;
+        public const long ReturnHoldReleaseMilliseconds = 15_000;
+        // Since when the open attempt's boss stands back inside its tether (0: outside, or no attempt).
+        private long _backInsideSince;
+
+        /// <summary>
+        /// The raid's current return wave walks in while returners are held (AutonomousRealmRaid.PulseReturnWave): its raiders
+        /// are returners. An autonomous gamebot's after-release flag is cleared on its next turn (HandOverReleaseReturnToGroup),
+        /// so a wave already inside would otherwise end its walk at the muster and walk on to the fight one by one.
+        /// </summary>
+        public void NoteReturning(IEnumerable<GameLiving> walking)
+        {
+            if (!ReturnersHeld || walking == null) return;
+            foreach (GameLiving p in walking) _returners.Add(p);
+        }
+
+        /// <summary>A raider who released is a returner (pure): it has left the dungeon, or walks back after a release. One
+        /// raised where it fell never left, and stays in the fight.</summary>
+        public static bool Released(bool inDungeon, bool returningAfterRelease) => !inDungeon || returningAfterRelease;
+
+        /// <summary>This turn, returners hold at the muster (<see cref="HoldsReturners"/>). Read under the raid lock.</summary>
+        public bool ReturnersHeld { get; private set; }
+
+        /// <summary>Where a return wave walks to: the muster while returners are held, else the route's destination.</summary>
+        public Vector3 ReturnGoal => ReturnersHeld ? _musterPoint : Destination;
+
+        /// <summary>Where held returners stand: the muster (GuardedMuster: outside the boss's aggro).</summary>
+        public Vector3 ReturnHoldPoint => _musterPoint;
+
+        /// <summary>The raider is a returner of the open attempt and holds at the muster this turn.</summary>
+        public bool HoldsReturner(GameLiving raider) => ReturnersHeld && raider != null && _returners.Contains(raider);
+
+        // The open attempt's raiders who released since returners were last free to walk in (Released).
+        private readonly HashSet<GameLiving> _returners = new();
+
+        private static bool SafeOutOfTether(GameNPC npc)
+        {
+            try { return AutonomousTetherReset.IsOutOfTether(npc); } catch { return false; }
+        }
+
+        /// <summary>Each turn after the route's own: who the returners are, and whether they hold at the muster.</summary>
+        private void NoteReturners(GameLiving[] participants, long now)
+        {
+            bool open = _musterEngaged && !Complete && !Defeated && _target != null && _musterTarget == _target;
+            if (!open)
+            {
+                _returners.Clear();
+                _backInsideSince = 0;
+                SetReturnersHeld(false);
+                return;
+            }
+            bool outNow = SafeOutOfTether(_target);
+            if (outNow) _backInsideSince = 0;
+            else if (_backInsideSince == 0) _backInsideSince = now;
+            bool held = HoldsReturners(_musterEngaged, _skirmishHeld,
+                StillOutOfTether(outNow, ReturnersHeld, outNow ? 0 : now - _backInsideSince));
+            foreach (GameLiving p in participants ?? [])
+            {
+                bool released = Released(p.CurrentRegionID == _region, p is GameBot { IsReturningAfterRelease: true });
+                if (released) _returners.Add(p);
+                // While nobody is held, one back inside has rejoined the raid as before: it is not held later.
+                else if (!held) _returners.Remove(p);
+            }
+            SetReturnersHeld(held);
+        }
+
+        private void SetReturnersHeld(bool held)
+        {
+            if (held == ReturnersHeld) return;
+            ReturnersHeld = held;
+            GameNPC boss = _target;
+            int fromSpawn = -1, tether = -1;
+            try
+            {
+                if (boss != null) { fromSpawn = (int)boss.GetDistanceTo(boss.SpawnPoint); tether = boss.TetherRange; }
+            }
+            catch
+            {
+                // Distance and tether unknown: -1.
+            }
+            // Returners start or stop waiting at the muster for the open attempt's boss (outside its tether), #850.
+            log.Info($"REALM_EXPEDITION_RETURNERS_HELD region={_region} target=\"{boss?.Name}\" held={held} returners={_returners.Count} " +
+                     $"fromSpawn={fromSpawn} tether={tether} attempt={Attempts?.CurrentId ?? "-"} " +
+                     $"muster={(int)_musterPoint.X},{(int)_musterPoint.Y},{(int)_musterPoint.Z} " +
+                     $"reason=\"{(held ? "the boss is outside its tether, where it takes no damage: raiders coming back wait at the muster" : "returners walk in as before")}\"");
+        }
+
         public static bool IsResetWithRaidStanding(int engaged, int fallen, int healthPercent, int lowestPercent) =>
             engaged >= MinimumRaidersAtTarget && fallen * 4 < engaged && healthPercent >= 95 && lowestPercent <= ResetWipeLowestPercent;
         public const int FreeEncounterResets = 2;
@@ -866,6 +1006,7 @@ namespace DOL.GS
             _musterEngagedTick = now;
             _engaged.Clear();
             _fellInAttempt.Clear();
+            _returners.Clear();
             _engaged.UnionWith(raiders);
             _attemptRaidSize = AttemptRaidSize(_attemptParticipants?.Count(p => p.IsAlive && p.CurrentRegionID == _region) ?? 0,
                 _attemptParticipants?.Count(p => p.IsAlive) ?? 0);
@@ -2763,6 +2904,8 @@ namespace DOL.GS
         public void Advance(GameLiving[] participants, long now)
         {
             AdvanceCore(participants, now);
+            // #850: raiders coming back to an attempt whose boss stands outside its tether wait at the muster.
+            NoteReturners(participants, now);
             // Darkness Falls (1.2): the way the raid walked, for late members with no certified chain to their post.
             if (_region == AutonomousDarknessFallsPolicy.RegionId && _objectives != null && !Complete && !Defeated)
                 AutonomousDarknessFallsRaidTrail.Observe(this, _realm, participants, Front, now);
@@ -3435,8 +3578,8 @@ namespace DOL.GS
                 // A tethered boss outside its tether is immune while the raid leads it home: not a stall.
                 if (_target is GameNPC tethered && (AutonomousTetherReset.IsOutOfTether(tethered) || EpicEncounterTactics.OutsideHome(tethered)))
                 {
-                    _targetProgressTick = Math.Max(_targetProgressTick, now - 1_000);
-                    Hold = false; Status = $"Drawing {_target.Name} back to its lair ({_target.HealthPercent}%)"; return;
+                    LeadHomeTurn(now);
+                    return;
                 }
                 // Never switch a live grind objective because another party has not
                 // arrived, but never hold the whole expedition on a target nobody damages.

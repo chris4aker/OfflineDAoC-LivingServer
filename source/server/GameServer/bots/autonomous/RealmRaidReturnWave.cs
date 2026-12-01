@@ -191,6 +191,15 @@ public static class RealmRaidReturnWave
         return Step.Gather;
     }
 
+    /// <summary>
+    /// #850: while the raid's open attempt holds its returners (RealmRaidDungeonRoute.HoldsReturners: its boss stands outside
+    /// its tether, where it takes no damage), anyone on the way back gathers at the way in and no wave goes in (pure); else
+    /// the step is unchanged. rc.3 PC log (build 1226c04e6f56, 2026-11-29): 20 return waves of 9-48 raiders walked in to
+    /// Summoner Roesia while she was dragged far past her tether, and 112 raiders died 940 times in one attempt.
+    /// </summary>
+    public static Step WhileReturnersHeld(Step step, int outside, int fallen, bool held) =>
+        held && outside + fallen > 0 ? Step.Gather : step;
+
     // ---- the wave walks in together (owner's decision, 2026-11-17: "Return waves clear together") --------------------------
 
     /// <summary>
