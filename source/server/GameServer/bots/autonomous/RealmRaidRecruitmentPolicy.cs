@@ -165,7 +165,7 @@ public static class RealmRaidRecruitmentPolicy
     /// a stopped raid: a fault or logistics, not a fight result).</summary>
     public static AutoSizeReason ReasonOf(RaidResult result) =>
         AutonomousEpicSpecialForces.IsWin(result.Outcome) ? result.WithSpecialForces ? AutoSizeReason.WinWithSpecialForces : AutoSizeReason.Win
-        : AutonomousEpicSpecialForces.IsLoss(result.Outcome) ? AutoSizeReason.Loss : AutoSizeReason.NoResult;
+        : !AutonomousEpicSpecialForces.IsWin(result.Outcome) ? AutoSizeReason.Loss : AutoSizeReason.NoResult;
 
     /// <summary>Points a result moves the auto-size by (before the limits): -5 a win, +5 a win with the Special Forces,
     /// +10 a loss, 0 no result.</summary>
