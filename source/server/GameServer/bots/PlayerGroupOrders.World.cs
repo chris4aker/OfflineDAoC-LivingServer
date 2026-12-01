@@ -22,6 +22,8 @@ namespace DOL.GS
         private sealed class State
         {
             public GroupOrder Order;
+            /// <summary>The order as the player gave it (#667 step 3a: focus runs as attack), for the log row.</summary>
+            public GroupOrder Asked;
             public GameLiving Target;
             public string Via;
             public long GivenAt, LastFight, NextCheck, LastAnswer;
@@ -78,7 +80,21 @@ namespace DOL.GS
                 return OnlyThere;
             }
             GameLiving target = null;
-            if (order == GroupOrder.Attack)
+            GroupOrder asked = order;
+            if (order == GroupOrder.Focus && !AutonomousWorldBotController.IsBattleground(player))
+                return FocusOnlyThere; // review of #937: say why, as 120A's "only works there"
+            if (order == GroupOrder.Focus)
+            {
+                // #667 step 3a: the attack order on the healer picked for the player; none in sight, nothing changes.
+                target = FocusTarget(player);
+                if (target == null || !PlayerLedPullCoordinator.ValidTarget(player, target))
+                {
+                    NoFocus(player, obeying);
+                    return via == "command" ? "Your group sees no enemy healer near you. Nothing changes." : null;
+                }
+                order = GroupOrder.Attack;
+            }
+            else if (order == GroupOrder.Attack)
             {
                 target = player.TargetObject as GameLiving;
                 if (!PlayerLedPullCoordinator.ValidTarget(player, target))
@@ -104,6 +120,7 @@ namespace DOL.GS
             lock (state)
             {
                 state.Order = order;
+                state.Asked = asked;
                 state.Target = target;
                 state.Via = via;
                 state.GivenAt = now;
@@ -145,9 +162,9 @@ namespace DOL.GS
             }
             given = true;
             lock (state) state.Warned = warn;
-            Note(player, "given", order, target, via, obeying.Count, warn, null);
-            Answer(player, state, obeying, order, target, warn);
-            return via == "command" ? $"Your group: {Word(order).ToUpperInvariant()}. {Does(order)}" : null;
+            Note(player, "given", asked, target, via, obeying.Count, warn, null);
+            Answer(player, state, obeying, asked, target, warn);
+            return via == "command" ? $"Your group: {Word(asked).ToUpperInvariant()}. {Does(asked)}" : null;
         }
 
         private static string Does(GroupOrder order) => order switch
@@ -155,6 +172,7 @@ namespace DOL.GS
             GroupOrder.Attack => "They go for your target now, until it falls, you give another order or the fight ends.",
             GroupOrder.Assist => "They fight only your fight and switch when you switch, until your next order or the fight ends.",
             GroupOrder.Hold => "They only defend themselves and healers keep healing, until your next order or the fight ends; then your stance from before comes back (/hold holds until /aggressive or /defensive).",
+            GroupOrder.Focus => "They go for the healer they picked, until it falls, you give another order or the fight ends.",
             GroupOrder.Regroup => "They break off and come back to you, then defend you and the group; one that can't get back (rooted, or below half health) fights back.",
             GroupOrder.Spread => "Healers and casters take their places behind the front and apart, even before contact, until your next order or the fight ends.",
             GroupOrder.Stack => "Every bot holds close to you and fights only from there, until your next order or the fight ends.",
@@ -352,13 +370,14 @@ namespace DOL.GS
             bool wasDefensive, wasHolding;
             lock (state)
             {
-                order = state.Order;
+                order = state.Asked != GroupOrder.None ? state.Asked : state.Order;
                 target = state.Target;
                 via = state.Via;
                 wasDefensive = state.WasDefensive;
                 wasHolding = state.WasHolding;
-                if (order == GroupOrder.None) return;
+                if (state.Order == GroupOrder.None) return;
                 state.Order = GroupOrder.None;
+                state.Asked = GroupOrder.None;
                 state.Target = null;
             }
             // #667 step 2a: the formation's own rule comes back at once.
@@ -368,6 +387,19 @@ namespace DOL.GS
             if (why != "stance")
                 CompanionEngagementMode.Restore(player, wasDefensive, wasHolding);
             Note(player, "ended", order, target, via, -1, false, why);
+        }
+
+        /// <summary>#667 step 3a: no healer to focus; one bot says so (at most one answer per cooldown).</summary>
+        private static void NoFocus(GamePlayer player, List<GameBot> obeying)
+        {
+            State state = States.GetOrCreateValue(player);
+            long now = GameLoop.GameLoopTime;
+            lock (state)
+            {
+                if (!Answers(now, state.LastAnswer)) return;
+                state.LastAnswer = now;
+            }
+            SayInGroup(obeying, NoHealerLine);
         }
 
         private static void Answer(GamePlayer player, State state, List<GameBot> obeying, GroupOrder order, GameLiving target, bool warn)

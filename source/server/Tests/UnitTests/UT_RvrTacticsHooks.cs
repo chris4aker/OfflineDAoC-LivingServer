@@ -239,8 +239,10 @@ namespace DOL.UnitTests
         [Test]
         public void The_switches_value_reads_each_setting_and_the_master_switch_turns_all_off()
         {
+            // #600 step 1: the profile switches (BattlegroundProfile, ...) have no setting until steps 2-4 build their
+            // profiles; UT_RvrTacticsScope.Each_profile_has_its_own_switch covers them.
             PropertyInfo[] members = typeof(RvrTacticsSwitches).GetProperties(BindingFlags.Instance | BindingFlags.Public)
-                .Where(p => p.PropertyType == typeof(bool)).ToArray();
+                .Where(p => p.PropertyType == typeof(bool) && !p.Name.EndsWith("Profile", StringComparison.Ordinal)).ToArray();
             Assert.That(members, Has.Length.EqualTo(Switches.Length), "one member per setting");
             object allOn = RvrTacticsSwitches.AllOn, allOff = RvrTacticsSwitches.AllOff;
             Assert.That(members.All(p => (bool)p.GetValue(allOn)!), Is.True);

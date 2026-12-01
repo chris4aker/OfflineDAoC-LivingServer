@@ -49,6 +49,9 @@ namespace DOL.GS
         /// <summary>#571 step 4 (kind 53 is Speech here; 53 and 54 stay reserved): who
         /// a buffer buffs first (BotBuffTargetPolicy.TargetRank).</summary>
         public const byte KindBuffPriority = 55;
+        /// <summary>#879 / #571 step 4b: a Runemaster's group pulsing bladeturn (CompanionRunemasterBladeturn); kind 54 and its
+        /// stored key stay as the hire window protocol defines them.</summary>
+        public const byte KindRunemasterBladeturn = 54;
         /// <summary>The stored key of the "Buff priority" row.</summary>
         public const string BuffPriorityKey = "buffpriority";
         /// <summary>The fourth Role choice of every healer's Role row (owner 2026-11-11; CompanionSpellOptions165).</summary>
@@ -114,7 +117,18 @@ namespace DOL.GS
             // (tanks, melee, healers, casters), base dexterity and power regen to healers and casters first
             new(KindBuffPriority, BuffPriorityKey, "Buff priority",
                 ["Automatic (by job)", "Front line first", "Casters and healers first"], KnowsRealmConcentrationBuff),
+            // #879: a Runemaster companion keeps its group bladeturn chant up, in a fight too. Automatic keeps a fifth of its
+            // power for other spells; Keep up when grouped spends down to three pulses; Off never casts it
+            new(KindRunemasterBladeturn, CompanionRunemasterBladeturn.OptionKey, "Group bladeturn",
+                ["Automatic", "Keep up when grouped", "Off"], KnowsGroupBladeturnChant),
         ];
+
+        /// <summary>Whether a Runemaster companion knows a group pulsing bladeturn it is level for (the "Group bladeturn" row
+        /// is offered then).</summary>
+        public static bool KnowsGroupBladeturnChant(GameBot bot) =>
+            bot?.CharacterClass?.ID == (int)eCharacterClass.Runemaster &&
+            (bot.MiscSpells ?? []).Concat(bot.InstantMiscSpells ?? []).Any(spell => spell != null && spell.Level <= bot.Level &&
+                CompanionRunemasterBladeturn.IsGroupBladeturnPulse(spell));
 
         /// <summary>Whether a companion knows a single-target concentration buff it keeps up on its groupmates (the "Buff
         /// priority" row is offered then).</summary>

@@ -4,8 +4,9 @@ using DOL.GS.ServerProperties;
 
 namespace DOL.GS
 {
-    /// <summary>A fight order the player gives his group (#667). <see cref="None"/>: no order, the standing stance rules.</summary>
-    public enum GroupOrder : byte { None = 0, Attack, Assist, Hold, Regroup, Spread, Stack }
+    /// <summary>A fight order the player gives his group (#667). <see cref="None"/>: no order, the standing stance rules.
+    /// <see cref="Focus"/> (#667 step 3a) is given as an attack on a picked target: it is never the running order.</summary>
+    public enum GroupOrder : byte { None = 0, Attack, Assist, Hold, Regroup, Spread, Stack, Focus }
 
     /// <summary>
     /// #846 / #898: a call that moves the group rather than ordering its fight: <see cref="Camp"/> (hold this spot),
@@ -82,6 +83,9 @@ namespace DOL.GS
             // #667 step 2a (120A): the formation orders.
             ["spread"] = GroupOrder.Spread, ["spread out"] = GroupOrder.Spread, ["scatter"] = GroupOrder.Spread,
             ["stack"] = GroupOrder.Stack, ["stack up"] = GroupOrder.Stack, ["stack on me"] = GroupOrder.Stack,
+            // #667 step 3a.
+            ["focus"] = GroupOrder.Focus, ["focus healer"] = GroupOrder.Focus, ["focus their healer"] = GroupOrder.Focus,
+            ["focus the healer"] = GroupOrder.Focus, ["kill their healer"] = GroupOrder.Focus, ["kill the healer"] = GroupOrder.Focus,
         };
 
         // #846 / #898: the words of the calls that move the group, as a whole line too.
@@ -105,6 +109,7 @@ namespace DOL.GS
             ("regroup", "break off and come back to you"),
             ("spread", "spread out: healers and casters take their places apart, even before the fight (frontier, battlegrounds, DF)"),
             ("stack", "stack up: every bot holds close to you, for heals and a bomb run (frontier, battlegrounds, DF)"),
+            ("focus", "attack their nearest healer in sight (until it falls, your next order or the end of the fight)"),
         ];
 
         /// <summary>#846 / #898: the calls that move the group, which <c>/order</c> lists after the fight orders.</summary>
@@ -136,6 +141,7 @@ namespace DOL.GS
             GroupOrder.Regroup => "regroup",
             GroupOrder.Spread => "spread",
             GroupOrder.Stack => "stack",
+            GroupOrder.Focus => "focus",
             _ => "none",
         };
 
@@ -238,6 +244,8 @@ namespace DOL.GS
             GroupOrder.Regroup => "Coming back to you.", // promise: true (regroup drops the fight and the bot walks back)
             GroupOrder.Spread => "Spreading out.",
             GroupOrder.Stack => "Stacking on you.",
+            GroupOrder.Focus when warn => $"Their healer, {target}. There are a lot of them around. Going in anyway.",
+            GroupOrder.Focus => $"Their healer, {target}. On it.", // promise: true (the group attacks it as the attack order)
             _ => null,
         };
     }
