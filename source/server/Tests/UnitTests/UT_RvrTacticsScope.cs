@@ -215,6 +215,8 @@ namespace DOL.UnitTests
             ["bots/BotRvrAmbush.cs"] = 1,
             ["bots/autonomous/AutonomousBotGroupCoordinator.RvrTactics.cs"] = 2,
             ["bots/autonomous/BotStealthTravel.cs"] = 1,
+            // #603: who may be drawn into an ice-bomb eight (a free field bot today).
+            ["bots/autonomous/RvrRosterTemplates.cs"] = 1,
         };
 
         [Test]
