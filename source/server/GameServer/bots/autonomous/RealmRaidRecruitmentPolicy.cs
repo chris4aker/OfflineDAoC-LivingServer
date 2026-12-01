@@ -133,7 +133,7 @@ public static class RealmRaidRecruitmentPolicy
         public SizingRules Normalized()
         {
             int smallest = Math.Clamp(SmallestPercent, Floor, Ceiling);
-            int largest = Math.Clamp(LargestPercent, smallest, Ceiling);
+            int largest = Math.Clamp(LargestPercent, smallest, 300);
             return new(TargetWinPercent <= 0 ? 0 : Math.Clamp(TargetWinPercent, 50, 90), smallest, largest,
                 Math.Clamp(WinTrimPercent, 1, 25), Math.Clamp(StartPercent, smallest, largest), Math.Clamp(LossAddPercent, 1, 50),
                 Math.Clamp(SpecialForcesWinAddPercent, 0, 25));
