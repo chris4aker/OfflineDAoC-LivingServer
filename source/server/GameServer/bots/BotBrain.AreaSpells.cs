@@ -75,7 +75,7 @@ namespace DOL.AI.Brain
             // and so does one the blast's damage type would heal (1.2: a cold area spell aimed at Kvasir's adds reaches him).
             _blastCandidates.Add(new(center.GetDistanceTo(living), IsEngagedEnemy(living),
                 // (#531 step 2f: and not while the plan bombs a mezzed pile, RvrBombLiftsMez; #667 step 2c: nor the order's first bomb, 121A.)
-                IsBreakablyControlled(living) && (IsMezSpell(spell) || !RvrTacticsBlastIgnoresMez(living) && !RvrBombLiftsMez(living) && !_orderBombLiftsMez) ||
+                IsBreakablyControlled(living) && (IsMezSpell(spell) || !RvrTacticsBlastIgnoresMez(living) && !RvrBombLiftsMez(living)) ||
                 EpicEncounterTactics.MustNotHit(BotBody, living) ||
                 EpicEncounterTactics.ForbidsSpell(BotBody, living, spell)));
         }
