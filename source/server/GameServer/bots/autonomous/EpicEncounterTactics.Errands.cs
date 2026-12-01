@@ -36,6 +36,9 @@ namespace DOL.GS
             /// <summary>The goal was cleared (the job is done, the party is on its way back or back).</summary>
             public bool Cleared;
             public Vector3 LastWalk;
+            /// <summary>New paths asked for after a stalled walk (#860), and whether the next walk must ask for one.</summary>
+            public int Replots;
+            public bool ReplotDue;
         }
 
         /// <summary>What the bot sees this turn.</summary>
@@ -45,6 +48,9 @@ namespace DOL.GS
         /// <summary>Within this of the goal the party clears; within <see cref="ErrandBackRadius"/> of the boss it is back.</summary>
         public const int ErrandGoalRadius = 700, ErrandBackRadius = 1_200;
         public const int ErrandProgressWindowMilliseconds = 12_000, ErrandMinimumProgress = 150;
+        /// <summary>A walk that stalls asks for a new path this many times before the errand gives up (#860: rc.3 ended 12 of
+        /// 29 rescue errands "no progress on the way" on the first stalled window, on a route the navmesh has whole).</summary>
+        public const int ErrandMaxReplots = 1;
         /// <summary>Clearing the goal may take this long.</summary>
         public const int ErrandClearMilliseconds = 150_000;
 
@@ -83,7 +89,7 @@ namespace DOL.GS
                     if (o.UnderAttack) { RestartProgress(p, o.Now, d); return ErrandOrder.Fight; }
                     if (o.Now >= p.NextProgressCheck)
                     {
-                        if (p.DistanceAtCheck - d < ErrandMinimumProgress) return ErrandDone(p, "no progress on the way");
+                        if (p.DistanceAtCheck - d < ErrandMinimumProgress && !Replot(p)) return ErrandDone(p, "no progress on the way");
                         RestartProgress(p, o.Now, d);
                     }
                     return ErrandOrder.Walk;
@@ -105,7 +111,7 @@ namespace DOL.GS
                     if (o.UnderAttack) { RestartProgress(p, o.Now, d); return ErrandOrder.Fight; }
                     if (o.Now >= p.NextProgressCheck)
                     {
-                        if (p.DistanceAtCheck - d < ErrandMinimumProgress) return ErrandDone(p, "no progress on the way back");
+                        if (p.DistanceAtCheck - d < ErrandMinimumProgress && !Replot(p)) return ErrandDone(p, "no progress on the way back");
                         RestartProgress(p, o.Now, d);
                     }
                     return ErrandOrder.Walk;
@@ -113,6 +119,15 @@ namespace DOL.GS
                 default:
                     return ErrandOrder.Done;
             }
+        }
+
+        /// <summary>A stalled walk asks for a new path, while it has replots left (pure). False: none left.</summary>
+        private static bool Replot(ErrandPlan p)
+        {
+            if (p.Replots >= ErrandMaxReplots) return false;
+            p.Replots++;
+            p.ReplotDue = true;
+            return true;
         }
 
         private static void RestartProgress(ErrandPlan p, long now, float distance)
@@ -177,7 +192,16 @@ namespace DOL.GS
                 case ErrandOrder.Walk:
                     Vector3 to = p.Stage == ErrandStage.Returning ? o.Back : p.Job.Goal;
                     if (bot.IsAttacking) bot.StopAttack();
-                    if (!bot.IsMovingOnPath || Vector3.Distance(p.LastWalk, to) > 200)
+                    bool replot = p.ReplotDue;
+                    if (replot)
+                    {
+                        p.ReplotDue = false;
+                        if (bot.IsMoving) bot.StopMoving();
+                        if (Log.IsInfoEnabled)
+                            Log.Info($"EPIC_TACTIC_ERRAND replot job={p.Job.Name} bot=\"{bot.Name}\" stage={p.Stage} at={bot.X},{bot.Y},{bot.Z} " +
+                                     $"to={(int)to.X},{(int)to.Y},{(int)to.Z} dist={(int)Vector2.Distance(new(bot.X, bot.Y), new(to.X, to.Y))}");
+                    }
+                    if (replot || !bot.IsMovingOnPath || Vector3.Distance(p.LastWalk, to) > 200)
                     {
                         p.LastWalk = to;
                         bot.PathTo(new Point3D((int)to.X, (int)to.Y, (int)to.Z), bot.MaxSpeed);
@@ -196,7 +220,8 @@ namespace DOL.GS
                 default:
                     Errands.TryRemove(bot, out _);
                     if (Log.IsInfoEnabled)
-                        Log.Info($"EPIC_TACTIC_ERRAND end job={p.Job.Name} bot=\"{bot.Name}\" reason=\"{p.Reason}\" cleared={p.Cleared} at={bot.X},{bot.Y},{bot.Z}");
+                        Log.Info($"EPIC_TACTIC_ERRAND end job={p.Job.Name} bot=\"{bot.Name}\" reason=\"{p.Reason}\" cleared={p.Cleared} at={bot.X},{bot.Y},{bot.Z} " +
+                                 $"goal={(int)Vector2.Distance(new(bot.X, bot.Y), new(p.Job.Goal.X, p.Job.Goal.Y))} replots={p.Replots} moving={bot.IsMoving}");
                     return false;
             }
         }

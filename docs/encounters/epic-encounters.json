@@ -10675,7 +10675,7 @@
      20
     ],
     "blastRadius": 2150,
-    "summary": "Heads first, in the period's order: head 2 (the lifetap head), then 4, then 3, then 5, then the body (Thredh's hydra guide, 2003-08-17: everyone on head 2, then 4, then 3; head 5 usually dies by itself). Every head heals the body by half the damage it deals and the other heads by a tenth (MyrddraxisSecondHead.DealDamage and the rest), so the whole raid takes one head at a time in that order and nobody hits the body before the heads are dead; in the script head 5 does not die by itself, so the raid kills it fourth. Breaths at health thresholds: within 3% above 80/60/40/20% (stunning breath, 30 s stun in 1,800) and 75/50/25% (Breath of Annihilation, 2,000 heat in 1,800), and for 9 s after crossing one, everyone but the party he fights stands 2,350 from him; the 5-6 s warning in the script lands inside that window. Not modelled: the period's fixed bridge stations (no map of zone 180 here), and no bot uses a siege weapon (the period: \"if the siege weapon makes the last hit, Myrddraxis will not drop anything\"), so none lands the last hit. Fomor City has no raid of its own (no path in on its navmesh), so this steers the gamebots that fight there.",
+    "summary": "Heads first, in the period's order: head 2 (the lifetap head), then 4, then 3, then 5, then the body (Thredh's hydra guide, 2003-08-17: everyone on head 2, then 4, then 3; head 5 usually dies by itself). Every head heals the body by half the damage it deals and the other heads by a tenth (MyrddraxisSecondHead.DealDamage and the rest), so the whole raid takes one head at a time in that order and nobody hits the body before the heads are dead; in the script head 5 does not die by itself, so the raid kills it fourth. Breaths at health thresholds: within 3% above 80/60/40/20% (stunning breath, 30 s stun in 1,800) and 75/50/25% (Breath of Annihilation, 2,000 heat in 1,800), and for 9 s after crossing one, everyone but the party he fights stands 2,350 from him; the 5-6 s warning in the script lands inside that window. Not modelled: the period's fixed bridge stations (no map of zone 180 here), and no bot uses a siege weapon (the period: \"if the siege weapon makes the last hit, Myrddraxis will not drop anything\"), so none lands the last hit. Fomor City has no raid of its own (no path in on its navmesh), so this steers the gamebots that fight there. Taunt (#860, 1.2.3; tests only): the body held a healer 66% of the time in the rc.3 run while every tank was on a head, so the nearest raid tank on the body or a head taunts the body back and holds it while the rest work the heads (period, FH 2003-11: shield tanks hold the heads; Thredh 2003-08-17: melee on head 1, the body, from station 4).",
     "since": "1.2",
     "requiredAdds": [
      "MyrddraxisSecondHead",
@@ -10683,7 +10683,8 @@
      "MyrddraxisThirdHead",
      "MyrddraxisFifthHead"
     ],
-    "addsInOrder": true
+    "addsInOrder": true,
+    "tanksTaunt": true
    },
    "verified": true
   },
@@ -15683,7 +15684,8 @@
     ],
     "keepAlive": 1,
     "fightAtHomeRadius": 1100,
-    "summary": "Required adds, keep one: once the fight is on the raid kills three of his four illusions (each party takes one) and leaves the last alive, because he summons a new set only when all four are dead; then everyone fights him. Fight at home: past 1,100 from his spawn (tether 1,500) the raid stops hitting him and leads him back."
+    "summary": "Required adds, keep one: once the fight is on the raid kills three of his four illusions (each party takes one) and leaves the last alive, because he summons a new set only when all four are dead; then everyone fights him. Fight at home: past 1,100 from his spawn (tether 1,500) the raid stops hitting him and leads him back. Taunt (#860, 1.2.3; tests only): he held a healer 53% of the time in the rc.3 run while the tanks were on his illusions, so the nearest raid tank on him or an illusion taunts him back and holds him; fight at home still comes first.",
+    "tanksTaunt": true
    },
    "verified": true
   },
@@ -29213,8 +29215,9 @@
    "raidAi": "generic dungeon route + tactics (EpicEncounterTactics)",
    "aiTactics": {
     "fightAtHomeRadius": 1000,
-    "summary": "Inside her tether (1.2 big-boss plans, owner 2026-11-14; tests only): past 1,300 from her spawn she takes no damage and resets, so the raid fights within 900 of it (a raider further out walks in) and the raider she chases out leads her home past 1,000; her Summoner Pain (150 every 3 s for 36 s on everyone within 1,000 of a random raider, bots included; range 1,800, recast every 20 s, so two casts are always active) is cured: in a raid a healer with Cure Poison or a group cure poison cures it before a top-up heal when two or more raiders in its reach carry it and nobody of its own party is under 50% (sweep 7b, RaidCurePoison; logged as RAID_CURE_POISON; tests only). 1.2.1 (#410, tests only): no realm has a group cure poison (OpenDAoC database; Paladin and Warden have no cure poison at all); a dotted raider holds the cure back only under 25%, a Pain with two thirds of its time left is cured even while a party member is in danger (pastDanger= in RAID_CURE_POISON), and the own party's dotted member with the fewest health points goes first. A model wins from 93 raiders in every realm (13/7/13 of 16 at 93, 16/15/16 at 106); 64 and 80 lose. Build 9a173f4 cured nothing (0 RAID_CURE_POISON): a heal always came first. The split camps of sweep 6f (#359) were removed after the owner's PC (build 9a173f4) showed them failing: her Pain reached both camps and the far camp's casters stood about 1,670 from her, out of range. She is unchanged. Period (ToT Raids Summoner's Hall walkthrough, 2006): kill her nodes and orbs, then melee her down (no nodes in the script). EpicEncounterTactics.SummonersHall.",
-    "since": "1.2"
+    "summary": "Inside her tether (1.2 big-boss plans, owner 2026-11-14; tests only): past 1,300 from her spawn she takes no damage and resets, so the raid fights within 900 of it (a raider further out walks in) and the raider she chases out leads her home past 1,000; her Summoner Pain (150 every 3 s for 36 s on everyone within 1,000 of a random raider, bots included; range 1,800, recast every 20 s, so two casts are always active) is cured: in a raid a healer with Cure Poison or a group cure poison cures it before a top-up heal when two or more raiders in its reach carry it and nobody of its own party is under 50% (sweep 7b, RaidCurePoison; logged as RAID_CURE_POISON; tests only). 1.2.1 (#410, tests only): no realm has a group cure poison (OpenDAoC database; Paladin and Warden have no cure poison at all); a dotted raider holds the cure back only under 25%, a Pain with two thirds of its time left is cured even while a party member is in danger (pastDanger= in RAID_CURE_POISON), and the own party's dotted member with the fewest health points goes first. A model wins from 93 raiders in every realm (13/7/13 of 16 at 93, 16/15/16 at 106); 64 and 80 lose. Build 9a173f4 cured nothing (0 RAID_CURE_POISON): a heal always came first. The split camps of sweep 6f (#359) were removed after the owner's PC (build 9a173f4) showed them failing: her Pain reached both camps and the far camp's casters stood about 1,670 from her, out of range. She is unchanged. Period (ToT Raids Summoner's Hall walkthrough, 2006): kill her nodes and orbs, then melee her down (no nodes in the script). EpicEncounterTactics.SummonersHall. Taunt (#860, 1.2.3; tests only): she held a healer 65% of the time in the rc.3 run, so the nearest raid tank on her taunts her back and stays on her (period: a raid keeps a warrior constantly taunting).",
+    "since": "1.2",
+    "tanksTaunt": true
    },
    "verified": true
   },
@@ -33976,7 +33979,7 @@
       "AllowDisplacement"
      ],
      "displacement": "Jail",
-     "tactic": "Jail: on since 1.2 for bots too (AllowDisplacement, AllowBotDisplacement for Jailer). In the raid AI (EpicEncounterTactics.Tuscaran, an errand): once the fight is on one bot party (two in a raid of eight or more) goes down the tunnel, kills the two guardians and comes back; a jailed bot fights the guards where it lands and walks free when they are dead (recovery jail rule), or recalls after 3 minutes.",
+     "tactic": "Jail: on since 1.2 for bots too (AllowDisplacement, AllowBotDisplacement for Jailer). In the raid AI (EpicEncounterTactics.Tuscaran, an errand): once he has jailed a raider, one bot party (two in a raid of eight or more) goes down the tunnel, kills the two guardians and comes back; a jailed bot fights the guards where it lands and walks free when they are dead (recovery jail rule), or recalls after 3 minutes.",
      "difficulty": "easy for the current raid AI",
      "verified": true,
      "key": "teleport@185"
@@ -34001,7 +34004,7 @@
    ],
    "raidAi": "generic dungeon route + tactics (EpicEncounterTactics)",
    "aiTactics": {
-    "summary": "Jail rescue (AllowDisplacement, bots too since 1.2): the jail opens when his two tunnel guardians (20,000 health each, at the jail) are dead. Once the fight is on, one bot party (two in a raid of eight parties or more; never the party he fights or the real player's) goes down the tunnel, kills both and comes back (an errand: no path, no progress or past its budget and it rejoins the fight). Every raider jailed after that walks free at once; one jailed before fights the guards with the team, and the recovery frees it when they die (or recalls it after 3 minutes).",
+    "summary": "Jail rescue (AllowDisplacement, bots too since 1.2): the jail opens when his two tunnel guardians (20,000 health each, at the jail) are dead. Once he has jailed a raider (#860, 1.2.3: not at the pull; rc.3 sent all 9 teams before the first jail and none cleared), one bot party (two in a raid of eight parties or more; never the party he fights or the real player's) goes down the tunnel, kills both and comes back (an errand: a stalled walk asks for a new path once; no path, no progress or past its budget and it rejoins the fight). Every raider jailed after that walks free at once; one jailed before fights the guards with the team, and the recovery frees it when they die (or recalls it after 3 minutes).",
     "since": "1.2"
    },
    "verified": true
