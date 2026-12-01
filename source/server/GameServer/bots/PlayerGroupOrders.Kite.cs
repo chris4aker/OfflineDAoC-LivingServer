@@ -46,7 +46,7 @@ namespace DOL.GS
             Vector2 enemyCentroid, IReadOnlyList<AutonomousArmyDetour.Hazard> keeps, long memberId, long step,
             Func<Vector2, Vector2, bool> legClear) =>
             RvrPositioning.KiteStep(self, slot, front, enemies, enemyCentroid, keeps, CompanionRvrFormation.Tier, memberId, step,
-                (from, to) => Vector2.Distance(to, player) <= KiteBound && (legClear == null || legClear(from, to)),
+                (from, to) => (legClear == null || legClear(from, to)),
                 mistakes: false);
 
         /// <summary>
