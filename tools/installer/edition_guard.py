@@ -7,7 +7,8 @@ Setup is a .NET Framework program built only on Windows, so this reads its sourc
 - the lines a new install's edition comes from are the reviewed ones: the command line (src/Program.cs) and the
   wizard (src/Pages.cs) set `Classic` and `NewClient`, and src/Engine.cs builds the release from them as
   `Payload.BaseRelease + (client ? "c" : ... Classic ? "" : "b")`;
-- the wizard's edition and new-client toggles are only made inside `if (Offers.Editions)` / `if (Offers.NewClient)`;
+- the wizard's edition and new-client toggles are only made inside `if (Offers.Editions)` / `if (Offers.NewClient)` (or
+  an `if` whose `&&` terms include exactly that flag; no `||`, no negation);
 - with those flags, every new install (any command line, any toggle) gets the plain release: no "b", no "c".
 A change to any of these lines fails here until this guard is reviewed with it.
 """
@@ -73,6 +74,29 @@ def _enclosing_ifs(text: str, index: int) -> list[str]:
     return conditions
 
 
+def _strip_parens(text: str) -> str:
+    text = "".join(text.split())
+    while text.startswith("(") and text.endswith(")"):
+        depth = 0
+        for i, ch in enumerate(text):
+            depth += ch == "("
+            depth -= ch == ")"
+            if depth == 0 and i < len(text) - 1:
+                return text   # "(a) && (b)": the outer pair isn't one group
+        text = text[1:-1]
+    return text
+
+
+def guarded_by(condition: str, offer: str) -> bool:
+    """True only when the condition requires the offer: no `||` anywhere, and one `&&` term is exactly `Offers.X`
+    (whitespace and enclosing parentheses ignored). `!Offers.X`, `Offers.X == false`, `Offers.X != true` and
+    `Offers.X || true` are not guards. The wizard's existing-game toggle is `!game.NewClient && Offers.NewClient`."""
+    cond = _strip_parens(condition)
+    if "||" in cond:
+        return False
+    return any(_strip_parens(term) == offer for term in cond.split("&&"))
+
+
 def fresh_install_editions(flags: dict[str, bool]) -> set[str]:
     """Every edition suffix a new install can get, by the pinned lines: from the command line and from the wizard."""
     editions = set()
@@ -108,7 +132,7 @@ def problems(sources: dict[str, str]) -> list[str]:
     pages = sources["Pages.cs"]
     for toggle, offer in GUARDED.items():
         for m in re.finditer(rf"(?<![\w.]){toggle}\s*=\s*Toggle\(", pages):
-            if not any(offer in cond for cond in _enclosing_ifs(pages, m.start())):
+            if not any(guarded_by(cond, offer) for cond in _enclosing_ifs(pages, m.start())):
                 line = pages.count("\n", 0, m.start()) + 1
                 found.append(f"Pages.cs:{line}: the {toggle} toggle is made outside `if ({offer})`")
     if len(flags) == 2:

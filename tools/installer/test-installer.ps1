@@ -493,7 +493,7 @@ if ($Scenario -contains 'classoff') {
     $editionCode = $LASTEXITCODE
     Write-Host "   $($editionCheck.Trim())"
     Check ($editionCode -eq 0) "classoff: check_release_edition.py passes on the new world (exit $editionCode)"
-    $world =Join-Path $Work 'classoff-world.db'
+    $world = Join-Path $Work 'classoff-world.db'
     $report = Join-Path $Work 'playtest-classoff'
     if (Test-Path $world) { Remove-Item -Force $world }
     # A playtester copy of the installed world: its saves emptied as a release's are, the edition's own switch kept.
