@@ -338,7 +338,7 @@ public static class RvrFightBoards
 
     /// <summary>Copies one living into a board record. <paramref name="side"/> and <paramref name="sideTargets"/> are the
     /// board's group (members and pets) and what they have targeted; both null for a member.</summary>
-    private static RvrCombatant Snapshot(GameLiving living, HashSet<GameLiving> side, HashSet<GameLiving> sideTargets)
+    internal static RvrCombatant Snapshot(GameLiving living, HashSet<GameLiving> side, HashSet<GameLiving> sideTargets)
     {
         eCharacterClass characterClass = living switch
         {
@@ -469,6 +469,7 @@ public static class RvrFightBoards
         RvrFightBoard board = RvrFightBoard.Build(now, asker.CurrentRegionID, asker.Realm, friendly, hostile) with
         {
             State = state, MainBody = mainBody, BattlegroupCall = BattlegroupCallOf(asker, now), FromContacts = fromContacts,
+            Profile = asker is GameBot bot ? RvrTacticsScope.ProfileOf(bot) : RvrTacticsProfile.Off,
         };
         board = board with { Plan = RvrFightPlanner.Next(previous?.Plan, board, state, RvrTacticsSwitches.Current, now) };
         // #604 step 1: the callable fight events since the board before (logged by Get; nothing says them yet).
@@ -606,7 +607,7 @@ public static class RvrFightBoards
         }
     }
 
-    /// <summary>The RVR_FIGHT_BOARD line: the group (by its leader), the region, what it sees, both strengths, the stance and the tier.</summary>
+    /// <summary>The RVR_FIGHT_BOARD line: the group (by its leader), the region, what it sees, both strengths, the stance, the tier and the fight profile (#600).</summary>
     public static string DescribeBoard(GameLiving asker, RvrFightBoard board, long holderBuilds)
     {
         GameLiving leader = asker?.Group?.LivingLeader ?? asker;
@@ -618,6 +619,6 @@ public static class RvrFightBoards
                $"enemyHealers={board.Enemy.Healers} enemyLevel={board.Enemy.AverageLevel} enemyHealth={board.Enemy.HealthPercent} " +
                $"enemyPower={board.Enemy.PowerPercent} contact={board.InContact} thirdParty={board.ThirdPartyFight} " +
                $"stance={board.Plan.Stance} skill={board.Plan.SkillTier} wipes={board.State.WipesWithin(board.BuiltAt)} " +
-               $"from={(board.FromContacts ? RvrContactShadow.FromContacts : RvrContactShadow.FromArea)} builds={holderBuilds}";
+               $"from={(board.FromContacts ? RvrContactShadow.FromContacts : RvrContactShadow.FromArea)} builds={holderBuilds} profile={board.Profile}";
     }
 }
