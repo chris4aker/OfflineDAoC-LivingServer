@@ -190,8 +190,9 @@ namespace DOL.GS
         private static readonly Dictionary<GameNPC, long> LastTauntLog = new();
 
         /// <summary>One EPIC_TACTIC_TAUNT line per boss every 5 s. <paramref name="held"/> (#860): the tank was kept on him instead
-        /// of the tactic's move off him (null: a rule that does not ask).</summary>
-        private static void LogTaunt(GameBot tank, GameNPC boss, bool spellCast, bool? held = null)
+        /// of the tactic's move off him (null: a rule that does not ask). <paramref name="rule"/> (#828 step 2): "boss" for a
+        /// boss's own taunt rule, else the raid tank's duty (<see cref="RaidTanking"/>: raid-main, raid-off, raid-near).</summary>
+        internal static void LogTaunt(GameBot tank, GameNPC boss, bool spellCast, bool? held = null, string rule = "boss")
         {
             long now = GameLoop.GameLoopTime;
             lock (LastTauntLog)
@@ -203,7 +204,8 @@ namespace DOL.GS
             if (Log.IsInfoEnabled)
                 Log.Info($"EPIC_TACTIC_TAUNT boss=\"{boss.Name}\" tank={Who(tank)} dist={(int)boss.GetDistanceTo(tank)} " +
                          $"spell={spellCast} style=\"{tank.styleComponent?.NextCombatStyle?.Name}\" held={(held is bool h ? h.ToString() : "-")} " +
-                         $"inReach={tank.IsWithinRadius(boss, tank.attackComponent?.AttackRange ?? 200)} his target={Who(boss.TargetObject as GameLiving)}");
+                         $"inReach={tank.IsWithinRadius(boss, tank.attackComponent?.AttackRange ?? 200)} his target={Who(boss.TargetObject as GameLiving)} " +
+                         $"rule={rule}");
         }
 
         private static Advice? LossrenGhoulKite(RuleContext c)

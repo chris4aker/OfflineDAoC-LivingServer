@@ -1737,6 +1737,9 @@ namespace DOL.GS
                 // It fights him on (the brain attacks its target): no walk off him this turn.
                 if (held) return false;
             }
+            // #828 step 2: a raid tank holding the raid's boss this turn (RaidTanking: main tank, off-tank or taunter) stays
+            // on him the same way; a stand-off or a lead home still wins.
+            else if (RaidTanking.Holding(bot, target, GameLoop.GameLoopTime) && TauntHolds(advice, target)) return false;
             // In a room whose door is barred while its fight is on (Caer Sidi's horsemen), every spot stays inside it.
             if (advice.StandAt is Vector3 sent) advice = advice with { StandAt = KeepInsideFor(advice.Target ?? target, sent) };
             // The party's call for what it plays: the rule's own (Advice.Call) or the one for its reason's tag (mech_*).
