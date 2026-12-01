@@ -3,12 +3,14 @@ using System;
 namespace DOL.GS
 {
     /// <summary>
-    /// #879 / #571 step 4b: a Runemaster companion keeps its group's pulsing bladeturn chant up, in a fight too. The ordinary
+    /// #879 / #571 step 4b: a Runemaster companion (or a gamebot in a real player's group) keeps its group's pulsing bladeturn chant up, in a fight too. The ordinary
     /// upkeep runs only out of combat, so a chant that ran out of power mid-fight stayed down until the fight ended, and a
     /// Runemaster specced for it seemed never to use it (issue #879, item 3).
     /// <list type="bullet">
-    /// <item>Companions only (<see cref="BotWeaponSetPolicy.IsCompanion"/>: <c>/spawn</c> and <c>/raid</c> helpers,
-    /// <c>/bot</c> companions and hired companions). Autonomous gamebots keep the ordinary upkeep, unchanged.</item>
+    /// <item>Companions (<see cref="BotWeaponSetPolicy.IsCompanion"/>: <c>/spawn</c> and <c>/raid</c> helpers,
+    /// <c>/bot</c> companions and hired companions) and, by owner decision 137B (#571), any bot under the player-group buff
+    /// rules (<see cref="BotBuffTargetPolicy.UsesPlayerGroupRules(GameBot)"/>): an autonomous gamebot in a real player's
+    /// group too. Autonomous gamebots outside a player's group keep the ordinary upkeep, unchanged.</item>
     /// <item>The hired companion's "Group bladeturn" row (<see cref="CompanionOptions165.KindRunemasterBladeturn"/>):
     /// Automatic keeps a fifth of the power pool back for other spells, Keep up when grouped spends down to three pulses,
     /// Off never casts it (and ends a running one). Every other companion reads Automatic.</item>
@@ -41,13 +43,18 @@ namespace DOL.GS
         public static bool IsGroupBladeturnPulse(Spell spell) =>
             spell is { SpellType: eSpellType.Bladeturn, Target: eSpellTarget.GROUP, IsPulsing: true, IsHarmful: false };
 
-        /// <summary>Whether this bot's group chant goes through this rule (and not through the ordinary upkeep).</summary>
-        public static bool Manages(bool companion, eCharacterClass characterClass) =>
-            companion && characterClass == eCharacterClass.Runemaster;
+        /// <summary>
+        /// Whether this bot's group chant goes through this rule (and not through the ordinary upkeep): a Runemaster that is
+        /// a companion, or that uses the player-group buff rules (#571 owner decision 137B: a gamebot in a real player's
+        /// group). Both are kept, so every companion case stays managed as before, a lone one included.
+        /// </summary>
+        public static bool Manages(bool companion, bool playerGroupRules, eCharacterClass characterClass) =>
+            (companion || playerGroupRules) && characterClass == eCharacterClass.Runemaster;
 
-        /// <summary>Live form of <see cref="Manages(bool, eCharacterClass)"/>.</summary>
+        /// <summary>Live form of <see cref="Manages(bool, bool, eCharacterClass)"/>.</summary>
         public static bool Manages(GameBot bot) =>
-            bot?.CharacterClass != null && Manages(BotWeaponSetPolicy.IsCompanion(bot), (eCharacterClass)bot.CharacterClass.ID);
+            bot?.CharacterClass != null && Manages(BotWeaponSetPolicy.IsCompanion(bot), BotBuffTargetPolicy.UsesPlayerGroupRules(bot),
+                (eCharacterClass)bot.CharacterClass.ID);
 
         /// <summary>A running chant is ended: the player chose Off, or a boss here eats bladeturns.</summary>
         public static bool ShouldEnd(int choice, bool bossFeeds) => choice == Off || bossFeeds;
