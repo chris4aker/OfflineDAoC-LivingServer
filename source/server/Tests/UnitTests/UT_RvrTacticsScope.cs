@@ -236,7 +236,7 @@ namespace DOL.UnitTests
                 int count = System.Text.RegularExpressions.Regex.Matches(text, @"RvrTacticsScope\.Allows\(").Count;
                 if (count > 0)
                     readers[relative] = count;
-                if (System.Text.RegularExpressions.Regex.IsMatch(text, @"RvrTacticsScope\.Refusal\("))
+                if (System.Text.RegularExpressions.Regex.IsMatch(text, @"(?<!cref="")RvrTacticsScope\.Refusal\("))
                     refusalReaders.Add(relative);
             }
             Assert.That(refusalReaders, Is.Empty, "gate on the profile (Allows or ProfileOf), not on the refusal reason");

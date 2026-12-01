@@ -177,7 +177,14 @@ public static class RvrTacticsScope
         if (bot?.IsAutonomousWorldBot != true || bot.IsTemporaryGroupHelper || bot.IsHiredCompanion)
             return RvrTacticsProfile.Off;
         RvrScopeFacts own = OwnFactsOf(bot);
-        return OffWhateverTheGroup(own) ? RvrTacticsProfile.Off : ProfileOf(WithGroupFacts(own, bot));
+        if (OffWhateverTheGroup(own))
+            return RvrTacticsProfile.Off;
+        // A group the player leads: only the raid lookup can still matter (as Refusal(GameBot), no member scan).
+        if (own.PlayerLedGroup)
+            return bot.Group is Group group && AutonomousRealmRaid.GetView(group) != null
+                ? RvrTacticsProfile.Off
+                : RvrTacticsProfile.PlayerGroup;
+        return ProfileOf(WithGroupFacts(own, bot));
     }
 
     /// <summary>
