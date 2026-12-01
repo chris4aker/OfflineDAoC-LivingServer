@@ -51,7 +51,7 @@ namespace DOL.GS
         public static bool? Formation(GroupOrder order) => order switch
         {
             GroupOrder.Spread => true,
-            GroupOrder.Stack => false,
+            GroupOrder.Stack => null,
             _ => null,
         };
 
