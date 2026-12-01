@@ -28,6 +28,7 @@ public class UT_PeriodItemDataRepair922
         "rust_enamel3 | Color:0>49",
         "green_cloth_dye2 | Color:59>69",
         "Shimmering_Mushroom_Cap | SpellID:0>311340, Charges:0>10, MaxCharges:0>10",
+        "Shimmering_Ravaging_Chaos_Helm | SpellID:0>92220",
         "2_Guthlac_Great_Shield | SpellID:0>31233, SpellID1:31233>0",
         "Guthlac_Great_Shield | SpellID:32151!>31233",
         "Warshadow_Staff_of_the_Void | SpellID:0>31114",
@@ -51,7 +52,7 @@ public class UT_PeriodItemDataRepair922
         "Burr's_Prey_Seeker | SpellID:40003!>0, Charges:10>0, MaxCharges:10>0",
         "Seething_Ember | SpellID:32171!>0, Charges:10>0, MaxCharges:10>0",
         "cq_charm | Item_Type:40>24",
-        "cq_bandit_tunic | Item_Type:40>25, Object_Type:0>32, Model:502>139",
+        "cq_bandit_tunic | Item_Type:40>25",
         "cq_ring_av_den_dode | Item_Type:40>35",
         "cq_tomte_tooth_earring | Item_Type:40>24",
         "cq_morvalt_finger_bone_charm | Item_Type:40>29",
@@ -60,7 +61,7 @@ public class UT_PeriodItemDataRepair922
     ];
 
     /// <summary>Spells the world has (the targets of the corrections); every "missing" spell above is absent.</summary>
-    private static readonly int[] WorldSpells = [31233, 31114, 31115, 32032, 31124];
+    private static readonly int[] WorldSpells = [31233, 31114, 31115, 32032, 31124, 92220];
 
     private sealed record Parsed(string Id, List<(Field Field, int Old, int New, bool Missing)> Changes);
 
@@ -99,6 +100,11 @@ public class UT_PeriodItemDataRepair922
         public IEnumerable<DbMobXLootTemplate> MobLoot(string mobName) =>
             MobLinks.Where(row => string.Equals(row.MobName, mobName, StringComparison.OrdinalIgnoreCase)).ToList();
         public void AddMobLoot(DbMobXLootTemplate row) => MobLinks.Add(row);
+        public readonly List<DbInventoryItem> Copies = [];
+        public int CopySaves;
+        public IEnumerable<DbInventoryItem> HeldCopies(string templateId) =>
+            Copies.Where(c => string.Equals(c.ITemplate_Id, templateId, StringComparison.OrdinalIgnoreCase)).ToList();
+        public void SaveCopy(DbInventoryItem copy) => CopySaves++;
     }
 
     private static DbItemTemplate Broken(Parsed row)
@@ -189,6 +195,7 @@ public class UT_PeriodItemDataRepair922
     public void MushroomCapSpell_IsAddedOnce_WithThePeriodValues()
     {
         var store = new FakeStore();
+        store.Items["Shimmering_Mushroom_Cap"] = new DbItemTemplate { Id_nb = "Shimmering_Mushroom_Cap" };
         Apply(store);
         Apply(store);
         Assert.That(store.AddedSpells, Has.Count.EqualTo(1));
@@ -241,7 +248,97 @@ public class UT_PeriodItemDataRepair922
         List<Result> results = Apply(store);
         Assert.That(store.Saves, Is.Zero);
         Assert.That(store.LootRows, Is.Empty);
-        Assert.That(results.Where(r => r.What != $"spell {MushroomCapSpellId}").Select(r => r.Outcome), Has.All.EqualTo(Outcome.Missing));
+        Assert.That(store.AddedSpells, Is.Empty, "no cap, no spell");
+        Assert.That(results.Select(r => r.Outcome), Has.All.EqualTo(Outcome.Missing));
+    }
+
+    /// <summary>Owner decision 1A on #922: every held copy rule, "item id | Field:old>new, ..." on the copy's own fields.</summary>
+    private static readonly string[] CopyRows =
+    [
+        "black_enamel2 | Color:0>74",
+        "blue_enamel2 | Color:0>52",
+        "rust_enamel2 | Color:0>49",
+        "rust_enamel3 | Color:0>49",
+        "green_cloth_dye2 | Color:59>69",
+        "Exquisite_Avernal_Malison_Quarterstaff | Condition:1>50000, Durability:1>50000",
+        "Gilded_Sea_Spear | Condition:1>50000, Durability:1>50000",
+        "Guardians_Bow | Condition:1>50000, Durability:1>50000",
+        "Ancient Vitriolic Fang | Charges:10>0",
+        "Bane_of_Life | Charges:10>0",
+        "Blackened_Granite_Shield | Charges:5>0",
+        "Burr's_Prey_Seeker | Charges:10>0",
+        "Seething_Ember | Charges:10>0",
+    ];
+
+    private static void SetCopyField(DbInventoryItem copy, Field field, int value) =>
+        typeof(DbInventoryItem).GetProperty(field.ToString())!.SetValue(copy, value);
+
+    public static IEnumerable<TestCaseData> EveryCopyRow() =>
+        CopyRows.Select(row => new TestCaseData(row).SetName("Copy_" + Parse(row).Id.Replace(' ', '_')));
+
+    [TestCaseSource(nameof(EveryCopyRow))]
+    public void HeldCopy_IsRepairedOnce_AndAChangedCopyStays(string copyRow)
+    {
+        Parsed copyRule = Parse(copyRow);
+        // The template row(s) of this item, broken.
+        var store = new FakeStore();
+        DbItemTemplate template = null;
+        foreach (string row in Rows.Where(r => Parse(r).Id == copyRule.Id))
+        {
+            Parsed parsed = Parse(row);
+            template ??= new DbItemTemplate { Id_nb = parsed.Id, Name = parsed.Id };
+            foreach (var change in parsed.Changes) SetField(template, change.Field, change.Old);
+        }
+        Assert.That(template, Is.Not.Null, "the copy rule's item is a corrected row");
+        store.Items[copyRule.Id] = template;
+
+        var broken = new DbInventoryItem { ITemplate_Id = copyRule.Id, Color = 7, Condition = 3, Durability = 3, Charges = 2 };
+        foreach (var change in copyRule.Changes) SetCopyField(broken, change.Field, change.Old);
+        var changed = new DbInventoryItem { ITemplate_Id = copyRule.Id, Color = 7, Condition = 3, Durability = 3, Charges = 2 };
+        foreach (var change in copyRule.Changes) SetCopyField(changed, change.Field, change.Old);
+        var first = copyRule.Changes[0];
+        int otherValue = first.Old + 7 == first.New ? first.Old + 8 : first.Old + 7;
+        SetCopyField(changed, first.Field, otherValue);
+        var other = new DbInventoryItem { ITemplate_Id = "someone_elses_item", Color = 0, Condition = 1, Durability = 1, Charges = 10 };
+        store.Copies.AddRange([broken, changed, other]);
+
+        Apply(store);
+        Assert.Multiple(() =>
+        {
+            foreach (var change in copyRule.Changes)
+            {
+                Assert.That(GetCopy(broken, change.Field), Is.EqualTo(change.New), $"held copy {change.Field}");
+                Assert.That(GetCopy(changed, change.Field), Is.EqualTo(change.Field == first.Field ? otherValue : change.Old),
+                    $"changed copy {change.Field} stays");
+            }
+            Assert.That(broken.Color, Is.EqualTo(copyRule.Changes.Any(c => c.Field == Field.Color) ? copyRule.Changes.First(c => c.Field == Field.Color).New : 7),
+                "nothing else of the copy changes");
+            Assert.That((other.Color, other.Condition, other.Durability, other.Charges), Is.EqualTo((0, 1, 1, 10)), "another item's copy");
+            Assert.That(store.CopySaves, Is.EqualTo(1), "one copy saved");
+        });
+
+        Apply(store);
+        Assert.That(store.CopySaves, Is.EqualTo(1), "a second run saves no copy");
+    }
+
+    [Test]
+    public void HeldCopies_StayWhenSomeoneChangedTheTemplate()
+    {
+        var store = new FakeStore();
+        store.Items["black_enamel2"] = new DbItemTemplate { Id_nb = "black_enamel2", Color = 12 };
+        var copy = new DbInventoryItem { ITemplate_Id = "black_enamel2", Color = 0 };
+        store.Copies.Add(copy);
+        Apply(store);
+        Assert.That(copy.Color, Is.Zero, "the template was not corrected (someone set 12), so its copies are left");
+        Assert.That(store.CopySaves, Is.Zero);
+    }
+
+    [Test]
+    public void EveryCopyRule_IsTheCodes()
+    {
+        Assert.That(Fixes.Where(f => f.Copy.Length > 0).Select(f => f.ItemId + " | " +
+                string.Join(", ", f.Copy.Select(c => $"{c.Field}:{c.Old}>{c.New}"))),
+            Is.EquivalentTo(CopyRows));
     }
 
     [Test]

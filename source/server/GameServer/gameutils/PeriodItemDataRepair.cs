@@ -16,8 +16,13 @@ namespace DOL.GS
 	/// files and is repaired at its first start the same way.</para>
 	/// <para>A row changes only while every field it corrects still holds the broken value listed here (a missing spell
 	/// counts only while that spell is still absent), so a value a player, the owner or a later fix has set is never touched.
-	/// Only world tables are written: <c>ItemTemplate</c>, a new <c>Spell</c> row and Droom's <c>LootTemplate</c> rows.
-	/// Copies players already hold (dye bottles, the three weapons' condition) are an open owner question on #922.</para>
+	/// World tables written: <c>ItemTemplate</c>, a new <c>Spell</c> row and Droom's <c>LootTemplate</c> rows.</para>
+	/// <para>Copies already held (owner decision 1A on #922): a copy keeps its own colour, condition, durability and charges,
+	/// so the <c>Inventory</c> rows of a corrected template (players', gamebots', vaults and consignment) are repaired too,
+	/// only where the copy still holds the broken value and only once the template is right (<see cref="Fix.Copy"/>): dye
+	/// bottles get their colour, the three weapons stuck at condition and durability 1 become whole (1 of 50000 would read as
+	/// 1% and hit at about 1%), and charges left on a cleared charge go to 0. Nothing else of a copy changes, and no charge is
+	/// ever refilled.</para>
 	/// </summary>
 	public static class PeriodItemDataRepair
 	{
@@ -41,8 +46,14 @@ namespace DOL.GS
 		/// </summary>
 		public sealed record Change(Field Field, int Old, int New, bool OldSpellMissing = false);
 
-		/// <summary>One corrected item template: every change applies, or none.</summary>
-		public sealed record Fix(string ItemId, string Reason, string Source, params Change[] Changes);
+		/// <summary>
+		/// One corrected item template: every change applies, or none. <see cref="Copy"/>: the changes to each held copy's own
+		/// fields (Color, Condition, Durability, Charges), again all or none, made while the copy holds every old value.
+		/// </summary>
+		public sealed record Fix(string ItemId, string Reason, string Source, params Change[] Changes)
+		{
+			public Change[] Copy { get; init; } = [];
+		}
 
 		private static Change To(Field field, int old, int @new) => new(field, old, @new);
 		private static Change MissingSpell(Field field, int old, int @new = 0) => new(field, old, @new, true);
@@ -60,16 +71,21 @@ namespace DOL.GS
 			new("runewood_reinforced_tower_shield3", "Hibernian tower shield is Large", PrimaShields, To(Field.Type_Damage, 0, 3)),
 
 			// Crafted dyes that applied no colour (0) or another dye's (59, royal teal).
-			new("black_enamel2", "black enamel applies black", SameDye + " (74)", To(Field.Color, 0, 74)),
-			new("blue_enamel2", "blue enamel applies blue", SameDye + " (52)", To(Field.Color, 0, 52)),
-			new("rust_enamel2", "rust enamel applies rust", SameDye + " (49)", To(Field.Color, 0, 49)),
-			new("rust_enamel3", "rust enamel applies rust", SameDye + " (49)", To(Field.Color, 0, 49)),
-			new("green_cloth_dye2", "green cloth dye applies green", SameDye + " (69; 59 is royal teal)", To(Field.Color, 59, 69)),
+			new("black_enamel2", "black enamel applies black", SameDye + " (74)", To(Field.Color, 0, 74)) { Copy = [To(Field.Color, 0, 74)] },
+			new("blue_enamel2", "blue enamel applies blue", SameDye + " (52)", To(Field.Color, 0, 52)) { Copy = [To(Field.Color, 0, 52)] },
+			new("rust_enamel2", "rust enamel applies rust", SameDye + " (49)", To(Field.Color, 0, 49)) { Copy = [To(Field.Color, 0, 49)] },
+			new("rust_enamel3", "rust enamel applies rust", SameDye + " (49)", To(Field.Color, 0, 49)) { Copy = [To(Field.Color, 0, 49)] },
+			new("green_cloth_dye2", "green cloth dye applies green", SameDye + " (69; 59 is royal teal)", To(Field.Color, 59, 69)) { Copy = [To(Field.Color, 59, 69)] },
 
 			// Droom's leather Mushroom Cap: its period charge (the spell is added below). Bonus level stays 35, as on the page.
 			new("Shimmering_Mushroom_Cap", "Droom's leather cap has its health regeneration charge",
 				"Allakhazam item 6034 (updated 2004-08-09): Health Regen 8, self, 10 min, 3.00 s, 10 charges",
 				To(Field.SpellID, 0, MushroomCapSpellId), To(Field.Charges, 0, 10), To(Field.MaxCharges, 0, 10)),
+
+			// Ravaging Chaos Helm (Kierac the Destroyer): ten charges and no spell (owner decision 2A on #922).
+			new("Shimmering_Ravaging_Chaos_Helm", "Ravaging Chaos Helm's charge has its spell",
+				"Allakhazam item 10648: Imp Stat Dec, str/con decrease 56, 1 min, body, 10 charges (spell 92220)",
+				To(Field.SpellID, 0, 92220)),
 
 			// Guthlac Great Shield: the dropped copy had its charge spell in the second slot, which has no charges.
 			new("2_Guthlac_Great_Shield", "Guthlac Great Shield's charge is usable",
@@ -117,8 +133,7 @@ namespace DOL.GS
 
 			// Classic quest gear the quests tell the player to wear (Allakhazam walkthroughs, archived 2003-2004).
 			Wearable("cq_charm", 24, "Thane's Blood: \"You need to wear the charm when you kill her\""),
-			Wearable("cq_bandit_tunic", 25, "Bandit Camp: \"Don the bandit tunic disguise and all bandits become neutral to you\"",
-				To(Field.Object_Type, 0, (int)eObjectType.Cloth), To(Field.Model, 502, 139)),
+			Wearable("cq_bandit_tunic", 25, "Bandit Camp: \"Don the bandit tunic disguise and all bandits become neutral to you\""),
 			Wearable("cq_ring_av_den_dode", 35, "Better Off Buried: \"you HAVE TO wear it when you kill your target\""),
 			Wearable("cq_tomte_tooth_earring", 24, "Thorgil's Daughter: \"Remember to wear the tomte tooth earring\""),
 			Wearable("cq_morvalt_finger_bone_charm", 29, "Dark Essence: \"You must wear the bone around your neck\""),
@@ -171,14 +186,20 @@ namespace DOL.GS
 		private static Fix BrokenCaps(string id, string source) =>
 			new(id, "condition and durability are a normal weapon's", source,
 				To(Field.Condition, 1, 50000), To(Field.MaxCondition, 1, 50000),
-				To(Field.Durability, 1, 50000), To(Field.MaxDurability, 1, 50000));
+				To(Field.Durability, 1, 50000), To(Field.MaxDurability, 1, 50000))
+			{
+				Copy = [To(Field.Condition, 1, 50000), To(Field.Durability, 1, 50000)],
+			};
 
 		private static Fix ClearProc(string id, int spell) =>
 			new(id, "proc names a missing spell", Unreferenced, MissingSpell(Field.ProcSpellID, spell));
 
 		private static Fix ClearCharge(string id, int spell, int charges) =>
 			new(id, "charge names a missing spell", Unreferenced,
-				MissingSpell(Field.SpellID, spell), To(Field.Charges, charges, 0), To(Field.MaxCharges, charges, 0));
+				MissingSpell(Field.SpellID, spell), To(Field.Charges, charges, 0), To(Field.MaxCharges, charges, 0))
+			{
+				Copy = [To(Field.Charges, charges, 0)],
+			};
 
 		private static Fix Wearable(string id, int slot, string source, params Change[] more) =>
 			new(id, "quest gear the quest tells you to wear", "Allakhazam walkthrough, " + source,
@@ -195,6 +216,9 @@ namespace DOL.GS
 			void AddLoot(DbLootTemplate row);
 			IEnumerable<DbMobXLootTemplate> MobLoot(string mobName);
 			void AddMobLoot(DbMobXLootTemplate row);
+			/// <summary>The held copies (Inventory rows) of an item template: players', gamebots', vaults, consignment.</summary>
+			IEnumerable<DbInventoryItem> HeldCopies(string templateId);
+			void SaveCopy(DbInventoryItem copy);
 		}
 
 		/// <summary>What happened to one fix: corrected, already right, changed by someone (left), or not in this world.</summary>
@@ -221,6 +245,31 @@ namespace DOL.GS
 			Field.Model => t.Model,
 			_ => throw new ArgumentOutOfRangeException(nameof(field)),
 		};
+
+		public static int GetCopy(DbInventoryItem c, Field field) => field switch
+		{
+			Field.Color => c.Color,
+			Field.Condition => c.Condition,
+			Field.Durability => c.Durability,
+			Field.Charges => c.Charges,
+			_ => throw new ArgumentOutOfRangeException(nameof(field), "a copy keeps only Color, Condition, Durability and Charges"),
+		};
+
+		private static void SetCopy(DbInventoryItem c, Field field, int value)
+		{
+			switch (field)
+			{
+				case Field.Color: c.Color = value; break;
+				case Field.Condition: c.Condition = value; break;
+				case Field.Durability: c.Durability = value; break;
+				case Field.Charges: c.Charges = value; break;
+				default: throw new ArgumentOutOfRangeException(nameof(field));
+			}
+		}
+
+		/// <summary>Whether a held copy is repaired: it holds every old value of the fix's copy changes. Pure.</summary>
+		public static bool CopyNeedsRepair(Fix fix, DbInventoryItem copy) =>
+			copy != null && fix.Copy.Length > 0 && fix.Copy.All(change => GetCopy(copy, change.Field) == change.Old);
 
 		private static void Set(DbItemTemplate t, Field field, int value)
 		{
@@ -266,7 +315,9 @@ namespace DOL.GS
 		{
 			var results = new List<Result>();
 
-			if (store.SpellExists(MushroomCapSpellId))
+			if (store.FindItem("Shimmering_Mushroom_Cap") == null)
+				results.Add(new($"spell {MushroomCapSpellId}", Outcome.Missing, "no Shimmering_Mushroom_Cap in this world; not added"));
+			else if (store.SpellExists(MushroomCapSpellId))
 				results.Add(new($"spell {MushroomCapSpellId}", Outcome.AlreadyRight, "already in the Spell table"));
 			else
 			{
@@ -287,7 +338,18 @@ namespace DOL.GS
 						Set(template, change.Field, change.New);
 					store.SaveItem(template);
 				}
-				results.Add(new(fix.ItemId, outcome, detail));
+				// Held copies, once the template is right (corrected now or before); a copy someone changed is left alone.
+				int copies = 0;
+				if (fix.Copy.Length > 0 && outcome is Outcome.Corrected or Outcome.AlreadyRight)
+					foreach (DbInventoryItem copy in store.HeldCopies(fix.ItemId))
+					{
+						if (!CopyNeedsRepair(fix, copy)) continue;
+						foreach (Change change in fix.Copy)
+							SetCopy(copy, change.Field, change.New);
+						store.SaveCopy(copy);
+						copies++;
+					}
+				results.Add(new(fix.ItemId, outcome, detail + (fix.Copy.Length > 0 ? $" copies={copies}" : string.Empty)));
 			}
 
 			foreach (Drop drop in Drops)
@@ -381,6 +443,9 @@ namespace DOL.GS
 			public IEnumerable<DbMobXLootTemplate> MobLoot(string mobName) =>
 				DOLDB<DbMobXLootTemplate>.SelectObjects(DB.Column("MobName").IsEqualTo(mobName));
 			public void AddMobLoot(DbMobXLootTemplate row) => GameServer.Database.AddObject(row);
+			public IEnumerable<DbInventoryItem> HeldCopies(string templateId) =>
+				DOLDB<DbInventoryItem>.SelectObjects(DB.Column("ITemplate_Id").IsEqualTo(templateId));
+			public void SaveCopy(DbInventoryItem copy) => GameServer.Database.SaveObject(copy);
 		}
 	}
 }
