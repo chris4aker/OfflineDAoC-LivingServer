@@ -18,7 +18,7 @@ namespace DOL.GS.Commands
                 DisplayMessage(client, "Order your group (your helpers, companions and the gamebots in a group you lead). " +
                     "The fight orders (attack, assist, hold, regroup) last until your next order or the end of the fight; camp lasts until " +
                     "follow, regroup or rally. You can also say the word alone in /group.");
-                foreach ((string word, string does) in PlayerGroupOrders.Help)
+                foreach ((string word, string does) in PlayerGroupOrders.Help.Concat(PlayerGroupOrders.CallHelp))
                     DisplayMessage(client, $"  /order {word} - {does}");
                 return;
             }

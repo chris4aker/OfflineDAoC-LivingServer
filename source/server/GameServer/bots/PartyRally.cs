@@ -135,7 +135,7 @@ namespace DOL.GS
                 }, StuckCheckMilliseconds);
             rallied = true;
             Note(player, "rally", via, walked, moved, null);
-            PlayerGroupOrders.SayInGroup(obeying, "Coming to you.");
+            PlayerGroupOrders.SayInGroup(obeying, "Coming to you."); // promise: true (every bot walks to the player or is moved beside him)
             return $"Your group: RALLY. {walked} walking to you, {moved} brought to your side. One that is stuck in " +
                    $"{StuckCheckMilliseconds / 1000} s is brought to you too, if you are out of combat.";
         }

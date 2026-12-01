@@ -104,4 +104,14 @@ public class UT_PartyCampRally846
         if (call != PartyCall.None)
             Assert.That(PlayerGroupOrders.Parse(line), Is.EqualTo(GroupOrder.None), "not also a fight order");
     }
+
+    [Test]
+    public void EveryCallHasAWord()
+    {
+        foreach ((string word, string does) in PlayerGroupOrders.CallHelp)
+        {
+            Assert.That(PlayerGroupOrders.ParseCall(word), Is.Not.EqualTo(PartyCall.None), word);
+            Assert.That(does, Is.Not.Empty);
+        }
+    }
 }

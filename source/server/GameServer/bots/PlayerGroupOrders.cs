@@ -100,8 +100,13 @@ namespace DOL.GS
             ("assist", "fight only your fight, and switch when you switch"),
             ("hold", "only defend themselves (as /hold) until the fight ends; healers keep healing"),
             ("regroup", "break off and come back to you"),
-            ("camp", "hold the spot you stand on: defend themselves, heal, and fight what you bring back"),
-            ("follow", "break camp and follow you again"),
+        ];
+
+        /// <summary>#846 / #898: the calls that move the group, which <c>/order</c> lists after the fight orders.</summary>
+        public static readonly IReadOnlyList<(string Word, string Does)> CallHelp =
+        [
+            ("camp", "hold the spot you stand on: defend themselves, heal, and fight what you bring back (until follow)"),
+            ("follow", "break camp and follow you again (also /follow or /camp off)"),
             ("rally", "come to you; out of combat a stuck or far bot is moved to you (30 s cooldown)"),
         ];
 
