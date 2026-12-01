@@ -146,6 +146,8 @@ public sealed record RvrFightBoard
     public bool MainBody { get; init; } = true;
     /// <summary>#529 step 3: the enemies are the group's contacts (rvr_board_from_contacts), not the area search's.</summary>
     public bool FromContacts { get; init; }
+    /// <summary>#600 step 1: the fight profile of the member that built the board (<see cref="RvrTacticsScope.ProfileOf(GameBot)"/>).</summary>
+    public RvrTacticsProfile Profile { get; init; } = RvrTacticsProfile.Field;
     /// <summary>The group's stored facts when the board was built.</summary>
     public RvrGroupState State { get; init; } = RvrGroupState.Empty;
     /// <summary>
