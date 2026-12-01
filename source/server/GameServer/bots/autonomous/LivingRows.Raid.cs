@@ -351,6 +351,18 @@ public static partial class RaidAttemptRows
         try { return living?.attackComponent?.AttackerTracker?.Attackers?.Count() ?? 0; } catch { return 0; }
     }
 
+    /// <summary>
+    /// The RAID_DEATH row's mechanic (pure, #860 item 5): the mechanic whose own hit (RAID_MECHANIC_FIRE's hit set) landed on
+    /// the raider within <see cref="LastHitMilliseconds"/> of the death, else <paramref name="active"/> (the boss's raised
+    /// signals in force). Measure-only signals (Legion's soulBlast, Aidon's copies, Myrddraxis's casts) are never active, and
+    /// a copy or head is not the attempt's boss, so only their hits can name them.
+    /// </summary>
+    public static string DeathMechanic(string hitMechanic, long hitTick, long now, string active)
+    {
+        if (!string.IsNullOrEmpty(hitMechanic) && now >= hitTick && now - hitTick <= LastHitMilliseconds) return Token(hitMechanic);
+        return string.IsNullOrEmpty(active) ? "-" : active;
+    }
+
     internal static string Mechanics(GameNPC boss, long now)
     {
         try
@@ -376,6 +388,8 @@ public sealed partial class RaidAttempt
     private readonly Dictionary<GameLiving, int> _index = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<GameLiving> _died = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<GameLiving, RaidAttemptRows.LastHit> _lastHits = new(ReferenceEqualityComparer.Instance);
+    /// <summary>Each raider's last hit by a mechanic fire of this attempt (#860 item 5: RAID_DEATH's mechanic=).</summary>
+    private readonly Dictionary<GameLiving, (string Mechanic, long Tick)> _mechanicHits = new(ReferenceEqualityComparer.Instance);
     private int _deaths;
     private bool _closed;
 
@@ -505,6 +519,7 @@ public sealed partial class RaidAttempt
     {
         int idx;
         RaidAttemptRows.LastHit? hit;
+        (string Mechanic, long Tick) mechanicHit;
         GameLiving[] members;
         lock (_sync)
         {
@@ -514,6 +529,8 @@ public sealed partial class RaidAttempt
             DeathCounts[victim] = DeathCounts.GetValueOrDefault(victim) + 1;
             hit = _lastHits.TryGetValue(victim, out var h) ? h : null;
             _lastHits.Remove(victim);
+            mechanicHit = _mechanicHits.TryGetValue(victim, out var m) ? m : default;
+            _mechanicHits.Remove(victim);
             members = _index.Keys.ToArray();
         }
         bool fell = hit is { Fall: true } && now - hit.Value.Tick <= RaidAttemptRows.LastHitMilliseconds;
@@ -537,7 +554,9 @@ public sealed partial class RaidAttempt
         LivingRows.Emit(RaidAttemptRows.FormatDeath(new RaidAttemptRows.DeathFacts(Id, (now - Start) / 1000, idx, LivingRows.Kind(victim),
             victim is GamePlayer, RaidAttemptRows.ClassName(victim), RaidAttemptRows.RoleOf(victim), level,
             RaidAttemptRows.KillerKind(killer, victim, Boss, fell, pet), killerName, RaidAttemptRows.Source(hit, now),
-            hit is { Fall: false } ? hit.Value.SpellId : 0, RaidAttemptRows.Mechanics(Boss, now), RaidAttemptRows.Distance(victim, Boss),
+            hit is { Fall: false } ? hit.Value.SpellId : 0,
+            RaidAttemptRows.DeathMechanic(mechanicHit.Mechanic, mechanicHit.Tick, now, RaidAttemptRows.Mechanics(Boss, now)),
+            RaidAttemptRows.Distance(victim, Boss),
             healers, RaidAttemptRows.Attackers(victim))));
     }
 
@@ -551,6 +570,7 @@ public sealed partial class RaidAttempt
             _closed = true;
             members = _index.Keys.ToArray();
             _lastHits.Clear();
+            _mechanicHits.Clear();
             _members = null;
             _sampleRaiders = [];
             _sampleDists = [];

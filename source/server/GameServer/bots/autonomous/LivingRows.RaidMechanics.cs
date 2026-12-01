@@ -486,6 +486,8 @@ public sealed partial class RaidAttempt
                 {
                     f.Hit.Add(victim);
                     f.Damage += amount;
+                    // #860 item 5: the raider's last mechanic hit, for its RAID_DEATH row's mechanic=.
+                    _mechanicHits[victim] = (f.Signal.Mechanic, now);
                 }
         if (RaidDiagnosticRows.On) TotalsLocked(victim).Took += amount;
     }

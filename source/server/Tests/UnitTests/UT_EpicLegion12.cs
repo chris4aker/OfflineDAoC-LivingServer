@@ -361,6 +361,81 @@ namespace DOL.UnitTests
             Assert.That(R.Step(plan, Seen(now += 500, Party, pathHome: true)).Kind, Is.EqualTo(R.OrderKind.Done));
         }
 
+        // ---- #860 item 4: the way down waits for Behemoth to move off it -------------------------------------------------
+
+        /// <summary>Behemoth roamed 200 north of his spawn (his RoamingRange), toward the way down's line along y=49,040.</summary>
+        private static readonly Vector3 BehemothRoamedNorth = new(44490, 49388, 20833);
+
+        private static R.Observation SeenWith(long now, Vector3 at, Func<Vector3> behemoth) =>
+            Seen(now, at) with { AvoidOnWay = (from, to) => R.PassesNear(from, to, behemoth(), 500) };
+
+        [Test]
+        public void TheWayDownIsClearWithBehemothAtHomeAndBlockedWithHimRoamedOntoIt()
+        {
+            Vector3[] legs = T.LegionWayDownLegs;
+            Assert.Multiple(() =>
+            {
+                Assert.That(R.DistanceToSegment(new(0, 100, 0), new(-50, 0, 0), new(50, 0, 0)), Is.EqualTo(100).Within(0.01));
+                Assert.That(R.DistanceToSegment(new(150, 0, 0), new(-50, 0, 0), new(50, 0, 0)), Is.EqualTo(100).Within(0.01), "past the end");
+                Assert.That(R.DistanceToSegment(new(3, 4, 0), new(0, 0, 0), new(0, 0, 0)), Is.EqualTo(5).Within(0.01), "a point");
+                Assert.That(R.PassesNear(legs[1], legs[2], T.BehemothSpawn, 500), Is.False,
+                    "at home he stands 548 off the line: the walk goes on (else nobody would ever cross)");
+                Assert.That(R.PassesNear(legs[1], legs[2], BehemothRoamedNorth, 500), Is.True,
+                    "roamed 200 toward it he stands about 350 off: build 1226c04e recalled 122 of 133 thrown bots there");
+                Assert.That(R.PassesNear(T.LegionThrowLanding, legs[0], BehemothRoamedNorth, 500), Is.False, "the first legs stay clear");
+                Assert.That(R.PassesNear(legs[0], legs[1], BehemothRoamedNorth, 500), Is.False);
+            });
+        }
+
+        [Test]
+        public void AThrownBotWaitsAtTheLegForBehemothToMoveOffThenWalksOn()
+        {
+            Vector3 behemoth = BehemothRoamedNorth;
+            R.Plan plan = Thrown();
+            R.Step(plan, SeenWith(0, T.LegionThrowLanding, () => behemoth));
+            long now = 0;
+            Assert.That(R.Step(plan, SeenWith(now += 500, T.LegionThrowLanding, () => behemoth)).Point, Is.EqualTo(T.LegionWayDownLegs[0]));
+            Assert.That(R.Step(plan, SeenWith(now += 8_000, T.LegionWayDownLegs[0], () => behemoth)).Point, Is.EqualTo(T.LegionWayDownLegs[1]));
+            // At the second leg's point, 1,068 off him: the next leg runs past him, so it waits there.
+            R.Order wait = R.Step(plan, SeenWith(now += 8_000, T.LegionWayDownLegs[1], () => behemoth));
+            Assert.That((wait.Kind, wait.Reason), Is.EqualTo((R.OrderKind.Hold, R.ExitWaitReason)));
+            Assert.That(plan.Stage, Is.EqualTo(R.Stage.Exiting), "waiting, not recalled");
+            // Past the way out's own bound it still waits: the bound stretches for the wait.
+            now = T.LegionWayDown.MaxMilliseconds + 5_000;
+            Assert.That(R.Step(plan, SeenWith(now, T.LegionWayDownLegs[1], () => behemoth)).Reason, Is.EqualTo(R.ExitWaitReason));
+            // He roams back south, off the line: it walks on, with the bound stretched for the rest of the way.
+            behemoth = new Vector3(44490, 49700, 20833);
+            R.Order walk = R.Step(plan, SeenWith(now += 500, T.LegionWayDownLegs[1], () => behemoth));
+            Assert.That((walk.Kind, walk.Point), Is.EqualTo((R.OrderKind.Walk, T.LegionWayDownLegs[2])));
+            Assert.That(R.Step(plan, SeenWith(now += 8_000, T.LegionWayDownLegs[2], () => behemoth)).Point, Is.EqualTo(T.LegionWayDownLegs[3]));
+            Assert.That(R.Step(plan, SeenWith(now += 8_000, T.LegionWayDownLegs[3], () => behemoth)).Kind, Is.EqualTo(R.OrderKind.Portal));
+        }
+
+        [Test]
+        public void ABotStillBlockedAfterTheLongestWaitIsRecalledAndDangerStillRecallsAtOnce()
+        {
+            R.Plan plan = Thrown();
+            R.Step(plan, SeenWith(0, T.LegionThrowLanding, () => BehemothRoamedNorth));
+            R.Step(plan, SeenWith(500, T.LegionThrowLanding, () => BehemothRoamedNorth));
+            R.Step(plan, SeenWith(8_500, T.LegionWayDownLegs[0], () => BehemothRoamedNorth));
+            Assert.That(R.Step(plan, SeenWith(16_500, T.LegionWayDownLegs[1], () => BehemothRoamedNorth)).Reason, Is.EqualTo(R.ExitWaitReason));
+            long last = 500 + T.LegionWayDown.MaxMilliseconds + R.ExitWaitMaxMilliseconds;
+            Assert.That(R.Step(plan, SeenWith(last - 1, T.LegionWayDownLegs[1], () => BehemothRoamedNorth)).Reason, Is.EqualTo(R.ExitWaitReason));
+            Assert.That(R.Step(plan, SeenWith(last, T.LegionWayDownLegs[1], () => BehemothRoamedNorth)).Kind, Is.EqualTo(R.OrderKind.Hold));
+            Assert.That((plan.Stage, plan.Reason), Is.EqualTo((R.Stage.Recalling, "a monster to avoid stayed on the way out")));
+            Assert.That(R.Step(plan, SeenWith(last + R.RecallMilliseconds, T.LegionWayDownLegs[1], () => BehemothRoamedNorth)).Kind,
+                Is.EqualTo(R.OrderKind.Recall));
+
+            // He comes for it while it waits: the danger recall is unchanged, at once.
+            R.Plan danger = Thrown();
+            R.Step(danger, SeenWith(0, T.LegionThrowLanding, () => BehemothRoamedNorth));
+            R.Step(danger, SeenWith(500, T.LegionThrowLanding, () => BehemothRoamedNorth));
+            R.Step(danger, SeenWith(8_500, T.LegionWayDownLegs[0], () => BehemothRoamedNorth));
+            R.Step(danger, SeenWith(16_500, T.LegionWayDownLegs[1], () => BehemothRoamedNorth));
+            R.Order now = R.Step(danger, SeenWith(17_000, T.LegionWayDownLegs[1], () => BehemothRoamedNorth) with { Danger = true });
+            Assert.That((now.Kind, danger.Reason), Is.EqualTo((R.OrderKind.Recall, "too near a monster to avoid on the way out")));
+        }
+
         [Test]
         public void TheWayDownFallsBackToTheRecallWhenItCannotBeWalked()
         {
