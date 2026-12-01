@@ -522,6 +522,230 @@ namespace DOL.GS
             return EndAttempt(now, "reset to full");
         }
 
+        /// <summary>
+        /// #850: the open attempt's boss is outside its tether (or its home), the turn that leads it back, and it has reset there
+        /// (<see cref="EndAttemptIfReset"/>): the attempt ends and is judged, and the raid holds at the muster. rc.3 PC log
+        /// (build 1226c04e6f56, 2026-11-29, Summoner's Hall, Hibernia): Summoner Roesia healed 30% to 100% at 05:56:54 with
+        /// fromSpawn=2101 (her tether is 1,300), and attempt summoners-hibernia.4 stayed open to the end of the log, 66 minutes
+        /// and 940 deaths: the out-of-tether turn returned before the muster's own reset check ran. True when the attempt
+        /// ended here (the turn is used).
+        /// </summary>
+        private bool ResetOutsideTether(long now)
+        {
+            if (!_musterEngaged || _target == null || _musterTarget != _target || !IsMusteredEncounter(_target)) return false;
+            if (EndAttemptIfReset(now) is not bool wiped) return false;
+            if (wiped && Defeated) return true;
+            Destination = _musterPoint; Hold = true;
+            Status = $"Regrouping at the muster: {_target.Name} reset outside its tether";
+            _targetProgressTick = now;
+            return true;
+        }
+
+        /// <summary>
+        /// The turn for a target outside its tether or its home (it takes no damage out there while the raid leads it home):
+        /// not a stall, and the raid goes on leading it back. #850: first, an open attempt on it that healed back to full out
+        /// there has reset and ends now (<see cref="ResetOutsideTether"/>); this turn never reaches the muster's own check, so
+        /// a heal past the tether kept Roesia's attempt open for an hour.
+        /// </summary>
+        private void LeadHomeTurn(long now)
+        {
+            if (ResetOutsideTether(now)) return;
+            // The no-damage clock waits while it is led home: it can't be hurt out there, so no damage is no stall. Without
+            // a reset the attempt ends when it leaves combat or resets, as at the muster.
+            _targetProgressTick = Math.Max(_targetProgressTick, now - 1_000);
+            Hold = false; Status = $"Drawing {_target.Name} back to its lair ({_target.HealthPercent}%)";
+        }
+
+        // ---- #850: returners wait at the muster while the attempt's boss is out of its tether -------------------------------
+
+        /// <summary>
+        /// Raiders coming back to an open attempt hold at the muster instead of walking to the fight (pure) while an attempt
+        /// the whole raid committed to is open (a held skirmish already holds everyone at the muster) and its boss stands
+        /// outside its tether, where it takes no damage (Summoner Roesia's script) and the game heals it to full and sends it
+        /// home. rc.3 PC log (build 1226c04e6f56, 2026-11-29): Roesia was dragged 3,095-6,635 from her spawn at 05:52-05:56
+        /// while return waves (20 REALM_RAID_RETURN_WAVE rows, 9-48 raiders each) walked in to her one after another; 112
+        /// raiders died 940 times in that one attempt. Inside the tether nothing changes: waves still join a fight the raid can
+        /// win (Golestandt's second kill in the same log was finished by return waves).
+        /// </summary>
+        public static bool HoldsReturners(bool attemptOpen, bool skirmishHeld, bool bossOutOfTether) =>
+            attemptOpen && !skirmishHeld && bossOutOfTether;
+
+        /// <summary>
+        /// Once returners are held, the hold lasts until the boss has stood back inside its tether this long (pure), so a boss
+        /// at the edge of its tether doesn't flip the waves between the muster and the fight on every turn.
+        /// </summary>
+        public static bool StillOutOfTether(bool outNow, bool wasHeld, long backInsideMilliseconds) =>
+            outNow || wasHeld && backInsideMilliseconds < ReturnHoldReleaseMilliseconds;
+        public const long ReturnHoldReleaseMilliseconds = 15_000;
+        // Since when the open attempt's boss stands back inside its tether (0: outside, or no attempt).
+        private long _backInsideSince;
+
+        /// <summary>
+        /// The raid's current return wave walks in while returners are held (AutonomousRealmRaid.PulseReturnWave): its raiders
+        /// are returners. An autonomous gamebot's after-release flag is cleared on its next turn (HandOverReleaseReturnToGroup),
+        /// so a wave already inside would otherwise end its walk at the muster and walk on to the fight one by one.
+        /// </summary>
+        public void NoteReturning(IEnumerable<GameLiving> walking)
+        {
+            if (!ReturnersHeld || walking == null) return;
+            foreach (GameLiving p in walking) _returners.Add(p);
+        }
+
+        /// <summary>A raider who released is a returner (pure): it has left the dungeon, or walks back after a release. One
+        /// raised where it fell never left, and stays in the fight.</summary>
+        public static bool Released(bool inDungeon, bool returningAfterRelease) => !inDungeon || returningAfterRelease;
+
+        /// <summary>This turn, returners hold at the muster (<see cref="HoldsReturners"/>). Read under the raid lock.</summary>
+        public bool ReturnersHeld { get; private set; }
+
+        /// <summary>Where a return wave walks to: the muster while returners are held, else the route's destination.</summary>
+        public Vector3 ReturnGoal => ReturnersHeld ? _musterPoint : Destination;
+
+        /// <summary>Where held returners stand: the muster (GuardedMuster: outside the boss's aggro).</summary>
+        public Vector3 ReturnHoldPoint => _musterPoint;
+
+        /// <summary>The raider is a returner of the open attempt and holds at the muster this turn.</summary>
+        public bool HoldsReturner(GameLiving raider) => ReturnersHeld && raider != null && _returners.Contains(raider);
+
+        // The open attempt's raiders who released since returners were last free to walk in (Released).
+        private readonly HashSet<GameLiving> _returners = new();
+
+        private static bool SafeOutOfTether(GameNPC npc)
+        {
+            try { return AutonomousTetherReset.IsOutOfTether(npc); } catch { return false; }
+        }
+
+        /// <summary>Each turn after the route's own: who the returners are, and whether they hold at the muster.</summary>
+        private void NoteReturners(GameLiving[] participants, long now)
+        {
+            bool open = _musterEngaged && !Complete && !Defeated && _target != null && _musterTarget == _target;
+            if (!open)
+            {
+                _returners.Clear();
+                _backInsideSince = 0;
+                _tetherHeld = false;
+                // The no-new-low clock waits while the raid is not on the attempt's boss (its adds, or no attempt).
+                _newLowTick = Math.Max(_newLowTick, now - 1_000);
+                SetReturnersHeld(false, null, now);
+                return;
+            }
+            bool outNow = SafeOutOfTether(_target);
+            if (outNow) _backInsideSince = 0;
+            else if (_backInsideSince == 0) _backInsideSince = now;
+            _tetherHeld = HoldsReturners(_musterEngaged, _skirmishHeld,
+                StillOutOfTether(outNow, _tetherHeld, outNow ? 0 : now - _backInsideSince));
+            NoteNewLow(outNow, now);
+            bool stalled = HoldsReturnersStalled(_musterEngaged, _skirmishHeld, outNow, now - _newLowTick);
+            bool held = _tetherHeld || stalled;
+            foreach (GameLiving p in participants ?? [])
+            {
+                bool released = Released(p.CurrentRegionID == _region, p is GameBot { IsReturningAfterRelease: true });
+                if (released) _returners.Add(p);
+                // While nobody is held, one back inside has rejoined the raid as before: it is not held later.
+                else if (!held) _returners.Remove(p);
+            }
+            SetReturnersHeld(held, _tetherHeld ? HoldWhyTether : stalled ? HoldWhyNoNewLow : null, now);
+        }
+
+        // ---- #850, owner's decision 82A (2026-11-30): returners also wait while the attempt makes no new low ---------------
+
+        /// <summary>
+        /// Owner's decision 82A on #850: returners are also held at the muster while a committed attempt inside the boss's
+        /// tether has made no new low on it for five minutes, the no-damage rule's length (<see cref="TargetNoProgressMilliseconds"/>)
+        /// (pure). rc.3 PC log (build 1226c04e6f56, 2026-11-29): 05:43-05:52 Summoner Roesia stood at 24%, healing herself
+        /// under 25% (her Summoner Heal) while being hit, so the no-damage clock kept moving and return waves kept walking in to
+        /// die. Out of its tether the tether hold (<see cref="HoldsReturners"/>) already applies, and the clock waits there. The
+        /// hold lifts on the first new low, so a fight that keeps making new lows (Golestandt's return-wave kill) never holds.
+        /// </summary>
+        public static bool HoldsReturnersStalled(bool attemptOpen, bool skirmishHeld, bool bossOutOfTether, long sinceNewLowMilliseconds) =>
+            attemptOpen && !skirmishHeld && !bossOutOfTether && sinceNewLowMilliseconds >= TargetNoProgressMilliseconds;
+
+        /// <summary>The boss's health is a new low of the attempt (pure): below its lowest yet, in health points (a percent of a
+        /// 100,000-health boss is 1,000 points).</summary>
+        public static bool IsNewLow(int health, int lowest) => health < lowest;
+
+        /// <summary>
+        /// The boss healed itself by its script since the last look (pure): up by at least <see cref="ScriptedHealPercent"/> of its
+        /// health in one look. Its fight starts a new stretch there: the attempt's lowest becomes the healed health and the
+        /// no-new-low clock starts again, as the no-damage clock counts a boss worn down again after its own heal
+        /// (<see cref="TargetTookDamage"/>). Grand Summoner Govannon heals to 75% when he turns demon at 50%; Easmarach takes an
+        /// eighth back on the waterfall top. Summoner Roesia's Summoner Heal (1,250 points a tick on 100,000) is not one: her
+        /// stall at 24% still holds.
+        /// </summary>
+        public static bool IsScriptedHeal(int health, int last, int maxHealth) =>
+            last > 0 && maxHealth > 0 && (long)(health - last) * 100 >= (long)maxHealth * ScriptedHealPercent;
+        public const int ScriptedHealPercent = 10;
+
+        public const string HoldWhyTether = "tether", HoldWhyNoNewLow = "no-new-low";
+
+        // The tether hold (with its edge grace), the attempt boss's lowest health and last look, and when its last new low came.
+        private bool _tetherHeld;
+        private int _newLowHealth = int.MaxValue, _newLowLast;
+        private long _newLowTick;
+        private string _heldWhy;
+
+        private void StartNewLowClock(long now)
+        {
+            _newLowHealth = _newLowLast = SafeHealthPoints(_target);
+            _newLowTick = now;
+            _tetherHeld = false;
+        }
+
+        private void NoteNewLow(bool outOfTether, long now)
+        {
+            int health = SafeHealthPoints(_target);
+            if (IsNewLow(health, _newLowHealth) || IsScriptedHeal(health, _newLowLast, SafeMaxHealth(_target)))
+            {
+                _newLowHealth = health;
+                _newLowTick = now;
+            }
+            _newLowLast = health;
+            // Led home outside its tether it takes no damage: the clock waits, as the no-damage clock does (LeadHomeTurn).
+            if (outOfTether) _newLowTick = Math.Max(_newLowTick, now - 1_000);
+        }
+
+        private static int SafeHealthPoints(GameLiving living)
+        {
+            try { return living?.Health ?? 0; } catch { return 0; }
+        }
+
+        private static int SafeMaxHealth(GameLiving living)
+        {
+            try { return living?.MaxHealth ?? 0; } catch { return 0; }
+        }
+
+        private void SetReturnersHeld(bool held, string why, long now)
+        {
+            if (held == ReturnersHeld && (!held || why == _heldWhy)) return;
+            string was = _heldWhy;
+            ReturnersHeld = held;
+            _heldWhy = held ? why : null;
+            GameNPC boss = _target;
+            int fromSpawn = -1, tether = -1;
+            try
+            {
+                if (boss != null) { fromSpawn = (int)boss.GetDistanceTo(boss.SpawnPoint); tether = boss.TetherRange; }
+            }
+            catch
+            {
+                // Distance and tether unknown: -1.
+            }
+            int max = SafeMaxHealth(boss);
+            int lowPercent = _newLowHealth == int.MaxValue || max <= 0 ? -1 : (int)((long)_newLowHealth * 100 / max);
+            string reason = held
+                ? why == HoldWhyNoNewLow
+                    ? "no new low on the boss for five minutes inside its tether: raiders coming back wait at the muster until one comes"
+                    : "the boss is outside its tether, where it takes no damage: raiders coming back wait at the muster"
+                : was == HoldWhyNoNewLow ? "a new low on the boss: returners walk in as before" : "returners walk in as before";
+            // Returners start or stop waiting at the muster for the open attempt's boss (outside its tether, or no new low on
+            // it for five minutes: owner's decision 82A), #850.
+            log.Info($"REALM_EXPEDITION_RETURNERS_HELD region={_region} target=\"{boss?.Name}\" held={held} why={(held ? why : was) ?? "-"} " +
+                     $"returners={_returners.Count} fromSpawn={fromSpawn} tether={tether} attempt={Attempts?.CurrentId ?? "-"} " +
+                     $"health={boss?.HealthPercent ?? -1} lowest={lowPercent} sinceLowS={(_newLowTick > 0 ? Math.Max(0, (now - _newLowTick) / 1000) : -1)} " +
+                     $"muster={(int)_musterPoint.X},{(int)_musterPoint.Y},{(int)_musterPoint.Z} " +
+                     $"reason=\"{reason}\"");
+        }
+
         public static bool IsResetWithRaidStanding(int engaged, int fallen, int healthPercent, int lowestPercent) =>
             engaged >= MinimumRaidersAtTarget && fallen * 4 < engaged && healthPercent >= 95 && lowestPercent <= ResetWipeLowestPercent;
         public const int FreeEncounterResets = 2;
@@ -866,6 +1090,9 @@ namespace DOL.GS
             _musterEngagedTick = now;
             _engaged.Clear();
             _fellInAttempt.Clear();
+            _returners.Clear();
+            // #850 (82A): the no-new-low clock starts with the attempt.
+            StartNewLowClock(now);
             _engaged.UnionWith(raiders);
             _attemptRaidSize = AttemptRaidSize(_attemptParticipants?.Count(p => p.IsAlive && p.CurrentRegionID == _region) ?? 0,
                 _attemptParticipants?.Count(p => p.IsAlive) ?? 0);
@@ -2763,6 +2990,8 @@ namespace DOL.GS
         public void Advance(GameLiving[] participants, long now)
         {
             AdvanceCore(participants, now);
+            // #850: raiders coming back to an attempt whose boss stands outside its tether wait at the muster.
+            NoteReturners(participants, now);
             // Darkness Falls (1.2): the way the raid walked, for late members with no certified chain to their post.
             if (_region == AutonomousDarknessFallsPolicy.RegionId && _objectives != null && !Complete && !Defeated)
                 AutonomousDarknessFallsRaidTrail.Observe(this, _realm, participants, Front, now);
@@ -3435,8 +3664,8 @@ namespace DOL.GS
                 // A tethered boss outside its tether is immune while the raid leads it home: not a stall.
                 if (_target is GameNPC tethered && (AutonomousTetherReset.IsOutOfTether(tethered) || EpicEncounterTactics.OutsideHome(tethered)))
                 {
-                    _targetProgressTick = Math.Max(_targetProgressTick, now - 1_000);
-                    Hold = false; Status = $"Drawing {_target.Name} back to its lair ({_target.HealthPercent}%)"; return;
+                    LeadHomeTurn(now);
+                    return;
                 }
                 // Never switch a live grind objective because another party has not
                 // arrived, but never hold the whole expedition on a target nobody damages.

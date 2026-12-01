@@ -77,8 +77,9 @@ namespace DOL.GS
             /// spot behind him, each party at its own spot (owner 2026-11-08, Govannon's demon: "melee spread over 3 ring
             /// spots"), so an area hit on one melee raider reaches about a third of the melee. 0: the one spot behind him.</summary>
             public int MeleeRing { get; init; }
-            /// <summary>While the spread is on and the boss's target is not a tank, the raid tank nearest to him that fights
-            /// him taunts him (taunt spell where its class has one, taunt style) (owner 2026-11-08: "tanks taunt him back").</summary>
+            /// <summary>While the boss's target is not a tank, the raid tank nearest to him that fights him or one of his adds
+            /// taunts him (taunt spell where its class has one, taunt style) and stays on him (owner 2026-11-08: "tanks taunt
+            /// him back"). Needs no spread since #860; with a <see cref="SpreadWhileModel"/> spread, only in that form.</summary>
             public bool TanksTaunt { get; init; }
             /// <summary>Adds the raid's casters and archers kill while everyone else stays on the boss (Govannon's sacrifice and
             /// demon, who summon a Shade if they reach his altar; Spindler Broodmother's newborns).</summary>
@@ -580,12 +581,13 @@ namespace DOL.GS
 
         private static readonly Dictionary<GameNPC, (long Tick, GameLiving Tank)> TauntPicks = new();
 
-        /// <summary>The raider should taunt <paramref name="boss"/> now (<see cref="Tactic.TanksTaunt"/>): the spread is on, his
-        /// target is not a tank, and this raider is the nearest raid tank fighting him (chosen once a second).</summary>
+        /// <summary>The raider should taunt <paramref name="boss"/> now (<see cref="Tactic.TanksTaunt"/>): the taunt is on
+        /// (<see cref="TauntOn"/>), his target is not a tank, and this raider is the nearest raid tank fighting him or one of
+        /// his catalog adds (chosen once a second). #860 (rc.3 PC log): it needed a spread and a tank already on him, so
+        /// Myrddraxis, Roesia and Aidon (no spread; the tanks on heads and illusions) never had one.</summary>
         public static bool TauntDue(GameLiving raider, GameNPC boss, IReadOnlyList<GameNPC> live, long now)
         {
-            if (raider == null || For(boss) is not { TanksTaunt: true, SpreadRadius: > 0 } t ||
-                t.SpreadWhileModel != 0 && boss.Model != t.SpreadWhileModel || !IsTankLiving(raider))
+            if (raider == null || boss == null || For(boss) is not { } t || !TauntOn(t, boss.Model) || !IsTankLiving(raider))
                 return false;
             GameLiving pick;
             lock (TauntPicks)
@@ -594,7 +596,7 @@ namespace DOL.GS
             }
             pick = TauntingTank(boss.TargetObject as GameLiving,
                 live.OfType<GameBot>().Where(b => b.IsAlive && b.IsAutonomousWorldBot && b.Realm == raider.Realm &&
-                        b.TargetObject == boss && IsTankLiving(b) && boss.IsWithinRadius(b, TauntSearchRadius))
+                        FightsBossOrAdd(b.TargetObject, boss, t) && IsTankLiving(b) && boss.IsWithinRadius(b, TauntSearchRadius))
                     .Select(b => ((GameLiving)b, (float)boss.GetDistanceTo(b))));
             lock (TauntPicks)
             {
@@ -805,6 +807,8 @@ namespace DOL.GS
             {
                 // Who he fights and where his area hit lands (EpicEncounterTactics.SummonersHall.cs): log lines only.
                 TraceSpreadTarget(target, anchor, st.SpreadRadius, now);
+                // #860: the raiders who do not fight him (healers, raiders on an add) step out too (ThinkSpread).
+                WatchSpread(target, now);
                 // His area spell is being cast: everyone it would catch but his target steps out, and comes back when it has
                 // landed (the advice below sends them back to their spots).
                 // (Seen here by whoever fights him; ThinkAreaCast then moves the ones who do not: healers, and the pets.)
@@ -828,8 +832,11 @@ namespace DOL.GS
                     new(anchor.X, anchor.Y, anchor.Z), BehindDistance, st.SpreadRadius, BehindMargin, now);
                 if (!Holds(raider, target) && !healersHold &&
                     SpreadSpot(at, new(target.X, target.Y, target.Z), new(anchor.X, anchor.Y, anchor.Z), st.SpreadRadius, atRange) is Vector3 spread)
+                {
+                    if (raider is GameBot spreadBot) NoteSpreadSent(spreadBot, target, now);
                     return new(BotAction.Reposition, target, spread,
                         $"spread: casters and healers clear of {st.SpreadRadius} around \"{anchor.Name}\"");
+                }
             }
             // An add only some classes can hurt (an Earthmender): a raider on one it can't hurt takes one it can, or the boss.
             if (RequiredAddOwner(target, live) is { } classBoss && For(classBoss) is { } ct && ClassRulesApply(ct) &&
@@ -1434,9 +1441,15 @@ namespace DOL.GS
         /// </summary>
         /// <summary>The raiders sent out of a boss's area spell during its current cast (they hold out there until it lands).</summary>
         private static readonly System.Collections.Concurrent.ConcurrentDictionary<GameBot, GameNPC> SentOutOfCast = new();
-        /// <summary>How many of <paramref name="raiders"/> had been sent out of <paramref name="boss"/>'s cast (diagnostics).</summary>
+        /// <summary>How many of <paramref name="raiders"/> had been sent out of <paramref name="boss"/>'s area hit, by its cast or
+        /// by the spread, in the last <see cref="SpreadSentMilliseconds"/> (diagnostics: at a landing, the ones still caught).</summary>
         internal static int SentOutCount(GameNPC boss, IEnumerable<GameLiving> raiders) =>
-            raiders.Count(r => r is GameBot bot && SentOutOfCast.TryGetValue(bot, out GameNPC of) && of == boss);
+            raiders.Count(r => r is GameBot bot && WasSentOut(bot, boss, GameLoop.GameLoopTime));
+
+        /// <summary>How many raiders within three times the radius of the hit's target had been sent out of it (#860: rc.3's
+        /// sentOut counted only the raiders still caught, so a raider that did step out never showed).</summary>
+        internal static int SentOutNear(GameNPC boss, GameLiving target, int radius) =>
+            SentOutCount(boss, target.GetNPCsInRadius((ushort)Math.Min(ushort.MaxValue, radius * 3)).OfType<GameBot>());
 
         private static bool ThinkAreaCast(GameBot bot)
         {
@@ -1491,6 +1504,8 @@ namespace DOL.GS
             if (bot?.IsAutonomousWorldBot != true || bot.IsPlayerLedGroup || !bot.IsAlive) return false;
             long now = GameLoop.GameLoopTime;
             if (!CastWatch.IsEmpty && ThinkAreaCast(bot)) return true;
+            // #860: a healer, caster or archer inside a spread boss's area hit around his target, not fighting him, steps out.
+            if (!SpreadWatch.IsEmpty && ThinkSpread(bot, now)) return true;
             // A boss with a curers' post is fought (Spindler Broodmother): every second curer walks to it.
             if (!PostWatch.IsEmpty && ThinkPartyPost(bot, now)) return true;
             // A boss fought at home chasing this raider out of it: the raider leads it back, whatever it was doing.
@@ -1697,10 +1712,31 @@ namespace DOL.GS
             DungeonActs(bot, target, live);
             // A rule's crowd control takes the whole turn (the raid's mesmerizer on Lossren's kept soul).
             if (DungeonControls(bot, target, live)) return true;
-            // Tanks taunt him back when his target is not a tank (Govannon's demon); the bot fights on as decided below.
-            if (TauntDue(bot, target, live, GameLoop.GameLoopTime) && bot.Brain is BotBrain tankBrain)
-                LogTaunt(bot, target, tankBrain.TauntForEncounter(target));
+            // Tanks taunt him back when his target is not a tank (Govannon's demon, Torst, Myrddraxis, Roesia, Aidon). #860: the
+            // nearest tank on him or one of his adds turns to him, and the tactic's move off him or its spread step is dropped
+            // for it, so its taunt really swings (rc.3: every taunt row was logged while the tank walked off him).
+            bool taunting = false, tauntSpell = false;
+            if (TauntBossOf(target, live) is { } tauntBoss && bot.Brain is BotBrain tankBrain &&
+                TauntDue(bot, tauntBoss, tauntBoss == target ? live : Nearby(tauntBoss), GameLoop.GameLoopTime))
+            {
+                if (tauntBoss != target)
+                {
+                    bot.TargetObject = tauntBoss;
+                    tankBrain.AddToAggroList(tauntBoss, 1_000);
+                    target = tauntBoss;
+                    live = Nearby(target);
+                }
+                taunting = true;
+                tauntSpell = tankBrain.TauntForEncounter(target);
+            }
             Advice advice = Decide(bot, target, live, PartyIndex(bot), CanShootFlyers(bot));
+            if (taunting)
+            {
+                bool held = TauntHolds(advice, target);
+                LogTaunt(bot, target, tauntSpell, held);
+                // It fights him on (the brain attacks its target): no walk off him this turn.
+                if (held) return false;
+            }
             // In a room whose door is barred while its fight is on (Caer Sidi's horsemen), every spot stays inside it.
             if (advice.StandAt is Vector3 sent) advice = advice with { StandAt = KeepInsideFor(advice.Target ?? target, sent) };
             // The party's call for what it plays: the rule's own (Advice.Call) or the one for its reason's tag (mech_*).

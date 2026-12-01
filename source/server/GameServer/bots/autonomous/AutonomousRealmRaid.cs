@@ -114,6 +114,8 @@ namespace DOL.GS
             /// <summary>The return wave walking in together now (RealmRaidReturnWave.WalkTogether), or null; how many have
             /// formed; its last headway (the stall clock's, RealmRaidReturnWave.Stalled); and the returners waiting outside.</summary>
             public ReturnWalk Walk;
+            /// <summary>The view of returners held at the muster (#850; ReturnHoldView).</summary>
+            public View ReturnHold;
             public int WalksFormed;
             public long LastHeadwayTick;
             public int ReturnWaitingNow;
@@ -2178,9 +2180,26 @@ namespace DOL.GS
                         ? !InRaidDungeon(raid, bot.CurrentRegionID) && raid.BeenInside.Contains(bot.DatabaseID)
                         : raid.ReturningToDragon.Contains(bot.DatabaseID)))
                     return party.RallyView;
+                // Back inside while the attempt's boss stands outside its tether (#850): it waits at the muster for the
+                // regroup, never walks to the fight alone.
+                if (raid.Definition.IsDungeon && raid.Started && raid.Transit == null && raid.DungeonRoute is { } route &&
+                    bot.CurrentRegionID == route.Region && route.HoldsReturner(bot))
+                    return ReturnHoldView(raid, route);
                 return raid.HubDeparted && party.CatchingUp.Contains(bot.DatabaseID)
                     ? party.DestinationView ?? party.View : party.View;
             }
+        }
+
+        /// <summary>Under the raid lock: the view of a returner held at the muster (#850), made again when the muster moved.</summary>
+        private static View ReturnHoldView(Raid raid, RealmRaidDungeonRoute route)
+        {
+            Vector3 at = route.ReturnHoldPoint;
+            if (raid.ReturnHold is { } cached && cached.Camp.RegionId == route.Region &&
+                cached.Camp.X == (int)at.X && cached.Camp.Y == (int)at.Y && cached.Camp.Z == (int)at.Z)
+                return cached;
+            return raid.ReturnHold = new(raid.Definition.Id, "RAID — waiting at the muster for the regroup",
+                new($"realm-event-{raid.Definition.Id}", route.TargetName, raid.Definition.Name, route.Region,
+                    (int)at.X, (int)at.Y, (int)at.Z, true, false, 50), true);
         }
 
         /// <summary>
@@ -2230,11 +2249,18 @@ namespace DOL.GS
             RealmRaidReturnWave.Step step = walks
                 ? RealmRaidReturnWave.NextWalking(outside, fallen, waiting, waited, now < raid.ReturnOpenUntil)
                 : RealmRaidReturnWave.Next(outside, fallen, waiting, waited, now < raid.ReturnOpenUntil);
+            // #850: no wave goes in to an attempt whose boss stands outside its tether; they gather at the way in.
+            // Not while a gate on the way is the raid's fight: the dungeon's own route has no turn then.
+            bool held = raid.Transit == null && route.ReturnersHeld;
+            step = RealmRaidReturnWave.WhileReturnersHeld(step, outside, fallen, held);
+            // The wave already walking in is returners too: it waits at the muster when its walk ends there (#850).
+            if (held && raid.Walk is { } walking)
+                route.NoteReturning(raid.Support.OfType<GameBot>().Where(b => walking.Members.Contains(b.DatabaseID)));
             switch (step)
             {
                 case RealmRaidReturnWave.Step.Gather:
                     if (!raid.ReturnGathering)
-                        Log.Info($"REALM_RAID_RETURN_GATHER event={name} outside={outside} fallen={fallen} waiting={waiting}");
+                        Log.Info($"REALM_RAID_RETURN_GATHER event={name} outside={outside} fallen={fallen} waiting={waiting} held={held}");
                     raid.ReturnGathering = true;
                     break;
                 case RealmRaidReturnWave.Step.Go:
@@ -2248,7 +2274,7 @@ namespace DOL.GS
                     break;
             }
             // The ones going in walk with the wave: a new one, or the one already walking (they follow it on the walk it cleared).
-            if (walks && waitingBots.Count > 0 && now < raid.ReturnOpenUntil) JoinWalk(raid, waitingBots, now);
+            if (walks && waitingBots.Count > 0 && now < raid.ReturnOpenUntil && !held) JoinWalk(raid, waitingBots, now);
             // While raiders stand at the way in waiting for their wave, or a wave walks in making headway, the muster inside is
             // not "unreachable".
             route.ReturnGathering = raid.ReturnGathering && waiting > 0 ||

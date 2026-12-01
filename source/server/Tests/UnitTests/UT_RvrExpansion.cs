@@ -335,8 +335,7 @@ public sealed class UT_RvrExpansion
         public override void SaveIntoDatabase() => Saves++;
         public override bool AddToWorld() { ObjectState = eObjectState.Active; return true; }
         public override bool RemoveFromWorld() { ObjectState = eObjectState.Inactive; return true; }
-        protected override void SetHandlers(GameLiving player, bool activate) { }
-        protected override void StartPlayerTimer(GameLiving player) { }
+        // #862: SetHandlers and StartPlayerTimer are the real ones (a bot pickup used to throw inside them).
     }
 
     [Test]
@@ -411,6 +410,11 @@ public sealed class UT_RvrExpansion
             Assert.That(second.Inventory.AllItems, Is.Empty);
             Assert.That(homePad.MountedRelics, Does.Contain(relic));
         }
-        finally { DOL.GS.ServerProperties.Properties.RECORD_NEWS = news; }
+        finally
+        {
+            DOL.GS.ServerProperties.Properties.RECORD_NEWS = news;
+            GameEventMgr.RemoveAllHandlersForObject(first);
+            GameEventMgr.RemoveAllHandlersForObject(second);
+        }
     }
 }

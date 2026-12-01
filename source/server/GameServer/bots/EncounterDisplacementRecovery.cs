@@ -486,6 +486,8 @@ namespace DOL.GS
                          $"bounces={bounces} within={BounceWindowMilliseconds / 1000}s at={(int)e.From.X},{(int)e.From.Y},{(int)e.From.Z} " +
                          $"reason=\"sent to the barrier again and again: its orders lie past it\"");
             if (e.Kind is DisplacementKind.Pull or DisplacementKind.Barrier) return;
+            // #860: a jail calls the raid's rescue (EpicEncounterTactics.RescueDue), for a real player's jail as for a bot's.
+            if (e.Kind == DisplacementKind.Jail) EpicEncounterTactics.NoteJail(e.Source as GameNPC, e.At);
             CallOut(e.Living, e.Kind == DisplacementKind.Jail ? "displaced_jail" : "displaced_heal", e);
         }
 
