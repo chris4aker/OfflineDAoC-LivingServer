@@ -90,6 +90,7 @@ namespace DOL.GS.Tests.Rehearsal
         private readonly List<Action> _undo = new();
         private readonly List<GameLiving> _livings = new();
         private readonly ErrorCapture _errors;
+        private readonly FreshServiceStores _stores;
         private long _nextBotId;
 
         public int Seed { get; }
@@ -163,6 +164,9 @@ namespace DOL.GS.Tests.Rehearsal
             SynchronizationContext.SetSynchronizationContext(_previousContext);
             ThreadPoolField.SetValue(null, pool);
 
+            // #605: the services tick their objects in store order, so each world starts with empty stores (what earlier
+            // tests left there would otherwise change the order the bots think in, and a seed would not repeat)
+            _stores = new FreshServiceStores();
             _previousNav = PathfindingProvider.Instance;
             PathfindingProvider.SetPathfindingMgr(Nav = new FlatNavmesh(seed));
             _random = Util.SeededScope(seed);
@@ -406,6 +410,7 @@ namespace DOL.GS.Tests.Rehearsal
                 MovementService.Instance.Tick();
                 ZoneService.Instance.Tick();
             }
+            _stores.Dispose();
             for (int i = _undo.Count - 1; i >= 0; i--)
                 _undo[i]();
             foreach (ushort id in _addedRegions)
@@ -425,6 +430,67 @@ namespace DOL.GS.Tests.Rehearsal
                 field.SetValue(null, value);
             Clock.SetValue(null, _previousClock);
             GameServer.LoadTestDouble(_previousServer);
+        }
+
+        /// <summary>
+        /// #605: the server's service object stores (ServiceObjectStore: brains, components, effects, timers, sub-zone
+        /// objects), emptied for the world's life. The services tick their objects in store order, and a store reuses and
+        /// compacts its slots, so whatever earlier tests left in them changed the order the bots thought in from one run of a
+        /// seed to the next. The stores' own state is set aside and put back when the world ends; whatever is still in the
+        /// world's stores then (a timer or an effect that outlived it) goes back into the server's own, as it would have.
+        /// </summary>
+        private sealed class FreshServiceStores : IDisposable
+        {
+            private static readonly FieldInfo ArraysField = typeof(ServiceObjectStore).GetField("_serviceObjectArrays", HiddenStatic);
+            private static readonly MethodInfo AddMethod = typeof(ServiceObjectStore).GetMethod(nameof(ServiceObjectStore.Add));
+            private readonly List<(object Array, FieldInfo Field, object Value)> _saved = new();
+            private readonly List<object> _arrays = new();
+
+            public FreshServiceStores()
+            {
+                foreach (object entry in (IEnumerable)ArraysField.GetValue(null))
+                {
+                    object array = entry.GetType().GetProperty("Value").GetValue(entry);
+                    _arrays.Add(array);
+                    foreach (FieldInfo field in array.GetType().GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+                    {
+                        object value = field.GetValue(array);
+                        _saved.Add((array, field, value));
+                        field.SetValue(array, Empty(field, value));
+                    }
+                }
+            }
+
+            private static object Empty(FieldInfo field, object value)
+            {
+                Type type = field.FieldType;
+                if (type == typeof(int))
+                    return field.Name == "_lastValidIndex" ? -1 : 0;
+                if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(List<>))
+                    return Activator.CreateInstance(type, ((IList)value)?.GetType().GetProperty("Capacity")?.GetValue(value) ?? 16);
+                return type.GetConstructor(Type.EmptyTypes) != null ? Activator.CreateInstance(type) : Activator.CreateInstance(type, 1024);
+            }
+
+            public void Dispose()
+            {
+                var leftovers = new List<(Type Type, IServiceObject Item)>();
+                foreach (object array in _arrays)
+                {
+                    array.GetType().GetMethod("Update").Invoke(array, null);
+                    Type itemType = array.GetType().GetGenericArguments()[0];
+                    var items = (IList)array.GetType().GetProperty("Items").GetValue(array);
+                    foreach (object item in items)
+                        if (item is IServiceObject { ServiceObjectId.IsSet: true } serviceObject)
+                        {
+                            serviceObject.ServiceObjectId.Unset();
+                            leftovers.Add((itemType, serviceObject));
+                        }
+                }
+                foreach (var (array, field, value) in _saved)
+                    field.SetValue(array, value);
+                foreach (var (type, item) in leftovers)
+                    AddMethod.MakeGenericMethod(type).Invoke(null, new object[] { item });
+            }
         }
 
         /// <summary>

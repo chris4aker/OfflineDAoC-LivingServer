@@ -212,7 +212,12 @@ namespace DOL.GS.Tests.Rehearsal
             int count = Math.Min(first.Count, again.Count);
             for (int i = 0; i < count; i++)
                 if (!string.Equals(first[i], again[i], StringComparison.Ordinal))
-                    return $"trace line {i}: first [{first[i]}] again [{again[i]}] (lines {first.Count} and {again.Count})";
+                {
+                    // the last few events both runs shared before they parted (spots and stream lines left out)
+                    string before = string.Join(" | ", first.Take(i).Reverse().Where(line => !line.Contains(" at ") && !line.Contains(" rng "))
+                        .Take(6).Reverse());
+                    return $"trace line {i}: first [{first[i]}] again [{again[i]}] (lines {first.Count} and {again.Count}); after [{before}]";
+                }
             return first.Count == again.Count ? null : $"trace lengths {first.Count} and {again.Count}, the same for {count} lines";
         }
 
