@@ -7,6 +7,8 @@ name: build-and-test
 on:
   # Every push, main included, so main is tested again after each merge.
   push:
+    # tmp/ branches carry reviewers' deliberate breaks for targeted-tests (#961); they never run the full CI.
+    branches-ignore: ['tmp/**']
   pull_request:
   workflow_dispatch:
 
