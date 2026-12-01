@@ -153,8 +153,9 @@ public static partial class AutonomousBotGroupCoordinator
             int partner = RvrRosterTemplates.DuoPartner(RosterCandidate(leader, -1), candidates, cap);
             return partner < 0 ? [] : [pool[partner]];
         }
+        // #603 (95A): about 1 Albion eight in 10 is the ice-bomb make-up when the pool can fill it.
         RvrRoster roster = RvrRosterTemplates.Build(leader.Realm, RosterCandidate(leader, -1), candidates, size - 1, cap,
-            Properties.RVR_ROSTER_BUILD_ROLES);
+            Properties.RVR_ROSTER_BUILD_ROLES, Random.Shared.NextDouble());
         long now = GameLoop.GameLoopTime;
         long shortSince = RvrShortEightSince.TryGetValue(leader.Realm, out long since) ? since : now;
         RvrPartyKind? outcome = RvrRoamSplit.ShortEight(roster.Picked.Length + 1, RvrCensus.GetValueOrDefault(leader.Realm),

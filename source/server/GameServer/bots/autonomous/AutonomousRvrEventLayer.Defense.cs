@@ -470,9 +470,14 @@ namespace DOL.GS
                     int before = active.Attackers.Values.Sum() + active.Defenders.Values.Sum() + active.ThirdRealm.Values.Sum();
                     // A bot guild's own warbands answer first when its claimed keep is attacked (docs/BOT-GUILDS.md, phase 4).
                     string claimGuildId = active.DefenseReaction ? AutonomousBotGuildKeeps.ClaimGuildIdOf(active.Target.RegionId, active.Target.Name) : null;
-                    foreach (var candidate in forces.OrderBy(f => AutonomousBotGuildKeeps.ClaimDefenseRank(claimGuildId, f.Members))
-                                 .ThenBy(f => f.Members.Min(b => b.CurrentRegionID == active.Target.RegionId ?
-                                 Vector2.DistanceSquared(new(b.X, b.Y), new(active.Target.X, active.Target.Y)) : float.MaxValue)))
+                    // #603 (94A): the guild claim first, then the forces in the keep's region, one carrying an Ice Wizard
+                    // first (the ice spec's period role is keep defence and sieges), then the nearest as before.
+                    foreach (var candidate in forces.OrderBy(f => RvrKeepFightWizards.RecruitKey(
+                                 AutonomousBotGuildKeeps.ClaimDefenseRank(claimGuildId, f.Members),
+                                 f.Members.Any(b => b.CurrentRegionID == active.Target.RegionId),
+                                 RvrKeepFightWizards.KeepFightRank(f.Members.Select(b => ((eCharacterClass)(b.CharacterClass?.ID ?? 0), b.BotSpec?.EraRole))),
+                                 f.Members.Min(b => b.CurrentRegionID == active.Target.RegionId ?
+                                     Vector2.DistanceSquared(new(b.X, b.Y), new(active.Target.X, active.Target.Y)) : float.MaxValue))))
                     {
                         Force force = candidate.Force;
                         if (!active.BattleStarted && force.Realm != active.DefenderRealm) continue;
