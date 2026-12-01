@@ -94,7 +94,8 @@ namespace DOL.UnitTests
             Assert.That(AutonomousPetSupport.RequiresManagedPetFocusShield(bot, timed), Is.False);
             Assert.That(bot.MiscSpells, Does.Contain(timed), "the timed shield reaches the buff upkeep");
             Assert.That(bot.MiscSpells, Does.Not.Contain(focus), "the focus shield stays with its own decision");
-            Assert.That(DOL.AI.Brain.BotBrain.IsMaintainableClassBuff(timed), Is.True);
+            Assert.That(typeof(DOL.AI.Brain.BotBrain).GetMethod("IsMaintainableClassBuff", BindingFlags.Static | BindingFlags.NonPublic)
+                .Invoke(null, [timed]), Is.True, "a damage shield is a class buff the upkeep keeps");
         }
 
         [TestCase(eCharacterClass.Enchanter)]
