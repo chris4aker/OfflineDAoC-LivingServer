@@ -164,6 +164,8 @@ public static partial class AutonomousBotGroupCoordinator
         public long LeaderStagingDeadlineTick { get; set; }
         public DateTime LeaderStagingDeadlineUtc { get; set; }
         public bool ProcessingAttendanceRemovals { get; set; }
+        /// <summary>The left-by cause of the member being removed now, when the remover names it (#603: "pve_return").</summary>
+        public string LeavingCause { get; set; }
         public int PreferredLevelBonus { get; set; }
         public Dictionary<long, BotPveGroupRole> PveRoles { get; } = new();
         /// <summary>Roles of raid members released from this party, filled first by replacements.</summary>
@@ -2220,6 +2222,9 @@ public static partial class AutonomousBotGroupCoordinator
             FinishGroupTask(session, eventReason, "released/rvr_event");
             return false;
         }
+        // #603 (132B, 134A): PvE gamebots called to a defence leave the RvR party when it is over (the count check below
+        // ends a party left too small).
+        members = RvrReturnCalledMembers(session, members);
         // #569 step 2: members lost to monsters far above them near one spot end the task there
         // (AutonomousGroupDangerRetreat), before any regroup beside the killers.
         if (raidView == null && TryRetreatFromDanger(session, members))
