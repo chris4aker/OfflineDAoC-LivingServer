@@ -45,11 +45,16 @@ namespace DOL.AI.Brain
             return leader != null && CompanionRvrFormation.Applies(bot, leader) && !RvrTacticsActive() ? leader : null;
         }
 
-        /// <summary>Hook: AttackMostWanted, after the gamebots' tactics. True when the formation used the turn to walk.</summary>
-        public bool TryCompanionFormationMove(GameLiving target) => GroupOrderStackTurn() || CompanionFormationTurn(target, support: false);
+        /// <summary>Hook: AttackMostWanted, after the gamebots' tactics. True when the formation used the turn to walk. Under the
+        /// kite order (#667 step 2b) the kite owns the walks: the formation's place walk would take a caster back toward the enemy.</summary>
+        public bool TryCompanionFormationMove(GameLiving target) =>
+            GroupOrderStackTurn() || GroupOrderKiteTurn(target, support: false) ||
+            !PlayerGroupOrders.Kites(BotBody) && CompanionFormationTurn(target, support: false);
 
         /// <summary>Hook: PerformGroupSupport, after the gamebots' tactics. True when the formation used the turn to walk.</summary>
-        public bool TryCompanionFormationSupport() => GroupOrderStackTurn() || CompanionFormationTurn(Body.TargetObject as GameLiving, support: true);
+        public bool TryCompanionFormationSupport() => GroupOrderStackTurn() ||
+            GroupOrderKiteTurn(Body.TargetObject as GameLiving, support: true) ||
+            !PlayerGroupOrders.Kites(BotBody) && CompanionFormationTurn(Body.TargetObject as GameLiving, support: true);
 
         /// <summary>
         /// A back member of the player's group holds its place in a fight instead of walking back to its travel slot
