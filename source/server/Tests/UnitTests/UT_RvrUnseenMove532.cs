@@ -138,7 +138,7 @@ namespace DOL.UnitTests
             AssertGateBefore(controller,
                 @"if \(escapeRegion == bot\.CurrentRegionID &&\s+" +
                 @"AutonomousRvrUnseenMove\.Holds\(bot, escape,\s+" +
-                @"listedNudge \? ""listed_pocket_escape"" : shortHop \? ""pocket_hop"" : ""pocket_escape""\)\)\s+\{\s+" +
+                @"listedNudge \? ""listed_pocket_escape"" : sideNudge \? ""side_ground_escape"" : shortHop \? ""pocket_hop"" : ""pocket_escape""\)\)\s+\{\s+" +
                 @"HoldPocketEscape\(bot, now, escapeName\);\s+return true;",
                 "? bot.MoveInRegion(escapeRegion");
         }
@@ -174,7 +174,9 @@ namespace DOL.UnitTests
             // other branch, so a bot with that floor never rides home, whether the player is still there or has left.
             Match nudge = Regex.Match(escape,
                 @"if \(walledPocket && TryListedPocketFloor\(bot, current, out Vector3 pocketFloor\)\)\s+\{\s+" +
-                @"escapeRegion = bot\.CurrentRegionID;\s+escape = pocketFloor;\s+escapeName = [^\n]+\s+listedNudge = true;\s+\}\s+else\s+\{");
+                @"escapeRegion = bot\.CurrentRegionID;\s+escape = pocketFloor;\s+escapeName = [^\n]+\s+listedNudge = true;\s+\}\s+" +
+                // #845: listed side ground's main-ground floor is the next in-region branch, before the capital.
+                @"else if \(sideGround\)\s+\{\s+escapeRegion = bot\.CurrentRegionID;\s+escape = sideFloor;\s+escapeName = [^\n]+\s+sideNudge = true;\s+\}\s+else\s+\{");
             Assert.That(nudge.Success, Is.True, "a covered bot in a listed pocket takes the floor, in its own region");
             int capital = escape.IndexOf("AutonomousStuckWatchdog.SafeCapitalFor(bot.Realm)", StringComparison.Ordinal);
             Assert.That(capital, Is.GreaterThan(nudge.Index + nudge.Length), "the capital is looked up only in the else branch");
