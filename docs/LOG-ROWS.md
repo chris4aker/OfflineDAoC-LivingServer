@@ -10,7 +10,7 @@ rows marked **ships**, and removes the fields listed under *Dropped* (they could
 bot's, a guild's or an account's name, or free text). How a field is judged: `tools/grafana/privacy.py`;
 the reviewed exceptions: `tools/grafana/row-policy.json`.
 
-- Rows in code: **806**; pending (#625, not on main yet): **0**; shipped by the pipeline: **773**.
+- Rows in code: **807**; pending (#625, not on main yet): **0**; shipped by the pipeline: **774**.
 - *Frequency* is filled where the code or the policy states it; `-` means per event, not stated.
 - *Written in* names the files (search them for the marker); *Meaning* is the comment above the first writing site,
   cut to its first sentence.
@@ -577,6 +577,7 @@ the reviewed exceptions: `tools/grafana/row-policy.json`.
 | `REALM_EXPEDITION_ROUTE_GATE_EMPTY` | server.log | **ships** | `bots/autonomous/RealmRaidDungeonRoute.cs` | `gates`, `reason`, `region` | - | - | - |
 | `REALM_EXPEDITION_ROUTE_LOSSES` | server.log | **ships** | `bots/autonomous/RealmRaidDungeonRoute.cs` | `at`, `fallen`, `inside`, `killer`, `raid`, `reason`, `region`, `target` | `killer`, `target` | - | - |
 | `REALM_EXPEDITION_ROUTE_RETRY` | server.log | **ships** | `bots/autonomous/AutonomousWorldBotController.cs` | `bot`, `id`, `position`, `reason`, `region` | `bot` | - | - |
+| `REALM_EXPEDITION_SHORT_MUSTER_START` | server.log | **ships** | `bots/autonomous/RealmRaidDungeonRoute.cs` | `attempt`, `floor`, `living`, `minutes`, `present`, `reason`, `region`, `required`, `shortMinutes`, `target` | `target` | - | - |
 | `REALM_EXPEDITION_SKIRMISH_LOST` | server.log | **ships** | `bots/autonomous/RealmRaidDungeonRoute.cs` | `addsHealth`, `addsLowest`, `attempt`, `engaged`, `fallen`, `health`, `how`, `lowest`, `raid`, `reason`, `region`, `target` | `target` | - | Lost skirmish: rest and muster again, but it was not the raid's attempt. |
 | `REALM_EXPEDITION_STRANDED_REGROUP` | server.log | **ships** | `bots/autonomous/AutonomousWorldBotController.Expedition.cs` | `bot`, `from`, `id`, `region`, `to` | `bot` | - | - |
 | `REALM_EXPEDITION_TACTIC` | server.log | **ships** | `bots/autonomous/EpicEncounterTactics.Earthmenders.cs`<br>`bots/autonomous/RealmRaidDungeonRoute.cs` | `approach`, `assign`, `encounter`, `fights`, `from`, `front`, `heals`, `health`, `kill`, `reason`, `region`, `tactic`, `to` | `fights`, `from`, `to` | - | A boss shielded by its adds, or one that dies with another, is fought through its tactic (EpicEncounterTactics). |
