@@ -115,7 +115,7 @@ namespace DOL.GS
 
         /// <summary>Whether the crossing rule holds at this door: the navmesh has no polygons for it, or Q131 lists it.</summary>
         public static bool NeedsCrossingRule(GameDoorBase door, bool unregistered) =>
-            door != null && !door.CanBeOpenedViaInteraction && (unregistered || Array.IndexOf(CrossingRuleDoorIds, door.DoorId) >= 0) &&
+            door != null && !door.CanBeOpenedViaInteraction && unregistered &&
             Seals(door);
 
         private static volatile Dictionary<ushort, GameDoorBase[]> _crossingDoors = new();
