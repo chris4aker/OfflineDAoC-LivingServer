@@ -487,7 +487,7 @@ namespace DOL.GS
             if (monster == null || monster.CurrentRegionID != DarknessFallsRegion ||
                 (pet?.Brain as DOL.AI.Brain.IControlledBrain)?.GetLivingOwner() is not GameBot { IsAutonomousWorldBot: true })
                 return false;
-            GameNPC legion = LegionIn(monster.CurrentRegionID, GameLoop.GameLoopTime);
+            GameNPC legion = SafeLiveLegion();
             return HeldByLegionsReach(monster, legion) != null && AntechamberHoldsPets(At(monster), At(legion), LegionAggro(legion));
         }
 
@@ -495,24 +495,18 @@ namespace DOL.GS
         /// then the looked-up Legion).</summary>
         public static bool IsHeldByLegionsReach(GameNPC npc) =>
             npc != null && npc.CurrentRegionID == DarknessFallsRegion && npc is IGameEpicNpc &&
-            HeldByLegionsReach(npc, LegionIn(npc.CurrentRegionID, GameLoop.GameLoopTime)) != null;
+            HeldByLegionsReach(npc, SafeLiveLegion()) != null;
+
+        /// <summary><see cref="LiveLegion"/> now; null when the world can't be asked (a test without regions).</summary>
+        private static GameNPC SafeLiveLegion()
+        {
+            try { return LiveLegion(GameLoop.GameLoopTime); }
+            catch (System.Exception) { return null; }
+        }
 
         /// <summary>The raid fights a monster Legion's reach holds at the pull point (<see cref="DungeonRule.MusterAnchor"/>):
         /// its front is the approach there and its muster stands beyond it. Null for every other monster.</summary>
         private static Vector3? AntechamberAnchor(GameNPC npc) => IsHeldByLegionsReach(npc) ? AntechamberPullPoint : null;
-
-        private static GameNPC _legion;
-        private static long _legionLookedUp = long.MinValue;
-
-        /// <summary>The living Legion of Darkness Falls, looked up at most every 5 s (null: none, or another region).</summary>
-        private static GameNPC LegionIn(ushort region, long now)
-        {
-            if (region != DarknessFallsRegion) return null;
-            if (now - _legionLookedUp < 5_000 && now >= _legionLookedUp && (_legion == null || Present(_legion))) return _legion;
-            _legionLookedUp = now;
-            return _legion = WorldMgr.GetRegion(DarknessFallsRegion)?.Objects.OfType<GameNPC>()
-                .FirstOrDefault(n => IsOfType(n, "Legion") && Present(n));
-        }
 
         // ---- the pet-eating princes: no pet near them ----------------------------------------------------------------
 
