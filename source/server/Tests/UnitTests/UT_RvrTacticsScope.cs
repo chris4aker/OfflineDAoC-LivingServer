@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Text.RegularExpressions;
 using DOL.GS;
 using NUnit.Framework;
 using static DOL.UnitTests.DutyLeaseTestKit;
@@ -234,10 +233,10 @@ namespace DOL.UnitTests
                 if (relative == "bots/autonomous/RvrTacticsScope.cs")
                     continue;
                 string text = File.ReadAllText(file);
-                int count = Regex.Matches(text, @"RvrTacticsScope\.Allows\(").Count;
+                int count = System.Text.RegularExpressions.Regex.Matches(text, @"RvrTacticsScope\.Allows\(").Count;
                 if (count > 0)
                     readers[relative] = count;
-                if (Regex.IsMatch(text, @"RvrTacticsScope\.Refusal\("))
+                if (System.Text.RegularExpressions.Regex.IsMatch(text, @"RvrTacticsScope\.Refusal\("))
                     refusalReaders.Add(relative);
             }
             Assert.That(refusalReaders, Is.Empty, "gate on the profile (Allows or ProfileOf), not on the refusal reason");
