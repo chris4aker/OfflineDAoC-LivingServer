@@ -124,6 +124,7 @@ public sealed class UT_RelicBotCustody
         player.X = x; player.Y = 1000; player.Z = 100;
         player.Realm = realm;
         player.ObjectState = GameObject.eObjectState.Active;
+        player.Alive = true;   // an uninitialised object runs no field initialisers
         _cleanup.Add(player);
         return player;
     }
