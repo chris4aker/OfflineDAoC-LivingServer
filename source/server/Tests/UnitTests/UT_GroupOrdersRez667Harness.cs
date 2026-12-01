@@ -137,6 +137,23 @@ namespace DOL.GS.Tests
         }
 
         [Test]
+        public void ReviewDemo_ARezzerWithNoCorpseToTakeDoesNotOwnTheHealTurn()
+        {
+            // Reviewer's throwaway check: every corpse already has a raise offered, so the rezzer has nothing to take.
+            using Scene scene = Make();
+            PlayerGroupOrders.Give(scene.Player, GroupOrder.Rez, "command", out bool given);
+            Assert.That(given, Is.True);
+            scene.DeadArmsman.TempProperties.SetProperty("RESURRECT_CASTER", (GameLiving)scene.Player);
+            scene.DeadCleric.TempProperties.SetProperty("RESURRECT_CASTER", (GameLiving)scene.Player);
+            MethodInfo tryRez = typeof(BotBrain).GetMethod("TryGroupOrderRez", Hidden);
+            var brain = (BotBrain)scene.Rezzer.Brain;
+            bool first = (bool)tryRez.Invoke(brain, null);
+            bool second = (bool)tryRez.Invoke(brain, null);
+            Assert.That(first, Is.False, "first call: no corpse to take, heals go on");
+            Assert.That(second, Is.False, "second call within 1 s: still no corpse, so heals must go on");
+        }
+
+        [Test]
         public void AGamebotOutsideThePlayersGroupIsUntouched()
         {
             using Scene scene = Make();
