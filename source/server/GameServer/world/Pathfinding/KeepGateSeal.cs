@@ -127,7 +127,7 @@ namespace DOL.GS
         /// <c>keep_gate_seal</c> is off (read live).
         /// </summary>
         public static GameDoorBase[] CrossingDoors(ushort regionId) =>
-            ServerProperties.Properties.KEEP_GATE_SEAL && _crossingDoors.TryGetValue(regionId, out GameDoorBase[] doors) ? doors : [];
+            _crossingDoors.TryGetValue(regionId, out GameDoorBase[] doors) ? doors : [];
 
         /// <summary>Whether the door is one the crossing rule covers (see <see cref="CrossingDoors"/>).</summary>
         public static bool IsCrossingDoor(GameDoorBase door) =>
