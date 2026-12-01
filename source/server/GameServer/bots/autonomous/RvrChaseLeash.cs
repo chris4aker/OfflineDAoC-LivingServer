@@ -1,0 +1,218 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+
+namespace DOL.GS;
+
+/// <summary>What the chase leash is measured from (the RVR_CHASE row's <c>anchor=</c>).</summary>
+public enum RvrChaseAnchorKind : byte
+{
+    /// <summary>No anchor: the group's centre, as before #533 (only when there is neither a healer nor a contact point).</summary>
+    Centre,
+    /// <summary>The centre of the group's living healers (not counting the chaser).</summary>
+    Healers,
+    /// <summary>Where the group stood when the fight began (its first board in contact).</summary>
+    Contact,
+    /// <summary>A companion's player (no healer near him).</summary>
+    Player,
+}
+
+/// <summary>Why a chase ended (the RVR_CHASE row's <c>why=</c>); None: it goes on.</summary>
+public enum RvrChaseStop : byte
+{
+    None,
+    /// <summary>The chaser ran past its leash from the anchor.</summary>
+    Leash,
+    /// <summary>The chase ran longer than the tier's time limit.</summary>
+    Time,
+    /// <summary>The chaser or the runner is within reach of an enemy keep's, tower's or portal keep's guards.</summary>
+    Guards,
+}
+
+/// <summary>
+/// One bot's chase of one runner: when the runner was first seen moving away, the last time it was, and how far from the
+/// anchor it was at the last sample. Immutable; <see cref="RvrChaseLeash.Tick"/> makes the next one.
+/// </summary>
+public readonly record struct RvrChaseClock(long TargetKey, long Since, long LastFleeingAt, long SampledAt, double LastEnemyFrom)
+{
+    /// <summary>How long the runner has been chased at <paramref name="now"/> (0: not chased).</summary>
+    public long ChaseMilliseconds(long now) => Since <= 0 ? 0 : Math.Max(0, now - Since);
+}
+
+/// <summary>
+/// #533 step 1, the chase leash: one rule for autonomous gamebots in the open field (BotBrain.MaintainRvrChaseLeash) and
+/// for the companions of a player's group in the war zones (TemporaryCompanionRecovery.FrontierChaseLeash,
+/// CompanionRvrEngage.MayFight). Real players are not touched.
+///
+/// Before #533 the leash was measured from the group's centre, which moves with the chasers: when all eight run after one
+/// runner, the centre runs too and the leash never ends the chase. Now:
+/// <list type="bullet">
+/// <item>The anchor is the centre of the group's living healers (they stay with the group), else the point where the
+/// fight began (<see cref="PlanContact"/>), else the group's centre as before. A companion's anchor is his group's healers
+/// near the player, else the player.</item>
+/// <item>A chase has a time limit by tier from when the runner is first seen moving away: Veteran 10 s, Average 15 s,
+/// Casual 25 s, a bold bot half as long again (design values, #533 plan).</item>
+/// <item>A chase ends at once within <see cref="GuardReach"/> of an enemy keep, tower or portal keep: its guards
+/// (period sources: "an enemy who chases there dies"; chasing into guards is a period mistake). Guards are not
+/// changed.</item>
+/// </list>
+/// A bot that is hit, or whose runner turns on the group, is not chasing: it fights back. Pure; tests only until seen in
+/// a PC log.
+/// </summary>
+public static class RvrChaseLeash
+{
+    /// <summary>The time limit of a Veteran's chase.</summary>
+    public const long VeteranChaseMilliseconds = 10_000;
+    /// <summary>The time limit of an Average chase.</summary>
+    public const long AverageChaseMilliseconds = 15_000;
+    /// <summary>The time limit of a Casual chase.</summary>
+    public const long CasualChaseMilliseconds = 25_000;
+    /// <summary>A bold bot (<see cref="RvrEngagement.BoldChaser"/>) chases this many times as long.</summary>
+    public const double BoldTimeFactor = 1.5;
+    /// <summary>A chase ends inside this of an enemy keep, tower or portal keep: its guards' reach.</summary>
+    public const int GuardReach = 2_500;
+    /// <summary>The runner is sampled at most this often (a chase clock read many times in one tick stays put).</summary>
+    public const long SampleMilliseconds = 500;
+    /// <summary>A runner that stops moving away for this long is no longer being chased: the clock starts again.</summary>
+    public const long ResetMilliseconds = 3_000;
+    /// <summary>The runner must gain at least this on the anchor between samples to count as moving away.</summary>
+    public const double MinimumGain = 10;
+
+    /// <summary>The time limit of a chase by tier; half as long again for a bold bot. Pure.</summary>
+    public static long TimeLimitMilliseconds(RvrSkillTier tier, double boldness)
+    {
+        long limit = tier switch
+        {
+            RvrSkillTier.Veteran => VeteranChaseMilliseconds,
+            RvrSkillTier.Casual => CasualChaseMilliseconds,
+            _ => AverageChaseMilliseconds,
+        };
+        return boldness >= RvrEngagement.BoldChaser ? (long)Math.Round(limit * BoldTimeFactor) : limit;
+    }
+
+    /// <summary>
+    /// The centre of the living healers among <paramref name="members"/> (pets never count), leaving out the chaser
+    /// itself (<paramref name="exclude"/>, a live object or null): a healer who chases must not drag its own anchor.
+    /// Null when there is none. Pure.
+    /// </summary>
+    public static Vector3? HealerCentre(IEnumerable<RvrCombatant> members, GameLiving exclude = null)
+    {
+        if (members == null)
+            return null;
+        double x = 0, y = 0, z = 0;
+        int count = 0;
+        foreach (RvrCombatant member in members)
+        {
+            if (member == null || member.IsPet || member.Role != RvrRole.Healer || member.HealthPercent <= 0 ||
+                exclude != null && ReferenceEquals(member.Living, exclude))
+                continue;
+            x += member.X;
+            y += member.Y;
+            z += member.Z;
+            count++;
+        }
+        return count == 0 ? null : new Vector3((float)(x / count), (float)(y / count), (float)(z / count));
+    }
+
+    /// <summary>The anchor: the healers' centre, else the fight's contact point, else the group's centre. Pure.</summary>
+    public static (Vector3 Point, RvrChaseAnchorKind Kind) Anchor(Vector3? healers, Vector3? contact, Vector3 centre) =>
+        healers.HasValue ? (healers.Value, RvrChaseAnchorKind.Healers) :
+        contact.HasValue ? (contact.Value, RvrChaseAnchorKind.Contact) :
+        (centre, RvrChaseAnchorKind.Centre);
+
+    /// <summary>A gamebot group's anchor from its board, for the chaser <paramref name="chaser"/>. Pure.</summary>
+    public static (Vector3 Point, RvrChaseAnchorKind Kind) Anchor(RvrFightBoard board, GameLiving chaser) =>
+        board == null ? (default, RvrChaseAnchorKind.Centre) :
+        Anchor(HealerCentre(board.Members, chaser), board.Plan?.ContactPoint, board.FriendlyCentroid);
+
+    /// <summary>Flat distance between two points (the leash ignores height). Pure.</summary>
+    public static double Distance(Vector3 a, float x, float y) => Vector2.Distance(new Vector2(a.X, a.Y), new Vector2(x, y));
+
+    /// <summary>
+    /// The plan step (RvrFightPlanner.PlanChaseAnchor): a fight's contact point is where the group's centre stood on its
+    /// first board in contact after <see cref="RvrAssist.NewFightGapMilliseconds"/> without one. It stays put for the
+    /// whole fight, however far the group chases. Pure.
+    /// </summary>
+    public static RvrFightPlan PlanContact(RvrFightPlan plan, RvrFightBoard board, long now)
+    {
+        if (plan == null || board == null || !board.InContact)
+            return plan;
+        bool newFight = plan.ContactSeenAt == 0 || now - plan.ContactSeenAt > RvrAssist.NewFightGapMilliseconds ||
+                        !plan.ContactPoint.HasValue;
+        return newFight
+            ? plan with { ContactPoint = board.FriendlyCentroid, ContactSeenAt = now }
+            : plan with { ContactSeenAt = now };
+    }
+
+    /// <summary>
+    /// The runner is further from the anchor than the chaser (the old leash's chase test): a bot between its group and
+    /// the enemy. Pure.
+    /// </summary>
+    public static bool Outbound(double botFromAnchor, double enemyFromAnchor) => enemyFromAnchor >= botFromAnchor;
+
+    /// <summary>
+    /// The next chase clock: a new target starts a new clock; a runner that is moving, further out than the chaser and
+    /// gaining on the anchor since the last sample is fleeing (the clock starts on the first such sample); one that has
+    /// not fled for <see cref="ResetMilliseconds"/> is not chased any more (the clock stops). Sampled at most every
+    /// <see cref="SampleMilliseconds"/>. Pure.
+    /// </summary>
+    public static RvrChaseClock Tick(RvrChaseClock clock, long targetKey, double botFromAnchor, double enemyFromAnchor,
+        bool enemyMoving, long now)
+    {
+        if (clock.TargetKey != targetKey || clock.SampledAt <= 0)
+            clock = new RvrChaseClock(targetKey, 0, 0, 0, enemyFromAnchor);
+        else if (now - clock.SampledAt < SampleMilliseconds)
+            return clock;
+        bool fleeing = clock.SampledAt > 0 && enemyMoving && Outbound(botFromAnchor, enemyFromAnchor) &&
+                       enemyFromAnchor >= clock.LastEnemyFrom + MinimumGain;
+        long since = clock.Since, lastFleeing = clock.LastFleeingAt;
+        if (fleeing)
+        {
+            if (since <= 0)
+                since = now;
+            lastFleeing = now;
+        }
+        else if (since > 0 && now - lastFleeing > ResetMilliseconds)
+            since = 0;
+        return new RvrChaseClock(targetKey, since, lastFleeing, now, enemyFromAnchor);
+    }
+
+    /// <summary>
+    /// Whether the chase ends, and why. Not while the chaser is hit or the runner is not outbound (it is coming back: a
+    /// fight, not a chase). Then: within <see cref="GuardReach"/> of an enemy keep (the chaser or the runner), past the
+    /// leash from the anchor, or longer than the time limit. <paramref name="botToEnemyKeep"/> and
+    /// <paramref name="enemyToEnemyKeep"/> are the distances to the nearest enemy keep, tower or portal keep
+    /// (<see cref="double.MaxValue"/>: none in the region). Pure.
+    /// </summary>
+    public static RvrChaseStop Decide(double botFromAnchor, double enemyFromAnchor, int leash, bool hit, long chaseMilliseconds,
+        long timeLimitMilliseconds, double botToEnemyKeep = double.MaxValue, double enemyToEnemyKeep = double.MaxValue)
+    {
+        if (hit || !Outbound(botFromAnchor, enemyFromAnchor))
+            return RvrChaseStop.None;
+        if (Math.Min(botToEnemyKeep, enemyToEnemyKeep) <= GuardReach)
+            return RvrChaseStop.Guards;
+        if (botFromAnchor > leash)
+            return RvrChaseStop.Leash;
+        if (chaseMilliseconds > 0 && chaseMilliseconds >= timeLimitMilliseconds)
+            return RvrChaseStop.Time;
+        return RvrChaseStop.None;
+    }
+
+    /// <summary>The log word for a stop (the RVR_CHASE row's <c>why=</c>). Pure.</summary>
+    public static string Word(RvrChaseStop stop) => stop switch
+    {
+        RvrChaseStop.Leash => "leash",
+        RvrChaseStop.Time => "time",
+        RvrChaseStop.Guards => "guards",
+        _ => "none",
+    };
+
+    /// <summary>The log word for an anchor (the RVR_CHASE row's <c>anchor=</c>). Pure.</summary>
+    public static string Word(RvrChaseAnchorKind kind) => kind switch
+    {
+        RvrChaseAnchorKind.Healers => "healers",
+        RvrChaseAnchorKind.Contact => "contact",
+        RvrChaseAnchorKind.Player => "player",
+        _ => "centre",
+    };
+}
