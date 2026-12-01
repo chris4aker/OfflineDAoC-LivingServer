@@ -2220,6 +2220,9 @@ public static partial class AutonomousBotGroupCoordinator
             FinishGroupTask(session, eventReason, "released/rvr_event");
             return false;
         }
+        // #603 (132B, 134A): PvE gamebots called to a defence leave the RvR party when it is over (the count check below
+        // ends a party left too small).
+        members = RvrReturnCalledMembers(session, members);
         // #569 step 2: members lost to monsters far above them near one spot end the task there
         // (AutonomousGroupDangerRetreat), before any regroup beside the killers.
         if (raidView == null && TryRetreatFromDanger(session, members))
