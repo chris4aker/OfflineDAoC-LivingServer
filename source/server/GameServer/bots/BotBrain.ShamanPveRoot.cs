@@ -34,6 +34,8 @@ namespace DOL.AI.Brain
             if (members.Length < 2)
                 return false;
 
+            // #921: on a closed enemy keep door, the door is the fight and enemy keep guards are adds (KeepDoorGuardControl).
+            bool doorFight = KeepDoorGuardControl.InDoorFight(shaman);
             HashSet<GameLiving> selectedTargets = new();
             HashSet<GameLiving> activeTargets = new();
             foreach (GameLiving member in members)
@@ -41,7 +43,8 @@ namespace DOL.AI.Brain
                 if (member.TargetObject is GameLiving target && target.IsAlive)
                 {
                     selectedTargets.Add(target);
-                    if ((member.IsAttacking || member.InCombat) && target is GameNPC)
+                    if ((member.IsAttacking || member.InCombat) && target is GameNPC ||
+                        doorFight && KeepDoorGuardControl.OnDoor(shaman, member) != null)
                         activeTargets.Add(target);
                 }
 
@@ -69,7 +72,7 @@ namespace DOL.AI.Brain
                 return false;
 
             foreach (GameNPC add in shaman.GetNPCsInRadius(1800)
-                         .Where(npc => npc?.IsAlive == true && npc.Realm == eRealm.None &&
+                         .Where(npc => npc?.IsAlive == true && KeepDoorGuardControl.AddEligible(shaman, npc, doorFight) &&
                              !BotPvpCrowdControl.PlayerLike(npc) && CanDefendAgainst(npc))
                          .OrderBy(shaman.GetDistanceTo).Take(24))
             {

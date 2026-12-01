@@ -30,6 +30,8 @@ namespace DOL.AI.Brain
             // The normal selector already owns the primary kill target. An add
             // must be attacking this exact group while somebody is fighting a
             // distinct monster; merely seeing a neutral mob cannot start a pull.
+            // #921: on a closed enemy keep door, the door is the fight and enemy keep guards are adds (KeepDoorGuardControl).
+            bool doorFight = KeepDoorGuardControl.InDoorFight(bard);
             HashSet<GameLiving> selectedTargets = new();
             HashSet<GameLiving> activeTargets = new();
             foreach (GameLiving member in members)
@@ -37,7 +39,8 @@ namespace DOL.AI.Brain
                 if (member.TargetObject is GameLiving target && target.IsAlive)
                 {
                     selectedTargets.Add(target);
-                    if ((member.IsAttacking || member.InCombat) && target is GameNPC)
+                    if ((member.IsAttacking || member.InCombat) && target is GameNPC ||
+                        doorFight && KeepDoorGuardControl.OnDoor(bard, member) != null)
                         activeTargets.Add(target);
                 }
 
@@ -65,7 +68,7 @@ namespace DOL.AI.Brain
                 return false;
 
             foreach (GameNPC add in bard.GetNPCsInRadius(1800)
-                         .Where(npc => npc?.IsAlive == true && npc.Realm == eRealm.None &&
+                         .Where(npc => npc?.IsAlive == true && KeepDoorGuardControl.AddEligible(bard, npc, doorFight) &&
                              !BotPvpCrowdControl.PlayerLike(npc) && CanDefendAgainst(npc))
                          .OrderBy(bard.GetDistanceTo).Take(24))
             {
