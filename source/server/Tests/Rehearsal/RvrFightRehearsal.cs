@@ -972,7 +972,8 @@ namespace DOL.GS.Tests.Rehearsal
             bool RetreatVanished, bool IdleKeptVanishHidden, bool IdleUnhidesWithoutVanish,
             bool GamebotHiddenAfterZeroDamageSpell, bool GamebotUncoveredByMiss, bool GamebotUncoveredByHit, bool CompanionIsCompanion,
             bool CompanionUncoveredByZeroDamageSpell,
-            bool TrueSightOn, long TrueSightTimerMs, double TrueSightChanceAt1200, double NoTrueSightChanceAt1200, int TrueSightCandidateRange);
+            bool TrueSightOn, long TrueSightTimerMs, double TrueSightChanceAt1200, double NoTrueSightChanceAt1200, int TrueSightCandidateRange,
+            int OrdinarySeeRange, double BotTrueSightChanceOnVanished, int PlayerTrueSightReachOnVanished, int PlayerReachOnVanished);
 
         private static void Miss(GameLiving attacker, GameLiving victim) => victim.OnAttackedByEnemy(new AttackData
         {
@@ -1000,8 +1001,9 @@ namespace DOL.GS.Tests.Rehearsal
         /// Scenario 7: (a) a Midgard Healer, Warrior and Savage in a fight with an Albion Armsman; the Warrior falls, and the
         /// Healer's Perfect Recovery (through its own realm-ability turn) raises it at once at full health and goes on its
         /// 30-minute timer; then the Savage falls, and the timer keeps it down. (b) An Albion Infiltrator hit by two Midgard
-        /// bots starts a run: its Vanish hides it beside them, no enemy's stealth rule sees it, a hit leaves it hidden, and
-        /// its own unhide ends Vanish.
+        /// bots starts a run: its Vanish hides it beside them, a hit leaves it hidden, and its own unhide ends Vanish. After
+        /// the hide the ordinary stealth rules apply (#840, owner answer 74A): an enemy's see range is what it is without
+        /// Vanish, and True Sight sees it, for a gamebot (RvrStealthNotice) and a player (StealthRules.SeeReach) alike.
         /// </summary>
         public static EscapeAndRezResult EscapeAndRez(int seed)
         {
@@ -1065,7 +1067,17 @@ namespace DOL.GS.Tests.Rehearsal
             bool fired = RvrRealmActives.TryVanishOnRetreat(infiltrator);
             world.Run(0.5);
             bool vanished = fired && RvrRealmActives.Vanished(infiltrator);
-            int seeRange = DOL.GS.ServerRules.StealthRules.SeeRange(DOL.GS.ServerRules.StealthRules.LookOf(hunterA, infiltrator));
+            var vanishedLook = DOL.GS.ServerRules.StealthRules.LookOf(hunterA, infiltrator);
+            int seeRange = DOL.GS.ServerRules.StealthRules.SeeRange(vanishedLook);
+            int ordinarySeeRange = DOL.GS.ServerRules.StealthRules.SeeRange(vanishedLook with { Vanish = false });
+            // #840: a gamebot on True Sight and a player on True Sight both see the vanished Infiltrator; without it, a player
+            // sees it within the ordinary range
+            double botTrueSightOnVanished = RvrStealthNotice.ChancePerSecond(
+                AutonomousWorldBotController.StealthSighting(hunterA, infiltrator, true) with { ObserverTrueSight = true }, RvrBotAwareness.Normal);
+            int playerTrueSightReach = DOL.GS.ServerRules.StealthRules.SeeReach(vanishedLook, observerTrueSight: true);
+            int playerReach = DOL.GS.ServerRules.StealthRules.SeeReach(vanishedLook, observerTrueSight: false);
+            detail.Add($"vanish look: vanish={vanishedLook.Vanish} see={seeRange} ordinary={ordinarySeeRange} bot_ts={botTrueSightOnVanished} " +
+                       $"player_ts_reach={playerTrueSightReach} player_reach={playerReach}");
             Hit(hunterA, infiltrator, 100);
             world.Run(0.2);
             bool hiddenAfterHit = infiltrator.IsStealthed;
@@ -1159,7 +1171,8 @@ namespace DOL.GS.Tests.Rehearsal
                          $"hit_uncovers_gamebot={uncoveredByHit} zero_spell_uncovers_companion={companionUncovered} ts={tsOn}:{tsTimer / 60_000}min ts_sees_1200={tsChance}";
             return new EscapeAndRezResult(row, detail, world.ServiceErrors, raised, warrior.HealthPercent, timer, secondRaised,
                 vanished, seeRange, hiddenAfterHit, endedOnUnhide, retreatVanished, idleKept, idleUnhides,
-                hiddenAfterSpell, uncoveredByMiss, uncoveredByHit, isCompanion, companionUncovered, tsOn, tsTimer, tsChance, mateChance, candidate);
+                hiddenAfterSpell, uncoveredByMiss, uncoveredByHit, isCompanion, companionUncovered, tsOn, tsTimer, tsChance, mateChance, candidate,
+                ordinarySeeRange, botTrueSightOnVanished, playerTrueSightReach, playerReach);
         }
 
         private static string Outcome(RvrMezAttempt attempt) => attempt?.Landed switch { true => "landed", false => "refused", _ => "no-cast" };

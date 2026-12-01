@@ -517,7 +517,8 @@ did in 2003. The observer cap, the calibration, duty and the pet caps follow the
 - **Stealth (1.2, part of `rvr_bot_perception_bots`):** until 1.2 a bot never saw a stealthed enemy until it struck.
   Now a bot may notice one, player or bot, by chance on each scan, never better than a player in its place: only
   within the range the server gives a player to see that stealther ((level - stealth spec) x 20 + 125, wider with
-  Detect Hidden or See Hidden, never through Vanish), and never beyond 350 units. Within 125 units the chance rises to
+  Detect Hidden or See Hidden, the same against a stealther who used Vanish), and never beyond 350 units. A bot on
+  True Sight sees every stealther in its line of sight, a vanished one included. Within 125 units the chance rises to
   about 50% a second at point blank (veteran 60%, easy 35%); from 125 it falls to nothing at 350 or at the player's
   range, whichever is nearer. A bot fighting someone else never notices, line of sight is needed, and its mates are
   not told (they cannot see it). These numbers are a first cut, not from a source.

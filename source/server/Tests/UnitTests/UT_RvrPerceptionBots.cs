@@ -377,10 +377,13 @@ namespace DOL.UnitTests
             Assert.That(RvrStealthNotice.Limit(Stealther(0, spec: 35)), Is.EqualTo(350));
             Assert.That(RvrStealthNotice.ChancePerSecond(Stealther(237.5, spec: 35), RvrBotAwareness.Normal), Is.EqualTo(0.075).Within(0.001));
             Assert.That(RvrStealthNotice.ChancePerSecond(Stealther(351, spec: 35), RvrBotAwareness.Normal), Is.Zero);
-            // Never in a fight with someone else, never without line of sight, never through Vanish.
+            // Never in a fight with someone else, never without line of sight; through the 1.65 Vanish as without it (#840), never
+            // through the New Frontiers Vanish.
             Assert.That(RvrStealthNotice.ChancePerSecond(Stealther(10) with { ObserverInCombatWithOther = true }, RvrBotAwareness.Normal), Is.Zero);
             Assert.That(RvrStealthNotice.ChancePerSecond(Stealther(10) with { LineOfSight = false }, RvrBotAwareness.Normal), Is.Zero);
-            Assert.That(RvrStealthNotice.ChancePerSecond(Stealther(10) with { Vanish = true }, RvrBotAwareness.Normal), Is.Zero);
+            Assert.That(RvrStealthNotice.ChancePerSecond(Stealther(10) with { Vanish = true }, RvrBotAwareness.Normal),
+                Is.EqualTo(RvrStealthNotice.ChancePerSecond(Stealther(10), RvrBotAwareness.Normal)).And.GreaterThan(0));
+            Assert.That(RvrStealthNotice.ChancePerSecond(Stealther(10) with { SuperStealth = true }, RvrBotAwareness.Normal), Is.Zero);
             // Detect Hidden widens what a player (and so a bot) could see, unless the stealther has it or Camouflage.
             Assert.That(RvrStealthNotice.HumanRange(Stealther(0) with { ObserverDetectHidden = true }), Is.EqualTo(250));
             Assert.That(RvrStealthNotice.HumanRange(Stealther(0) with { ObserverDetectHidden = true, Camouflage = true }), Is.EqualTo(125));
