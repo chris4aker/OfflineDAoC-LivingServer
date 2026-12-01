@@ -31,7 +31,10 @@ public sealed class AutonomousKeepApproachNavigation : PathfindingMgrBase
         // on the open walk to every shrine). Such doors are checked against the planned walk below.
         var unregistered = DoorMgr.UnregisteredInNavmesh
             .OfType<DOL.GS.Keeps.GameKeepDoor>()
-            .Where(d => d.CurrentRegionID == region.ID && d.IsAlive && d.State == eDoorState.Closed &&
+            .Where(d => d.CurrentRegionID == region.ID && d.State == eDoorState.Closed &&
+                        // #924: a postern has no health, so "alive" left every unregistered enemy postern out (the probe's
+                        // walks through Dun Scathaig's 03 and 05). It blocks while shut, as a registered one does.
+                        (d.IsAlive || !d.IsAttackableDoor && KeepGateSeal.Seals(d)) &&
                         d.Component?.Keep is { } keep && keep.Realm != realm)
             .Select(d => new Vector3(d.X,d.Y,d.Z)).ToArray();
         return new AutonomousKeepApproachNavigation(nav, doors, unregistered);
