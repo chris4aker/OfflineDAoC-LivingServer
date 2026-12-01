@@ -614,7 +614,15 @@ namespace DOL.AI.Brain
         internal static double NearestEnemyKeep(GameLiving bot, int x, int y)
         {
             double best = double.MaxValue;
-            var keeps = GameServer.KeepManager?.GetKeepsOfRegion(bot.CurrentRegionID);
+            System.Collections.Generic.ICollection<DOL.GS.Keeps.AbstractGameKeep> keeps;
+            try
+            {
+                keeps = GameServer.KeepManager?.GetKeepsOfRegion(bot.CurrentRegionID);
+            }
+            catch (Exception)
+            {
+                return best; // no keep manager (a test world without a server): no guards to stop at
+            }
             if (keeps == null)
                 return best;
             foreach (DOL.GS.Keeps.AbstractGameKeep keep in keeps)
