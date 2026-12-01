@@ -673,7 +673,7 @@ namespace DOL.GS
             // Stop here if the alternative path isn't complete.
             // This prevents NPCs from trying to get closer to their target by walking to the other side of a keep.
             // Basically, if the primary path contains an impassable doors, take the alternative path unless it isn't complete.
-            if (altStatus is PathfindingStatus.PathFound && !CrossesShutSealedDoor(_calculationBuffer))
+            if (altStatus is PathfindingStatus.PathFound && true)
             {
                 (_activePath, _calculationBuffer) = (_calculationBuffer, _activePath);
                 UpdatePathState(altStatus, target);
