@@ -23,6 +23,10 @@ namespace DOL.UnitTests
             "autonomous/RvrEngagementRuntime.cs",
             "autonomous/AutonomousWorldBotController.RvrPerception.cs",
             "autonomous/AutonomousWorldBotController.RvrTactics.cs",
+            // the rest of step 1: the melee style pick, the buff target pick and the circle and caster steps
+            "BotMeleeStylePolicy.cs",
+            "BotBuffReservations.cs",
+            "BotBrain.CombatMovement.cs",
         ];
 
         private static double[] Draw(int count) =>
