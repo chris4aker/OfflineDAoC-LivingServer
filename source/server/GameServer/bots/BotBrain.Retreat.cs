@@ -43,6 +43,9 @@ namespace DOL.AI.Brain
         private ImmutableArray<Vector3> _retreatRoute = [];
         private int _retreatWaypoint;
         private bool _retreatRepath;
+        /// <summary>The route and re-path flag the next BeginRetreat takes (set just before it; its signature stays as the rehearsals call it).</summary>
+        private ImmutableArray<Vector3> _nextRetreatRoute = [];
+        private bool _nextRetreatRepath;
         private bool _soloBailUsedThisFight;
         private long _nextSoloBailLook;
         private long _nextSurviveLook;
@@ -114,7 +117,11 @@ namespace DOL.AI.Brain
             }
 
             if (id != _activeRetreatId)
-                BeginRetreat(bot, id, point, kind, route, repath);
+            {
+                _nextRetreatRoute = route;
+                _nextRetreatRepath = repath;
+                BeginRetreat(bot, id, point, kind);
+            }
             KeepRetreating(bot, point, now);
             return true;
         }
@@ -259,14 +266,15 @@ namespace DOL.AI.Brain
             return false;
         }
 
-        private void BeginRetreat(GameBot bot, long id, Vector3 point, string kind, ImmutableArray<Vector3> route = default,
-            bool repath = false)
+        private void BeginRetreat(GameBot bot, long id, Vector3 point, string kind)
         {
             EndRetreat();
             _activeRetreatId = id;
             _activeRetreatKind = kind;
-            _retreatRoute = route.IsDefault ? [] : route;
-            _retreatRepath = repath;
+            _retreatRoute = _nextRetreatRoute.IsDefault ? [] : _nextRetreatRoute;
+            _retreatRepath = _nextRetreatRepath;
+            _nextRetreatRoute = [];
+            _nextRetreatRepath = false;
             _retreatWaypoint = RvrRetreatPoint.NextWaypoint(_retreatRoute, 0, new Vector3(bot.X, bot.Y, bot.Z));
             if (bot.IsRecoveryResting)
                 bot.WakeRecoveryRest();
