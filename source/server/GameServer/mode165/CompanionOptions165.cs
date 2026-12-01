@@ -106,7 +106,7 @@ namespace DOL.GS
             // crowd control: Off controls nothing (no mez or stun); the protocol's Main CC and Adds would only steer a veteran CC AI
             // how it talks (CompanionChat165.IsFormal): like any 2003 player in its own writing style, or the formal
             // companion, which then keeps to its companion lines (no gamebot chat: one voice either way)
-            new(KindSpeech, "speech", "Speech", ["Automatic (talks like a player)", "Formal (the True 1.65 companion)"], _ => true),
+            new(KindSpeech, "speech", "Speech", ["Automatic (talks like a player)", "Formal"], _ => true),
             new(KindCrowdControl, "cc", "Crowd control", ["Automatic", "Off (no mez or stun)"],
                 bot => bot.CanCastCrowdControlSpells || bot.Spells?.Any(spell => spell?.SpellType is eSpellType.Mesmerize or
                     eSpellType.Mez or eSpellType.Stun) == true, [0, 3]),

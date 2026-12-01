@@ -21,7 +21,7 @@ namespace DOL.GS
     public static class BotGroupRetreat
     {
         [DOL.GS.ServerProperties.ServerProperty("bots", "bot_veteran_retreat",
-            "Knowing when to leave (from True 1.65): a gamebot party calls RUN before a wipe, a solo gamebot bails out of a fight it is losing badly, a solo caster steps back from a rooted monster, and a hired healer whose player died in a lost fight runs and comes back to raise. Off: bots fight on as before.", true)]
+            "Knowing when to leave: a gamebot party calls RUN before a wipe, a solo gamebot bails out of a fight it is losing badly, a solo caster steps back from a rooted monster, and a hired healer whose player died in a lost fight runs and comes back to raise. Off: bots fight on as before.", true)]
         public static bool Enabled = true;
 
         public const long CheckMilliseconds = 2_000;
