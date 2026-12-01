@@ -263,21 +263,86 @@ namespace DOL.UnitTests
         private static void Set(Route route, string field, object value) =>
             typeof(Route).GetField(field, Hidden)!.SetValue(route, value);
 
-        [Test]
-        public void WhileRegroupingThePostsKeepOutOfTheTargetsAggro()
+        private static readonly Vector3 AidonSpawn = new(31353, 37634, 14873);
+
+        private Archwizard852 Aidon()
         {
-            var aidon = Npc<Archwizard852>(31353, 37634, 14873, "Aidon the Archwizard");
+            var aidon = Npc<Archwizard852>((int)AidonSpawn.X, (int)AidonSpawn.Y, (int)AidonSpawn.Z, "Aidon the Archwizard");
             aidon.TetherRange = AidonTether;
             var brain = new StandardMobBrain { AggroRange = AidonAggro };
             typeof(GameNPC).GetField("m_ownBrain", Hidden)!.SetValue(aidon, brain);
             brain.Body = aidon;
-            var muster = new Vector3(31353 + 900, 37634, 14873);
+            return aidon;
+        }
+
+        /// <summary>A route mustering for Aidon: its front (the walk's own point: without a navmesh the muster is placed there),
+        /// its muster and the live list.</summary>
+        private static Route RouteFor(Archwizard852 aidon, Vector3 front, Vector3 muster)
+        {
             ConstructorInfo ctor = typeof(Route).GetConstructors(Hidden).Single(c => c.GetParameters().Length == 7);
-            var route = (Route)ctor.Invoke([(ushort)277, null, muster, muster, new[] { nameof(Archwizard852) }, null, eRealm.Albion]);
+            var route = (Route)ctor.Invoke([(ushort)277, null, front, front, new[] { nameof(Archwizard852) }, null, eRealm.Albion]);
             Set(route, "_target", aidon);
             Set(route, "_musterTarget", aidon);
             Set(route, "_musterPoint", muster);
             Set(route, "_live", (IReadOnlyList<GameNPC>)new List<GameNPC> { aidon });
+            return route;
+        }
+
+        private static Vector3 MusterOf(Route route) => (Vector3)typeof(Route).GetField("_musterPoint", Hidden)!.GetValue(route);
+        private static bool PlacedForRegroup(Route route) => (bool)typeof(Route).GetField("_musterForRegroup", Hidden)!.GetValue(route);
+
+        private static void PlaceRegroupMuster(Route route) =>
+            typeof(Route).GetMethod("PlaceRegroupMuster", Hidden)!.Invoke(route, [Array.Empty<GameLiving>()]);
+
+        [Test]
+        public void WhenARegroupStartsAidonsMusterAt800IsPlacedAgainOnce()
+        {
+            Archwizard852 aidon = Aidon();
+            var old = AidonSpawn + new Vector3(800, 0, 0);
+            var walk = AidonSpawn + new Vector3(950, 0, 0);
+            Route route = RouteFor(aidon, walk, old);
+
+            PlaceRegroupMuster(route);
+            Assert.That(MusterOf(route), Is.EqualTo(old), "not regrouping: the muster stays");
+            Assert.That(PlacedForRegroup(route), Is.False);
+
+            Set(route, "_regrouping", true);
+            PlaceRegroupMuster(route);
+            Assert.Multiple(() =>
+            {
+                Assert.That(Vector3.Distance(MusterOf(route), old), Is.GreaterThan(1f), "regrouping: the muster at 800 is placed again");
+                Assert.That(Vector3.Distance(MusterOf(route), AidonSpawn), Is.GreaterThanOrEqualTo(AidonAggro + R.AggroMargin),
+                    "outside his aggro + 300");
+                Assert.That(Vector3.Distance(MusterOf(route), AidonSpawn), Is.LessThanOrEqualTo(R.DamageReach(AidonTether)),
+                    "inside his damage reach");
+                Assert.That(PlacedForRegroup(route), Is.True);
+            });
+
+            // Once a regroup: asked again (every route turn), it is not placed again.
+            Set(route, "_musterPoint", old);
+            PlaceRegroupMuster(route);
+            Assert.That(MusterOf(route), Is.EqualTo(old), "placed once a regroup");
+        }
+
+        [Test]
+        public void ARegroupMusterThatAlreadyClearsHisAggroStaysWhereItIs()
+        {
+            Archwizard852 aidon = Aidon();
+            var clear = AidonSpawn + new Vector3(950, 0, 0);
+            var walk = AidonSpawn + new Vector3(0, 1000, 0);
+            Route route = RouteFor(aidon, walk, clear);
+            Set(route, "_regrouping", true);
+            PlaceRegroupMuster(route);
+            Assert.That(MusterOf(route), Is.EqualTo(clear), "a muster outside his aggro + 300 is left where it is");
+            Assert.That(PlacedForRegroup(route), Is.True, "and not asked again this regroup");
+        }
+
+        [Test]
+        public void WhileRegroupingThePostsKeepOutOfTheTargetsAggro()
+        {
+            Archwizard852 aidon = Aidon();
+            var muster = AidonSpawn + new Vector3(900, 0, 0);
+            Route route = RouteFor(aidon, muster, muster);
             Assert.That(route.Hold, Is.True, "a route holds until it goes in");
 
             Assert.That(route.PostDangers().Any(d => d.Name == aidon.Name), Is.False, "not regrouping: the posts as before");
@@ -288,7 +353,7 @@ namespace DOL.UnitTests
             Assert.Multiple(() =>
             {
                 Assert.That(own.Radius, Is.EqualTo(AidonAggro + R.AggroMargin).Within(0.5f), "his aggro + 300");
-                Assert.That(Vector3.Distance(own.At, new Vector3(31353, 37634, 14873)), Is.LessThan(1f), "at his spawn");
+                Assert.That(Vector3.Distance(own.At, AidonSpawn), Is.LessThan(1f), "at his spawn");
                 Assert.That(Route.InBossDangerStrict(muster - new Vector3(500, 0, 0), route.PostDangers()), Is.True, "a post toward him");
                 Assert.That(Route.InBossDangerStrict(muster + new Vector3(400, 0, 0), route.PostDangers()), Is.False, "a post behind");
             });
