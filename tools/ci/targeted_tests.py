@@ -6,7 +6,10 @@ Agents and reviewers use this instead of building and testing on the shared work
     python3 tools/ci/targeted_tests.py --ref main-session/664-pets --filter "FullyQualifiedName~UT_CompanionRvrPets664"
 
 It dispatches the workflow, finds its run by a unique label, waits, prints the job summary (counts and failing tests)
-and exits 0 on PASS, 1 on FAIL, 2 when it could not start or find the run. --no-wait prints the run id and returns.
+and exits 0 on PASS, 1 when a test failed, 2 when there is no test result to judge (it could not start or find the run,
+an API error, a build failure, a filter that matched nothing, a cancelled or timed-out run). --no-wait prints the run id
+and returns. With --expect fail (a mutation check) it exits 0 only when a test failed, 1 when every test passed (the
+break was not caught) and 2 otherwise.
 
 Mutation check (a reviewer proving a test catches a break): commit the one-line break on a throwaway branch named
 tmp/<pr>-<what> (never a real branch), push it, run this with --ref tmp/<pr>-<what> --expect fail, then delete the
@@ -27,8 +30,22 @@ REPO = "chris4aker/OfflineDAoC-LivingServer"
 WORKFLOW = "targeted-tests.yml"
 
 
-def gh(*args: str) -> str:
-    return subprocess.run(["gh", "api", *args], check=True, capture_output=True, text=True).stdout
+class ApiError(RuntimeError):
+    pass
+
+
+def gh(*args: str, tries: int = 4) -> str:
+    """One `gh api` call; a failed read is retried (a 502 mid-wait must not look like a red test)."""
+    last = ""
+    for attempt in range(tries):
+        proc = subprocess.run(["gh", "api", *args], capture_output=True, text=True)
+        if proc.returncode == 0:
+            return proc.stdout
+        last = proc.stderr.strip()
+        if args and args[0] == "-X":  # a write (the dispatch) is never repeated
+            break
+        time.sleep(5 * (attempt + 1))
+    raise ApiError(last or "gh api failed")
 
 
 def dispatch(ref: str, test_filter: str, label: str) -> None:
@@ -39,7 +56,7 @@ def dispatch(ref: str, test_filter: str, label: str) -> None:
 def find_run(label: str, timeout_s: int = 120) -> dict | None:
     deadline = time.time() + timeout_s
     while time.time() < deadline:
-        runs = json.loads(gh(f"repos/{REPO}/actions/workflows/{WORKFLOW}/runs?event=workflow_dispatch&per_page=30"))
+        runs = json.loads(gh(f"repos/{REPO}/actions/workflows/{WORKFLOW}/runs?event=workflow_dispatch&per_page=100"))
         for run in runs.get("workflow_runs", []):
             if f"[{label}]" in (run.get("display_title") or ""):
                 return run
@@ -58,10 +75,13 @@ def summary(run_id: int) -> str:
     return "\n".join(lines)
 
 
-def build_failed(run_id: int) -> bool:
+TEST_FAILED_STEP = "A test failed"
+
+
+def failed_steps(run_id: int) -> list[str]:
     jobs = json.loads(gh(f"repos/{REPO}/actions/runs/{run_id}/jobs"))
-    return any(step.get("conclusion") == "failure" and step["name"] in ("Build server", "Run actions/checkout@v4")
-               for job in jobs.get("jobs", []) for step in job.get("steps", []))
+    return [step["name"] for job in jobs.get("jobs", []) for step in job.get("steps", [])
+            if step.get("conclusion") == "failure"]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -72,15 +92,23 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--expect", choices=("pass", "fail"), default="pass",
                     help="'fail' for a mutation check: exit 0 when the run fails")
     ap.add_argument("--no-wait", action="store_true")
-    ap.add_argument("--timeout", type=int, default=50 * 60, help="seconds to wait for the run (default 50 min)")
+    ap.add_argument("--timeout", type=int, default=70 * 60, help="seconds to wait for the run (default 70 min)")
     args = ap.parse_args(argv)
 
     label = f"{args.label or args.ref.replace('/', '-')}-{secrets.token_hex(3)}"
     try:
         dispatch(args.ref, args.filter, label)
-    except subprocess.CalledProcessError as e:
-        print(f"could not start the run: {e.stderr.strip()}", file=sys.stderr)
+    except ApiError as e:
+        print(f"could not start the run: {e}", file=sys.stderr)
         return 2
+    try:
+        return wait_and_judge(label, args)
+    except ApiError as e:
+        print(f"GitHub API error while waiting (the run may still be going): {e}", file=sys.stderr)
+        return 2
+
+
+def wait_and_judge(label: str, args) -> int:
     run = find_run(label)
     if run is None:
         print(f"started, but no run named [{label}] appeared within 2 minutes", file=sys.stderr)
@@ -96,15 +124,17 @@ def main(argv: list[str] | None = None) -> int:
         print(f"run {run['id']} still {run.get('status')} after {args.timeout} s", file=sys.stderr)
         return 2
     print(summary(run["id"]))
-    passed = run.get("conclusion") == "success"
-    if not passed and build_failed(run["id"]):
-        print("verdict: BUILD FAILED, so no test ran; a mutation that doesn't compile proves nothing", file=sys.stderr)
-        return 2
-    print(f"verdict: {'PASS' if passed else 'FAIL'} ({run.get('conclusion')}); the job summary on the run page lists "
-          "the counts and each failing test")
-    if args.expect == "fail":
-        return 0 if not passed else 1
-    return 0 if passed else 1
+    conclusion = run.get("conclusion")
+    if conclusion == "success":
+        print("verdict: PASS (the job summary on the run page has the counts)")
+        return 1 if args.expect == "fail" else 0
+    failed = failed_steps(run["id"])
+    if conclusion == "failure" and failed == [TEST_FAILED_STEP]:
+        print("verdict: FAIL, a test failed (the job summary on the run page names it)")
+        return 0 if args.expect == "fail" else 1
+    print(f"verdict: INCONCLUSIVE ({conclusion}; failed steps: {', '.join(failed) or 'none'}). No test result to judge: "
+          "a build failure, a filter that matched nothing, a cancelled or timed-out run", file=sys.stderr)
+    return 2
 
 
 if __name__ == "__main__":

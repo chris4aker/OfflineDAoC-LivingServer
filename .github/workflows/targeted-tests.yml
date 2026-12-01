@@ -44,6 +44,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
+          persist-credentials: false
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -69,6 +70,7 @@ jobs:
           exit 0
 
       - name: Summary
+        id: summary
         if: always()
         shell: bash
         env:
@@ -76,6 +78,7 @@ jobs:
           REF: ${{ inputs.ref }}
           RC: ${{ steps.test.outputs.rc }}
         run: |
+          mkdir -p TestResults
           python - <<'EOF'
           import glob, os, xml.etree.ElementTree as ET
           ns = {"t": "http://microsoft.com/schemas/VisualStudio/TeamTest/2010"}
@@ -112,6 +115,8 @@ jobs:
               fh.write(text)
           with open("TestResults/verdict.txt", "w", encoding="utf-8") as fh:
               fh.write(text)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"total={total}\nfailed={failed}\nrc={rc}\n")
           EOF
 
       - uses: actions/upload-artifact@v4
@@ -121,8 +126,21 @@ jobs:
           path: TestResults/
           if-no-files-found: warn
 
-      - name: Fail when the tests failed or none ran
+      # Two separate verdict steps, so a caller (tools/ci/targeted_tests.py --expect fail) can tell "a test failed" from
+      # "nothing ran": only the first counts as a caught break.
+      - name: No test matched the filter
         if: always()
         shell: bash
+        env:
+          TOTAL: ${{ steps.summary.outputs.total }}
         run: |
-          grep -q "targeted-tests: PASS" TestResults/verdict.txt
+          test "${TOTAL:-0}" -gt 0
+
+      - name: A test failed
+        if: always() && steps.summary.outputs.total != '' && steps.summary.outputs.total != '0'
+        shell: bash
+        env:
+          FAILED: ${{ steps.summary.outputs.failed }}
+          RC: ${{ steps.summary.outputs.rc }}
+        run: |
+          test "${FAILED:-1}" -eq 0 && test "$RC" = "0"

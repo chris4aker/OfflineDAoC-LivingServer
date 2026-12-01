@@ -80,8 +80,9 @@ agent or a reviewer doesn't queue behind the shared workspace's single build loc
 build-and-test.
 
 - **Run and wait:** `python3 tools/ci/targeted_tests.py --ref <branch or sha> --filter "FullyQualifiedName~UT_Foo"`. It
-  dispatches the workflow, finds the run by a random label, waits, and exits 0 on PASS, 1 on FAIL, 2 when it couldn't
-  start, find or build the run. `--no-wait` prints the run id and returns.
+  dispatches the workflow, finds the run by a random label, waits, and exits 0 on PASS, 1 when a test failed, 2 when
+  there is no test result to judge (it couldn't start or find the run, an API error, a build failure, a filter that matched
+  nothing, a cancelled or timed-out run). `--no-wait` prints the run id and returns.
 - **By hand:** `gh api -X POST repos/chris4aker/OfflineDAoC-LivingServer/actions/workflows/targeted-tests.yml/dispatches
   -f ref=main -f 'inputs[ref]=<branch>' -f 'inputs[filter]=<filter>' -f 'inputs[label]=<label>'`. The run's name carries
   `[<label>]`; its job summary gives the counts and every failing test, and the trx is the `targeted-tests-<run id>`
@@ -92,10 +93,14 @@ build-and-test.
   1. commit the one-line break on a throwaway branch `tmp/<pr>-<what>` (only `tmp/` branches; never push a break to a
      real branch);
   2. `git push origin tmp/<pr>-<what>`, then `python3 tools/ci/targeted_tests.py --ref tmp/<pr>-<what> --filter ...
-     --expect fail` (exit 0 means a test caught the break; a break that doesn't compile is reported as inconclusive);
+     --expect fail` (exit 0: a test failed, so the break is caught; 1: every test passed, so it isn't; 2: no test
+     result, e.g. the break doesn't compile or the filter matched nothing);
   3. `git push origin --delete tmp/<pr>-<what>`.
 
-  Several breaks can run at once, one branch and one run each.
+  Several breaks can run at once, one branch and one run each. A push to a `tmp/` branch starts no build-and-test
+  (`branches-ignore`), and a `tmp/` branch left behind is an ordinary leftover for `branch-cleanup`.
+- It doesn't apply `.github/ci-excluded-tests.txt`: a filter on one of those classes (they need installed game files)
+  fails or is skipped here as it would on any machine without them.
 - The workflow file must be on `main` to be started; a change to it is tested by starting it from its own branch with
   `-f ref=<that branch>`.
 
