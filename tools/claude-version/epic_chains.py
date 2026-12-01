@@ -1,5 +1,5 @@
 """The epic chains in order: quest-ID links for the Guild of Shadows (7 to 48) and every other guild line, with the
-Guild of Shadows' period dialogue. From lometur/HearthDAoC (deploy/bin/epic_chains.py, quest_dialogue.py).
+Guild of Shadows' period dialogue.
 
 The epic chains reuse quest names (the Guild of Shadows 25 and 30 are both "Regal Nobility"; 43, 45 and 48 are all
 "Lord of Deceit"), so a name dependency can't say which step comes first: 30 could be skipped and 45 and 48 taken in

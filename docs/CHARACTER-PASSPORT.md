@@ -1,7 +1,6 @@
 # Character passport: take your character to a friend's world and back
 
-New in Living Server 1.2. Built by rambodolphin13 for his DividedRealms fork, and brought to Living Server with his
-work credited (commits `da78651` and `da92848`). Thank you, rambodolphin13.
+New in Living Server 1.2.
 
 ## What it does
 

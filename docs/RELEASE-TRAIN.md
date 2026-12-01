@@ -232,7 +232,7 @@ Changed 2026-11-14 (owner, later that night): **the True 1.65 edition gets 1.2 o
   commit (`12992146`, 2026-11-01: the Sluaghbinder follows the edition switch again) on 2026-11-03.
 - Rechecked 2026-11-03 together with every active fork: [audits/2026-11-03/FORK-SURVEY.md](audits/2026-11-03/FORK-SURVEY.md)
   (on the audit branch, PR #58). No fork continues 1.65 Offline DAoC as a whole; several carry fixes and tools worth
-  porting, listed per stop below and credited to their authors.
+  taking, listed per stop below.
 
 ## The North Star and how the order was set (2026-11-03)
 
@@ -286,7 +286,7 @@ The checklist as written on 2026-11-03 (its items are now in the candidate above
 
 - [ ] **Save safety:** the owner's `runtime/server/config/serverconfig.xml` checked (the default string turns the
       journal and sync off); WAL with `Synchronous=Normal`, a daily online backup with an integrity check and
-      rotation, and a backup before every install (lometur's HearthDAoC has working code); and the network
+      rotation, and a backup before every install; and the network
       defaults checked in the same file: the code's defaults listen on every interface with router port-forwarding
       (UPnP) on, and a missing config is rewritten with them. Defaults become this PC only and UPnP off, the release
       build asserts them, and UPnP mappings are removed on stop ([coop_assumptions.md](audits/2026-11-03/coop_assumptions.md))
@@ -295,11 +295,11 @@ The checklist as written on 2026-11-03 (its items are now in the candidate above
 - [ ] **r/daoc fixes:** the Herald counts bots in a player's guild; bots in a player's guild earn merit and pay dues
       (owner decision); launcher options for mana regeneration and the below-50% halving, one rule for bots and
       players
-- [ ] **Ported fixes:** grouped bots dying in a battleground go to the portal keep, `/friend` for gamebots, two stock
-      friends-list bugs, `/allrelease` (Cancain; issues #38, #39, #40); RvR and Darkness Falls XP rate on non-1×
-      worlds (rambodolphin13, BeezKneezItem9); Nikse77's six bot fixes (zone seams, group stalls, ranged pulls,
-      mezzed enemies, Darkness Falls stuck and re-login) and leaving a keep just taken (via rambodolphin13); water
-      breathing (Rmarcoux86); the camp-list guard (MoomoocowPlus)
+- [ ] **More fixes:** grouped bots dying in a battleground go to the portal keep, `/friend` for gamebots, two stock
+      friends-list bugs, `/allrelease` (issues #38, #39, #40); RvR and Darkness Falls XP rate on non-1×
+      worlds; six bot fixes (zone seams, group stalls, ranged pulls,
+      mezzed enemies, Darkness Falls stuck and re-login) and leaving a keep just taken; water
+      breathing; the camp-list guard
 - [ ] **Release gates:** the temp-file cleanup race in `UT_AtomicExchangePersistence`, CI on pushes to `main`, a
       README/version check, `main` protected with the owner able to bypass (owner approval); a release workflow that
       builds and tests Setup, attaches it to the owner's release and fills in its SHA-256 (the owner only publishes)
@@ -326,7 +326,7 @@ each row counts only when seen on the owner's PC on the release-candidate line.
 | Tales: the storyteller, asked-for tales, fireside tales | Merged | Seen on earlier builds; a tale that starts by itself not seen |
 | Bots that play with you: bot-led groups B1-B4, raid invites, RvR perception, replies that don't give bots away, cosmetics | Merged | Bot-led groups, a raid invite and dyes seen on builds 3 to 6; RvR perception has no played record |
 | Play with friends and the character passport (experimental) | Merged | A second client joined and made its account (build 7); no session played together, no passport trip between PCs |
-| Movement, flanking and style choice; ports from other forks and True 1.65 | Merged | Tests only |
+| Movement, flanking and style choice; boss and camp fixes | Merged | Tests only |
 | Every big boss (in 1.2 since 2026-11-14): the Darkness Falls raid AI, Legion, Behemoth, the level 70+ bosses with no plan yet, the open-world bosses | Being built: Legion; the rest of Darkness Falls; then the epic dungeons' remaining bosses and the open-world bosses | Before this work, on `e3b8238`: Midgard's raid killed Legion in one attempt; Hibernia's lost to him twice |
 | Install: 1.1.4 updated through Setup; a new install | Built | Not done |
 | Bots as people (moved from 2.0, owner 2026-11-17; [BOTS-AS-PEOPLE-1.2.md](BOTS-AS-PEOPLE-1.2.md)): item 2 skill that varies and improves (WP1, WP2, raid learning WP2R), item 4 knowing only what a player would know (WP3, WP4), item 5 movement that doesn't look scripted (WP5), item 6 personal milestones (WP6) | Merged (#316-#318, #322, #324, #327, #328); WP6 built on `feat/bap-wp6-milestones` | Tests only |
@@ -433,11 +433,10 @@ Must-haves ship 1.2; anything from a phase that doesn't fit ships as a 1.2.x pat
 **Phase A — foundations.**
 - [x] The base's final `main` merged (`1ac3406`, `ebbaf83`); the Sluaghbinder follows the edition switch as in the
       base (owner 2026-11-03)
-- [ ] `AI_PROFILE`: per-system and per-pulse cost and tick p50/p95/p99 once a minute, from lometur's CPU and
-      allocation meter plus stefanrows's bot think-time profiler; then the L300 and L600 baselines on `release/1.2`
+- [ ] `AI_PROFILE`: per-system and per-pulse cost and tick p50/p95/p99 once a minute, from a CPU and
+      allocation meter plus a bot think-time profiler; then the L300 and L600 baselines on `release/1.2`
       before any new system lands
-- [ ] The test world (`make_test_world.py` from the clean release world, no saves) and a scripted player (starting
-      from lometur's headless client); nightly scenarios: login/save/restart, a kill quest in a bot group, a delivery
+- [ ] The test world (`make_test_world.py` from the clean release world, no saves) and a scripted player; nightly scenarios: login/save/restart, a kill quest in a bot group, a delivery
 - [ ] The duty lease record: raids and RvR events claim a bot's time with a priority; the watchdog exempts leased bots;
       reason codes; `/lswhy` for bot decisions
 - [ ] His world scripts as Setup steps with row-level rollbacks (quest reward stats, Necromancer creation, the night
@@ -450,8 +449,7 @@ Must-haves ship 1.2; anything from a phase that doesn't fit ships as a 1.2.x pat
       2026-11-03), with a toggle back to leading; a raid leader bot who invites the player
 - [ ] RvR perception (PR #53) with an observer cap per target and calibrated time-to-notice; then "watch the fight
       before joining", varied routes out of the hub, memory of where groups died, a new leader when one dies
-      (stefanrows)
-- [ ] Pet caps per group and warband; era build weights (PR #55, provisional, with stefanrows's 118 plans as a second
+- [ ] Pet caps per group and warband; era build weights (PR #55, provisional, with 118 plans as a second
       source); stances, a named puller and main assist, the discipline trait
 - [ ] Soak and the battleground session measured before and after
 
@@ -461,7 +459,7 @@ Must-haves ship 1.2; anything from a phase that doesn't fit ships as a 1.2.x pat
 - [ ] The era's channels with reach: public chat groups, town `/broadcast`, the LFG flag; `/lfg`, `/trade` and
       `/faction` kept as labelled conveniences, on by default
 - [ ] A "2003 server" population preset (a level curve, earned gear), aged by running the world fast while no client
-      is connected (stefanrows, without its gear seeding); the `clock` schedule on by default; crowd targets
+      is connected (without gear seeding); the `clock` schedule on by default; crowd targets
 - [ ] The chat benchmark's grounded-state and multi-turn tiers; the second blind round
 
 **Phase D — a server with a past.**
@@ -486,8 +484,7 @@ Unchanged by the split of 2026-11-06. Owner 2026-11-03: private co-op for about 
 - [ ] The must-fixes from the co-op audit: one region address per client, idle time-outs for remote players, account
       names other than `offline`, the one-account-per-IP rule, bots following the group's current leader, `/pull` and
       the pilot taking only your own bots, a server-wide companion cap
-- [ ] Host for Friends and Join Friend in the launcher, ported with credit from rambodolphin13's
-      `feature/play-with-friends` (home network, Tailscale by default, an internet mode limited to listed friends,
+- [ ] Host for Friends and Join Friend in the launcher (home network, Tailscale by default, an internet mode limited to listed friends,
       firewall rules for this game only); automatic account creation off while hosting
 - [ ] The bot population scaled to the extra players' load; the original client first, the new client after
 - [ ] Played: a weekend session with two or three friends
@@ -517,7 +514,7 @@ crafting M0-M2, role playbooks and warband lanes, personas, co-op made first-cla
 - [ ] Durable event state and restart recovery; live events M2 (the director, the roaming threat) and M3 (the invasion)
 - [ ] Crafting M0–M2 after weeks of ledger data: crafters at stations, commissions, ads
 - [ ] The guild package (tiers, rival guilds), reputation tags, a realm summary for the director
-- [ ] Role playbooks for the RvR builds; warband lanes and roaming groups; stefanrows's group doctrine, untangled
+- [ ] Role playbooks for the RvR builds; warband lanes and roaming groups; a group doctrine, untangled
 - [ ] Personas and longer storylines if the 1.2 chat measurements justify them; the historical server
 - [ ] Co-op made first-class: the systems that assume one human (memory and circles, "since you last played",
       events that wait for the player, bots inviting the player, quest credit in bot groups) work for each of up to

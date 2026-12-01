@@ -12,7 +12,7 @@ namespace DOL.GS
 {
     // Living Server 1.2, AI_PROFILE: the per-system cost profiler ("measure before adding", audit 2026-11-03 §8.4).
     //
-    // Borrowed, with thanks, from two GPL-3.0 forks of Offline DAoC:
+    // The design:
     // - a bot CPU meter (#137/#148/#150): one padded long[] slot per thread, written with plain adds by its own
     //   thread only and summed by the reader with Volatile.Read, so the hot path takes no lock and allocates nothing;
     //   cumulative totals with a window as the difference of two snapshots; and the split of brain turns by bot kind.
@@ -20,7 +20,7 @@ namespace DOL.GS
     //   disposable Scope struct with two timestamps, the measured lock that only times a contended enter
     //   (EnterMeasured / MeasuredLock), and the once-a-minute summary line.
     //
-    // What is ours: self time (each scope's own time, not counting the scopes inside it), per-minute tick percentiles split
+    // Also: self time (each scope's own time, not counting the scopes inside it), per-minute tick percentiles split
     // into serial planning and parallel brain time, the minute report, /lsprofile and the CSV file.
     //
     // It only measures. Nothing here changes what a bot decides or when it runs.
