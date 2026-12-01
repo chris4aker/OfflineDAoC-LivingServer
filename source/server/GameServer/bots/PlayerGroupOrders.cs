@@ -5,7 +5,7 @@ using DOL.GS.ServerProperties;
 namespace DOL.GS
 {
     /// <summary>A fight order the player gives his group (#667). <see cref="None"/>: no order, the standing stance rules.</summary>
-    public enum GroupOrder : byte { None = 0, Attack, Assist, Hold, Regroup }
+    public enum GroupOrder : byte { None = 0, Attack, Assist, Hold, Regroup, Spread, Stack }
 
     /// <summary>
     /// #846 / #898: a call that moves the group rather than ordering its fight: <see cref="Camp"/> (hold this spot),
@@ -79,6 +79,9 @@ namespace DOL.GS
             ["hold"] = GroupOrder.Hold, ["hold here"] = GroupOrder.Hold, ["hold position"] = GroupOrder.Hold,
             ["regroup"] = GroupOrder.Regroup, ["regroup on me"] = GroupOrder.Regroup, ["on me"] = GroupOrder.Regroup,
             ["back to me"] = GroupOrder.Regroup, ["fall back to me"] = GroupOrder.Regroup,
+            // #667 step 2a (120A): the formation orders.
+            ["spread"] = GroupOrder.Spread, ["spread out"] = GroupOrder.Spread, ["scatter"] = GroupOrder.Spread,
+            ["stack"] = GroupOrder.Stack, ["stack up"] = GroupOrder.Stack, ["stack on me"] = GroupOrder.Stack,
         };
 
         // #846 / #898: the words of the calls that move the group, as a whole line too.
@@ -100,6 +103,8 @@ namespace DOL.GS
             ("assist", "fight only your fight, and switch when you switch"),
             ("hold", "only defend themselves (as /hold) until the fight ends; healers keep healing"),
             ("regroup", "break off and come back to you"),
+            ("spread", "spread out: healers and casters take their places apart, even before the fight (frontier, battlegrounds, DF)"),
+            ("stack", "stack up: every bot holds close to you, for heals and a bomb run (frontier, battlegrounds, DF)"),
         ];
 
         /// <summary>#846 / #898: the calls that move the group, which <c>/order</c> lists after the fight orders.</summary>
@@ -129,6 +134,8 @@ namespace DOL.GS
             GroupOrder.Assist => "assist",
             GroupOrder.Hold => "hold",
             GroupOrder.Regroup => "regroup",
+            GroupOrder.Spread => "spread",
+            GroupOrder.Stack => "stack",
             _ => "none",
         };
 
@@ -155,6 +162,8 @@ namespace DOL.GS
                 case GroupOrder.Attack:
                 case GroupOrder.Assist:
                 case GroupOrder.Hold:
+                case GroupOrder.Spread:
+                case GroupOrder.Stack:
                     if (order == GroupOrder.Attack && facts.TargetGone) return "target";
                     if (facts.SawFight && !facts.InFight && facts.QuietMilliseconds >= FightOverQuietMilliseconds) return "fight";
                     if (!facts.SawFight && facts.SinceGivenMilliseconds >= NoFightMilliseconds) return "timeout";
@@ -227,6 +236,8 @@ namespace DOL.GS
             GroupOrder.Assist => "Assisting you.",
             GroupOrder.Hold => "Holding.",
             GroupOrder.Regroup => "Coming back to you.", // promise: true (regroup drops the fight and the bot walks back)
+            GroupOrder.Spread => "Spreading out.",
+            GroupOrder.Stack => "Stacking on you.",
             _ => null,
         };
     }

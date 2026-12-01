@@ -71,6 +71,12 @@ namespace DOL.GS
                 return BotLedGroups.BotLeadsMessage(group.LivingLeader?.Name);
             List<GameBot> obeying = Obeying(player);
             if (obeying.Count == 0) return "No bot in your group takes your orders (a bot on /bot hold, /bot stay or passive keeps to that).";
+            // #667 step 2a (120A): spread and stack only where the formation runs.
+            if (!WorksHere(order, AutonomousWorldBotController.IsBattleground(player)))
+            {
+                SayInGroup(obeying, OnlyThere);
+                return OnlyThere;
+            }
             GameLiving target = null;
             if (order == GroupOrder.Attack)
             {
@@ -118,6 +124,11 @@ namespace DOL.GS
                     // The player alone calls the target now: the group's own pick is forgotten.
                     CompanionRvrEngage.Reset(player);
                     break;
+                case GroupOrder.Spread:
+                case GroupOrder.Stack:
+                    // #667 step 2a: the formation reads the order at once.
+                    CompanionRvrFormation.Reset(player);
+                    break;
                 case GroupOrder.Regroup:
                     // #846: "come back to me" breaks the camp; they follow the player again.
                     PartyCamp.End(player, "regroup", via);
@@ -145,6 +156,8 @@ namespace DOL.GS
             GroupOrder.Assist => "They fight only your fight and switch when you switch, until your next order or the fight ends.",
             GroupOrder.Hold => "They only defend themselves and healers keep healing, until your next order or the fight ends; then your stance from before comes back (/hold holds until /aggressive or /defensive).",
             GroupOrder.Regroup => "They break off and come back to you, then defend you and the group; one that can't get back (rooted, or below half health) fights back.",
+            GroupOrder.Spread => "Healers and casters take their places behind the front and apart, even before contact, until your next order or the fight ends.",
+            GroupOrder.Stack => "Every bot holds close to you and fights only from there, until your next order or the fight ends.",
             _ => string.Empty,
         };
 
@@ -348,6 +361,8 @@ namespace DOL.GS
                 state.Order = GroupOrder.None;
                 state.Target = null;
             }
+            // #667 step 2a: the formation's own rule comes back at once.
+            if (FormationOrder(order)) CompanionRvrFormation.Reset(player);
             // The stance from before the order comes back (/order hold's own /hold ends with it, a standing /hold an
             // order lifted returns), unless a stance command is what ended the order: it set its own stance.
             if (why != "stance")
