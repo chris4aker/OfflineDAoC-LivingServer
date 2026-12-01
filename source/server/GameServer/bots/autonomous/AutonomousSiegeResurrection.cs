@@ -62,6 +62,9 @@ namespace DOL.GS
             }
 
             public void Clear() => _claims.Clear();
+
+            /// <summary>Live claims held (the collection census, #731).</summary>
+            public int Count => _claims.Count;
         }
 
         /// <summary>
