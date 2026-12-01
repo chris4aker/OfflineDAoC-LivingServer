@@ -101,6 +101,11 @@ FLAGS = {'in_group', 'solo', 'in_town', 'in_dungeon', 'in_rvr', 'at_camp', 'trav
          'in_combat',          # the bot is fighting right now
          'witness',            # news: the bot was at the place when it happened
          'recruiting',         # lfg: the bot's group is really looking for members ({need} is what it needs)
+         # #853: what a recruiting party's /lfg ask may claim, set only when true (AutonomousPartyReplacement.AskFlags)
+         'replacing',          # a member really left (not a free seat)
+         'last_seat',          # exactly one seat is free
+         'asked_before',       # the party asked /lfg for the same need in the last half hour
+         'long_session',       # the party has been out two hours or more
          'xp_low', 'xp_mid', 'xp_high',   # under 2 bubbles, 2-7, 8+ into the level ({bubbles})
          'is_healer', 'is_tank', 'is_caster', 'is_support',   # the bot's role in a group
          'newbie', 'veteran',  # level 1-14, level 40+ (voices.json experience tiers)
