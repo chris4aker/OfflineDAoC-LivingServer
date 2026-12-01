@@ -804,10 +804,26 @@ namespace DOL.GS
                 dead ? 0 : _attemptLowestPercent, now);
         }
 
-        /// <summary>The boss's ordered adds (the catalog's AddsInOrder) alive now; none for any other boss (#768).</summary>
+        // #849: the boss of the attempt whose ordered adds are tracked, set at the pull. The route's target is one of its heads
+        // during the head fight, so the adds are looked up on this boss, not on the target.
+        private GameNPC _orderedAddsBoss;
+
+        /// <summary>The attempt's boss's ordered adds (the catalog's AddsInOrder) alive now; none for any other boss (#768).</summary>
         private GameNPC[] LiveOrderedAdds() =>
-            _target != null && EpicEncounterTactics.For(_target) is { AddsInOrder: true }
-                ? EpicEncounterTactics.LiveRequiredAdds(_target, _live) : [];
+            _orderedAddsBoss != null && EpicEncounterTactics.For(_orderedAddsBoss) is { AddsInOrder: true }
+                ? EpicEncounterTactics.LiveRequiredAdds(_orderedAddsBoss, _live) : [];
+
+        /// <summary>
+        /// The open attempt's raiders who fell and its ordered adds' health are noted on every route turn, whichever monster
+        /// the route fights (pure): only while an attempt is open whose boss has ordered adds (#849). The raid fights such a
+        /// boss's heads with a head as the route's target, and the muster's fight tick (which notes them for every other boss)
+        /// runs only with the boss as the target. Owner's PC, rc.3 (1226c04e, 2026-11-29): Myrddraxis's attempts .6-.9 had
+        /// every raider die (died=64/64, 48/48, 57/57, 76/76) but were judged on fallen=14, 13, 20 and 21, the released raiders
+        /// being back by the time the heads left combat, and on addsLowest=100 while the Second Head was worn to 58, 55, 40
+        /// and 12%: all four scored broke-off, so the raid never used a try and ran to its timeout. False for every boss without
+        /// ordered adds, which is noted as before.
+        /// </summary>
+        public static bool NotesAttemptEveryTick(bool attemptOpen, bool tracksOrderedAdds) => attemptOpen && tracksOrderedAdds;
 
         /// <summary>One look at the open attempt's ordered adds (#768): the live ones' health, and 0 for any seen that died.</summary>
         private void NoteOrderedAdds()
@@ -853,6 +869,7 @@ namespace DOL.GS
             _engaged.UnionWith(raiders);
             _attemptRaidSize = AttemptRaidSize(_attemptParticipants?.Count(p => p.IsAlive && p.CurrentRegionID == _region) ?? 0,
                 _attemptParticipants?.Count(p => p.IsAlive) ?? 0);
+            _orderedAddsBoss = _target;
             _attemptLowestPercent = _target.HealthPercent;
             _orderedAdds.Begin(LiveOrderedAdds().Length);
             NoteOrderedAdds();
@@ -3348,6 +3365,13 @@ namespace DOL.GS
             if (SeenDead(_musterTarget)) _musterDeathSeen = now;
             // A fight with one of the attempt's boss's adds is the attempt's contact (AttemptAddInFight).
             if (_musterEngaged && AttemptAddInFight(_musterTarget, live)) { _pulls.SawCombat(); _attemptAddFightTick = now; }
+            // #849: an attempt on a boss with ordered adds notes its fallen and its heads' health every turn, also while the
+            // route's target is a head (the muster's fight tick does not run then).
+            if (NotesAttemptEveryTick(_musterEngaged, _orderedAdds.Tracking))
+            {
+                NoteFallen();
+                NoteOrderedAdds();
+            }
             if (_target != null && !_target.IsAlive) TargetDefeated(now);
             if (FinalsDown()) { Complete = true; Status = IsGate ? "The way is clear" : "Final encounter defeated"; return; }
             if (TrailGate(live, participants, now)) return;
