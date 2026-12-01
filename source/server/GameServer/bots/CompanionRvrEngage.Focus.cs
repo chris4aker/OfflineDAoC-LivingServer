@@ -24,8 +24,7 @@ namespace DOL.GS
                 // As the group pick (review of #937): never an enemy in a safe or bind area or under hostile guards, since
                 // the bots choose this target and the guards would join.
                 foreach (GameLiving target in party.Known)
-                    if (target != null && Alive(leader, target) && !targets.Contains(target) &&
-                        MayOpenOn(InSafeArea(target), UnderHostileGuards(leader, target)))
+                    if (target != null && Alive(leader, target) && !targets.Contains(target))
                     {
                         targets.Add(target);
                         candidates.Add(Candidate(leader, target, true));
