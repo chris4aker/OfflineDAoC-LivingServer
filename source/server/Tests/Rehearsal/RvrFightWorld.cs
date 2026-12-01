@@ -91,6 +91,7 @@ namespace DOL.GS.Tests.Rehearsal
         private readonly List<GameLiving> _livings = new();
         private readonly ErrorCapture _errors;
         private readonly FreshServiceStores _stores;
+        private readonly PinnedStatics _statics;
         private long _nextBotId;
 
         public int Seed { get; }
@@ -167,6 +168,7 @@ namespace DOL.GS.Tests.Rehearsal
             // #605: the services tick their objects in store order, so each world starts with empty stores (what earlier
             // tests left there would otherwise change the order the bots think in, and a seed would not repeat)
             _stores = new FreshServiceStores();
+            _statics = new PinnedStatics();
             _previousNav = PathfindingProvider.Instance;
             PathfindingProvider.SetPathfindingMgr(Nav = new FlatNavmesh(seed));
             _random = Util.SeededScope(seed);
@@ -411,6 +413,7 @@ namespace DOL.GS.Tests.Rehearsal
                 ZoneService.Instance.Tick();
             }
             _stores.Dispose();
+            _statics.Dispose();
             for (int i = _undo.Count - 1; i >= 0; i--)
                 _undo[i]();
             foreach (ushort id in _addedRegions)
@@ -490,6 +493,62 @@ namespace DOL.GS.Tests.Rehearsal
                     field.SetValue(array, value);
                 foreach (var (type, item) in leftovers)
                     AddMethod.MakeGenericMethod(type).Invoke(null, new object[] { item });
+            }
+        }
+
+        /// <summary>
+        /// #605: the server's process-wide pulse clocks and serials (a static int or long whose name says it is a next or
+        /// last tick, an "until", a window or budget, or a serial: AutonomousBotGroupCoordinator._nextRvrFormationTick,
+        /// RvrPartyKey._nextSerial, AutonomousBotRegistry._populationForBrainTick and the like) and the force intents keyed by
+        /// bot id. Each world starts its clock at <see cref="Start"/>, so what the last world left there (a pulse due at its
+        /// own end, a serial further on, an intent for the same bot ids) made the next run of a seed start from another
+        /// state. Every world starts them from the values the first world of the process found; the intents are set aside
+        /// for the world's life.
+        /// </summary>
+        private sealed class PinnedStatics : IDisposable
+        {
+            private static readonly System.Text.RegularExpressions.Regex Pinned = new(
+                @"^_(next|last)|Until$|Tick$|^_windowStart$|^_budget|^_route|^_playerRegionsAt$|^_campCapturedTick$",
+                System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+            private static List<(FieldInfo Field, object Value)> _baseline;
+            private static readonly FieldInfo IntentsField = typeof(AutonomousRvrEventLayer).GetField("ForceIntents", HiddenStatic);
+            private readonly List<DictionaryEntry> _intents = new();
+
+            public PinnedStatics()
+            {
+                _baseline ??= Fields().Select(field => (field, field.GetValue(null))).ToList();
+                foreach (var (field, value) in _baseline)
+                    field.SetValue(null, value);
+                if (IntentsField?.GetValue(null) is IDictionary intents)
+                {
+                    foreach (DictionaryEntry entry in intents)
+                        _intents.Add(entry);
+                    intents.Clear();
+                }
+            }
+
+            private static IEnumerable<FieldInfo> Fields()
+            {
+                Type[] types;
+                try { types = typeof(GameServer).Assembly.GetTypes(); }
+                catch (ReflectionTypeLoadException e) { types = e.Types.Where(t => t != null).ToArray(); }
+                foreach (Type type in types)
+                {
+                    if (type.ContainsGenericParameters || type == typeof(SubZone) || type.Namespace is not ("DOL.GS" or "DOL.AI.Brain"))
+                        continue;
+                    foreach (FieldInfo field in type.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+                        if (!field.IsLiteral && !field.IsInitOnly && (field.FieldType == typeof(long) || field.FieldType == typeof(int)) &&
+                            field.GetCustomAttribute<ThreadStaticAttribute>() == null && Pinned.IsMatch(field.Name))
+                            yield return field;
+                }
+            }
+
+            /// <summary>The clocks and serials stay where the world left them (as before #605); the intents set aside come back.</summary>
+            public void Dispose()
+            {
+                if (IntentsField?.GetValue(null) is IDictionary intents)
+                    foreach (DictionaryEntry entry in _intents)
+                        intents[entry.Key] = entry.Value;
             }
         }
 
