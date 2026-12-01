@@ -427603,7 +427603,8 @@
    ],
    "needs": [
     "recruiting",
-    "in_group"
+    "in_group",
+    "at_camp"
    ],
    "intent": "",
    "mood": "",
@@ -427666,7 +427667,8 @@
    ],
    "needs": [
     "recruiting",
-    "in_group"
+    "in_group",
+    "last_seat"
    ],
    "intent": "",
    "mood": "",
@@ -427687,7 +427689,8 @@
    ],
    "needs": [
     "recruiting",
-    "in_group"
+    "in_group",
+    "last_seat"
    ],
    "intent": "",
    "mood": "",
@@ -427939,7 +427942,8 @@
    ],
    "needs": [
     "recruiting",
-    "in_group"
+    "in_group",
+    "asked_before"
    ],
    "intent": "",
    "mood": "",
@@ -427960,7 +427964,8 @@
    ],
    "needs": [
     "recruiting",
-    "in_group"
+    "in_group",
+    "asked_before"
    ],
    "intent": "",
    "mood": "",
@@ -428023,7 +428028,8 @@
    ],
    "needs": [
     "recruiting",
-    "in_group"
+    "in_group",
+    "replacing"
    ],
    "intent": "",
    "mood": "",
@@ -428086,7 +428092,8 @@
    ],
    "needs": [
     "recruiting",
-    "in_group"
+    "in_group",
+    "last_seat"
    ],
    "intent": "",
    "mood": "",
@@ -428128,7 +428135,8 @@
    ],
    "needs": [
     "recruiting",
-    "in_group"
+    "in_group",
+    "last_seat"
    ],
    "intent": "",
    "mood": "",
@@ -428149,7 +428157,9 @@
    ],
    "needs": [
     "recruiting",
-    "in_group"
+    "in_group",
+    "long_session",
+    "!day"
    ],
    "intent": "",
    "mood": "",
@@ -428239,7 +428249,9 @@
    ],
    "needs": [
     "recruiting",
-    "in_group"
+    "in_group",
+    "long_session",
+    "!day"
    ],
    "intent": "",
    "mood": "",
@@ -428359,8 +428371,8 @@
    "mood": "",
    "weight": 1.0,
    "invites": "lfg",
-   "text": "lf {need}, we are down in {camp}",
-   "id": "1e98389ceeb8"
+   "text": "lf {need}, we are down in {dungeon}",
+   "id": "52d2970e25f3"
   },
   {
    "kind": "lfg",

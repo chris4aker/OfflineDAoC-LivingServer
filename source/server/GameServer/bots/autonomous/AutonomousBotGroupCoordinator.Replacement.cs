@@ -72,11 +72,12 @@ public static partial class AutonomousBotGroupCoordinator
         }
         search.NextTry = now + AutonomousPartyReplacement.SearchEveryMs;
         search.Tries++;
-        if (!search.Asked)
-            search.Asked = AskForReplacement(session, leader, search.Role);
+        // #853: the recruit first; the /lfg ask only when nobody came on this try (the seat is still open).
         GameBot recruit = FindRecruit(session, members, leader, search.Role);
         if (recruit != null)
             TakeRecruit(session, leader, recruit, search);
+        if (session.Replacement == search && !search.Asked)
+            search.Asked = AskForReplacement(session, leader, search);
         return false;
     }
 
@@ -188,31 +189,67 @@ public static partial class AutonomousBotGroupCoordinator
 
     /// <summary>
     /// The leader's ask in its realm's /lfg ("lf 1 more, need a healer"), once per search, only while the realm's /lfg runs
-    /// under the chat budget's ceiling. True when it was said.
+    /// under the chat budget's ceiling and a player of the realm is online to read it (#853). True when it was queued; the
+    /// line is picked and said 1-3 s later only if the seat is still open then (<see cref="AskDue"/>), so an ask that is
+    /// dropped neither shows nor uses up a corpus line.
     /// </summary>
-    private static bool AskForReplacement(Session session, GameBot leader, BotPveGroupRole role)
+    private static bool AskForReplacement(Session session, GameBot leader, AutonomousPartyReplacement.Search search)
     {
         long now = GameLoop.GameLoopTime;
+        bool heard = AutonomousBotChatCoordinator.HasFactionAudience(leader.Realm);
         int realmBots = AutonomousBotChatCoordinator.RealmBots(leader.Realm);
         var band = AutonomousChatBudget.LiveBand(AutonomousChatBudget.Channel.Lfg, realmBots);
-        if (!AutonomousPartyReplacement.LfgFits(AutonomousChatBudget.Meter.PerMinute(AutonomousChatBudget.Channel.Lfg, (long)leader.Realm, now),
-                band.Ceiling))
+        if (!AutonomousPartyReplacement.AskWanted(heard,
+                AutonomousChatBudget.Meter.PerMinute(AutonomousChatBudget.Channel.Lfg, (long)leader.Realm, now), band.Ceiling))
             return false;
-        string camp = session.Camp?.MonsterName ?? session.Camp?.ZoneName ?? PlaceOf(leader);
-        var slots = new Dictionary<string, string>(StringComparer.Ordinal)
+        GameBot speaker = leader;
+        AutonomousLivingServer.Later(leader, 1_000 + Random.Shared.Next(2_000), () => AskDue(session, search, speaker),
+            () => SayAsk(session, search, speaker));
+        return true;
+    }
+
+    /// <summary>#853: the queued ask is still wanted when it comes due (the same open search, a free seat, a listener).</summary>
+    private static bool AskDue(Session session, AutonomousPartyReplacement.Search search, GameBot leader)
+    {
+        bool heard = AutonomousBotChatCoordinator.HasFactionAudience(leader.Realm);
+        using (AiProfile.Lock(Sync, AiSystem.LockCoordinator))
         {
-            ["need"] = AutonomousPartyReplacement.NeedWord(role),
-            ["camp"] = camp,
-        };
+            bool same = session.Replacement == search;
+            // The listener left in the meantime: the search may ask again on a later try.
+            if (same && !heard)
+                search.Asked = false;
+            return AutonomousPartyReplacement.AskStillDue(same, session.Ending, session.Group.MemberCount, session.Group.MaximumMemberCount, heard);
+        }
+    }
+
+    /// <summary>The ask itself: a corpus line whose every claim is true of the party (#853), else the plain fallback.</summary>
+    private static void SayAsk(Session session, AutonomousPartyReplacement.Search search, GameBot leader)
+    {
+        long now = GameLoop.GameLoopTime;
+        List<string> flags;
+        Dictionary<string, string> slots;
+        using (AiProfile.Lock(Sync, AiSystem.LockCoordinator))
+        {
+            SharedCamp camp = session.Camp ?? session.PlannedCamp;
+            slots = AutonomousPartyReplacement.AskPlaceSlots(camp?.MonsterName, camp?.IsDungeon == true, camp?.ZoneName);
+            slots["need"] = AutonomousPartyReplacement.NeedWord(search.Role);
+            flags = AutonomousPartyReplacement.AskFlags(search.OpenSeat, session.Group.MemberCount, session.Group.MaximumMemberCount,
+                now - session.FormedTick, session.Phase == "Grinding" && session.Camp != null, search.Role, session.LastAskRole,
+                session.LastAskRole == null ? -1 : now - session.LastAskAt);
+        }
+        List<string> without = AutonomousPartyReplacement.AskWithoutFlags(flags);
         string text =
             AutonomousBotVoices.TryLine(leader, "lfg", out AutonomousBotVoiceCorpus.Picked lead, topic: "lead_lf_more", slots: slots,
-                flags: ["lead_call", "in_group"]) ? lead.Text
+                flags: [.. flags, "lead_call"], withoutFlags: without) ? lead.Text
             : AutonomousBotVoices.TryLine(leader, "lfg", out AutonomousBotVoiceCorpus.Picked lfm, topic: "lfm", slots: slots,
-                flags: ["recruiting", "in_group"]) ? lfm.Text
-            : BotLedGroups.Fill("lf 1 more, need {need} for {camp}", slots);
-        GameBot speaker = leader;
-        AutonomousLivingServer.Later(leader, 1_000 + Random.Shared.Next(2_000), null, () => AutonomousBotChatCoordinator.SendLfgLine(speaker, text));
-        return true;
+                flags: flags, withoutFlags: without) ? lfm.Text
+            : BotLedGroups.Fill(AutonomousPartyReplacement.FallbackAsk(slots["camp"] != null), slots);
+        AutonomousBotChatCoordinator.SendLfgLine(leader, text);
+        using (AiProfile.Lock(Sync, AiSystem.LockCoordinator))
+        {
+            session.LastAskRole = search.Role;
+            session.LastAskAt = now;
+        }
     }
 
     private static void AnnounceToHosted(Session session, GameBot leader, BotLedGroups.Lead what)

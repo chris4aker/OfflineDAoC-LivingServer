@@ -209,6 +209,9 @@ public static partial class AutonomousBotGroupCoordinator
         public AutonomousPartyReplacement.Search Replacement { get; set; }
         // 1.2.1 (#423): when the party next looks for one more member for a free seat (0: not timed yet, it has not set off).
         public long NextOpenSeatAt { get; set; }
+        // #853: the need and time of the leader's last /lfg ask that was really said ("still lf ..." needs one before it).
+        public BotPveGroupRole? LastAskRole { get; set; }
+        public long LastAskAt { get; set; }
         public BotLedGroups.BreakState Break { get; set; }
         public long NextBreakCheck { get; set; }
         public BotLedGroups.Lead? FarewellLine { get; set; }
