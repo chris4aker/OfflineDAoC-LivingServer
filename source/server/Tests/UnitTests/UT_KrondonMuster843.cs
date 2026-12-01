@@ -192,6 +192,10 @@ namespace DOL.UnitTests
                     "the short start is logged before its FINAL_ENGAGE");
                 Assert.That(route, Does.Contain("bool shortWindow = !_regrouping && InShortWindow(mustered, needed);"),
                     "a regroup after a wipe keeps its own rule");
+                Assert.That(route, Does.Contain("bool shortStart = !_regrouping && _shortMuster.Observe(mustered, needed, now);"),
+                    "the short start itself is never taken by a regroup after a wipe (2A is for a first muster)");
+                Assert.That(route, Does.Contain("if (_regrouping) _shortMuster.Reset();"),
+                    "a regroup never carries a short clock into the next muster");
             });
             string raid = Source("AutonomousRealmRaid.cs");
             Assert.That(raid, Does.Contain("QueuedWalksToFront(Vector3.Distance(destination, front), route.Hold)"));
