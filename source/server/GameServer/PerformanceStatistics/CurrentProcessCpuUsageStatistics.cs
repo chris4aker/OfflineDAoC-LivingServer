@@ -36,6 +36,7 @@ namespace DOL.GS.PerformanceStatistics
         {
             // NOTE: This can be ambiguous if multiple processes share the same name.
             _process = Process.GetCurrentProcess();
+            HandleOwners.Opened(HandleOwnerKind.Process); // #731: held for the server's life
             _performanceCounter = new PerformanceCounterStatistic("Process", "% Processor Time", _process.ProcessName);
         }
 
