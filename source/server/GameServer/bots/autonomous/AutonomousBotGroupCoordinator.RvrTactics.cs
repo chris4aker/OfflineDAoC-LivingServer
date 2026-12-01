@@ -128,7 +128,7 @@ public static partial class AutonomousBotGroupCoordinator
 
     private static RvrRosterCandidate RosterCandidate(GameBot bot, int index) =>
         new(index, bot?.CharacterClass != null ? (eCharacterClass)bot.CharacterClass.ID : eCharacterClass.Unknown,
-            bot?.Level ?? 0, bot?.CureMezz != null, bot?.BotSpec?.EraRole);
+            bot?.Level ?? 0, bot?.CureMezz != null, bot?.BotSpec?.EraRole, bot?.BotSpec?.EraBuildId);
 
     /// <summary>
     /// Hook: the RvR branch of group formation (TryFormGroups), after the pet cap picked <paramref name="picked"/> from
