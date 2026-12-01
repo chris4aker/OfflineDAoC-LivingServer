@@ -303,19 +303,17 @@ namespace DOL.GS
                 min = Vector3.Min(min, nodes[i].Position);
                 max = Vector3.Max(max, nodes[i].Position);
             }
-            const float margin = KeepGateSeal.CrossingHalfWidth;
             foreach (GameDoorBase door in doors)
             {
+                float margin = KeepGateSeal.Reach(door.DoorId);
                 if (door.X < min.X - margin || door.X > max.X + margin || door.Y < min.Y - margin || door.Y > max.Y + margin ||
                     door.Z < min.Z - KeepGateSeal.CrossingHeight || door.Z > max.Z + KeepGateSeal.CrossingHeight)
                     continue;
-                Vector3 at = new(door.X, door.Y, door.Z);
-                ushort heading = door.Heading;
                 Vector3 previous = position;
                 for (int i = 0; i < nodeCount; i++)
                 {
                     Vector3 next = nodes[i].Position;
-                    if (!KeepGateSeal.SegmentCrossesDoor(previous, next, at, heading))
+                    if (!KeepGateSeal.StepBlockedBy(door, previous, next))
                     {
                         previous = next;
                         continue;

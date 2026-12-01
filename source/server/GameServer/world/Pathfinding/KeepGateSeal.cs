@@ -76,6 +76,43 @@ namespace DOL.GS
         /// </summary>
         public static readonly int[] CrossingRuleDoorIds = [14078701, 250000301];
 
+        /// <summary>
+        /// Gates of the crossing rule whose opening a walk enters from the side, never crossing the door's line: there the
+        /// rule blocks a walk that passes within this radius of the door's spot (2D, within <see cref="CrossingHeight"/>).
+        /// Caer Caledon's outer gate 01: the probe's walks reach the gatehouse along its line, 120-190 from the spot, z 62
+        /// below it, and go in beside it (#924, Q131 A). Caer Berkstead's gate takes the line test.
+        /// </summary>
+        public const int CaledonOuterGate = 250000301;
+        public const float CaledonGateRadius = 200f;
+
+        /// <summary>The radius of a gate that takes the side-entry test, or 0 for the line test.</summary>
+        public static float SideEntryRadius(int doorId) => doorId == CaledonOuterGate ? CaledonGateRadius : 0f;
+
+        /// <summary>Whether one step of a walk is blocked by this door of the crossing rule (line test, or the side-entry test
+        /// for the gates that take it). Allocates nothing.</summary>
+        public static bool StepBlockedBy(GameDoorBase door, Vector3 a, Vector3 b) =>
+            StepBlockedBy(door.DoorId, new Vector3(door.X, door.Y, door.Z), door.Heading, a, b);
+
+        public static bool StepBlockedBy(int doorId, Vector3 door, ushort heading, Vector3 a, Vector3 b)
+        {
+            float radius = SideEntryRadius(doorId);
+            return radius > 0 ? SegmentNearDoor(a, b, door, radius, CrossingHeight) : SegmentCrossesDoor(a, b, door, heading);
+        }
+
+        /// <summary>Whether a step passes within <paramref name="radius"/> of the door's spot (2D) at a height within
+        /// <paramref name="height"/> of it. Allocates nothing.</summary>
+        public static bool SegmentNearDoor(Vector3 a, Vector3 b, Vector3 door, float radius, float height)
+        {
+            Vector2 p = new(door.X, door.Y), a2 = new(a.X, a.Y), ab = new Vector2(b.X, b.Y) - a2;
+            float t = ab.LengthSquared() < 1 ? 0 : Math.Clamp(Vector2.Dot(p - a2, ab) / ab.LengthSquared(), 0, 1);
+            Vector2 closest = a2 + ab * t;
+            float z = a.Z + (b.Z - a.Z) * t;
+            return Vector2.DistanceSquared(closest, p) <= radius * radius && Math.Abs(z - door.Z) <= height;
+        }
+
+        /// <summary>The farthest from a door's spot the crossing rule can block a step (the path bounding-box margin).</summary>
+        public static float Reach(int doorId) => Math.Max(CrossingHalfWidth, SideEntryRadius(doorId));
+
         /// <summary>Whether the crossing rule holds at this door: the navmesh has no polygons for it, or Q131 lists it.</summary>
         public static bool NeedsCrossingRule(GameDoorBase door, bool unregistered) =>
             door != null && !door.CanBeOpenedViaInteraction && (unregistered || Array.IndexOf(CrossingRuleDoorIds, door.DoorId) >= 0) &&

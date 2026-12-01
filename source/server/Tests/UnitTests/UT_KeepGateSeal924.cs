@@ -214,6 +214,7 @@ public class UT_KeepGateSeal924
                 var anchors = OutsideAnchors(nav, zone, keep.Center, ring, doors.Where(d => d.Outer).Select(d => d.Z).DefaultIfEmpty((int)keep.Center.Z).First(), nodes);
                 SetDoors(nav, doors, _ => false);
                 plan.Anchors = anchors.Count;
+                plan.AnchorStarts = anchors;
                 outerStarts.AddRange(anchors);
                 var innerStarts = doors.Where(d => !d.Outer && !d.Postern).Select(d => StartBeyond(nav, zone, d, keep.Center)).Where(s => s != null).ToList();
                 if (targets.Count == 0 || outerStarts.Count == 0)
@@ -267,6 +268,7 @@ public class UT_KeepGateSeal924
                     foreach (string leak in m.OuterShut) TestContext.WriteLine($"  LEAK {stage} outer-shut {plan.Name}: {leak}");
                     foreach (string leak in m.Inner) TestContext.WriteLine($"  LEAK {stage} inner-gate {plan.Name}: {leak}");
                 }
+                TestContext.WriteLine($"  ROUND {plan.Name}: {after.Round} walks round the outside, {after.RoundBlocked} blocked by the crossing rule");
                 TestContext.WriteLine($"  SIEGE {plan.Name}: before {plan.Before.SiegeLordComplete}/{plan.Before.SiegeLord}, after {after.SiegeLordComplete}/{after.SiegeLord} " +
                                       "outside walks to the lord complete with the gates open and the posterns shut");
                 if (plan.Frontier)
@@ -282,6 +284,8 @@ public class UT_KeepGateSeal924
                     failures.Add($"{plan.Name}: with the gates open and the posterns shut, {after.SiegeLord - after.SiegeLordComplete} of {after.SiegeLord} outside walks to the lord fail");
                 if (after.AllShut.Count + after.OuterShut.Count > 0)
                     failures.Add($"{plan.Name}: {after.AllShut.Count} / {after.OuterShut.Count} walks from outside past a shut gate after the seal: {after.AllShut.Concat(after.OuterShut).First()}");
+                if (after.RoundBlocked > 0)
+                    failures.Add($"{plan.Name}: the crossing rule blocks {after.RoundBlocked} of {after.Round} walks round the keep outside the walls");
                 if (after.Inner.Count > plan.Before.Inner.Count)
                     failures.Add($"{plan.Name}: inner-gate walks grew from {plan.Before.Inner.Count} to {after.Inner.Count}");
             }
@@ -303,7 +307,7 @@ public class UT_KeepGateSeal924
     private sealed class Measured
     {
         public List<string> AllShut = new(), OuterShut = new(), Inner = new();
-        public int Open, OpenOuter, SiegeLord, SiegeLordComplete;
+        public int Open, OpenOuter, SiegeLord, SiegeLordComplete, Round, RoundBlocked;
     }
 
     private sealed class KeepPlan(int id, string name, int region, Vector3 center, List<ProbeDoor> doors, bool frontier)
@@ -316,6 +320,7 @@ public class UT_KeepGateSeal924
         public Zone Zone;
         public float Ring;
         public List<(Start From, Target To)> Outside = new(), Inner = new();
+        public List<Start> AnchorStarts = new();
         public Measured Before = new(), After = new();
     }
 
@@ -340,6 +345,17 @@ public class UT_KeepGateSeal924
         into.Inner = Leaks(nav, plan.Zone, openInner, doors, plan.Center, plan.Ring, nodes, crossingRule);
         SetDoors(nav, doors, d => d.Outer || d.Postern);
         into.OuterShut = Leaks(nav, plan.Zone, openOutside, doors, plan.Center, plan.Ring, nodes, crossingRule);
+        // Walking round the keep outside the walls, every gate shut: the walks between neighbouring anchors that stay outside
+        // the ring must not be blocked by the crossing rule (a gate's side-entry disc must not catch walks past the gate).
+        SetDoors(nav, doors, _ => true);
+        for (int i = 0; i < plan.AnchorStarts.Count; i++)
+        {
+            Start a = plan.AnchorStarts[i], b = plan.AnchorStarts[(i + 1) % plan.AnchorStarts.Count];
+            if (a == b || !CompletePath(nav, plan.Zone, a.Floor, b.Floor, nav.BlockingDoorAvoidanceFilters, nodes, out var round)) continue;
+            if (round.Any(w => Vector2.Distance(new(w.At.X, w.At.Y), new(plan.Center.X, plan.Center.Y)) < plan.Ring - 50)) continue;
+            into.Round++;
+            if (crossingRule && CrossingRuleBlocks(round, doors)) into.RoundBlocked++;
+        }
         // The siege state: every gate open or broken, the posterns shut as the server keeps them, the crossing rule on.
         // Every outside walk to the lord that completes with all doors open must still complete (#955 review, 3c).
         SetDoors(nav, doors, d => d.Postern);
@@ -354,9 +370,8 @@ public class UT_KeepGateSeal924
     /// polygons or that Q131 lists (KeepGateSeal.CrossingRuleDoorIds).</summary>
     private static bool CrossingRuleBlocks(List<(Vector3 At, EDtPolyFlags Flags)> walk, List<ProbeDoor> doors)
     {
-        var points = walk.Select(w => w.At).ToList();
         return doors.Any(d => (!d.Registered || KeepGateSeal.CrossingRuleDoorIds.Contains(d.Id)) && d.State == eDoorState.Closed &&
-                              KeepGateSeal.WalkCrossesDoor(points, d.At, d.Heading));
+                              Enumerable.Range(0, walk.Count - 1).Any(i => KeepGateSeal.StepBlockedBy(d.Id, d.At, d.Heading, walk[i].At, walk[i + 1].At)));
     }
 
     /// <summary>Doors' states as the scenario asks; open doors are flagged first, so a polygon two doors share ends shut

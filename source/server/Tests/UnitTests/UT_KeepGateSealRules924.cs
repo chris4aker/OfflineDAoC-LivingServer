@@ -76,6 +76,23 @@ namespace DOL.UnitTests
             Assert.That(KeepGateSeal.SegmentCrossesDoor(new(1000, 800, 520), new(1000, 1200, 520), Door, 0, height: 10), Is.False);
         }
 
+        [Test]
+        public void CaledonsGateTakesTheSideEntryTest()
+        {
+            Assert.That(KeepGateSeal.SideEntryRadius(KeepGateSeal.CaledonOuterGate), Is.EqualTo(200));
+            Assert.That(KeepGateSeal.SideEntryRadius(14078701), Is.Zero, "Berkstead takes the line test");
+            // Along the door's line, 120 from the spot: never crosses the line, but enters beside the gate.
+            Vector3 a = new(800, 1010, 500), b = new(1120, 1010, 500);
+            Assert.That(KeepGateSeal.StepBlockedBy(14078701, Door, 0, a, b), Is.False, "the line test misses a side entry");
+            Assert.That(KeepGateSeal.StepBlockedBy(KeepGateSeal.CaledonOuterGate, Door, 0, a, b), Is.True);
+            Assert.That(KeepGateSeal.StepBlockedBy(KeepGateSeal.CaledonOuterGate, Door, 0, new(800, 1250, 500), new(1200, 1250, 500)), Is.False,
+                "250 away");
+            Assert.That(KeepGateSeal.StepBlockedBy(KeepGateSeal.CaledonOuterGate, Door, 0, new(800, 1010, 900), new(1120, 1010, 900)), Is.False,
+                "on the wall top");
+            Assert.That(KeepGateSeal.Reach(KeepGateSeal.CaledonOuterGate), Is.EqualTo(200));
+            Assert.That(KeepGateSeal.Reach(14078701), Is.EqualTo(KeepGateSeal.CrossingHalfWidth));
+        }
+
         /// <summary>A fake mesh: Door polygons on a grid of 32-wide cells, each cell its own polygon id.</summary>
         private static Func<Vector3, IReadOnlyList<ulong>> Cells(Func<int, int, bool> door)
         {
