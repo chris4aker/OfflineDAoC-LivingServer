@@ -435,6 +435,6 @@ public readonly record struct RvrTacticsSwitches
         RoamingParties = Properties.RVR_ROAMING_PARTIES,
         RoamChecks = Properties.RVR_ROAM_CHECKS,
         StealthOpeners = Properties.RVR_BOT_STEALTH_OPENERS,
-        BattlegroundProfile = Properties.RVR_BOT_BATTLEGROUND_TACTICS,
+        BattlegroundProfile = false,
     };
 }
