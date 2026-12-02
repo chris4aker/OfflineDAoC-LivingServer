@@ -336,6 +336,9 @@ public static class RvrFightBoards
         living != null && living.IsAlive && living.ObjectState == GameObject.eObjectState.Active &&
         living.Realm != realm && living.Realm != eRealm.None && !living.IsStealthed && BotPvpCrowdControl.PlayerLike(living);
 
+    /// <summary>#667 step 2b: one enemy as a board record (the player's group's formation read lists its foes so).</summary>
+    public static RvrCombatant EnemySnapshot(GameLiving living) => living == null ? null : Snapshot(living, null, null);
+
     /// <summary>Copies one living into a board record. <paramref name="side"/> and <paramref name="sideTargets"/> are the
     /// board's group (members and pets) and what they have targeted; both null for a member.</summary>
     internal static RvrCombatant Snapshot(GameLiving living, HashSet<GameLiving> side, HashSet<GameLiving> sideTargets)
