@@ -3847,7 +3847,7 @@ namespace DOL.GS
                 if (found == null)
                     _campAboveCeilingCount = (wide ?? immediate).Count(npc => npc.IsAlive && npc.CurrentRegionID == _camp.RegionId &&
                         AutonomousPveTargetPolicy.IsAssignedTarget(_camp.MonsterName, npc.Name, npc.EffectiveLevel) &&
-                        !AutonomousGroupCampBand.MayPull(partyPullCeiling, npc.EffectiveLevel));
+                        AutonomousGroupCampBand.MayPull(partyPullCeiling, npc.EffectiveLevel));
                 _campAboveCeilingSince = AutonomousGroupCampBand.NoteAboveCeiling(_campAboveCeilingSince, found != null,
                     _campAboveCeilingCount, nowTick);
             }
