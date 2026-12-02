@@ -129,6 +129,10 @@ public sealed partial class AutonomousWorldBotController
             if (now < _keepTravelRetry) return true;
             if (_keepPlanning == null)
             {
+                // #766: a plan from a spot off the mesh (a keep wall, above or below the floor) can't start: step to the
+                // floor first, then plan from there on a later turn.
+                if (TryKeepPlanFloorStep(bot, destination, current, now))
+                    return true;
                 // Cancel only the obsolete travel order. Otherwise a redirected
                 // roamer moves the search origin every slice and never finishes.
                 bot.StopMovingOnPath(); bot.StopMoving();
@@ -234,6 +238,63 @@ public sealed partial class AutonomousWorldBotController
     }
 
     /// <summary>
+    /// #766: a keep traveller standing off the navigation mesh (no polygon in the pick box) is put on the nearest floor that
+    /// leads on before it plans: <see cref="AutonomousNavigationSurface.TryNearestWalkableFloor"/>, else the floor in
+    /// <see cref="KeepRouteFloorStep"/>'s wider box (a wall or tower top far above it). The floor step's rules hold: an idle
+    /// bot, one step per 45 s and two per destination (MayTryFloorStep), not into a keep gated to it, not in a player's
+    /// sight (#532). Logs RVR_KEEP_ROUTE_FLOOR_STEP.
+    /// </summary>
+    private bool TryKeepPlanFloorStep(GameBot bot, CampDestination destination, Vector3 current, long now)
+    {
+        var nav = PathfindingProvider.Instance;
+        Zone zone = bot.CurrentZone;
+        if (nav == null || zone == null || !nav.IsAvailable || !nav.HasNavmesh(zone) ||
+            AutonomousGoalSnap.IsOnMesh(nav, zone, current))
+            return false;
+        Vector3 goal = new(destination.X, destination.Y, destination.Z);
+        if (!MayTryFloorStep(bot, current, goal))
+            return false;
+        Vector3? walkable = AutonomousNavigationSurface.TryNearestWalkableFloor(nav, zone, current, KeepRouteFloorStep.Lateral,
+            out Vector3 near) ? near : null;
+        Vector3? wide = walkable.HasValue ? null : nav.GetClosestPoint(zone, current, KeepRouteFloorStep.WideHorizontal,
+            KeepRouteFloorStep.WideHorizontal, KeepRouteFloorStep.WideVertical, nav.DefaultFilters);
+        Vector3? floor = KeepRouteFloorStep.Choose(walkable, wide, p =>
+            !AutonomousZonePockets.Contains(zone.ID, p.X, p.Y, p.Z) && AutonomousRendezvousNavigation.HasLocalExit(nav, zone, p));
+        if (floor is not Vector3 step || FloorEntersGatedKeep(bot, current, step))
+        {
+            _floorStepMissActive = true;
+            _floorStepMiss = current;
+            return false;
+        }
+        if (AutonomousRvrUnseenMove.Holds(bot, step, "keep_route_floor_step"))
+        {
+            _nextFloorStepTick = now + AutonomousRvrUnseenMove.HoldMilliseconds;
+            return false;
+        }
+        bot.StopMovingOnPath();
+        bot.StopMoving();
+        if (!bot.MoveInRegion(bot.CurrentRegionID, (int)Math.Round(step.X), (int)Math.Round(step.Y), (int)Math.Round(step.Z),
+                bot.Heading, true))
+        {
+            _floorStepMissActive = true;
+            _floorStepMiss = current;
+            return false;
+        }
+        _floorStepsForDestination = AutonomousStartSnap.SnapsFor(goal, _floorStepDestination, _floorStepsForDestination) + 1;
+        _floorStepDestination = goal;
+        _nextFloorStepTick = now + AutonomousStartSnap.CooldownMilliseconds;
+        Log.Warn($"RVR_KEEP_ROUTE_FLOOR_STEP bot=\"{bot.Name}\" id={bot.DatabaseID} realm={GlobalConstants.RealmToName(bot.Realm)} " +
+                 $"target=\"{destination.Id}\" region={bot.CurrentRegionID} from={(int)current.X},{(int)current.Y},{(int)current.Z} " +
+                 $"to={(int)step.X},{(int)step.Y},{(int)step.Z} how={(walkable.HasValue ? "near" : "wide")}");
+        _keepTravelPoints = null; _keepPlanning = null; _keepHop = null;
+        _keepTravelRetry = 0;
+        ResetRouteOrderState();
+        bot.MarkAutonomousStateDirty();
+        AutonomousStuckWatchdog.MarkProgress(bot, eAutonomousProgressKind.Recovery);
+        return true;
+    }
+
+    /// <summary>
     /// A keep route that keeps failing from a spot by the realm's arrival point starts again from that point, the porter's
     /// drop and the muster centre (AutonomousRvrMusterPost.TryRestartPoint), instead of waiting there for the 15-minute
     /// watchdog to send the bot to its capital. Logs RVR_KEEP_ROUTE_RESTART.
@@ -335,4 +396,24 @@ public sealed partial class AutonomousWorldBotController
         }
         return false;
     }
+}
+
+/// <summary>
+/// #766: the floor a keep traveller off the mesh steps to before it plans. rc.3 (1226c04e6f56): 525 of region 200's 608
+/// RVR_KEEP_ROUTE_FAILED rows planned from a spot with no polygon in the server's pick box (a keep wall or tower top, or
+/// above or below the floor: Dun Bolg's defender at z 4,726 over a floor at 3,656 retried 85 times in three hours), and 401
+/// of all 1,415 had queries=1-2 (the start could not be picked). Pure.
+/// </summary>
+public static class KeepRouteFloorStep
+{
+    /// <summary>The ordinary floor step's reach (TryFloorStep).</summary>
+    public const float Lateral = 300f;
+    /// <summary>The wider box: AutonomousGoalSnap's widest, never larger (512/512/2048 crashed the Detour host in a probe).</summary>
+    public const float WideHorizontal = 256f;
+    public const float WideVertical = 1_024f;
+
+    /// <summary>The floor that leads on near the bot, else the wider box's floor when it leads on; null: no step.</summary>
+    public static Vector3? Choose(Vector3? walkable, Vector3? wide, Func<Vector3, bool> leadsOn) =>
+        walkable ?? (wide is Vector3 floor && float.IsFinite(floor.X) && float.IsFinite(floor.Y) && float.IsFinite(floor.Z) &&
+                     leadsOn(floor) ? floor : null);
 }

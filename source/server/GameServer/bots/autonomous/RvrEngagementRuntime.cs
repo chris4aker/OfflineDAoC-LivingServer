@@ -311,7 +311,7 @@ public static class RvrEngagementRuntime
             runtime.RegroupReason = reason;
         }
         int relayed = Relay(bot, bot.Group, runtime, board, plan, RvrStance.Regroup, now, out string relay);
-        Vector3 rally = plan.RallyPoint ?? board.FriendlyCentroid;
+        Vector3 rally = plan.RallyPoint ?? board.FriendlyMainBody;   // #766: what the regroup turn walks to
         RvrEngagementFacts facts = board.State.Engagement ?? RvrEngagementFacts.Empty;
         double fromFight = Vector2.Distance(new Vector2(rally.X, rally.Y), new Vector2(facts.LastFightPoint.X, facts.LastFightPoint.Y));
         if (Log.IsInfoEnabled)
