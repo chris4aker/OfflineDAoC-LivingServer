@@ -775,8 +775,10 @@ public static partial class AutonomousRvrEventLayer
     // Battle start: the dynamic sieges use 85% of their attacker cap at the posts (half on a strike or at the
     // deadline); the legacy tests keep the 108/170 and 32/48 rules.
     private static bool Ready(ActiveEvent active, bool deadline, long nowTick) =>
-        // #530 step 5c: a strike starts once most of what marched stands at the keep, at least one eight.
-        active.Strike ? Attendance(active, active.AttackerRealm, nowTick) >= ArrivalQuorum(active.MarchedAttackers)
+        // #530 step 5c: a strike starts once most of what marched stands at the keep, at least one eight. A strike still
+        // mustering has marched nothing (MarchedAttackers 0, so a quorum of 8): it does not start at the keep before its march
+        // order, however many of its warbands already stand there (review of #989).
+        active.Strike ? active.Marching && Attendance(active, active.AttackerRealm, nowTick) >= ArrivalQuorum(active.MarchedAttackers)
         : SiegeScheduling
         ? Attendance(active, active.AttackerRealm, nowTick) >= RealmEventPolicy.DynamicStartThreshold(active.RelicKeep, deadline)
         : RealmEventPolicy.SiegeReady(active.RelicKeep, deadline, Attendance(active, active.AttackerRealm, nowTick),
@@ -895,7 +897,7 @@ public static partial class AutonomousRvrEventLayer
 
     /// <summary>#530 step 5c: the strike roll, the share it must beat (<see cref="RealmEventPolicy.StrikeShare"/>, 0 until the
     /// owner answers question 138) and the count of the keep realm's gamebots near a keep. Fields so a test can fix them.</summary>
-    private static Func<double> StrikeRoll = () => Random.Shared.NextDouble();
+    private static Func<double> StrikeRoll = () => BotRandom.NextDouble();
     private static double StrikeShareNow = RealmEventPolicy.StrikeShare;
     private static Func<LiveObjective, int> DefendersNearKeep = CountDefendersNearKeep;
 
