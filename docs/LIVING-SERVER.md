@@ -361,8 +361,9 @@ in once more together when 70% of its roster is back (40% after 20 minutes). On 
 Special Forces** answer: 24 geared level 50s at first; a win they took part in sends one party (8) fewer next time at
 that encounter, down to 8 (they always answer a wipe), a win without them changes nothing, and every defeat or
 time-out sends a party more, up to 24. Each raid's own
-size follows the same record: it starts at the period's raid size there and shrinks after wins and grows after losses,
-70-150% of it, aiming at two wins in three ([RAID-SIZES.md](RAID-SIZES.md)). They arrive at the raid's muster hub, walk in
+size follows the same record (#858): it starts at 125% of the period's raid size there, a win trims 5 points, a loss adds
+10 and a win that needed the Special Forces adds 5, never under 100% or over 200% of it or 300 bots, which settles at
+about two wins in three ([RAID-SIZES.md](RAID-SIZES.md)). They arrive at the raid's muster hub, walk in
 like a late party, take no loot and leave when the raid ends. Two failed attempts and the raid is **Defeated** and goes
 home. Dungeon raids have done this since the Social Expansion; dragon raids do it since 2026-10-30 (Beta 1.1.1): an attempt at the
 dragon ends when it is out of combat after the approach or has taken no damage for five minutes while a trickle keeps

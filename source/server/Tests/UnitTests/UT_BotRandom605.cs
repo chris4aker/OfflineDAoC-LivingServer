@@ -23,6 +23,13 @@ namespace DOL.UnitTests
             "autonomous/RvrEngagementRuntime.cs",
             "autonomous/AutonomousWorldBotController.RvrPerception.cs",
             "autonomous/AutonomousWorldBotController.RvrTactics.cs",
+            // the rest of step 1: the melee style pick, the buff target pick and the circle and caster steps
+            "BotMeleeStylePolicy.cs",
+            "BotBuffReservations.cs",
+            "BotBrain.CombatMovement.cs",
+            // #966: the goal draw a level-35 stormer makes when it loads with the RvR goal (#857), and the battleground roam
+            "autonomous/AutonomousBotGoalPolicy.cs",
+            "autonomous/AutonomousWorldBotController.Battleground.cs",
         ];
 
         private static double[] Draw(int count) =>
