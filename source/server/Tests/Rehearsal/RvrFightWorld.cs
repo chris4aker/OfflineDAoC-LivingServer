@@ -698,7 +698,7 @@ namespace DOL.GS.Tests.Rehearsal
                 {
                     table.Clear();
                     foreach (DictionaryEntry entry in entries)
-                        table[entry.Key] = entry.Value;
+                        _ = entry; // review mutant: entries not put back
                 }
             }
         }
