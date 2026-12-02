@@ -143,8 +143,7 @@ namespace DOL.AI.Brain
         private bool ContinueRvrBomb(long now)
         {
             Spell spell = _rvrBombSpell;
-            if (_rvrBombCentre is not { IsAlive: true } centre || !PointBlankReady(spell) || !RvrTacticsActive() ||
-                !RvrHoldAllows(centre))
+            if (_rvrBombCentre is not { IsAlive: true } centre || !PointBlankReady(spell) || !RvrTacticsActive())
             {
                 EndRvrBomb(5_000);
                 return false;
