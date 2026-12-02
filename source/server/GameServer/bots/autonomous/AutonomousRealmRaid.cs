@@ -2454,7 +2454,7 @@ namespace DOL.GS
                 return main;
             raid.Transit = created;
             // #852 follow-up (#644): a gate's attempts carry the period of the dungeon its boss stands in (Aidon: 48). Logging only.
-            created.Attempts = AttemptTracker(raid, "dungeon", RaidAttemptRows.GatePeriod(created.Region));
+            created.Attempts = AttemptTracker(raid, "dungeon", 0);
             Log.Warn($"REALM_EXPEDITION_ROUTE_GATE event={raid.Definition.Id} region={created.Region} into={main.Region} living={living} " +
                      $"past={past} {detail} reason=\"a living boss covers the walk to the way in and there is no way round; the raid " +
                      $"musters for it and fights it there before it goes on\"");
