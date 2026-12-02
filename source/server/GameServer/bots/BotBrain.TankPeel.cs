@@ -263,6 +263,8 @@ namespace DOL.AI.Brain
             int leash = CompanionRvrEngage.Leash(CompanionEngagementMode.PlayerDefensive(leader));
             var on = new List<RvrCombatant>(enemies.Length);
             var candidates = new List<CompanionPeelCandidate>(enemies.Length);
+            // #664 step 3b: while choosing, this tank may weigh another class's pet on a groupmate (CompanionRvrPets.Peels).
+            using CompanionRvrPets.PeelScope choosing = CompanionRvrPets.ChoosingPeel(BotBody);
             foreach (RvrCombatant enemy in enemies)
             {
                 if (enemy.Target is not GameLiving victim || !members.Contains(victim) || !CanAggroTarget(enemy.Living))

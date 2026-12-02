@@ -29,18 +29,20 @@ namespace DOL.UnitTests
         }
 
         [Test]
-        public void TheDefaultsStartAtAHundredAndTwentyFiveAimAtTwoInThreeAndMoveSeventyToTwoHundred()
+        public void TheDefaultsStartAtAHundredAndTwentyFiveAimAtTwoInThreeAndMoveAHundredToTwoHundred()
         {
             Assert.Multiple(() =>
             {
                 Assert.That(RealmRaidRecruitmentPolicy.TargetWinPercentSetting, Is.EqualTo(67));
-                Assert.That(RealmRaidRecruitmentPolicy.SmallestSizePercentSetting, Is.EqualTo(70));
+                Assert.That(RealmRaidRecruitmentPolicy.SmallestSizePercentSetting, Is.EqualTo(100), "never under the period size (#858, 2A)");
                 Assert.That(RealmRaidRecruitmentPolicy.LargestSizePercentSetting, Is.EqualTo(200));
-                Assert.That(RealmRaidRecruitmentPolicy.WinTrimPercentSetting, Is.EqualTo(10));
+                Assert.That(RealmRaidRecruitmentPolicy.WinTrimPercentSetting, Is.EqualTo(5));
+                Assert.That(RealmRaidRecruitmentPolicy.LossAddPercentSetting, Is.EqualTo(10));
+                Assert.That(RealmRaidRecruitmentPolicy.SpecialForcesWinAddPercentSetting, Is.EqualTo(5));
                 Assert.That(RealmRaidRecruitmentPolicy.StartSizePercentSetting, Is.EqualTo(125));
                 Assert.That(RealmRaidRecruitmentPolicy.RulesFromSettings(), Is.EqualTo(Rules));
                 Assert.That(Rules.StartPercent, Is.EqualTo(125));
-                Assert.That(Rules.LossAddPercent, Is.EqualTo(10 * 67 / 33.0).Within(1e-9), "a loss adds about twice what a win trims");
+                Assert.That(Rules.LossAddPercent, Is.EqualTo(2 * Rules.WinTrimPercent), "a loss adds twice what a win trims: 2 in 3");
             });
         }
 
@@ -100,19 +102,19 @@ namespace DOL.UnitTests
         }
 
         [Test]
-        public void ARunOfWinsTrimsStepByStepDownToTheSmallestSize()
+        public void ARunOfWinsTrimsStepByStepDownToThePeriodSize()
         {
             var sizes = Enumerable.Range(0, 12)
                 .Select(n => RealmRaidRecruitmentPolicy.SizePercent(Enumerable.Repeat(Win, n), Rules)).ToArray();
             Assert.Multiple(() =>
             {
-                Assert.That(sizes.Take(7), Is.EqualTo(new double[] { 125, 115, 105, 95, 85, 75, 70 }));
-                Assert.That(sizes.Skip(6), Is.All.EqualTo(70), "never under the smallest size");
-                Assert.That(RealmRaidRecruitmentPolicy.Size(100, [Win], Rules).Required, Is.EqualTo(115));
-                Assert.That(RealmRaidRecruitmentPolicy.Size(70, R(Enumerable.Repeat(Win, 6)), Rules).Required, Is.EqualTo(49), "a dragon raid at 70%");
-                Assert.That(RealmRaidRecruitmentPolicy.Size(48, R(Enumerable.Repeat(Win, 6)), Rules).Required, Is.EqualTo(34));
-                Assert.That(RealmRaidRecruitmentPolicy.Size(40, R(Enumerable.Repeat(Win, 6)), Rules).Required, Is.EqualTo(28),
-                    "70% of the smallest raid, above the three-party minimum");
+                Assert.That(sizes.Take(6), Is.EqualTo(new double[] { 125, 120, 115, 110, 105, 100 }));
+                Assert.That(sizes.Skip(5), Is.All.EqualTo(100), "never under the period size (#858, 2A)");
+                Assert.That(RealmRaidRecruitmentPolicy.Size(100, [Win], Rules).Required, Is.EqualTo(120));
+                Assert.That(RealmRaidRecruitmentPolicy.Size(70, R(Enumerable.Repeat(Win, 6)), Rules).Required, Is.EqualTo(70), "a dragon raid at 100%");
+                Assert.That(RealmRaidRecruitmentPolicy.Size(48, R(Enumerable.Repeat(Win, 6)), Rules).Required, Is.EqualTo(48));
+                Assert.That(RealmRaidRecruitmentPolicy.Size(40, R(Enumerable.Repeat(Win, 6)), Rules).Required, Is.EqualTo(40),
+                    "the smallest raid at its period size");
             });
         }
 
@@ -129,15 +131,16 @@ namespace DOL.UnitTests
                 // Bots that play worse than 2003 players: a raid that keeps losing grows above its period size.
                 Assert.That(RealmRaidRecruitmentPolicy.SizePercent([Loss], Rules), Is.EqualTo(125 + Rules.LossAddPercent).Within(1e-9));
                 Assert.That(RealmRaidRecruitmentPolicy.SizePercent([Loss, Loss, Loss], Rules), Is.EqualTo(125 + 3 * Rules.LossAddPercent).Within(1e-9));
-                Assert.That(RealmRaidRecruitmentPolicy.SizePercent([Loss, Loss, Loss, Loss], Rules), Is.EqualTo(200), "never above 200%");
+                Assert.That(RealmRaidRecruitmentPolicy.SizePercent(Enumerable.Repeat(Loss, 7), Rules), Is.EqualTo(195));
+                Assert.That(RealmRaidRecruitmentPolicy.SizePercent(Enumerable.Repeat(Loss, 8), Rules), Is.EqualTo(200), "never above 200%");
                 Assert.That(RealmRaidRecruitmentPolicy.Size(100, R(Enumerable.Repeat(Loss, 8)), Rules).Required, Is.EqualTo(200));
                 Assert.That(RealmRaidRecruitmentPolicy.Size(70, R(Enumerable.Repeat(Loss, 8)), Rules).Required, Is.EqualTo(140), "a dragon raid at 200%");
                 Assert.That(RealmRaidRecruitmentPolicy.Size(64, R(Enumerable.Repeat(Loss, 8)), Rules).Required, Is.EqualTo(128), "Darkness Falls at 200%");
                 Assert.That(RealmRaidRecruitmentPolicy.Size(120, R(Enumerable.Repeat(Loss, 8)), Rules).Required, Is.EqualTo(240));
                 Assert.That(RealmRaidRecruitmentPolicy.Size(200, R(Enumerable.Repeat(Loss, 8)), Rules).Required, Is.EqualTo(300), "never past 300");
                 // Two wins and a loss, the target's own mix, leave the size about where it was.
-                Assert.That(RealmRaidRecruitmentPolicy.SizePercent([Win, Win, Loss], Rules), Is.EqualTo(105 + Rules.LossAddPercent).Within(1e-9));
-                Assert.That(RealmRaidRecruitmentPolicy.SizePercent([Win, Win, Loss], Rules), Is.InRange(124.9, 125.4));
+                Assert.That(RealmRaidRecruitmentPolicy.SizePercent([Win, Win, Loss], Rules), Is.EqualTo(115 + Rules.LossAddPercent).Within(1e-9));
+                Assert.That(RealmRaidRecruitmentPolicy.SizePercent([Win, Win, Loss], Rules), Is.EqualTo(125), "back exactly where it was");
             });
         }
 
@@ -152,7 +155,7 @@ namespace DOL.UnitTests
         {
             Assert.Multiple(() =>
             {
-                Assert.That(RealmRaidRecruitmentPolicy.SizePercent([Win, notAResult, notAResult, Win], Rules), Is.EqualTo(105));
+                Assert.That(RealmRaidRecruitmentPolicy.SizePercent([Win, notAResult, notAResult, Win], Rules), Is.EqualTo(115));
                 Assert.That(RealmRaidRecruitmentPolicy.SizePercent([notAResult, notAResult], Rules), Is.EqualTo(125));
                 // The record keeps only results, so restarts and failed rallies never push a real result out of it.
                 RealmRaidRecord.SetForTests("epic-albion", Win, notAResult, Loss, notAResult);
@@ -175,12 +178,11 @@ namespace DOL.UnitTests
                     Assert.That((top.Required, top.RecruitCap), Is.EqualTo((most, cap)), $"period size {period} at its largest");
                 }
                 var smallest = RealmRaidRecruitmentPolicy.Size(100, R(Enumerable.Repeat(Win, 10)), Rules);
-                Assert.That((smallest.Required, smallest.RecruitCap), Is.EqualTo((70, 96)));
+                Assert.That((smallest.Required, smallest.RecruitCap), Is.EqualTo((100, 128)));
                 var dragon = RealmRaidRecruitmentPolicy.Size(70, R(Enumerable.Repeat(Win, 10)), Rules);
-                Assert.That((dragon.Required, dragon.RecruitCap), Is.EqualTo((49, 64)));
-                // A big raid scales its 300 cap, and never goes past 300.
-                Assert.That(RealmRaidRecruitmentPolicy.Size(200, R(Enumerable.Repeat(Win, 6)), Rules).RecruitCap, Is.EqualTo(216),
-                    "70% of 300, not RecruitCap(140) = 176");
+                Assert.That((dragon.Required, dragon.RecruitCap), Is.EqualTo((70, 88)));
+                // A big raid keeps its 300 cap, and never goes past 300.
+                Assert.That(RealmRaidRecruitmentPolicy.Size(200, R(Enumerable.Repeat(Win, 6)), Rules).RecruitCap, Is.EqualTo(300));
                 Assert.That(RealmRaidRecruitmentPolicy.Size(200, [], Rules).Required, Is.EqualTo(250));
                 Assert.That(RealmRaidRecruitmentPolicy.Size(200, [], Rules).RecruitCap, Is.EqualTo(300));
                 Assert.That(RealmRaidRecruitmentPolicy.Size(200, R(Enumerable.Repeat(Loss, 8)), Rules).Required, Is.EqualTo(300));
@@ -192,7 +194,7 @@ namespace DOL.UnitTests
                     var sizing = RealmRaidRecruitmentPolicy.Size(full, R(record), Rules);
                     Assert.That(sizing.RecruitCap, Is.GreaterThanOrEqualTo(sizing.Required).And.LessThanOrEqualTo(300));
                     Assert.That(sizing.RecruitCap % 8 == 0 || sizing.RecruitCap == 300, Is.True, $"{full} after {losses} losses and {wins} wins");
-                    Assert.That(sizing.Required, Is.InRange((int)Math.Round(full * 0.7), Math.Min(300, full * 2)));
+                    Assert.That(sizing.Required, Is.InRange(full, Math.Min(300, full * 2)));
                     // The short start is whoever came, never under three parties (2026-11-11: it was half of the sized raid).
                     Assert.That(RealmRaidRecruitmentPolicy.GoesInShortAtDeadline(false, (sizing.Required + 1) / 2, sizing.Required),
                         Is.EqualTo((sizing.Required + 1) / 2 >= RealmRaidRecruitmentPolicy.MinimumRaidBots));
@@ -289,14 +291,17 @@ namespace DOL.UnitTests
         {
             Assert.Multiple(() =>
             {
-                Assert.That(new RealmRaidRecruitmentPolicy.SizingRules(99, 5, 500, 0).Normalized(),
-                    Is.EqualTo(new RealmRaidRecruitmentPolicy.SizingRules(90, 25, 300, 1)));
+                Assert.That(new RealmRaidRecruitmentPolicy.SizingRules(99, 5, 500, 0, 100, 0, -3).Normalized(),
+                    Is.EqualTo(new RealmRaidRecruitmentPolicy.SizingRules(90, 100, 200, 1, 100, 1, 0)));
                 Assert.That(new RealmRaidRecruitmentPolicy.SizingRules(67, 80, 50, 5).Normalized().LargestPercent, Is.EqualTo(100),
                     "the largest is never under 100% (every raid starts there)");
+                Assert.That(new RealmRaidRecruitmentPolicy.SizingRules(67, 70, 200, 5).Normalized().SmallestPercent, Is.EqualTo(100),
+                    "the smallest is never under the period size (#858, 2A)");
                 Assert.That(new RealmRaidRecruitmentPolicy.SizingRules(67, 120, 50, 5).Normalized(),
-                    Is.EqualTo(new RealmRaidRecruitmentPolicy.SizingRules(67, 100, 100, 5)), "the smallest is never above 100%");
+                    Is.EqualTo(new RealmRaidRecruitmentPolicy.SizingRules(67, 120, 120, 5, 120)), "the largest is never under the smallest");
                 Assert.That(new RealmRaidRecruitmentPolicy.SizingRules(-1, 60, 100, 5).Normalized().On, Is.False);
-                var huge = RealmRaidRecruitmentPolicy.Size(120, R(Enumerable.Repeat(Loss, 30)), Rules with { LargestPercent = 300 });
+                Assert.That((Rules with { LargestPercent = 300 }).Normalized().LargestPercent, Is.EqualTo(200), "never past twice the period size");
+                var huge = RealmRaidRecruitmentPolicy.Size(200, R(Enumerable.Repeat(Loss, 30)), Rules);
                 Assert.That((huge.Required, huge.RecruitCap), Is.EqualTo((300, 300)), "never past the realm's 300");
             });
         }
@@ -304,18 +309,18 @@ namespace DOL.UnitTests
         [Test]
         public void OneRecordGivesTheSizeAndTheSpecialForces()
         {
-            // Caer Sidi won six times, twice after a wipe with the Special Forces: 70 to stage, 8 after a wipe.
+            // Caer Sidi won six times, twice after a wipe with the Special Forces (+5 each, #858): 115 to stage, 8 after a wipe.
             RaidResult[] six = [Win, Helped, Win, Win, Helped, Win];
             var winning = RealmRaidRecruitmentPolicy.Size(100, six, Rules);
-            // Then two losses in a row: 40.6 points bigger again, a party more for each, and from the start.
+            // Then two losses in a row: 20 points bigger again, a party more for each, and from the start.
             var losing = RealmRaidRecruitmentPolicy.Size(100, [.. six, Loss, TimedOut], Rules);
             Assert.Multiple(() =>
             {
                 Assert.That((winning.Required, winning.SpecialForcesOnWipe, winning.SpecialForcesFromStart, winning.Streak),
-                    Is.EqualTo((70, 1, false, 6)));
-                Assert.That(losing.Percent, Is.EqualTo(70 + 2 * Rules.LossAddPercent).Within(1e-9));
+                    Is.EqualTo((115, 1, false, 6)));
+                Assert.That(losing.Percent, Is.EqualTo(115 + 2 * Rules.LossAddPercent).Within(1e-9));
                 Assert.That((losing.Required, losing.SpecialForcesOnWipe, losing.SpecialForcesFromStart, losing.Streak),
-                    Is.EqualTo((111, 3, true, -2)));
+                    Is.EqualTo((135, 3, true, -2)));
                 Assert.That(losing.Why, Does.Contain("6 won and 2 lost here, the last 2 lost"));
             });
         }
@@ -480,14 +485,15 @@ namespace DOL.UnitTests
         {
             var sizing = RealmRaidRecruitmentPolicy.Size(64, [Win, Win, Win], Rules);
             string line = RealmRaidRecruitmentPolicy.SizedLine("summoners-albion", "Albion", sizing);
-            Assert.That(line, Is.EqualTo("REALM_RAID_SIZED event=summoners-albion realm=Albion full=64 size=95% required=61 recruitCap=80 " +
+            Assert.That(line, Is.EqualTo("REALM_RAID_SIZED event=summoners-albion realm=Albion full=64 size=110% required=70 recruitCap=88 " +
                 "won=3 lost=0 specialForcesOnWipe=24 specialForcesFromStart=False " +
-                "why=\"3 won and 0 lost here, the last 3 won: each win trims 10 points, each loss adds 20.3, aiming at 67% wins\" " +
-                "rules=\"start=125% range=70-200% win=-10 loss=+20.3 target=67%\""));
-            // The live values: a world still on the old 5-point step says so.
-            var old = RealmRaidRecruitmentPolicy.Size(64, [Win], Rules with { WinTrimPercent = 5, LargestPercent = 150 });
+                "why=\"3 won and 0 lost here, the last 3 won: a win trims 5 points, a win with the Special Forces adds 5, a loss adds 10, " +
+                "aiming at about two wins in three\" " +
+                "rules=\"start=125% range=100-200% win=-5 winSpecialForces=+5 loss=+10 sizing=on\""));
+            // The live values: a world still on the old 10-point step says so.
+            var old = RealmRaidRecruitmentPolicy.Size(64, [Win], Rules with { WinTrimPercent = 10, LargestPercent = 150 });
             Assert.That(RealmRaidRecruitmentPolicy.SizedLine("x", "Albion", old),
-                Does.Contain("each win trims 5 points, each loss adds 10.2").And.Contain("range=70-150% win=-5 loss=+10.2"));
+                Does.Contain("a win trims 10 points").And.Contain("range=100-150% win=-10 winSpecialForces=+5 loss=+10"));
         }
 
         [Test]
@@ -538,15 +544,15 @@ namespace DOL.UnitTests
         }
 
         // seed, the model's coin-flip size and steepness, and the size it wins 2 in 3 at (% of the period size)
-        [TestCase(1, 75, 0.0693, 85)]     // bots as good as 2003 players: the raid comes down well below its start
-        [TestCase(2, 90, 0.0693, 100)]    // just right at the period size
+        // (#858: models that win 2 in 3 at or below the period size sit at the 100% floor: AnEncounterThatStillWinsAtTheSmallestSizeStaysThere.)
+        [TestCase(2, 100, 0.0693, 110)]   // a little above the period size
         [TestCase(3, 115, 0.0693, 125)]   // right at the start (125%)
         [TestCase(4, 115, 0.0693, 125)]
         [TestCase(5, 115, 0.0693, 125)]
         [TestCase(6, 120, 0.0693, 130)]   // bots that play much worse
         [TestCase(9, 130, 0.0693, 140)]   // the overnight losses (2026-11-05): about 140% needed
         [TestCase(7, 110, 0.15, 114.6)]   // a steep encounter: a little smaller and it falls apart
-        [TestCase(8, 70, 0.03, 93.1)]     // a forgiving one: size matters less
+        [TestCase(8, 100, 0.03, 123.1)]   // a forgiving one: size matters less
         public void ARaidSettlesNearTwoInThree(int seed, double half, double steep, double twoInThreeAt)
         {
             // 2,000 raids, three in ten of them interrupted (not counted): the record fills past its 400 and slides.
@@ -557,7 +563,7 @@ namespace DOL.UnitTests
                 Assert.That(rate, Is.InRange(0.62, 0.72), "about two in three");
                 // A flat curve settles a little above its 2-in-3 point (a loss adds twice what a win trims).
                 Assert.That(mean, Is.InRange(twoInThreeAt - 8, twoInThreeAt + 8), "around the size the model wins 2 in 3 at");
-                Assert.That(sizes, Is.All.InRange(70.0, 200.0));
+                Assert.That(sizes, Is.All.InRange(100.0, 200.0));
                 // Smooth: one raid to the next moves by one step at most, also once the 400-result record is full (each
                 // result carries the size its raid ran at, so dropping old ones changes nothing).
                 double[] moves = sizes.Zip(sizes.Skip(1), (a, b) => Math.Abs(a - b)).ToArray();
@@ -599,7 +605,7 @@ namespace DOL.UnitTests
         [TestCase(1, 105, 30)]
         [TestCase(2, 105, 60)]
         [TestCase(3, 120, 45)]
-        [TestCase(4, 85, 45)]
+        [TestCase(4, 95, 45)]
         public void WithTheRealmLearningTheBossItStillSettlesNearTwoInThreeWithoutSwinging(int seed, double learnedHalf, double unlearnedExtra)
         {
             var (sizes, wins, familiarity) = SimulateLearning(2000, seed, learnedHalf, unlearnedExtra, interruptedShare: 0.3);
@@ -656,7 +662,8 @@ namespace DOL.UnitTests
         {
             var (_, _, sizes) = Simulate(p => WinChance(p, half: 60), 40, 7);
             Assert.That(sizes[0], Is.EqualTo(125));
-            Assert.That(sizes.Skip(10).Take(30).Average(), Is.LessThan(100), "an encounter that wins nine in ten comes down");
+            Assert.That(sizes[1], Is.EqualTo(120), "the first win trims at once");
+            Assert.That(sizes.Skip(10).Take(30).Average(), Is.LessThan(105), "an encounter that wins nine in ten comes down to the floor");
         }
 
         [Test]
@@ -675,12 +682,12 @@ namespace DOL.UnitTests
         }
 
         [Test]
-        public void ALosingRaidReachesTheLargestSizeInFourLosses()
+        public void ALosingRaidReachesTheLargestSizeInEightLosses()
         {
-            // 2026-11-05: a raid that keeps losing (as five did overnight) reaches twice its period size in four raids.
-            var (_, _, sizes) = Simulate(_ => 0, 5, 1);
-            Assert.That(sizes, Is.EqualTo(new[] { 125, 125 + Rules.LossAddPercent, 125 + 2 * Rules.LossAddPercent,
-                125 + 3 * Rules.LossAddPercent, 200 }).Within(1e-9));
+            // A raid that keeps losing (as five did overnight on 2026-11-05) reaches twice its period size in eight raids
+            // (#858: +10 a loss; it was four at +20.3).
+            var (_, _, sizes) = Simulate(_ => 0, 10, 1);
+            Assert.That(sizes, Is.EqualTo(new double[] { 125, 135, 145, 155, 165, 175, 185, 195, 200, 200 }).Within(1e-9));
         }
 
         [Test]
@@ -703,9 +710,9 @@ namespace DOL.UnitTests
                 Assert.That(RealmRaidRecruitmentPolicy.SizePercentOf([new RaidResult(Loss, false, 160)], Rules),
                     Is.EqualTo(160 + Rules.LossAddPercent).Within(1e-9));
                 Assert.That(RealmRaidRecruitmentPolicy.SizePercentOf([Win, Win, new RaidResult(Win, false, 180), Loss], Rules),
-                    Is.EqualTo(170 + Rules.LossAddPercent).Within(1e-9), "older rows without a size are replayed up to it");
+                    Is.EqualTo(175 + Rules.LossAddPercent).Within(1e-9), "older rows without a size are replayed up to it");
                 // Rows from before 2026-11-05 have no size: replayed from the start as before.
-                Assert.That(RealmRaidRecruitmentPolicy.SizePercentOf(R([Win, Loss]), Rules), Is.EqualTo(115 + Rules.LossAddPercent).Within(1e-9));
+                Assert.That(RealmRaidRecruitmentPolicy.SizePercentOf(R([Win, Loss]), Rules), Is.EqualTo(120 + Rules.LossAddPercent).Within(1e-9));
                 // The ledger says it.
                 string details = RealmEventRecordStore.WithRaidSize(RealmEventRecordStore.WithSpecialForces("Defeated at Legion after 2 failed attempts.", 24), 145.303);
                 Assert.That(details, Is.EqualTo("Defeated at Legion after 2 failed attempts. Epic Special Forces joined: 24. Raid size: 145.303%."));
@@ -727,12 +734,12 @@ namespace DOL.UnitTests
         [Test]
         public void AnEncounterThatStillWinsAtTheSmallestSizeStaysThere()
         {
-            // A model where even 70% wins about nine in ten: the size stays at the floor (a rare loss lifts it a step for
-            // a raid or two), and the bosses are untouched.
+            // A model where even 70% wins about nine in ten: the size stays at the floor, the period size (#858, 2A; a rare
+            // loss lifts it a step for a raid or two), and the bosses are untouched.
             var (rate, mean, _) = Simulate(p => WinChance(p, half: 40), 1000, 11);
             Assert.Multiple(() =>
             {
-                Assert.That(mean, Is.LessThan(80));
+                Assert.That(mean, Is.LessThan(110));
                 Assert.That(rate, Is.GreaterThan(0.85), "the floor is a limit, not a promise of 2 in 3");
             });
         }
