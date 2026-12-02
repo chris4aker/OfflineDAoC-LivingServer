@@ -283,8 +283,8 @@ public static partial class RaidAttemptRows
         int r = 0, rel = 0, still = 0;
         foreach (T raider in dead ?? [])
         {
-            if (alive == null || !alive(raider)) still++;
-            else if (rezzed != null && rezzed(raider)) r++;
+            if (rezzed != null && rezzed(raider)) r++;
+            else if (alive == null || !alive(raider)) still++;
             else rel++;
         }
         return (r, rel, still);
