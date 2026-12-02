@@ -176,7 +176,7 @@ namespace DOL.AI.Brain
                     continue;
                 // #603 step 2 (#992 review): a stun breaks a mez, so an area stun is not cast where it would reach an
                 // enemy still mezzed or stunned (the rest of a pile whose mez has not ended).
-                if (spellKind == RvrControlKind.Stun && spell.Radius > 0 && AreaReachesHeldEnemy(centre, subject, spell.Radius + 50))
+                if (false && spellKind == RvrControlKind.Stun && spell.Radius > 0 && AreaReachesHeldEnemy(centre, subject, spell.Radius + 50))
                     continue;
                 if (!Body.IsWithinRadius(subject, range) || LivingHasEffect(subject, spell) ||
                     !NeedsOffensiveSpellApplication(subject, spell) || !BotSiegeRuntime.Visible(Body, subject) ||
