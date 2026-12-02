@@ -1357,6 +1357,9 @@ namespace DOL.AI.Brain
                 _ambientWanderMovement = false;
                 return;
             }
+            // #667 step 2a: under the player's stack order every bot holds on a ring close to him (before #665's hold).
+            if (!ambientWander && GroupOrderStackFollow(leader))
+                return;
             // #665: a caster or healer of the player's group holds its attack-formation place while the group fights in RvR.
             if (!ambientWander && (CompanionHealerCombatHold.Holds(BotBody, leader) || CompanionFormationHolds()))
             {

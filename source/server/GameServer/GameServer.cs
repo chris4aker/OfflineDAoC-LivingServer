@@ -371,6 +371,11 @@ namespace DOL.GS
 					return false;
 
 				//---------------------------------------------------------------
+				//One-time period corrections to item rows (#922), before the skills and loot tables load so this start reads
+				//them. Never stops the start.
+				InitComponent(PeriodItemDataRepair.Run(), "Period item data repair");
+
+				//---------------------------------------------------------------
 				//Try to init the RSA key
 				/* No Cryptlib currently
 					if (log.IsInfoEnabled)
