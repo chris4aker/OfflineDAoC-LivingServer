@@ -8,7 +8,7 @@ namespace DOL.UnitTests
     /// <summary>
     /// #599 step 5b: the RvR fight rehearsal's scenario 8 (#520): the realm's zerg of three eights (24) meets the other realm's
     /// battlegroup of two eights (16) with the shipped settings. What this asserts is the harness: both forces formed at their
-    /// sizes, their support rosters never mix, the services threw nothing, and the same seed gives the same row (#605 step 1).
+    /// sizes, their support rosters never mix, the services threw nothing, and the same seed gives the same row and the same trace (#605 step 1).
     /// The row (the shared calls, the first CC and deaths, the called share, the realm abilities, kills, and step 6's cross-group
     /// CC and mez-break counts) is printed, not judged. Tests only.
     /// </summary>
@@ -48,9 +48,12 @@ namespace DOL.UnitTests
                     "the row has step 6's evidence");
                 Assert.That(first.Errors + again.Errors, Is.Zero, "no service threw");
             });
-            // #605 step 1: the same seed, the same fight
+            // #605 step 1: the same seed, the same fight. The row alone can stay the same while the fight drifts (a combat-movement
+            // draw put back on Random.Shared moved a bot by 50 units and left this row unchanged on PR #990's mutation run), so the
+            // trace (every cast, hit, death, and each living's spot once a second) must match too.
             Assert.That(again.Row, Is.EqualTo(first.Row),
                 $"the same seed gives the same row; {parted ?? "the traces are the same"}\nfirst: {first.Row}\nagain: {again.Row}");
+            Assert.That(parted, Is.Null, $"the same seed gives the same trace\nfirst: {first.Row}");
         }
     }
 }

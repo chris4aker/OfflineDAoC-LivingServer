@@ -7,5 +7,5 @@ section: Tests
   side's force and roster, how often the follower groups held the lead's call, the first crowd control and deaths, the
   share of damage on the called target, realm-ability uses, kills and how many stand, plus how often two groups of one
   side were set to control the same enemy and how often one group broke another's mez. The test checks that both forces
-  form at their sizes, that their rosters never mix, and that a second run on the same seed gives the same row. No game
-  change.
+  form at their sizes, that their rosters never mix, and that a second run on the same seed gives the same row and the same
+  fight, event by event. No game change.
