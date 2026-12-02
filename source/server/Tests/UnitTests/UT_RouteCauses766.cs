@@ -592,7 +592,9 @@ public class UT_RouteCauses766
     {
         public Stand() : base((OfflineWorldBotRecord)null) { }
         public int Stops;
-        public readonly System.Collections.Generic.List<Vector3> Paths = new();
+        // Made with GetUninitializedObject: no field initializers run.
+        private System.Collections.Generic.List<Vector3> _paths;
+        public System.Collections.Generic.List<Vector3> Paths => _paths ??= new();
         public override bool IsAlive => true;
         public override short MaxSpeed => 200;
         public override bool IsMoving => false;
