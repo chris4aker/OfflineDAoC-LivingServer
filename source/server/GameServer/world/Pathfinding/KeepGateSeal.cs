@@ -86,7 +86,7 @@ namespace DOL.GS
         /// along it inside or outside) passes. Caer Berkstead's gate takes its own line.
         /// </summary>
         public const int CaledonOuterGate = 250000301;
-        public const float CaledonHalfWidth = 240f;
+        public const float CaledonHalfWidth = 400f;
 
         /// <summary>Whether the door takes the line test on the line square to its keep's centre instead of its heading's.</summary>
         public static bool FacesKeepCentre(int doorId) => doorId == CaledonOuterGate;
