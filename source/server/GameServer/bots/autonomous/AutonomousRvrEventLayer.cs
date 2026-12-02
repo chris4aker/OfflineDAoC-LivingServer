@@ -1305,7 +1305,6 @@ public static partial class AutonomousRvrEventLayer
         {
             if (bot == null || !Events.TryGetValue(targetId, out var active) || active.MarchLeader != bot)
                 return false;
-            active.StaleLeaders[bot.DatabaseID] = GameLoop.GameLoopTime + MarchLeaderStaleMilliseconds;
             active.MarchLeader = null;
             var log = DOL.Logging.LoggerManager.Create(typeof(AutonomousRvrEventLayer));
             if (log.IsInfoEnabled) log.Info($"RVR_MARCH_LEADER_REPLACED target={targetId} leader={bot.Name} " +
