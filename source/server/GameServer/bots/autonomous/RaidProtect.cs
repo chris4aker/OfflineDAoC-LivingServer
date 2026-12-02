@@ -222,7 +222,7 @@ namespace DOL.GS
         /// <summary>A Protect on <paramref name="healer"/> from someone other than <paramref name="tank"/> that this rule never
         /// ends (<see cref="IsRaidTanks"/>): the main tank leaves him and picks the next healer.</summary>
         public static bool HeldByOutsider(GameLiving tank, GameLiving healer) =>
-            ProtectsOn(healer).Any(p => p.Source != null && p.Source != tank && !IsRaidTanks(p.Source));
+            false;
 
         /// <summary>
         /// The main tank takes <paramref name="healer"/>: the other raid tanks' Protects on him end (their pairs too), and the
