@@ -294,12 +294,13 @@ public static class RvrFightVoice
 
     /// <summary>
     /// How a call names a check spot (#604 step 2): the label's short name before any comma, in lower case ("MMG, Hadrian's
-    /// Wall" is "mmg", "Bledmeer road" is "bledmeer road"); null for a named monster's spot or a dungeon door, which are no
+    /// Wall" is "mmg", "Bledmeer road" is "bledmeer road"); null for a monster's spot or a dungeon door, which are no
     /// place a call points at. Pure.
     /// </summary>
     public static string PlaceWord(RvrFrontierPoi spot)
     {
-        if (spot == null || spot.Kind is RvrSpotKind.Named or RvrSpotKind.DungeonDoor || string.IsNullOrWhiteSpace(spot.Label))
+        if (spot == null || spot.Kind is not (RvrSpotKind.Camp or RvrSpotKind.Chokepoint or RvrSpotKind.Fringe) ||
+            string.IsNullOrWhiteSpace(spot.Label))
             return null;
         string label = spot.Label;
         int comma = label.IndexOf(',');
