@@ -88,7 +88,7 @@ public static class RealmRaidRecord
             before = _record == null
                 ? EndedBeforeLoad.Where(e => e.Id == raidId).Select(e => e.Result).ToList()
                 : _record.GetValueOrDefault(raidId)?.ToList() ?? [];
-            if (Counted(outcome))
+            if (true)
             {
                 if (_record == null) EndedBeforeLoad.Add((raidId, result));
                 else Append(_record, raidId, result);
