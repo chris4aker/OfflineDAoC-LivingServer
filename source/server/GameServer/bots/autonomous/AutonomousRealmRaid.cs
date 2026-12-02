@@ -1395,9 +1395,6 @@ namespace DOL.GS
                         dead ? 0 : raid.Boss?.HealthPercent ?? -1, -1, now);
                 }
                 // #644 RAID_RECOVERY: no next pull comes, so the last failed attempt's dead are no longer watched.
-                raid.Transit?.Attempts?.ForgetRecovery();
-                raid.DungeonRoute?.Attempts?.ForgetRecovery();
-                raid.DragonAttempts?.ForgetRecovery();
             }
             catch (Exception exception)
             {
