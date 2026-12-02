@@ -1,0 +1,122 @@
+# The nightly repeat check (#969; owner, 2026-12-01: "merge queue, label-driven, guard rails, nightly repeat check").
+# The merge queue trusts one green run per group. The seeded fight and rehearsal tests must give the same result every
+# time, or a group can pass or fail by luck. Each night this builds main once (as targeted-tests.yml does) and runs those
+# tests three times in the same job, each run to its own trx; tools/ci/nightly_repeat.py fails when any run fails, a test's
+# outcome differs between runs, or a run executed nothing. A failure opens the issue "Nightly: seeded tests differ" (or
+# comments on the open one) with the run link and the tests. It gates nothing. docs/CI.md, "Merge queue".
+name: determinism-nightly
+
+on:
+  schedule:
+    # 07:43 UTC: 02:43 ET in winter, 03:43 in summer (outside 9-12 ET).
+    - cron: "43 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: determinism-nightly
+  cancel-in-progress: false
+
+env:
+  # The seeded classes; FullyQualifiedName~ is a substring match, so UT_GroupOrders667 takes UT_GroupOrders667Focus and
+  # the harness classes, and UT_CompanionRvr takes UT_CompanionRvrEngage664, UT_CompanionRvrPeel664 and
+  # UT_CompanionRvrFormation665.
+  SEEDED_FILTER: >-
+    FullyQualifiedName~UT_RvrFightRehearsal|FullyQualifiedName~UT_BotRandom605|FullyQualifiedName~UT_BattlegroundFights617|FullyQualifiedName~UT_RamCrews572|FullyQualifiedName~UT_RvrFirstPick531|FullyQualifiedName~UT_GroupOrders667|FullyQualifiedName~UT_CompanionRvr|FullyQualifiedName~UT_RaidTanking828
+  ISSUE_TITLE: "Nightly: seeded tests differ"
+
+jobs:
+  repeat:
+    if: github.repository == 'chris4aker/OfflineDAoC-LivingServer'
+    runs-on: windows-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      issues: write   # open or comment on the "Nightly: seeded tests differ" issue
+    steps:
+      # The build steps of targeted-tests.yml, on main.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Create local server config (build only needs it to exist)
+        shell: bash
+        run: cp source/server/CoreServer/config/serverconfig.example.xml source/server/CoreServer/config/serverconfig.xml
+
+      - name: Build server
+        run: dotnet build "source/server/Dawn of Light.sln" -c Release
+
+      - name: Run the seeded tests three times
+        id: runs
+        shell: bash
+        run: |
+          rcs=""
+          for i in 1 2 3; do
+            rc=0
+            dotnet test source/server/Tests/Tests.csproj -c Release --no-build --filter "$SEEDED_FILTER" \
+              --results-directory TestResults --logger "trx;LogFileName=run$i.trx" || rc=$?
+            echo "run $i: dotnet test exit $rc"
+            rcs="$rcs $rc"
+          done
+          echo "rcs=${rcs# }" >> "$GITHUB_OUTPUT"
+
+      - name: The three runs agree and pass
+        id: compare
+        if: always() && steps.runs.outcome != 'skipped'
+        shell: bash
+        env:
+          RCS: ${{ steps.runs.outputs.rcs }}
+        run: |
+          rc=0
+          python tools/ci/nightly_repeat.py TestResults/run1.trx TestResults/run2.trx TestResults/run3.trx \
+            --summary TestResults/summary.md --failures TestResults/failing.txt || rc=1
+          for r in $RCS; do
+            if [ "$r" != "0" ]; then
+              echo "- a dotnet test run exited $r (exit codes: $RCS)" >> TestResults/summary.md
+              rc=1
+            fi
+          done
+          [ -n "$RCS" ] || { echo "- no dotnet test exit codes recorded" >> TestResults/summary.md; rc=1; }
+          cat TestResults/summary.md >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: determinism-nightly-${{ github.run_id }}
+          path: TestResults/
+          if-no-files-found: warn
+
+      - name: Open or update the issue
+        if: failure()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          {
+            echo "The nightly repeat check failed on main \`${SHA:0:12}\`: [run $GITHUB_RUN_ID]($RUN_URL) (artifact \`determinism-nightly-$GITHUB_RUN_ID\`)."
+            echo
+            if [ -s TestResults/summary.md ]; then cat TestResults/summary.md; else echo "No summary: the build or the test runs failed before the comparison; see the run."; fi
+            echo
+            echo "Filter: \`$SEEDED_FILTER\`. Seeded tests must give the same result on every run; see docs/CI.md, \"Merge queue\" (#969)."
+          } > body.md
+          repo="$GITHUB_REPOSITORY"
+          # No pipe into head: under pipefail a closed pipe (SIGPIPE) would fail the step (review of #971).
+          numbers=$(gh api --paginate "repos/$repo/issues?state=open&per_page=100" \
+            --jq ".[] | select(.pull_request == null and .title == \"$ISSUE_TITLE\") | .number")
+          number=${numbers%%$'\n'*}
+          if [ -n "$number" ]; then
+            gh api -X POST "repos/$repo/issues/$number/comments" -F body=@body.md --jq .html_url
+          else
+            gh api -X POST "repos/$repo/issues" -f title="$ISSUE_TITLE" -F body=@body.md --jq .html_url
+          fi
