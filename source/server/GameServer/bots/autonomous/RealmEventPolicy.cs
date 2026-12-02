@@ -38,6 +38,29 @@ namespace DOL.GS
 
         public static bool RetakeFollowsPlayerCapture(double roll) => roll < PlayerCaptureRetakeChance;
 
+        /// <summary>
+        /// #530 step 5c, the small strike (siege.md finding 1; owner direction 2026-11-05, docs/NIGHT-SIEGES-AND-MARFACH.md
+        /// section 3: "small raiding parties or attacks are still realistic from time to time"). Period (reference.md 5.6): an
+        /// undefended front keep fell to 1-3 full groups in 10-20 minutes. A strike is up to three eights.
+        /// </summary>
+        public const int StrikeAttackers = 24;
+
+        /// <summary>A strike musters for four minutes (siege.md: 3-5), with no extension.</summary>
+        public const long StrikeMusterMilliseconds = 4 * 60_000L;
+
+        /// <summary>A keep is thinly held when at most one eight of its realm's gamebots stand inside its fighting ring.</summary>
+        public const int StrikeThinDefenders = 8;
+
+        /// <summary>
+        /// The share of new automatic keep sieges on a thinly held keep that open as a strike. 0 until the owner answers
+        /// question 138 on #530 (recommended there: a 1-in-3 roll), so no strike opens in play yet.
+        /// </summary>
+        public const double StrikeShare = 0;
+
+        /// <summary>Whether a new automatic siege opens as a strike: never a relic keep; a thinly held keep on a passing roll. Pure.</summary>
+        public static bool OpensStrike(bool relic, int defendersNear, double roll, double share) =>
+            !relic && defendersNear >= 0 && defendersNear <= StrikeThinDefenders && roll < share;
+
         public static bool CanRespond(bool defender, bool attackObserved, bool battleStarted, bool thirdRealmIntervenes,
             long sinceBattleMilliseconds) =>
             defender ? attackObserved || battleStarted
