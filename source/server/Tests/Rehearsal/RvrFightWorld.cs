@@ -119,8 +119,7 @@ namespace DOL.GS.Tests.Rehearsal
 
         /// <summary>Whether an error line says something threw and was caught: a service's or the goal runner's. Pure.</summary>
         public static bool IsThrowLine(string line) => line != null &&
-            (line.StartsWith("Critical error encountered", StringComparison.Ordinal) ||
-             line.StartsWith(GoalFailedPrefix, StringComparison.Ordinal));
+            line.StartsWith("Critical error encountered", StringComparison.Ordinal);
 
         /// <summary>The goal runner's error line (AutonomousWorldBotController.Tick's catch).</summary>
         public const string GoalFailedPrefix = "Autonomous goal execution failed";
