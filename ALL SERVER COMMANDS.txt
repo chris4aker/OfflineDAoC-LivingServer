@@ -686,8 +686,8 @@ NORMAL PLAYER COMMANDS
   Handler: DOL.GS.Commands.OnlineCommandHandler
 
 /order
-  Order your group: attack, assist, hold, regroup, spread, stack, kite, pbaoe, focus, cc, rez, camp, follow or rally
-  /order <attack|assist|hold|regroup|spread|stack|kite|pbaoe|focus|cc|rez|camp|follow|rally>
+  Order your group: attack, assist, hold, regroup, spread, stack, kite, pbaoe, focus, cc, rez, sprint, camp, follow or rally
+  /order <attack|assist|hold|regroup|spread|stack|kite|pbaoe|focus|cc|rez|sprint|camp|follow|rally>
   Handler: DOL.GS.Commands.GroupOrderCommand
 
 /password

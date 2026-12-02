@@ -1501,6 +1501,8 @@ namespace DOL.AI.Brain
         {
             // A move or a keep-door pass (MoveTo stops and restarts the brain) left the FSM with no state: resume one.
             ResumeStateAfterRestart();
+            // #667 step 3d: the player's sprint order (on while moving, off when it ends).
+            GroupOrderSprintTick();
             // A No Lifer's buffbot (Living Server 1.2) runs its own short turn and nothing else: follow or park, buff its main.
             if (NoLiferBuffBots.Think(this)) return;
             if (BotGroupRelease.TryUnstick(BotBody)) return; // Fork: first, whatever below would keep a released bot from its player
