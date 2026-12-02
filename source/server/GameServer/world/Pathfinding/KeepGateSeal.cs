@@ -171,7 +171,7 @@ namespace DOL.GS
         {
             if (Math.Abs(dz) > CrossingHeight) return 0;
             Vector2[] face = dz > -LowFloorBelow ? CaledonUpperFace : CaledonLowerFace;
-            if (p.X < face[0].X || p.X >= face[^1].X) return 0;
+            if (p.X < face[0].X || p.X > face[^1].X) return 0;
             int above = 0;
             for (int i = 0; i + 1 < face.Length; i++)
             {
