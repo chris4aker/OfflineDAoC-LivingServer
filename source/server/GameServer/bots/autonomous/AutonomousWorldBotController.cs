@@ -3841,7 +3841,7 @@ namespace DOL.GS
         private int PartyPullCeiling(GameBot bot)
         {
             if (_groupDirective is not { IsDynamic: true } directive || bot.Group == null) return -1;
-            int lowest = bot.Group.GetMembersInTheGroup().Min(member => member.EffectiveLevel);
+            int lowest = bot.Group.GetMembersInTheGroup().Max(member => member.EffectiveLevel);
             if (!AutonomousGroupCampBand.PullCeilingApplies(directive.ObjectiveKind == eAutonomousObjectiveKind.GroupPve, lowest))
                 return -1;
             return AutonomousGroupCampBand.PullCeiling(lowest, Math.Max(1, (int)bot.Group.MemberCount), directive.WipePenalty);
