@@ -436,7 +436,7 @@ namespace DOL.GS
             foreach (GameLiving enemy in found)
                 if (enemy != null && enemy.IsAlive && enemy.ObjectState == GameObject.eObjectState.Active &&
                     enemy.CurrentRegionID == leader.CurrentRegionID &&
-                    (CompanionPvpEngagement.Enemy(leader, enemy) || CompanionRvrPets.UnregisteredEnemyPet(leader, enemy)))
+                    (CompanionPvpEngagement.Enemy(leader, enemy)))
                     enemies.Add(enemy); // #664 step 3b: a Theurgist's pet or an Animist's turret on a member is peeled too
             return enemies;
         }
