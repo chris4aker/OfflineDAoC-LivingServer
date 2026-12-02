@@ -79,15 +79,31 @@ class Arguments(unittest.TestCase):
             collect.assert_not_called()
             # one hour is allowed: the run goes on to collect (stubbed empty), so the refusal above is the age check
             collect.side_effect = None
-            collect.return_value = ([], set(), set())
+            collect.return_value = ([], set())
             self.assertEqual(tc.main(["--min-age-hours", "1", "--repo", "a/b"]), 0)
 
 
 class Running(unittest.TestCase):
-    def test_a_branch_with_a_queued_or_running_workflow_is_kept(self):
-        v = {x.name: x for x in tc.decide([br("tmp/971-pin", 48)], set(), NOW, DAY, {"tmp/971-pin"})}
+    def test_a_branch_with_a_queued_or_running_workflow_is_kept_whatever_else_runs(self):
+        asked = []
+
+        def get(path, token):
+            asked.append(path)
+            busy = "branch=tmp%2F971-pin" in path and "status=in_progress" in path
+            return {"total_count": 1 if busy else 0, "workflow_runs": []}
+
+        verdicts = tc.decide([br("tmp/971-pin", 48), br("tmp/old", 48), br("tmp/new", 1)], set(), NOW, DAY)
+        tc.keep_running(verdicts, "a/b", "t", get)
+        v = {x.name: x for x in verdicts}
         self.assertFalse(v["tmp/971-pin"].delete)
         self.assertIn("queued or running", v["tmp/971-pin"].why)
+        self.assertTrue(v["tmp/old"].delete)
+        self.assertFalse(any("tmp%2Fnew" in p for p in asked))  # only branches about to go are asked about
+
+    def test_an_odd_api_answer_fails_closed(self):
+        verdicts = tc.decide([br("tmp/old", 48)], set(), NOW, DAY)
+        with self.assertRaises(KeyError):
+            tc.keep_running(verdicts, "a/b", "t", lambda p, t: {"message": "rate limited"})
 
     def test_a_bare_tmp_name_is_never_judged(self):
         self.assertEqual(tc.decide([br("tmp", 900)], set(), NOW, DAY), [])

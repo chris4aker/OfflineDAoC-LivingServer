@@ -19,6 +19,7 @@ import os
 import re
 import subprocess
 import sys
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -44,8 +45,7 @@ class Verdict:
     result: str = ""
 
 
-def decide(branches: list[TmpBranch], open_pr_heads: set[str], now: datetime, min_age: timedelta,
-           running: frozenset[str] | set[str] = frozenset()) -> list[Verdict]:
+def decide(branches: list[TmpBranch], open_pr_heads: set[str], now: datetime, min_age: timedelta) -> list[Verdict]:
     out = []
     for b in sorted(branches, key=lambda b: b.name):
         if not b.name.startswith(PREFIX):
@@ -55,8 +55,6 @@ def decide(branches: list[TmpBranch], open_pr_heads: set[str], now: datetime, mi
             keep, why = True, "protected"
         elif b.name in open_pr_heads:
             keep, why = True, "an open pull request uses it (as head or base)"
-        elif b.name in running:
-            keep, why = True, "a workflow run on it is queued or running"
         elif age <= min_age:
             keep, why = True, f"newest commit {age.total_seconds() / 3600:.1f} h old"
         else:
@@ -96,20 +94,37 @@ def collect(remote: str, repo: str, token: str):
     for line in git("for-each-ref", f"--format={fmt}", f"refs/remotes/{remote}/{PREFIX}").splitlines():
         name, sha, date = line.split("\t")
         branches.append(TmpBranch(name, sha, datetime.fromisoformat(date), name in protected))
-    return branches, open_heads, running_branches(repo, token)
+    return branches, open_heads
 
 
-def running_branches(repo: str, token: str) -> set[str]:
-    """Branches with a queued or running workflow run: a mutation check still waiting on its tmp/ branch keeps it."""
-    out: set[str] = set()
-    for status in ("queued", "in_progress", "waiting", "pending", "requested"):
-        url = f"https://api.github.com/repos/{repo}/actions/runs?status={status}&per_page=100"
-        req = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json",
-                                                   "Authorization": f"Bearer {token}",
-                                                   "X-GitHub-Api-Version": "2022-11-28"})
-        with urllib.request.urlopen(req, timeout=60) as r:
-            out |= {run.get("head_branch") or "" for run in json.loads(r.read().decode("utf-8")).get("workflow_runs", [])}
-    return out
+ACTIVE_STATUSES = ("queued", "in_progress", "waiting", "pending", "requested")
+
+
+def has_active_run(repo: str, token: str, branch: str, get=None) -> bool:
+    """True when a workflow run on this branch is queued or running (a mutation check still waiting keeps its branch).
+    Asked per branch, so a busy repo can't push it past a page; any API error or odd answer raises (fail closed)."""
+    get = get or _get_json
+    for status in ACTIVE_STATUSES:
+        data = get(f"repos/{repo}/actions/runs?branch={urllib.parse.quote(branch, safe='')}&status={status}&per_page=1",
+                   token)
+        if data["total_count"] > 0:  # KeyError on an unexpected answer: fail closed
+            return True
+    return False
+
+
+def _get_json(path: str, token: str):
+    req = urllib.request.Request(f"https://api.github.com/{path}",
+                                 headers={"Accept": "application/vnd.github+json", "Authorization": f"Bearer {token}",
+                                          "X-GitHub-Api-Version": "2022-11-28"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def keep_running(verdicts: list[Verdict], repo: str, token: str, get=None) -> None:
+    """Turns a delete verdict into a keep while its branch has a queued or running workflow run."""
+    for v in verdicts:
+        if v.delete and has_active_run(repo, token, v.name, get):
+            v.delete, v.why = False, "a workflow run on it is queued or running"
 
 
 def apply(verdicts: list[Verdict], remote: str, run=subprocess.run) -> int:
@@ -158,8 +173,9 @@ def main(argv=None) -> int:
     if not a.repo or not token:
         print("needs --repo (or GITHUB_REPOSITORY) and GITHUB_TOKEN", file=sys.stderr)
         return 2
-    branches, open_heads, running = collect(a.remote, a.repo, token)
-    verdicts = decide(branches, open_heads, datetime.now(timezone.utc), timedelta(hours=a.min_age_hours), running)
+    branches, open_heads = collect(a.remote, a.repo, token)
+    verdicts = decide(branches, open_heads, datetime.now(timezone.utc), timedelta(hours=a.min_age_hours))
+    keep_running(verdicts, a.repo, token)
     failures = apply(verdicts, a.remote) if a.apply else 0
     text = summary(verdicts, a.apply)
     print(text)
