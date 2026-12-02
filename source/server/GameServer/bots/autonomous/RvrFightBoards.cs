@@ -40,6 +40,8 @@ public static class RvrFightBoards
         private long _builds;
         private long _lastLogAt = long.MinValue / 2;
         private RvrStance _lastLogStance = RvrStance.Engage;
+        private readonly long[] _lastVoiceLogAt = NewVoiceClock();
+        private readonly int[] _voiceSkipped = new int[VoiceKinds];
 
         /// <summary>The published board, however old; null before the first build.</summary>
         public RvrFightBoard Board => _board;
@@ -102,6 +104,30 @@ public static class RvrFightBoards
             }
         }
 
+        /// <summary>
+        /// #604: whether an event of <paramref name="kind"/> at <paramref name="now"/> gets its RVR_VOICE_EVENT row
+        /// (<see cref="ShouldLogVoice"/>), and how many of that kind were skipped since the last row; notes the turn.
+        /// </summary>
+        public bool TakeVoiceTurn(RvrVoiceKind kind, long now, out int skipped)
+        {
+            skipped = 0;
+            int index = (int)kind;
+            if (index < 0 || index >= VoiceKinds)
+                return false;
+            lock (_lock)
+            {
+                if (!ShouldLogVoice(now, _lastVoiceLogAt[index]))
+                {
+                    _voiceSkipped[index]++;
+                    return false;
+                }
+                skipped = _voiceSkipped[index];
+                _voiceSkipped[index] = 0;
+                _lastVoiceLogAt[index] = now;
+                return true;
+            }
+        }
+
         /// <summary>Whether this just-built board gets its RVR_FIGHT_BOARD line, and notes that it did.</summary>
         public bool TakeLogTurn(RvrFightBoard board)
         {
@@ -115,6 +141,21 @@ public static class RvrFightBoards
             }
         }
     }
+
+    /// <summary>RVR_VOICE_EVENT is logged at most once per group, region and event kind in this time; the rest are counted (skipped=).</summary>
+    public const long VoiceLogGapMilliseconds = 5_000;
+
+    private const int VoiceKinds = (int)RvrVoiceKind.Regroup + 1;
+
+    private static long[] NewVoiceClock()
+    {
+        var clock = new long[VoiceKinds];
+        Array.Fill(clock, long.MinValue / 2);
+        return clock;
+    }
+
+    /// <summary>The sampling of RVR_VOICE_EVENT: an event is logged when its kind was last logged at least <see cref="VoiceLogGapMilliseconds"/> ago. Pure.</summary>
+    public static bool ShouldLogVoice(long now, long lastLogAt) => now - lastLogAt >= VoiceLogGapMilliseconds;
 
     /// <summary>
     /// The rate limit of RVR_FIGHT_BOARD. A board with no enemy in view is never logged; one with enemies at most every
@@ -196,6 +237,15 @@ public static class RvrFightBoards
             Interlocked.Increment(ref _builds);
             if (Log.IsInfoEnabled && holder.TakeLogTurn(board))
                 Log.Info(DescribeBoard(asker, board, holder.Builds));
+            // #604 step 1: the board's callable fight events, sampled per kind.
+            if (board != null && !board.Voice.IsEmpty && Log.IsInfoEnabled)
+            {
+                GameLiving leader = asker.Group?.LivingLeader ?? asker;
+                long groupId = leader is GameBot leaderBot ? leaderBot.DatabaseID : leader.ObjectID;
+                foreach (RvrVoiceEvent voice in board.Voice)
+                    if (holder.TakeVoiceTurn(voice.Kind, board.BuiltAt, out int skipped))
+                        Log.Info(RvrFightVoice.Describe(groupId, board, voice, skipped));
+            }
             // #505: a board in contact keeps its group's fight open (logging only).
             if (board != null && board.InContact)
                 RvrFights.OnBoard(asker, board);
@@ -291,7 +341,7 @@ public static class RvrFightBoards
 
     /// <summary>Copies one living into a board record. <paramref name="side"/> and <paramref name="sideTargets"/> are the
     /// board's group (members and pets) and what they have targeted; both null for a member.</summary>
-    private static RvrCombatant Snapshot(GameLiving living, HashSet<GameLiving> side, HashSet<GameLiving> sideTargets)
+    internal static RvrCombatant Snapshot(GameLiving living, HashSet<GameLiving> side, HashSet<GameLiving> sideTargets)
     {
         eCharacterClass characterClass = living switch
         {
@@ -422,8 +472,21 @@ public static class RvrFightBoards
         RvrFightBoard board = RvrFightBoard.Build(now, asker.CurrentRegionID, asker.Realm, friendly, hostile) with
         {
             State = state, MainBody = mainBody, BattlegroupCall = BattlegroupCallOf(asker, now), FromContacts = fromContacts,
+            Profile = asker is GameBot bot ? RvrTacticsScope.ProfileOf(bot) : RvrTacticsProfile.Off,
         };
-        return board with { Plan = RvrFightPlanner.Next(previous?.Plan, board, state, RvrTacticsSwitches.Current, now) };
+        board = board with { Plan = RvrFightPlanner.Next(previous?.Plan, board, state, RvrTacticsSwitches.Current, now) };
+        // #604 step 1: the callable fight events since the board before (logged by Get; nothing says them yet).
+        return board with
+        {
+            Voice = RvrFightVoice.Events(previous, board, RvrFightVoice.DeadOn(previous), SpotsOf(board.RegionId)),
+        };
+    }
+
+    /// <summary>#604: the check spots of a region (none outside the old frontiers, or without the catalog).</summary>
+    private static IReadOnlyList<RvrFrontierPoi> SpotsOf(ushort region)
+    {
+        RvrFrontier frontier = RvrCheckSpots.Catalog?.Frontier(region);
+        return frontier == null ? Array.Empty<RvrFrontierPoi>() : frontier.Spots;
     }
 
     /// <summary>
@@ -547,7 +610,7 @@ public static class RvrFightBoards
         }
     }
 
-    /// <summary>The RVR_FIGHT_BOARD line: the group (by its leader), the region, what it sees, both strengths, the stance and the tier.</summary>
+    /// <summary>The RVR_FIGHT_BOARD line: the group (by its leader), the region, what it sees, both strengths, the stance, the tier and the fight profile (#600).</summary>
     public static string DescribeBoard(GameLiving asker, RvrFightBoard board, long holderBuilds)
     {
         GameLiving leader = asker?.Group?.LivingLeader ?? asker;
@@ -559,6 +622,6 @@ public static class RvrFightBoards
                $"enemyHealers={board.Enemy.Healers} enemyLevel={board.Enemy.AverageLevel} enemyHealth={board.Enemy.HealthPercent} " +
                $"enemyPower={board.Enemy.PowerPercent} contact={board.InContact} thirdParty={board.ThirdPartyFight} " +
                $"stance={board.Plan.Stance} skill={board.Plan.SkillTier} wipes={board.State.WipesWithin(board.BuiltAt)} " +
-               $"from={(board.FromContacts ? RvrContactShadow.FromContacts : RvrContactShadow.FromArea)} builds={holderBuilds}";
+               $"from={(board.FromContacts ? RvrContactShadow.FromContacts : RvrContactShadow.FromArea)} builds={holderBuilds} profile={board.Profile}";
     }
 }

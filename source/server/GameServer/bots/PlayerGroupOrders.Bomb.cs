@@ -22,7 +22,9 @@ namespace DOL.GS
     /// - the group's bombers (a point blank damage spell with a cast time) walk in on the target, at most
     ///   <see cref="RvrBombPlan.WalkLimit"/> and <see cref="RvrBombPlan.WalkMilliseconds"/>;
     /// - the first to arrive holds up to <see cref="RvrBombPlan.SyncHoldMilliseconds"/> for the others (RvrBombPlan.Hold),
-    ///   then they bomb at once; that first bomb lifts the mez veto (121A), every later one keeps it;
+    ///   then they bomb at once; that first bomb lifts the mez veto (121A), every later one keeps it, and for that one cast
+    ///   the bots' protection of mezzed enemies gives way too, so it hits the whole pile (owner, 2026-12-01, on #667;
+    ///   BotPvpCrowdControl.ArmBombLift);
     /// - after it they keep burning there while the order runs (one enemy is enough: the player called it);
     /// - everyone else attacks the target as under attack (the same gates, end and warning).
     /// A group without a bomber answers so and nothing changes.

@@ -88,14 +88,16 @@ public static class BgPopulationRows
         return row.ToString();
     }
 
-    /// <summary>The battleground share of the goal settings at a level (0-1).</summary>
+    /// <summary>The battleground share of the goal settings at a level (0-1). #857: at a bracket level the RvR share is
+    /// played in the battleground too (<see cref="AutonomousBotGoalPolicy.WeightsForLevel"/>), so it counts here.</summary>
     public static double Share(BotGoalSettings settings, int level)
     {
         BotGoalWeights weights = settings?.ForLevel(level);
         if (weights == null)
             return 0;
         int total = weights.SoloPve + weights.GroupPve + weights.RvR + weights.Battlegrounds;
-        return total <= 0 ? 0 : (double)weights.Battlegrounds / total;
+        int battlegrounds = weights.Battlegrounds + (BattlegroundBrackets.LevelHasBracket(level) ? weights.RvR : 0);
+        return total <= 0 ? 0 : (double)battlegrounds / total;
     }
 
     /// <summary>Reads the world and writes the rows (the pulse, every five minutes).</summary>

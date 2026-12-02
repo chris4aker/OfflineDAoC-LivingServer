@@ -25,6 +25,7 @@ namespace DOL.AI.Brain
         private void MaintainTankPeel()
         {
             if (RvrTacticsPeel()) return;
+            if (TryCompanionRvrPeel()) return;
             GameBot bot = BotBody;
             long now = GameLoop.GameLoopTime;
             if (bot?.Group == null || bot.Group.MemberCount < 2 || !bot.IsAlive || bot.IsIncapacitated || now < _nextTankPeelTick)
@@ -110,6 +111,188 @@ namespace DOL.AI.Brain
             GamePlayer { CharacterClass: not null } player => (eCharacterClass)player.CharacterClass.ID,
             _ => null,
         };
+
+        // ---- #664 step 3a: the tank peel in the player's group (owner decision 125A) ------------------------------------
+
+        private GameLiving _companionPeelAttacker, _companionPeelCharge;
+
+        /// <summary>
+        /// The player whose group's peel this bot runs (CompanionRvrPeel.Applies: bot_companion_rvr_engage, a #663 place, the
+        /// bot joins the group's pick), or null: today's peel runs (switch off, PvE, an autonomous group, /bot hold or stay).
+        /// The open-field tactics' bots never get one (they have no player), so the two peels never both run.
+        /// </summary>
+        private GamePlayer CompanionPeelLeader()
+        {
+            GameBot bot = BotBody;
+            GamePlayer leader = bot == null ? null : CompanionRvrEngage.GroupLeader(bot);
+            return leader != null && CompanionRvrPeel.Applies(CompanionRvrEngage.On, AutonomousWorldBotController.IsBattleground(leader),
+                CompanionRvrEngage.Joins(bot, leader)) ? leader : null;
+        }
+
+        /// <summary>The enemies of the player's group as board records (CompanionRvrEngage.PeelEnemies: no area search).</summary>
+        private static System.Collections.Immutable.ImmutableArray<RvrCombatant> CompanionPeelEnemies(GamePlayer leader)
+        {
+            List<GameLiving> enemies = CompanionRvrEngage.PeelEnemies(leader);
+            var records = System.Collections.Immutable.ImmutableArray.CreateBuilder<RvrCombatant>(enemies.Count);
+            foreach (GameLiving enemy in enemies)
+                records.Add(RvrFightBoards.Snapshot(enemy, null, null));
+            return records.ToImmutable();
+        }
+
+        /// <summary>Whom a member is for the peel order: the group's healer, a caster, the player, anyone else (125A).</summary>
+        private static int CompanionVictimRank(GameLiving member, GamePlayer leader)
+        {
+            eCharacterClass? characterClass = PeelClass(member);
+            bool healer = characterClass is eCharacterClass healing && BotPartyRoles.IsHealingClass(healing) &&
+                BotPartyRoles.For(healing) != BotPartyRole.Tank;
+            bool caster = characterClass is eCharacterClass casting && RvrRoles.For(casting) == RvrRole.Caster;
+            return CompanionRvrPeel.VictimRank(healer, caster, member == leader);
+        }
+
+        /// <summary>
+        /// #664 step 3a, the entry of MaintainTankPeel for a bot of the player's group in a #663 place: Protect on the
+        /// group's healer, Guard and Intercept on the member actually being hit (healer before caster), and the slam on the
+        /// attacker this tank pulled off (TryCompanionRvrProtectionTarget). Enemy-realm bots and their pets in melee reach
+        /// count as hitting (RvrPeelPlan.HitInMelee on the group's enemy list), monsters as today (BeingHitInMelee). False
+        /// for no opinion: today's peel runs.
+        /// </summary>
+        public bool TryCompanionRvrPeel()
+        {
+            GameBot bot = BotBody;
+            long now = GameLoop.GameLoopTime;
+            if (bot?.Group == null || bot.Group.MemberCount < 2 || !bot.IsAlive || bot.IsIncapacitated || bot.CurrentRegion == null ||
+                now < _nextTankPeelTick)
+                return false;
+            bool guard = bot.HasAbility(Abilities.Guard), protect = bot.HasAbility(Abilities.Protect),
+                intercept = bot.HasAbility(Abilities.Intercept);
+            if (!guard && !protect && !intercept)
+                return false;
+            GamePlayer leader = CompanionPeelLeader();
+            if (leader == null)
+                return false;
+            _nextTankPeelTick = now + 1_000;
+            CompanionGuardChoice = null;
+            System.Collections.Immutable.ImmutableArray<RvrCombatant> enemies = CompanionPeelEnemies(leader);
+            bool BeingHit(GameLiving member) => RvrPeelPlan.HitInMelee(member, member.X, member.Y, enemies) || BeingHitInMelee(member);
+
+            GameLiving[] squishies = bot.Group.GetMembersInTheGroup()
+                .Where(member => member != null && member != bot && member.IsAlive &&
+                    member.CurrentRegion == bot.CurrentRegion && bot.IsWithinRadius(member, ProtectAbilityHandler.PROTECT_DISTANCE) &&
+                    PeelClass(member) is eCharacterClass characterClass && BotPartyRoles.For(characterClass) != BotPartyRole.Tank)
+                .ToArray();
+            if (squishies.Length == 0)
+                return true;
+            var candidates = new CompanionGuardCandidate[squishies.Length];
+            for (int i = 0; i < squishies.Length; i++)
+                candidates[i] = new CompanionGuardCandidate(CompanionVictimRank(squishies[i], leader), BeingHit(squishies[i]),
+                    bot.IsWithinRadius(squishies[i], GuardAbilityHandler.GUARD_DISTANCE), squishies[i].HealthPercent);
+            List<int> hit = CompanionRvrPeel.InterceptOrder(candidates);
+            GameLiving healer = null;
+            for (int i = 0; i < squishies.Length && healer == null; i++)
+                if (candidates[i].VictimRank == CompanionRvrPeel.HealerRank)
+                    healer = squishies[i];
+            GameLiving attacker = _companionPeelAttacker?.IsAlive == true ? _companionPeelAttacker : null;
+            // The row's attacker= for a charge: the enemy hitting that member in melee, not the tank's last peel (review of #935).
+            GameLiving AttackerOn(GameLiving member) => RvrPeelPlan.MeleeAttackerOn(member, member.X, member.Y, enemies)?.Living;
+
+            // Protect stays on the healer (or, with none, on the member most in need).
+            if (protect && (healer ?? (hit.Count > 0 ? squishies[hit[0]] : null)) is GameLiving protectTarget &&
+                Apply(eEffect.Protect, protectTarget))
+                LogCompanionRvrPeel(protectTarget, AttackerOn(protectTarget), "protect", now);
+            // Guard on the member being hit, healer before caster, in its 256 reach first (CompanionRvrPeel.GuardPick). This
+            // replaces #569 step 7's BotWeaponSetPolicy choice in the player's group in the #663 places whatever that switch
+            // says: the reach rule is part of GuardPick here (review of #935).
+            int guardIndex = CompanionRvrPeel.GuardPick(candidates);
+            CompanionGuardChoice = guardIndex >= 0 ? squishies[guardIndex] : null;
+            if (guard && ShieldInUse(bot) && guardIndex >= 0 && Apply(eEffect.Guard, squishies[guardIndex]))
+                LogCompanionRvrPeel(squishies[guardIndex], AttackerOn(squishies[guardIndex]), "guard", now);
+            if (intercept)
+                foreach (int i in hit)
+                    if (TryIntercept(bot, squishies[i]))
+                    {
+                        LogCompanionRvrPeel(squishies[i], AttackerOn(squishies[i]), "intercept", now);
+                        break;
+                    }
+            if (attacker != null && TryRvrSlam(attacker))
+                LogCompanionRvrPeel(_companionPeelCharge, attacker, "slam", now);
+            return true;
+        }
+
+        /// <summary>
+        /// #664 step 3a, the entry of FindProtectionTarget for a tank of the player's group in a #663 place: the enemy-realm
+        /// bot or pet to pull off a groupmate, in the order of owner decision 125A (the one on the group's healer, then on a
+        /// caster, then on the player, then the nearest; the one swinging in melee before one only targeting), never a mezzed
+        /// one and never one past the drop leash from the player (CompanionRvrEngage.Leash). <paramref name="target"/> is null
+        /// when no enemy-realm foe is on a groupmate (a monster on one is still today's search). False for no opinion.
+        /// </summary>
+        public bool TryCompanionRvrProtectionTarget(out GameLiving target, out GamePlayer leader)
+        {
+            target = null;
+            leader = null;
+            if (!IsTankClass || BotBody?.Group == null || BotBody.Group.MemberCount < 2 || Body.CurrentRegion == null)
+                return false;
+            leader = CompanionPeelLeader();
+            if (leader == null)
+                return false;
+            var members = new HashSet<GameLiving>();
+            foreach (GameLiving member in Body.Group.GetMembersInTheGroup())
+                if (member != null && member != Body && member.IsAlive && member.CurrentRegionID == Body.CurrentRegionID &&
+                    Body.IsWithinRadius(member, GROUP_DEFENSE_ASSIST_RADIUS))
+                    members.Add(member);
+            _companionPeelAttacker = _companionPeelCharge = null;
+            if (members.Count == 0)
+                return true;
+            System.Collections.Immutable.ImmutableArray<RvrCombatant> enemies = CompanionPeelEnemies(leader);
+            int leash = CompanionRvrEngage.Leash(CompanionEngagementMode.PlayerDefensive(leader));
+            var on = new List<RvrCombatant>(enemies.Length);
+            var candidates = new List<CompanionPeelCandidate>(enemies.Length);
+            // #664 step 3b: while choosing, this tank may weigh another class's pet on a groupmate (CompanionRvrPets.Peels).
+            using CompanionRvrPets.PeelScope choosing = CompanionRvrPets.ChoosingPeel(BotBody);
+            foreach (RvrCombatant enemy in enemies)
+            {
+                if (enemy.Target is not GameLiving victim || !members.Contains(victim) || !CanAggroTarget(enemy.Living))
+                    continue;
+                long dx = enemy.X - victim.X, dy = enemy.Y - victim.Y;
+                bool inMelee = enemy.Fighting && (enemy.Control & (RvrControlState.Mezzed | RvrControlState.Stunned)) == 0 &&
+                    dx * dx + dy * dy <= (long)RvrPeelPlan.MeleeReach * RvrPeelPlan.MeleeReach;
+                on.Add(enemy);
+                candidates.Add(new CompanionPeelCandidate(CompanionVictimRank(victim, leader), inMelee,
+                    (enemy.Control & RvrControlState.Mezzed) != 0, (int)Body.GetDistanceTo(enemy.Living),
+                    enemy.Living.CurrentRegionID == leader.CurrentRegionID ? (int)leader.GetDistanceTo(enemy.Living) : int.MaxValue));
+            }
+            int chosen = CompanionRvrPeel.Pick(candidates, leash);
+            if (chosen < 0)
+                return true;
+            target = on[chosen].Living;
+            _companionPeelAttacker = target;
+            _companionPeelCharge = on[chosen].Target;
+            LogCompanionRvrPeel(_companionPeelCharge, target, "peel", GameLoop.GameLoopTime);
+            return true;
+        }
+
+        /// <summary>Whom this bot's Guard goes on in the player's group's peel (#664 step 3a; it is put on only with a shield
+        /// in use), or null.</summary>
+        public GameLiving CompanionGuardChoice { get; private set; }
+
+        /// <summary>The enemy this tank last pulled off a groupmate in the player's group (#664 step 3a), or null.</summary>
+        public GameLiving CompanionPeelAttacker => _companionPeelAttacker;
+
+        /// <summary>RVR_PEEL with group=player: the player's group's peel (#664 step 3a), with the same rate limits.</summary>
+        private void LogCompanionRvrPeel(GameLiving charge, GameLiving attacker, string action, long now)
+        {
+            if (!log.IsInfoEnabled)
+                return;
+            string key = $"{action}|{charge?.ObjectID}|{attacker?.ObjectID}";
+            if (!RvrPositioning.ShouldLog(now, _rvrPeelLogAt, RvrPeelLogGapMilliseconds) ||
+                key == _rvrPeelLogKey && !RvrPositioning.ShouldLog(now, _rvrPeelLogKeyAt, RvrPeelLogRepeatMilliseconds))
+                return;
+            _rvrPeelLogAt = now;
+            _rvrPeelLogKey = key;
+            _rvrPeelLogKeyAt = now;
+            log.Info($"RVR_PEEL group=player region={Body.CurrentRegionID} protector=\"{Body.Name}\" " +
+                     $"protected=\"{charge?.Name}\" protectedClass={PeelClass(charge)?.ToString() ?? "none"} " +
+                     $"attacker=\"{attacker?.Name}\" attackerKind={RvrPlaceKind(attacker)} action={action} skill=player fight=-");
+        }
 
         /// <summary>A monster in melee range is attacking this member.</summary>
         private static bool BeingHitInMelee(GameLiving member)
