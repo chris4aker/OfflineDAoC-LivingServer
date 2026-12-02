@@ -486,7 +486,7 @@ namespace DOL.UnitTests
             Assert.That(rows.Select(r => F(r, "role")), Is.EqualTo(new[] { "tank", "healer", "buffer", "attacker" }));
             Assert.That(LivingRowsTestKit.Keys(rows[0]), Is.EqualTo(new[]
                 { "attempt", "role", "raiders", "dealtBoss", "dealtAdds", "took", "healed", "overheal", "deaths", "cc", "interrupts",
-                  "powerOuts", "classes", "taunts", "heldMs" }));
+                  "powerOuts", "classes", "taunts", "heldMs", "lowMs" }));
         }
 
         // ---- #828 step 1: taunt styles, and the boss's held time per raider -----------------------------------------------

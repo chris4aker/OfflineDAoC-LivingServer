@@ -154,9 +154,11 @@ namespace DOL.UnitTests
             {
                 Assert.That(attempt.TotalsFor(tank).LowMs, Is.EqualTo(900));
                 Assert.That(attempt.TotalsFor(healer).LowMs, Is.EqualTo(600));
-                string tankRow = Rows(RaidAttemptRows.RoleTotalsMarker).Single(r => F(r, "role") == "tank");
-                Assert.That(F(tankRow, "lowMs"), Is.EqualTo("900"));
-                Assert.That(LivingRowsTestKit.Keys(tankRow)[^3..], Is.EqualTo(new[] { "taunts", "heldMs", "lowMs" }), "lowMs comes last");
+                // These test bots have no class, so they are in no role's row (a raider with no class is in no role): the row's
+                // sums are pinned through RoleTotals in ASimsRoleTotalsWriteLowTimeAsUnknown; here, that lowMs comes last.
+                List<string> roleRows = Rows(RaidAttemptRows.RoleTotalsMarker);
+                Assert.That(roleRows, Has.Count.EqualTo(4));
+                Assert.That(LivingRowsTestKit.Keys(roleRows[0])[^3..], Is.EqualTo(new[] { "taunts", "heldMs", "lowMs" }), "lowMs comes last");
             });
         }
 
