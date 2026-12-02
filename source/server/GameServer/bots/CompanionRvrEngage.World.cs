@@ -103,6 +103,36 @@ namespace DOL.GS
             }
         }
 
+        /// <summary>The group noticed <paramref name="target"/> in its last look (#664 step 3b: it sees a pet's owner).</summary>
+        public static bool Knows(GamePlayer leader, GameLiving target)
+        {
+            if (leader == null || target == null || !Parties.TryGetValue(leader, out Party party)) return false;
+            lock (party) return party.Known.Contains(target) || party.Ready.Contains(target);
+        }
+
+        /// <summary>
+        /// #664 step 3b: the group's focus went to <paramref name="owner"/>, whose pet hit one of the group (COMPANION_RVR_ENGAGE
+        /// call=owner why=pet, change-only with the group's other calls).
+        /// </summary>
+        public static void NotePetOwner(GamePlayer leader, GameLiving owner, bool defensive)
+        {
+            if (leader == null || owner == null) return;
+            Party party = Parties.GetOrCreateValue(leader);
+            lock (party)
+            {
+                if (!Logs("owner", owner, party.LastCall, party.LastLogged)) return;
+                party.LastCall = "owner";
+                party.LastLogged = owner;
+                if (!Log.IsInfoEnabled) return;
+                int size = leader.Group?.MemberCount ?? 1;
+                int fromPlayer = owner.CurrentRegionID == leader.CurrentRegionID ? (int)leader.GetDistanceTo(owner) : -1;
+                int rank = owner is GameBot bot && bot.CharacterClass != null ? Rank(RvrRoles.For((eCharacterClass)bot.CharacterClass.ID)) : 2;
+                Log.Info($"COMPANION_RVR_ENGAGE leader=\"{leader.Name}\" call=owner target=\"{owner.Name}\" kind=bot " +
+                         $"rank={rank} fromPlayer={fromPlayer} stance={(defensive ? "defensive" : "aggressive")} size={size} " +
+                         $"known={party.Known.Count} odds=- bar=- why=pet region={leader.CurrentRegionID}");
+            }
+        }
+
         /// <summary>The group's pick as it stands (null while none, or while it holds off a losing fight).</summary>
         public static GameLiving CurrentPick(GamePlayer leader)
         {
@@ -256,7 +286,15 @@ namespace DOL.GS
             if (target.Realm != eRealm.None && target.Realm == bot.Realm) return true;
             if (CompanionEngagementMode.PlayerHolding(leader))
                 return MayFight(true, HitsUs(bot, actor, target), false, false, 0, 0, false, false);
-            if (!Applies(leader) || !CompanionPvpEngagement.Enemy(leader, target)) return true;
+            if (!Applies(leader)) return true;
+            // #664 step 3b (owner decision 126C): another class's pet is fought only by the bot it hits and the tank peeling it.
+            // Ahead of the enemy check: a Theurgist's pets and an Animist's turrets are not registered with their owner
+            // (CompanionPvpEngagement.Character refuses them), so CompanionRvrPets resolves their owner through the pet brain.
+            if (CompanionRvrPets.Kind(target) == CompanionPetKind.Other && CompanionRvrPets.EnemyPet(leader, target) &&
+                !CompanionRvrPets.MayFight(CompanionPetKind.Other, HitsUs(bot, actor, target), CompanionRvrPets.Peels(bot, target),
+                    PlayerLedPullCoordinator.FindLeaderTarget(leader) == target || PlayerGroupOrders.Ordered(leader, target)))
+                return false;
+            if (!CompanionPvpEngagement.Enemy(leader, target)) return true;
             // #533 step 1: the chase leash every RvR bot uses (anchor, time limit, enemy guards).
             if (ChaseStop(bot, actor, leader, target, GameLoop.GameLoopTime) != RvrChaseStop.None) return false;
             int leash = Leash(CompanionEngagementMode.PlayerDefensive(leader));
@@ -397,8 +435,9 @@ namespace DOL.GS
             var enemies = new List<GameLiving>(found.Count);
             foreach (GameLiving enemy in found)
                 if (enemy != null && enemy.IsAlive && enemy.ObjectState == GameObject.eObjectState.Active &&
-                    enemy.CurrentRegionID == leader.CurrentRegionID && CompanionPvpEngagement.Enemy(leader, enemy))
-                    enemies.Add(enemy);
+                    enemy.CurrentRegionID == leader.CurrentRegionID &&
+                    (CompanionPvpEngagement.Enemy(leader, enemy) || CompanionRvrPets.UnregisteredEnemyPet(leader, enemy)))
+                    enemies.Add(enemy); // #664 step 3b: a Theurgist's pet or an Animist's turret on a member is peeled too
             return enemies;
         }
 
@@ -508,11 +547,15 @@ namespace DOL.GS
             }
         }
 
-        private static CompanionRvrCandidate Candidate(GamePlayer leader, GameLiving target, bool ready)
+        /// <summary>What the group's pick knows of <paramref name="target"/> (its kill-order rank, hold, health, distance from the
+        /// player). Public for the tests that pin #664 step 3b's rank of a Necromancer's pet.</summary>
+        public static CompanionRvrCandidate Candidate(GamePlayer leader, GameLiving target, bool ready)
         {
             GameLiving owner = CompanionPvpEngagement.Character(target);
-            RvrRole role = owner != target ? RvrRole.Pet :
-                owner is GameBot bot && bot.CharacterClass != null ? RvrRoles.For((eCharacterClass)bot.CharacterClass.ID) : RvrRole.Unknown;
+            RvrRole ownerRole = owner is GameBot bot && bot.CharacterClass != null
+                ? RvrRoles.For((eCharacterClass)bot.CharacterClass.ID) : RvrRole.Unknown;
+            // #664 step 3b: a Necromancer's pet is the necro (his caster's rank); another pet ranks as a pet.
+            RvrRole role = owner != target ? CompanionRvrPets.PickRole(CompanionRvrPets.Kind(target), ownerRole) : ownerRole;
             return new CompanionRvrCandidate(Rank(role), ready, BotBrain.IsBreakablyControlled(target),
                 target.HealthPercent, (int)leader.GetDistanceTo(target));
         }
@@ -528,8 +571,11 @@ namespace DOL.GS
             }
             // Never an enemy in a safe or bind area or under hostile guards (review of e0027909): the guards would join.
             var targets = new List<GameLiving>(party.Ready.Count + 1);
+            // #664 step 3b (126C): the group never takes another class's pet as its own pick (only the bot it hits and the
+            // peeling tank fight one); a Necromancer's pet it does.
             foreach (GameLiving target in party.Ready)
-                if (MayOpenOn(InSafeArea(target), UnderHostileGuards(leader, target)))
+                if (CompanionRvrPets.GroupTakes(CompanionRvrPets.Kind(target)) &&
+                    MayOpenOn(InSafeArea(target), UnderHostileGuards(leader, target)))
                     targets.Add(target);
             if (party.Pick != null)
             {
@@ -584,6 +630,13 @@ namespace DOL.GS
             if (changed)
                 Note(leader, party, "engage", pick, candidates[chosen], decision, defensive, sized);
         }
+
+        /// <summary>
+        /// #664 step 3b: the group may turn on <paramref name="target"/> (a pet's owner) by the rule its own pick obeys
+        /// (<see cref="MayOpenOn"/>): not in a safe or bind area, not under guards hostile to the player.
+        /// </summary>
+        public static bool MayGoFor(GamePlayer leader, GameLiving target) =>
+            leader != null && target != null && MayOpenOn(InSafeArea(target), UnderHostileGuards(leader, target));
 
         /// <summary>The enemy stands in a safe or bind area (as the autonomous scan's IsSafeArea).</summary>
         private static bool InSafeArea(GameLiving target) => AutonomousWorldBotController.IsSafeArea(target);
