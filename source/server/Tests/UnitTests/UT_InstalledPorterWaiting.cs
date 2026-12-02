@@ -56,7 +56,7 @@ public class UT_InstalledPorterWaiting
                 {
                     Assert.That(AutonomousFrontierTransport.TryWaitingPoint(PathfindingProvider.LocalPathfindingMgr,zone,center,
                         (eRealm)reader.GetInt32(5),id,out var point),Is.True,$"{reader.GetString(0)} region {reader.GetInt32(1)} bot {id}");
-                    Assert.That(Vector3.Distance(center,point),Is.LessThanOrEqualTo(450));
+                    Assert.That(Vector3.Distance(center,point),Is.LessThanOrEqualTo(AutonomousFrontierTransport.WaitingSpotMaxDistance));
                     slots.Add(point);
                 }
                 Assert.That(slots.Count,Is.GreaterThan(100));

@@ -111,30 +111,97 @@ public static class AutonomousFrontierTransport
         // Stable per character, not per warband: no shared endpoint at the NPC.
         ulong seed = unchecked((ulong)botId * 11400714819323198485UL);
         double angle = ((seed >> 16) % 65536) * (Math.PI * 2 / 65536) + attempt * 2.399963229728653;
-        float radius = 220 + (float)(seed % 191);
+        float radius = WaitingRingInner + (float)(seed % (WaitingRingOuter - WaitingRingInner + 1));
         return new((float)Math.Cos(angle) * radius, (float)Math.Sin(angle) * radius, 0);
     }
 
+    /// <summary>The waiting ring's inner radius (2D): clear of the porter itself, so no shared endpoint at the NPC.</summary>
+    public const int WaitingRingInner = 220;
+    /// <summary>The waiting ring's outer radius (2D) before the floor snap (#418: was 410).</summary>
+    public const int WaitingRingOuter = 350;
+
+    /// <summary>
+    /// How far a walk can end from its waiting spot and still count as there: <c>IsRouteDestinationReached</c> stops a bot
+    /// within 48 units in 2D and 96 in height of it (sqrt(48^2 + 96^2) is about 107), so a spot must leave this much of the boarding
+    /// circle to spare (#418).
+    /// </summary>
+    public const int WaitingSpotArrivalSlack = 110;
+
+    /// <summary>
+    /// The farthest a waiting spot may be from its porter, in 3D (#418). It was 450: a bot stopped by the arrival rule up to
+    /// ~107 units off a spot 450 out could stand past the 500-unit boarding circle, "Boarding frontier teleporter" with
+    /// notReady=outside-circle until the 15-minute watchdog (rc.3: 34 of 57 long waits).
+    /// </summary>
+    public const int WaitingSpotMaxDistance = BoardingRadius - WaitingSpotArrivalSlack;
+
+    /// <summary>Whether a floor point is a waiting spot for a porter at <paramref name="center"/>: inside the circle with
+    /// the arrival slack to spare, and at least 200 units clear of the porter in 2D. Pure.</summary>
+    public static bool WaitingSpotFits(Vector3 center, Vector3 floor) =>
+        Vector3.Distance(center, floor) <= WaitingSpotMaxDistance &&
+        Vector2.Distance(new(center.X, center.Y), new(floor.X, floor.Y)) >= 200;
+
+    /// <summary>Within this distance of its porter a bot is at the porter: a wait outside the circle starts to count.</summary>
+    public const int WaitingApproachRadius = 1000;
+    /// <summary>A bot this long at its porter and still outside the boarding circle gives its waiting spot up (#418).</summary>
+    public const long OutsideCircleGiveUpMilliseconds = 30_000;
+    /// <summary>Waiting spots on the ring a bot tries before it waits on the floor beside the porter itself (#418).</summary>
+    public const int WaitingSpotTries = 3;
+
+    /// <summary>
+    /// Whether a bot at its porter gives its waiting spot up (#418): it is not inside the boarding circle, and it either
+    /// stands at the spot (the spot is outside the circle) or has been at the porter, outside the circle, for
+    /// <see cref="OutsideCircleGiveUpMilliseconds"/> (the spot can't be reached). Pure.
+    /// </summary>
+    public static bool GiveUpWaitingSpot(bool insideCircle, bool atSpot, long outsideSince, long now) =>
+        !insideCircle && (atSpot || outsideSince > 0 && now - outsideSince >= OutsideCircleGiveUpMilliseconds);
+
     public static bool TryWaitingPoint(GameBot bot, OFTeleporter porter, out Vector3 point)
+        => TryWaitingPoint(bot, porter, 0, out point, out _);
+
+    public static bool TryWaitingPoint(GameBot bot, OFTeleporter porter, int firstAttempt, out Vector3 point, out int attemptUsed)
         => TryWaitingPoint(PathfindingProvider.Instance, porter.CurrentZone, new(porter.X, porter.Y, porter.Z),
-            bot.Realm, bot.DatabaseID, out point);
+            bot.Realm, bot.DatabaseID, firstAttempt, out point, out attemptUsed);
 
     public static bool TryWaitingPoint(IPathfindingMgr nav, Zone zone, Vector3 center, eRealm realm, long botId, out Vector3 point)
+        => TryWaitingPoint(nav, zone, center, realm, botId, 0, out point, out _);
+
+    /// <summary>
+    /// A waiting spot on the ring around a porter, trying eight angles from <paramref name="firstAttempt"/> on (a bot that
+    /// gave a spot up asks again from the attempt after it). <paramref name="attemptUsed"/> is the attempt that gave the spot.
+    /// </summary>
+    public static bool TryWaitingPoint(IPathfindingMgr nav, Zone zone, Vector3 center, eRealm realm, long botId,
+        int firstAttempt, out Vector3 point, out int attemptUsed)
     {
         point = default;
+        attemptUsed = -1;
         if (zone == null || !nav.IsAvailable || !nav.HasNavmesh(zone)) return false;
-        for (int attempt = 0; attempt < 8; attempt++)
+        for (int attempt = Math.Max(0, firstAttempt); attempt < Math.Max(0, firstAttempt) + 8; attempt++)
         {
             Vector3 desired = center + WaitingOffset(botId, attempt);
             Vector3? floor = nav.GetClosestPoint(zone, desired, 32, 32, 96, nav.DefaultFilters);
-            if (!floor.HasValue || Vector3.Distance(center, floor.Value) > 450 ||
-                Vector2.Distance(new(center.X, center.Y), new(floor.Value.X, floor.Value.Y)) < 200 ||
+            if (!floor.HasValue || !WaitingSpotFits(center, floor.Value) ||
                 !AutonomousRealmBoundary.Allows(realm, zone.ZoneRegion.ID, zone.ID) ||
                 !AutonomousZoneItinerary.HasCompleteCorridor(nav, zone, center, floor.Value)) continue;
             point = floor.Value;
+            attemptUsed = attempt;
             return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// The last resort for a bot that could not wait inside the circle from the ring (#418): the navmesh floor beside the
+    /// porter itself, within <see cref="WaitingSpotMaxDistance"/> of it.
+    /// </summary>
+    public static bool TryPorterFloor(IPathfindingMgr nav, Zone zone, Vector3 center, eRealm realm, out Vector3 point)
+    {
+        point = default;
+        if (zone == null || !nav.IsAvailable || !nav.HasNavmesh(zone) ||
+            !AutonomousRealmBoundary.Allows(realm, zone.ZoneRegion.ID, zone.ID)) return false;
+        Vector3? floor = nav.GetClosestPoint(zone, center, 128, 128, 256, nav.DefaultFilters);
+        if (!floor.HasValue || Vector3.Distance(center, floor.Value) > WaitingSpotMaxDistance) return false;
+        point = floor.Value;
+        return true;
     }
     public sealed record Passage(ushort Region, string Medallion, GameLocation Location);
     public sealed record Request(OFTeleporter Porter, Passage Passage, string ForceId);
