@@ -272,7 +272,7 @@ public class UT_KeepGateSeal924
                 }
                 TestContext.WriteLine($"  ROUND {plan.Name}: {after.Round} walks round the outside, {after.RoundBlocked} blocked by the crossing rule");
                 if (after.GridInside + after.GridOutside > 0)
-                    TestContext.WriteLine($"  GRID {plan.Name}: {after.GridInside} inside floors, {after.GridOutside} outside floors within 200 of the gate, {after.GridWrong.Count} wrong");
+                    TestContext.WriteLine($"  GRID {plan.Name}: {after.GridInside} inside floors ({after.GridUnclassed} of them by their walk), {after.GridOutside} outside floors within 200 of the gate, {after.GridWrong.Count} wrong");
                 TestContext.WriteLine($"  FACE {plan.Name}: {after.Face} walks along a Q131 gate (outer face and inside), {after.FaceBlocked} blocked");
                 TestContext.WriteLine($"  SIEGE {plan.Name}: before {plan.Before.SiegeLordComplete}/{plan.Before.SiegeLord}, after {after.SiegeLordComplete}/{after.SiegeLord} " +
                                       "outside walks to the lord complete with the gates open and the posterns shut");
@@ -321,7 +321,7 @@ public class UT_KeepGateSeal924
     {
         public List<string> AllShut = new(), OuterShut = new(), Inner = new();
         public int Open, OpenOuter, SiegeLord, SiegeLordComplete, Round, RoundBlocked, Face, FaceBlocked;
-        public int GridInside, GridOutside;
+        public int GridInside, GridOutside, GridUnclassed;
         public List<string> GridWrong = new();
     }
 
@@ -437,14 +437,24 @@ public class UT_KeepGateSeal924
                     }
                     bool inside = Los(radial) && !Los(-radial) && Los(head) && !Los(-head);
                     bool outside = !Los(radial) && Los(-radial) && !Los(head) && Los(-head) && Vector2.Distance(f2, g) <= 200;
-                    if (!inside && !outside) continue;
                     if (!CompletePath(nav, plan.Zone, f, lord.Floor, nav.BlockingDoorAvoidanceFilters, nodes, out var walk)) continue;
+                    if (!inside && !outside)
+                    {
+                        // Re-review 3: a floor the sight rays can't class is inside when its walk to the lord never comes
+                        // within 200 of the gate and never gets farther from the keep's centre than it starts: it reaches
+                        // the keep without the gateway, so it must pass.
+                        float startR = Vector2.Distance(f2, gate.KeepCentre);
+                        inside = walk.All(w => Vector2.Distance(new(w.At.X, w.At.Y), g) > 200 &&
+                                               Vector2.Distance(new(w.At.X, w.At.Y), gate.KeepCentre) <= startR + 1);
+                        if (!inside) continue;
+                        into.GridUnclassed++;
+                    }
                     bool blocked = CrossingRuleBlocks(walk, doors);
                     if (inside) into.GridInside++; else into.GridOutside++;
                     if (inside == blocked)
                         into.GridWrong.Add($"{(inside ? "inside" : "outside")} floor {f.X:0},{f.Y:0},{f.Z:0} {(blocked ? "blocked" : "not blocked")}");
                 }
-                // The nine floors the re-review found held (they must be among the inside floors that pass).
+                // The floors the re-reviews found held (they must be among the inside floors that pass).
                 foreach (Vector3 named in UT_KeepGateSealRules924.CaledonInsideFloors)
                 {
                     Vector3? f = nav.GetClosestPoint(plan.Zone, named, 20, 20, 40, nav.BlockingDoorAvoidanceFilters);

@@ -82,11 +82,13 @@ namespace DOL.UnitTests
         private static bool Caledon(params Vector3[] walk) =>
             KeepGateSeal.WalkBlockedBy(KeepGateSeal.CaledonOuterGate, CaledonGate, 2665, CaledonKeep, walk);
 
-        /// <summary>#955 re-review 2: the nine floors inside the walls just behind the gate (run 46797855456), z 3722.</summary>
+        /// <summary>#955 re-review 2: the nine floors inside the walls just behind the gate (run 46797855456), z 3722; re-review 3:
+        /// three more east of it (run 46809748107).</summary>
         public static readonly Vector3[] CaledonInsideFloors =
         [
             new(32836, 39264, 3722), new(32820, 39300, 3722), new(32803, 39332, 3722), new(32783, 39284, 3722), new(32767, 39321, 3722),
             new(32746, 39269, 3722), new(32733, 39304, 3722), new(32710, 39253, 3722), new(32677, 39234, 3722),
+            new(32578, 39059, 3722), new(32589, 39027, 3722), new(32557, 39016, 3722),
         ];
 
         [Test]
@@ -94,7 +96,8 @@ namespace DOL.UnitTests
         {
             Assert.That(KeepGateSeal.TakesFaceTest(KeepGateSeal.CaledonOuterGate), Is.True);
             Assert.That(KeepGateSeal.TakesFaceTest(14078701), Is.False, "Berkstead takes the line test");
-            Assert.That(KeepGateSeal.Reach(KeepGateSeal.CaledonOuterGate), Is.EqualTo(420));
+            Assert.That(KeepGateSeal.Reach(KeepGateSeal.CaledonOuterGate), Is.EqualTo(KeepGateSeal.FaceReach));
+            Assert.That(KeepGateSeal.FaceReach, Is.EqualTo(516).Within(1), "the upper face's far end, (420, 300) in the gate's frame");
             Assert.That(KeepGateSeal.Reach(14078701), Is.EqualTo(KeepGateSeal.CrossingHalfWidth));
         }
 
@@ -115,6 +118,7 @@ namespace DOL.UnitTests
             Assert.That(Caledon(new(32539, 39113, 3721), new(32665, 39219, 3721), new(32768, 39105, 3721)), Is.True,
                 "along the outside of the wall, then in under the gate");
             Assert.That(Caledon(new(32768, 39315, 3785), new(32768, 39337, 3721)), Is.True, "down from the gate's outer apron to the floor under it");
+            Assert.That(Caledon(new(32521, 39084, 3723), new(32578, 39059, 3722)), Is.True, "east of the gate: outside floor to the inside one beyond the wall");
             Assert.That(KeepGateSeal.WalkCrossesDoor([new(32768, 39315, 3785), new(32768, 39337, 3721)], CaledonGate, 2665), Is.False,
                 "the door's own line misses that one");
             // A long step from past the face's end along the wall (not judged as a point) still crosses the face inward.
@@ -142,6 +146,7 @@ namespace DOL.UnitTests
             Assert.That(KeepGateSeal.FaceSide(new(0, -200), -62), Is.EqualTo(1));
             Assert.That(KeepGateSeal.FaceSide(new(0, 200), 2), Is.EqualTo(-1));
             Assert.That(KeepGateSeal.FaceSide(new(500, 0), 2), Is.Zero, "past the face's ends");
+            Assert.That(KeepGateSeal.FaceSide(new(420, 0), 2), Is.Zero, "at the face's last t");
             Assert.That(KeepGateSeal.FaceSide(new(0, 0), 300), Is.Zero, "too high");
             Assert.That(KeepGateSeal.LowFloorBelow, Is.EqualTo(45));
         }
