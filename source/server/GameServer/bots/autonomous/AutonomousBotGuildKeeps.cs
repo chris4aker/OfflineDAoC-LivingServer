@@ -124,7 +124,7 @@ public static class AutonomousBotGuildKeeps
     /// <see cref="MaximumAttempts"/>), whatever the keep is built of. Returns the running timer.</summary>
     public static ECSGameTimer BeginClaimTries(AbstractGameKeep keep)
     {
-        if (keep == null)
+        if (keep == null || keep.KeepComponents?.FirstOrDefault() == null)
             return null;
         int attempts = 0;
         return new ECSGameTimer(ClaimTimerOwner(keep), timer =>
