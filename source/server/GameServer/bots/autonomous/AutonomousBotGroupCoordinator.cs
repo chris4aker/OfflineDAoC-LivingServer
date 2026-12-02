@@ -726,7 +726,7 @@ public static partial class AutonomousBotGroupCoordinator
             // group, so other groups kept drawing the same unroutable camp (2,574 rejections
             // Oct 3-5, mostly Hibernia Shrouded Isles). Three different reporters bench it.
             // #536 review: a camp left because its monsters are above the party's con cap is no route failure
-            if (quarantineRoute && AutonomousCampRouteQuarantine.ReportFailure(campId, bot.DatabaseID))
+            if (AutonomousCampRouteQuarantine.ReportFailure(campId, bot.DatabaseID))
                 Log.Warn($"AUTONOMOUS_CAMP_ROUTE_QUARANTINE camp=\"{campId}\" target=\"{rejected.MonsterName}\" hours={AutonomousCampRouteQuarantine.QuarantineDuration.TotalHours:0} reason=group-camp-rejected");
             session.Camp = null;
             session.DungeonArrivalRegion = 0;
