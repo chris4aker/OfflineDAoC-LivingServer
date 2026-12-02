@@ -271,6 +271,8 @@ public class UT_KeepGateSeal924
                     foreach (string leak in m.Inner) TestContext.WriteLine($"  LEAK {stage} inner-gate {plan.Name}: {leak}");
                 }
                 TestContext.WriteLine($"  ROUND {plan.Name}: {after.Round} walks round the outside, {after.RoundBlocked} blocked by the crossing rule");
+                if (after.GridInside + after.GridOutside > 0)
+                    TestContext.WriteLine($"  GRID {plan.Name}: {after.GridInside} inside floors, {after.GridOutside} outside floors within 200 of the gate, {after.GridWrong.Count} wrong");
                 TestContext.WriteLine($"  FACE {plan.Name}: {after.Face} walks along a Q131 gate (outer face and inside), {after.FaceBlocked} blocked");
                 TestContext.WriteLine($"  SIEGE {plan.Name}: before {plan.Before.SiegeLordComplete}/{plan.Before.SiegeLord}, after {after.SiegeLordComplete}/{after.SiegeLord} " +
                                       "outside walks to the lord complete with the gates open and the posterns shut");
@@ -291,6 +293,10 @@ public class UT_KeepGateSeal924
                     failures.Add($"{plan.Name}: the crossing rule blocks {after.FaceBlocked} of {after.Face} walks along a Q131 gate that never pass it");
                 if (plan.Doors.Any(d => KeepGateSeal.CrossingRuleDoorIds.Contains(d.Id)) && after.Face == 0)
                     failures.Add($"{plan.Name}: no walk along its Q131 gate could be measured (the control would prove nothing)");
+                if (after.GridWrong.Count > 0)
+                    failures.Add($"{plan.Name}: the floor grid round its face-test gate: {string.Join("; ", after.GridWrong.Take(12))}");
+                if (plan.Doors.Any(d => KeepGateSeal.TakesFaceTest(d.Id)) && (after.GridInside < 9 || after.GridOutside == 0))
+                    failures.Add($"{plan.Name}: the floor grid checked {after.GridInside} inside and {after.GridOutside} outside floors (too few to prove anything)");
                 if (after.RoundBlocked > 0)
                     failures.Add($"{plan.Name}: the crossing rule blocks {after.RoundBlocked} of {after.Round} walks round the keep outside the walls");
                 if (after.Inner.Count > plan.Before.Inner.Count)
@@ -315,6 +321,8 @@ public class UT_KeepGateSeal924
     {
         public List<string> AllShut = new(), OuterShut = new(), Inner = new();
         public int Open, OpenOuter, SiegeLord, SiegeLordComplete, Round, RoundBlocked, Face, FaceBlocked;
+        public int GridInside, GridOutside;
+        public List<string> GridWrong = new();
     }
 
     private sealed class KeepPlan(int id, string name, int region, Vector3 center, List<ProbeDoor> doors, bool frontier)
@@ -369,8 +377,8 @@ public class UT_KeepGateSeal924
         // fails here).
         foreach (var gate in doors.Where(d => KeepGateSeal.CrossingRuleDoorIds.Contains(d.Id)))
         {
-            // Through the gate: towards the keep's centre for the entry test, the door's heading for the line test.
-            Vector2 axis = KeepGateSeal.TakesEntryTest(gate.Id) ? Vector2.Normalize(gate.KeepCentre - new Vector2(gate.X, gate.Y))
+            // Through the gate: towards the keep's centre for the face test, the door's heading for the line test.
+            Vector2 axis = KeepGateSeal.TakesFaceTest(gate.Id) ? Vector2.Normalize(gate.KeepCentre - new Vector2(gate.X, gate.Y))
                 : KeepGateSeal.ThroughAxis(gate.Heading), wall = new(axis.Y, -axis.X);
             if (Vector2.Dot(axis, gate.KeepCentre - new Vector2(gate.X, gate.Y)) < 0) { axis = -axis; wall = -wall; }
             foreach (float depth in new[] { -150f, 250f })
@@ -392,6 +400,61 @@ public class UT_KeepGateSeal924
                 }
             }
         }
+        // #955 re-review 2: the floor grid round each face-test gate (Caer Caledon's), as the reviewer's run 46797855456 drew
+        // it. Every floor on a 40 grid of 400 either way, on both floors, walks to the lord with the outer gates and posterns
+        // shut. A floor walled outward and open inward (navmesh sight 160 each way, square to the keep and along the door) is
+        // inside: its walk must pass. One the other way within 200 of the gate is outside: its walk must stay blocked.
+        if (crossingRule)
+            foreach (var gate in doors.Where(d => KeepGateSeal.TakesFaceTest(d.Id)))
+            {
+                var lord = plan.Outside.Select(p => p.To).FirstOrDefault(t => t.Kind == "lord") ?? plan.Inner.Select(p => p.To).FirstOrDefault();
+                if (lord == null) { into.GridWrong.Add("no lord floor"); break; }
+                Vector2 g = new(gate.X, gate.Y), radial = Vector2.Normalize(gate.KeepCentre - g), tang = new(radial.Y, -radial.X);
+                Vector2 head = KeepGateSeal.ThroughAxis(gate.Heading);
+                if (Vector2.Dot(head, radial) < 0) head = -head;
+                SetDoors(nav, doors, d => d.Outer || d.Postern);
+                var floors = new List<Vector3>();
+                for (int ix = -10; ix <= 10; ix++)
+                for (int iy = -10; iy <= 10; iy++)
+                {
+                    Vector2 p = g + tang * (ix * 40) + radial * (iy * 40);
+                    foreach (float zOff in new[] { -62f, 0f })
+                    {
+                        Vector3? f = nav.GetClosestPoint(plan.Zone, new(p.X, p.Y, gate.Z + zOff), 20, 20, 40, nav.BlockingDoorAvoidanceFilters);
+                        if (f.HasValue && Vector2.Distance(new(f.Value.X, f.Value.Y), p) <= 20 && !floors.Any(o => Vector3.DistanceSquared(o, f.Value) < 4))
+                            floors.Add(f.Value);
+                    }
+                }
+                foreach (Vector3 f in floors)
+                {
+                    Vector2 f2 = new(f.X, f.Y);
+                    bool Los(Vector2 dir)
+                    {
+                        Vector2 q = f2 + dir * 160;
+                        Vector3? qf = nav.GetClosestPoint(plan.Zone, new(q.X, q.Y, f.Z), 24, 24, 48, nav.BlockingDoorAvoidanceFilters);
+                        return qf.HasValue && Vector2.Distance(new(qf.Value.X, qf.Value.Y), q) < 24 &&
+                               nav.HasLineOfSight(plan.Zone, f + new Vector3(0, 0, 8), qf.Value + new Vector3(0, 0, 8), nav.BlockingDoorAvoidanceFilters);
+                    }
+                    bool inside = Los(radial) && !Los(-radial) && Los(head) && !Los(-head);
+                    bool outside = !Los(radial) && Los(-radial) && !Los(head) && Los(-head) && Vector2.Distance(f2, g) <= 200;
+                    if (!inside && !outside) continue;
+                    if (!CompletePath(nav, plan.Zone, f, lord.Floor, nav.BlockingDoorAvoidanceFilters, nodes, out var walk)) continue;
+                    bool blocked = CrossingRuleBlocks(walk, doors);
+                    if (inside) into.GridInside++; else into.GridOutside++;
+                    if (inside == blocked)
+                        into.GridWrong.Add($"{(inside ? "inside" : "outside")} floor {f.X:0},{f.Y:0},{f.Z:0} {(blocked ? "blocked" : "not blocked")}");
+                }
+                // The nine floors the re-review found held (they must be among the inside floors that pass).
+                foreach (Vector3 named in UT_KeepGateSealRules924.CaledonInsideFloors)
+                {
+                    Vector3? f = nav.GetClosestPoint(plan.Zone, named, 20, 20, 40, nav.BlockingDoorAvoidanceFilters);
+                    if (!f.HasValue) { into.GridWrong.Add($"no floor at {named}"); continue; }
+                    if (!CompletePath(nav, plan.Zone, f.Value, lord.Floor, nav.BlockingDoorAvoidanceFilters, nodes, out var walk))
+                        into.GridWrong.Add($"no walk from {named}");
+                    else if (CrossingRuleBlocks(walk, doors))
+                        into.GridWrong.Add($"inside floor {named} blocked");
+                }
+            }
         // The siege state: every gate open or broken, the posterns shut as the server keeps them, the crossing rule on.
         // Every outside walk to the lord that completes with all doors open must still complete (#955 review, 3c).
         SetDoors(nav, doors, d => d.Postern);

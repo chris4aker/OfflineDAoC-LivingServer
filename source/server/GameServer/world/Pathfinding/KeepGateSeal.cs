@@ -77,32 +77,45 @@ namespace DOL.GS
         public static readonly int[] CrossingRuleDoorIds = [14078701, 250000301];
 
         /// <summary>
-        /// Caer Caledon's outer gate 01 (#924, Q131 A). The navmesh has a floor 62 below the gate's door polygons, through
-        /// its gateway, and the probe's walks reach it along the outside of the wall from either side, so they never cross
-        /// any one line through the gate: they turn in at it. So this gate takes the entry test (<see cref="EntryStep"/>):
-        /// a walk that has been out at the gate's ring is blocked at the step that goes in past the ring
-        /// (<see cref="EntryDepth"/> inside it) within <see cref="EntryRadius"/> of the gate's spot. Standing at the gate,
-        /// walking away from it, walking along it inside or outside, and walks that start inside the walls all pass. Every
-        /// other door takes the line test on its heading's line, <see cref="CrossingHalfWidth"/> each way.
+        /// Caer Caledon's outer gate 01 (#924, Q131 A; #955 reviews). The navmesh walks this gate on two floors: the gate's
+        /// own level and a floor 62 below its door polygons that runs under the gateway. Walks come along the outside of the
+        /// wall on either floor and turn in at the gate, so no line through the gate separates in from out, and no distance
+        /// from the keep's centre either (inside floors west of the gate lie 1,024-1,210 from it, outside ones 1,095 and
+        /// on). So this gate takes the face test (<see cref="FaceStep"/>): its outer face on each floor, as a polyline in
+        /// the gate's frame fitted to the re-review's floor grid round the gate (run 46797855456: every floor walled outward
+        /// and open inward is inside, every floor the other way is outside). A step from outside the face to inside it, or
+        /// across it inward on its floor, is blocked; nothing else is. Every other door takes the line test.
         /// </summary>
         public const int CaledonOuterGate = 250000301;
-        public const float EntryRadius = 200f, EntryDepth = 100f, EntryMargin = 30f;
 
-        /// <summary>Whether the door takes the entry test (and has a keep to measure it from).</summary>
-        public static bool TakesEntryTest(int doorId) => doorId == CaledonOuterGate;
+        /// <summary>Steps at least this far below the gate (its door's Z) are on the low floor; above it, the gate's level.</summary>
+        public const float LowFloorBelow = 45f;
+
+        /// <summary>The gate's frame: t along the wall (towards (r.Y, -r.X)), s towards the keep's centre r; game units. The
+        /// inside of each face is to the left of its polyline. 40 to a grid step of the re-review's grid.</summary>
+        private static readonly Vector2[] CaledonUpperFace = Face(
+            (-9, -2.5f), (-6.5f, -2.5f), (-4.5f, 0.5f), (0.5f, 0.5f), (0.5f, 1.5f), (1.5f, 2.5f), (3.5f, 2.5f), (4.5f, 4.5f),
+            (7.5f, 6.5f), (10.5f, 7.5f));
+        private static readonly Vector2[] CaledonLowerFace = Face(
+            (-9, -3.5f), (-7, -3.5f), (-6.5f, -2.5f), (-5, -1.5f), (0.5f, -1.5f), (1.5f, -0.5f), (2.5f, 0.5f), (3.5f, 1.5f),
+            (3.5f, 4.5f), (7.5f, 5.5f), (10.5f, 6.5f));
+
+        private static Vector2[] Face(params (float T, float S)[] grid) => grid.Select(p => new Vector2(p.T * 40, p.S * 40)).ToArray();
+
+        /// <summary>Whether the door takes the face test.</summary>
+        public static bool TakesFaceTest(int doorId) => doorId == CaledonOuterGate;
 
         /// <summary>The farthest along the wall from a door's spot the crossing rule can block a step (the path bounding-box
         /// margin).</summary>
-        public static float Reach(int doorId) => TakesEntryTest(doorId) ? EntryRadius : CrossingHalfWidth;
+        public static float Reach(int doorId) => TakesFaceTest(doorId) ? 10.5f * 40 : CrossingHalfWidth;
 
         /// <summary>The centre of a keep door's keep, if it has one.</summary>
         public static Vector2? KeepCentreOf(GameDoorBase door) =>
             door is GameKeepDoor { Component.Keep: { } keep } ? new Vector2(keep.X, keep.Y) : null;
 
         /// <summary>
-        /// Whether one step of a walk is blocked by this door of the crossing rule. Call it for each step in order, with
-        /// <paramref name="farthestOut"/> starting at 0 for each door and walk (the entry test keeps there how far from the
-        /// keep's centre the walk has been). Allocates nothing.
+        /// Whether one step of a walk is blocked by this door of the crossing rule. Allocates nothing. (<paramref
+        /// name="farthestOut"/> is kept for the callers' loop shape; the face test needs no state.)
         /// </summary>
         public static bool StepBlockedBy(GameDoorBase door, Vector3 a, Vector3 b, ref float farthestOut) =>
             StepBlockedBy(door.DoorId, new Vector3(door.X, door.Y, door.Z), door.Heading, KeepCentreOf(door), a, b, ref farthestOut);
@@ -110,8 +123,8 @@ namespace DOL.GS
         public static bool StepBlockedBy(int doorId, Vector3 door, ushort heading, Vector2? keepCentre, Vector3 a, Vector3 b,
             ref float farthestOut)
         {
-            if (TakesEntryTest(doorId) && keepCentre is Vector2 centre)
-                return EntryStep(a, b, door, centre, ref farthestOut);
+            if (TakesFaceTest(doorId) && keepCentre is Vector2 centre)
+                return FaceStep(a, b, door, centre);
             return SegmentCrossesDoor(a, b, door, heading);
         }
 
@@ -119,36 +132,70 @@ namespace DOL.GS
         /// Vector3, ref float)"/> over its steps).</summary>
         public static bool WalkBlockedBy(int doorId, Vector3 door, ushort heading, Vector2? keepCentre, IReadOnlyList<Vector3> walk)
         {
-            float farthest = 0;
+            float unused = 0;
             for (int i = 0; i + 1 < walk.Count; i++)
-                if (StepBlockedBy(doorId, door, heading, keepCentre, walk[i], walk[i + 1], ref farthest))
+                if (StepBlockedBy(doorId, door, heading, keepCentre, walk[i], walk[i + 1], ref unused))
                     return true;
             return false;
         }
 
         /// <summary>
-        /// The entry test for one step: the walk has been at least out at the gate's ring (its distance from the keep's
-        /// centre, less <see cref="EntryMargin"/>), and this step goes in across the circle <see cref="EntryDepth"/> inside
-        /// the ring at a point within <see cref="EntryRadius"/> of the gate's spot (2D) and <see cref="CrossingHeight"/> of
-        /// its height. Allocates nothing.
+        /// Caledon's face test for one step: blocked when the step starts outside the face and ends inside it (each point
+        /// judged on its own floor's face, so a drop from the gate's outer apron to the floor under the gateway counts), or
+        /// when it crosses its floor's face inward. Points more than <see cref="CrossingHeight"/> from the gate's height, or
+        /// beyond the face's ends along the wall, are not judged. Allocates nothing.
         /// </summary>
-        public static bool EntryStep(Vector3 a, Vector3 b, Vector3 door, Vector2 centre, ref float farthestOut)
+        public static bool FaceStep(Vector3 a, Vector3 b, Vector3 door, Vector2 centre)
         {
-            Vector2 a2 = new(a.X, a.Y), b2 = new(b.X, b.Y), d2 = new(door.X, door.Y);
-            float ra = Vector2.Distance(a2, centre), rb = Vector2.Distance(b2, centre);
-            farthestOut = Math.Max(farthestOut, ra);
-            float ring = Vector2.Distance(d2, centre), inner = ring - EntryDepth;
-            if (farthestOut < ring - EntryMargin || ra < inner || rb >= inner)
-                return false;
-            // Where the step crosses the inner circle: |a + t(b - a) - centre| = inner, the root in [0, 1].
-            Vector2 ab = b2 - a2, ac = a2 - centre;
-            float qa = Vector2.Dot(ab, ab), qb = 2 * Vector2.Dot(ac, ab), qc = Vector2.Dot(ac, ac) - inner * inner;
-            if (qa < 1e-6f) return false;
-            float disc = qb * qb - 4 * qa * qc;
-            float t = disc < 0 ? 0 : Math.Clamp((-qb - MathF.Sqrt(disc)) / (2 * qa), 0, 1);
-            Vector2 crossing = a2 + ab * t;
-            float z = a.Z + (b.Z - a.Z) * t;
-            return Vector2.DistanceSquared(crossing, d2) <= EntryRadius * EntryRadius && Math.Abs(z - door.Z) <= CrossingHeight;
+            Vector2 d2 = new(door.X, door.Y), r = centre - d2;
+            if (r.LengthSquared() < 1) return false;
+            r = Vector2.Normalize(r);
+            Vector2 t = new(r.Y, -r.X);
+            Vector2 pa = new(Vector2.Dot(new Vector2(a.X, a.Y) - d2, t), Vector2.Dot(new Vector2(a.X, a.Y) - d2, r));
+            Vector2 pb = new(Vector2.Dot(new Vector2(b.X, b.Y) - d2, t), Vector2.Dot(new Vector2(b.X, b.Y) - d2, r));
+            if (FaceSide(pa, a.Z - door.Z) == 1 && FaceSide(pb, b.Z - door.Z) == -1)
+                return true;
+            return CrossesFaceInward(CaledonUpperFace, pa, pb, a.Z - door.Z, b.Z - door.Z, upper: true) ||
+                   CrossesFaceInward(CaledonLowerFace, pa, pb, a.Z - door.Z, b.Z - door.Z, upper: false);
+        }
+
+        /// <summary>1 outside the face of the point's floor, -1 inside, 0 not judged (too high or low, or past the face's
+        /// ends). Outside is below the face along s: an odd number of face segments above the point.</summary>
+        public static int FaceSide(Vector2 p, float dz)
+        {
+            if (Math.Abs(dz) > CrossingHeight) return 0;
+            Vector2[] face = dz > -LowFloorBelow ? CaledonUpperFace : CaledonLowerFace;
+            if (p.X < face[0].X || p.X > face[^1].X) return 0;
+            int above = 0;
+            for (int i = 0; i + 1 < face.Length; i++)
+            {
+                Vector2 p0 = face[i], p1 = face[i + 1];
+                if (p0.X == p1.X || p.X < Math.Min(p0.X, p1.X) || p.X >= Math.Max(p0.X, p1.X)) continue;
+                float s = p0.Y + (p1.Y - p0.Y) * (p.X - p0.X) / (p1.X - p0.X);
+                if (s > p.Y) above++;
+            }
+            return above % 2 == 1 ? 1 : -1;
+        }
+
+        private static float Cross(Vector2 a, Vector2 b) => a.X * b.Y - a.Y * b.X;
+
+        /// <summary>Whether the step (in the gate's frame) crosses the face from its right (outside) to its left (inside) at a
+        /// height on the face's floor.</summary>
+        private static bool CrossesFaceInward(Vector2[] face, Vector2 pa, Vector2 pb, float dza, float dzb, bool upper)
+        {
+            Vector2 e = pb - pa;
+            for (int i = 0; i + 1 < face.Length; i++)
+            {
+                Vector2 p0 = face[i], d = face[i + 1] - p0, w = pa - p0;
+                float den = Cross(d, e);
+                if (Math.Abs(den) < 1e-6f) continue;
+                float u = Cross(w, e) / den, v = Cross(w, d) / den;
+                if (u < 0 || u > 1 || v < 0 || v > 1) continue;
+                float dz = dza + (dzb - dza) * v;
+                if (Math.Abs(dz) > CrossingHeight || dz > -LowFloorBelow != upper) continue;
+                if (Cross(d, w) < 0 && Cross(d, pb - p0) > 0) return true;
+            }
+            return false;
         }
 
         /// <summary>Whether the step crosses the door's own line (its heading, <see cref="CrossingHalfWidth"/>): only then is

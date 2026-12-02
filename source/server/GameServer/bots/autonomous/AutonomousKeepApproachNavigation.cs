@@ -13,7 +13,7 @@ public sealed class AutonomousKeepApproachNavigation : PathfindingMgrBase
     private readonly Vector3[] _unregisteredClosedDoors;
     private readonly GameDoorBase[] _lineRuleDoors;
     /// <param name="lineRuleDoors">Shut enemy gates of the #924 Q131 list (KeepGateSeal.CrossingRuleDoorIds): judged with the
-    /// live mover's own test (KeepGateSeal.StepBlockedBy: the line test, or Caledon's entry test), so the planner and the
+    /// live mover's own test (KeepGateSeal.StepBlockedBy: the line test, or Caledon's face test), so the planner and the
     /// mover agree at those gates.</param>
     public AutonomousKeepApproachNavigation(IPathfindingMgr nav, Vector3[] friendlyDoors, Vector3[] unregisteredClosedDoors = null,
         GameDoorBase[] lineRuleDoors = null)

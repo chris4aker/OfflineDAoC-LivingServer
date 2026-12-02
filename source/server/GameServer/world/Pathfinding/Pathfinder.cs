@@ -336,7 +336,7 @@ namespace DOL.GS
                     if (!list.Contains(door))
                         list.Add(door);
                     // #955 re-review: a step the rule blocks without crossing the door's own line (Caer Caledon's gate,
-                    // judged by the entry test) holds or detours, but is never offered to TryUsePathDoor.
+                    // judged by the face test) holds or detours, but is never offered to TryUsePathDoor.
                     if (!KeepGateSeal.StepCrossesOwnLine(door, previous, next))
                         pathBuffer.HoldOnly.Add(door);
                     break;

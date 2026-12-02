@@ -131,7 +131,8 @@ namespace DOL.UnitTests
         }
 
         /// <summary>A shut door of a Midgard keep across the walk (heading 0: the way through is +Y), registered as at start-up.</summary>
-        private TestDoor Door(int doorId, int keepId, bool postern = false, eRealm keepRealm = eRealm.Midgard, Vector2? keepCentre = null)
+        private TestDoor Door(int doorId, int keepId, bool postern = false, eRealm keepRealm = eRealm.Midgard, Vector2? keepCentre = null,
+            Vector3? at = null, ushort heading = 0)
         {
             var keep = (GameKeep)RuntimeHelpers.GetUninitializedObject(typeof(GameKeep));
             // Far from the walk, so the mover is never "within the walls" (Pathfinder.CanUseFriendlyKeepDoor).
@@ -141,7 +142,8 @@ namespace DOL.UnitTests
             var component = (GameKeepComponent)RuntimeHelpers.GetUninitializedObject(typeof(GameKeepComponent));
             component.Keep = keep;
             var door = (TestDoor)RuntimeHelpers.GetUninitializedObject(typeof(TestDoor));
-            door.X = 1000; door.Y = 1000; door.Z = 0; door.Heading = 0;
+            Vector3 spot = at ?? new(1000, 1000, 0);
+            door.X = (int)spot.X; door.Y = (int)spot.Y; door.Z = (int)spot.Z; door.Heading = heading;
             door.CurrentRegion = _region;
             door.State = eDoorState.Closed;
             door.Postern = postern;
@@ -187,11 +189,15 @@ namespace DOL.UnitTests
 
         private bool MovesFrom(Vector3 from, Vector3 to) => MovesFrom(from, to, out _);
 
-        /// <summary>Caer Caledon's gate (Q131 A) at 1000,1000, heading 0; its Midgard keep 1,200 behind it along +Y (the entry
-        /// test's ring 1,200 from the centre, its inner circle 1,100).</summary>
+        // Caer Caledon's gate 01 as the world has it (#955 re-review 2): door 250000301 at 32673,39237,3783, heading 2665, its
+        // Midgard keep's centre 33089,38271. The floors are the navmesh's (run 46797855456).
+        private static readonly Vector3 CaledonGate = new(32673, 39237, 3783);
+        private static readonly Vector2 CaledonKeep = new(33089, 38271);
+        private static readonly Vector3 OutsideFloor = new(32584, 39242, 3722), UnderTheGateInside = new(32768, 39105, 3721);
+
         private TestDoor Caledon()
         {
-            var door = Door(KeepGateSeal.CaledonOuterGate, 31, keepCentre: new(1000, 2200));
+            var door = Door(KeepGateSeal.CaledonOuterGate, 31, keepCentre: CaledonKeep, at: CaledonGate, heading: 2665);
             DoorMgr.WidenKeepGates();
             Assert.That(KeepGateSeal.CrossingDoors(RegionId), Does.Contain(door));
             return door;
@@ -202,13 +208,22 @@ namespace DOL.UnitTests
         {
             UseMesh(registers: true);
             var door = Caledon();
-            Assert.That(MovesFrom(From, To), Is.False, "straight in through the shut gate");
-            Assert.That(MovesFrom(new(1150, 800, 0), new(1150, 1200, 0)), Is.False, "in beside the gate, 150 from its spot");
-            Assert.That(MovesFrom(new(600, 1020, 0), new(1050, 1150, 0)), Is.False, "along the wall, then in at the gate");
-            Assert.That(MovesFrom(new(1300, 800, 0), new(1300, 1200, 0)), Is.True, "300 from its spot: not the gate's opening");
+            Assert.That(MovesFrom(OutsideFloor, UnderTheGateInside), Is.False, "from the outside floor in under the gate");
+            Assert.That(MovesFrom(new(32768, 39315, 3785), new(32768, 39337, 3721)), Is.False, "down from the gate's outer apron");
             door.State = eDoorState.Open;
-            Assert.That(MovesFrom(From, To), Is.True, "open gate");
-            Assert.That(MovesFrom(new(1150, 800, 0), new(1150, 1200, 0)), Is.True, "open gate, beside");
+            Assert.That(MovesFrom(OutsideFloor, UnderTheGateInside), Is.True, "open gate");
+            Assert.That(MovesFrom(new(32768, 39315, 3785), new(32768, 39337, 3721)), Is.True, "open gate, from the apron");
+        }
+
+        // #955 re-review 2 (c): the floor just inside the walls behind the shut gate walks to the keep.
+        [Test]
+        public void Caledon_AFloorJustInsideTheShutGateWalksToTheKeep()
+        {
+            UseMesh(registers: true);
+            Caledon();
+            Assert.That(MovesFrom(new(32836, 39264, 3722), new(CaledonKeep.X, CaledonKeep.Y, 3722)), Is.True, "32836,39264, 117 behind the door's line");
+            foreach (Vector3 floor in UT_KeepGateSealRules924.CaledonInsideFloors)
+                Assert.That(MovesFrom(floor, new(CaledonKeep.X, CaledonKeep.Y, 3722)), Is.True, $"{floor}");
         }
 
         // #955 re-review (tmp/955r-caledon-disc-hold): walks that never pass the shut gate are not held.
@@ -217,8 +232,8 @@ namespace DOL.UnitTests
         {
             UseMesh(registers: true);
             Caledon();
-            // 120 outside the shut gate (where a gate attacker stands), walking straight away from the keep.
-            Assert.That(MovesFrom(new(1000, 880, 0), new(1000, 300, 0)), Is.True, "walks away from the gate, never enters");
+            Assert.That(MovesFrom(new(32694, 39290, 3779), new(32615, 39473, 3722)), Is.True, "from the gate's apron, away from the keep");
+            Assert.That(MovesFrom(new(32646, 39400, 3725), new(32583, 39547, 3720)), Is.True, "from outside the gate, away");
         }
 
         [Test]
@@ -226,8 +241,8 @@ namespace DOL.UnitTests
         {
             UseMesh(registers: true);
             Caledon();
-            // 150 inside the walls, along the gate: never outside.
-            Assert.That(MovesFrom(new(600, 1150, 0), new(1400, 1150, 0)), Is.True, "a walk inside the walls");
+            Assert.That(MovesFrom(new(32836, 39264, 3722), new(32677, 39234, 3722)), Is.True, "along the low floor inside");
+            Assert.That(MovesFrom(new(32741, 39179, 3786), new(32941, 38912, 3786)), Is.True, "the gate's level, inside");
         }
 
         [Test]
@@ -236,8 +251,8 @@ namespace DOL.UnitTests
             UseMesh(registers: true);
             var door = Caledon();
             door.State = eDoorState.Open;
-            Assert.That(MovesFrom(new(1000, 880, 0), new(1000, 300, 0)), Is.True, "open gate: walk away");
-            Assert.That(MovesFrom(new(600, 1150, 0), new(1400, 1150, 0)), Is.True, "open gate: walk inside");
+            Assert.That(MovesFrom(new(32694, 39290, 3779), new(32615, 39473, 3722)), Is.True, "open gate: walk away");
+            Assert.That(MovesFrom(new(32836, 39264, 3722), new(32677, 39234, 3722)), Is.True, "open gate: walk inside");
         }
 
         [Test]
@@ -245,22 +260,23 @@ namespace DOL.UnitTests
         {
             UseMesh(registers: true);
             Caledon();
-            // A Midgard bot 187 from the gate's spot whose step goes in at the gate (the entry test) but crosses the door's own
-            // line 171 along it, past its 160: the door is held for others, never offered to it for passing.
-            Vector3 from = new(1180, 950, 0), to = new(1150, 1120, 0);
-            Assert.That(KeepGateSeal.WalkBlockedBy(KeepGateSeal.CaledonOuterGate, new(1000, 1000, 0), 0, new(1000, 2200), [from, to]), Is.True);
+            // A Midgard bot on the gate's outer apron, 123 from its spot, stepping down to the floor under the gateway: the face
+            // test blocks it, but the step never crosses the door's own line, so the door is never offered to it for passing.
+            Vector3 from = new(32768, 39315, 3785), to = new(32768, 39337, 3721);
+            Assert.That(KeepGateSeal.WalkBlockedBy(KeepGateSeal.CaledonOuterGate, CaledonGate, 2665, CaledonKeep, [from, to]), Is.True);
+            Assert.That(KeepGateSeal.WalkCrossesDoor([from, to], CaledonGate, 2665), Is.False);
             var bot = Bot();
             bot.Realm = eRealm.Midgard;
-            bot.X = (int)from.X; bot.Y = (int)from.Y;
+            bot.X = (int)from.X; bot.Y = (int)from.Y; bot.Z = (int)from.Z;
             var path = new Pathfinder(bot);
             Assert.That(path.TryGetNextNode(_zone, from, to, out _), Is.True, "a friend is not held");
             Assert.That(path.DoorsOfferedForPassing(), Is.Empty, "not offered for passing");
             Assert.That(new Vector3(bot.X, bot.Y, bot.Z), Is.EqualTo(from), "not moved through the gate");
 
-            // Straight through, the door's own line is crossed: then it is offered.
-            var straight = new Pathfinder(Bot());
-            straight.TryGetNextNode(_zone, From, To, out _);
-            Assert.That(straight.DoorsOfferedForPassing().Select(d => d.DoorId), Does.Contain(KeepGateSeal.CaledonOuterGate));
+            // In across the door's own line: then it is offered.
+            var through = new Pathfinder(Bot());
+            through.TryGetNextNode(_zone, OutsideFloor, UnderTheGateInside, out _);
+            Assert.That(through.DoorsOfferedForPassing().Select(d => d.DoorId), Does.Contain(KeepGateSeal.CaledonOuterGate));
         }
 
         [Test]
@@ -271,10 +287,10 @@ namespace DOL.UnitTests
             var planner = new AutonomousKeepApproachNavigation(mesh, [], [], [door]);
             var nodes = new WrappedPathfindingNode[8];
             PathfindingResult Plan(Vector3 from, Vector3 to) => planner.GetPathStraight(_zone, from, to, mesh.DefaultFilters, nodes);
-            Assert.That(Plan(new(1150, 800, 0), new(1150, 1200, 0)).Status, Is.EqualTo(PathfindingStatus.NoPathFound), "in beside the shut gate");
-            Assert.That(Plan(new(600, 1020, 0), new(1050, 1150, 0)).Status, Is.EqualTo(PathfindingStatus.NoPathFound), "along the wall, then in");
-            Assert.That(Plan(new(1000, 880, 0), new(1000, 300, 0)).Status, Is.EqualTo(PathfindingStatus.PathFound), "away from it");
-            Assert.That(Plan(new(600, 1150, 0), new(1400, 1150, 0)).Status, Is.EqualTo(PathfindingStatus.PathFound), "inside, along it");
+            Assert.That(Plan(OutsideFloor, UnderTheGateInside).Status, Is.EqualTo(PathfindingStatus.NoPathFound), "in under the shut gate");
+            Assert.That(Plan(new(32768, 39315, 3785), new(32768, 39337, 3721)).Status, Is.EqualTo(PathfindingStatus.NoPathFound), "down from the apron");
+            Assert.That(Plan(new(32694, 39290, 3779), new(32615, 39473, 3722)).Status, Is.EqualTo(PathfindingStatus.PathFound), "away from it");
+            Assert.That(Plan(new(32836, 39264, 3722), new(CaledonKeep.X, CaledonKeep.Y, 3722)).Status, Is.EqualTo(PathfindingStatus.PathFound), "inside, to the keep");
         }
 
         [Test]
