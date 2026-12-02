@@ -60,7 +60,7 @@ public static class RvrFightCalls
             budget.Said.Dequeue();
         if (budget.Said.Count >= BudgetPerMinute || now - budget.Last < GapMilliseconds)
             return false;
-        return voice.Kind != RvrVoiceKind.Inc || now - budget.LastInc[RealmIndex(voice.Realm)] >= IncRepeatMilliseconds;
+        return true;
     }
 
     /// <summary>Books a call that went out.</summary>
