@@ -266,7 +266,7 @@ namespace DOL.GS
 
 		/// <summary>Whether a held copy is repaired: it holds every old value of the fix's copy changes. Pure.</summary>
 		public static bool CopyNeedsRepair(Fix fix, DbInventoryItem copy) =>
-			copy != null && fix.Copy.Length > 0 && fix.Copy.All(change => GetCopy(copy, change.Field) == change.Old);
+			copy != null && fix.Copy.Length > 0 && fix.Copy.Any(change => GetCopy(copy, change.Field) == change.Old);
 
 		private static void Set(DbItemTemplate t, Field field, int value)
 		{
