@@ -137,7 +137,7 @@ namespace DOL.UnitTests
             // #605: the bomb cases stay on the settings of before (perception and habits off): with the shipped settings the
             // waits and piles dropped on PR #946's runs (lone: 1 of 10 seeds waited and bombed a mezzed pile, 3 before; two:
             // 3 piles, 1 together on one run against 7 and 6 before), a finding raised on #605 rather than a threshold to loosen.
-            var results = BombSeeds.Select(seed => RvrFightRehearsal.OpenField(seed, albionBombers: 1, settings: RvrFightRehearsal.Repeatable)).ToList();
+            var results = BombSeeds.Select(seed => RvrFightRehearsal.OpenField(seed, albionBombers: 1)).ToList();
             string rows = BombRows(results);
             TestContext.Out.WriteLine(rows);
             TestContext.Out.WriteLine($"  (wall time {clock.Elapsed.TotalSeconds:0.0}s)");
@@ -159,7 +159,7 @@ namespace DOL.UnitTests
             // arrive holds a moment for the other. Albion fights with two bombers beside its Sorcerer's area mez.
             var clock = Stopwatch.StartNew();
             // #605: on the settings of before, as the lone bomber case above
-            var results = BombSeeds.Select(seed => RvrFightRehearsal.OpenField(seed, albionBombers: 2, settings: RvrFightRehearsal.Repeatable)).ToList();
+            var results = BombSeeds.Select(seed => RvrFightRehearsal.OpenField(seed, albionBombers: 2)).ToList();
             string rows = BombRows(results);
             TestContext.Out.WriteLine(rows);
             TestContext.Out.WriteLine($"  (wall time {clock.Elapsed.TotalSeconds:0.0}s)");
@@ -281,8 +281,7 @@ namespace DOL.UnitTests
             // #605: still on the settings of before (perception and habits off). With the shipped settings the follower party
             // never took the lead's call on PR #946's runs (battlegroup_call 0s, shared_call 0/15s; 7s and 39/53s before), a
             // finding raised on #605 rather than a threshold to loosen.
-            RvrFightRehearsal.BattlegroundBattlegroupResult result = RvrFightRehearsal.BattlegroundBattlegroup(Seed,
-                settings: RvrFightRehearsal.Repeatable);
+            RvrFightRehearsal.BattlegroundBattlegroupResult result = RvrFightRehearsal.BattlegroundBattlegroup(Seed);
             Print(result.Row, result.Detail, clock);
             Assert.Multiple(() =>
             {
@@ -359,6 +358,33 @@ namespace DOL.UnitTests
                 Assert.That(again.Row, Is.EqualTo(first.Row), "same seed, same row");
                 Assert.That(first.Errors, Is.Zero, "no service threw");
             });
+        }
+
+        [Test]
+        public void NoServiceThrewCountsAGoalThatThrew()
+        {
+            // #605 (review of #967): the storm's StartKeepManager NullReferenceException (#966) was caught and logged by the
+            // gamebot goal runner, not by a service, so every "no service threw" check above passed with it. ServiceErrors
+            // now counts the goal runner's line too. The line is logged through the controller's own logger, as its catch
+            // logs it; the source pin keeps the catch's wording and the harness's prefix the same.
+            using var world = new RvrFightWorld(Seed);
+            var log = (DOL.Logging.Logger)typeof(AutonomousWorldBotController)
+                .GetField("Log", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.GetValue(null);
+            Assert.That(world.ServiceErrors, Is.Zero, "a fresh world");
+            log!.Error("a line that says nothing threw");
+            Assert.That(world.ServiceErrors, Is.Zero, "an ordinary error line is not a throw");
+            log.Error($"{RvrFightWorld.GoalFailedPrefix} for S108Minstrel", new System.NullReferenceException("rehearsal"));
+            Assert.That(world.ServiceErrors, Is.EqualTo(1), "the goal runner's line counts as a throw");
+
+            string dir = TestContext.CurrentContext.TestDirectory;
+            while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "docs", "encounters", "epic-encounters.json")))
+                dir = System.IO.Path.GetDirectoryName(dir);
+            if (dir == null)
+                Assert.Ignore("Repository not found beside the tests.");
+            string controller = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "source", "server", "GameServer", "bots",
+                "autonomous", "AutonomousWorldBotController.cs"));
+            Assert.That(controller, Does.Contain($"Log.Error($\"{RvrFightWorld.GoalFailedPrefix} for {{bot?.Name}}\", exception);"),
+                "the goal runner's catch logs the line the harness counts");
         }
     }
 }

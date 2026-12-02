@@ -26,6 +26,7 @@ namespace DOL.GS.Tests.Rehearsal
         /// settings still pass them (UT_RamCrews572, UT_BattlegroundFights617 and others); a scenario may pass them as its
         /// <c>settings</c> to compare with before.
         /// </summary>
+        public static Action<RvrFightWorld, List<GameBot>, List<GameBot>> DiagOpen, DiagBg;
         public static readonly IReadOnlyDictionary<string, object> Repeatable = new Dictionary<string, object>
         {
             ["rvr_bot_perception_bots"] = false,
@@ -148,6 +149,7 @@ namespace DOL.GS.Tests.Rehearsal
             world.Run(seconds, w =>
             {
                 scan.Tick(w.Now);
+                DiagOpen?.Invoke(w, albion, midgard);
                 actives.Tick(w.Now);
                 depth.Tick(w.Now, new[] { albion, midgard });
                 firstAlbionBoard ??= ContactBoard(albion);
@@ -416,7 +418,9 @@ namespace DOL.GS.Tests.Rehearsal
                 Solo(eRealm.Albion, eCharacterClass.Friar, 35, "XPairB", sx + 60, sy - 60, tour)];
             world.Form(pair.Cast<GameLiving>().ToList());
             outsiders.AddRange(pair);
-            Eight(world, region, eRealm.Midgard, sx + 2_200, sy, 1024, 35, "E", out _);
+            // #605 (review of #967): a level-35 bot may not hold the RvR goal since #857, so the eight is built on the
+            // Battleground goal, as the bots at Caledonia hold it, instead of redrawing its goal at load
+            Eight(world, region, eRealm.Midgard, sx + 2_200, sy, 1024, 35, "E", out _, objective: "Battleground");
 
             int before = RvrFightBoards.Get(solos[0])?.Members.Length ?? 0;
             int placed = AutonomousBotGroupCoordinator.FormMusterParties(
@@ -491,7 +495,8 @@ namespace DOL.GS.Tests.Rehearsal
                     eCharacterClass c = MidgardPool[i];
                     midgardSolos.Add(Solo(eRealm.Midgard, c, $"H{i + 1:00}{c}", sx + i * 150, my));
                 }
-                List<GameBot> midgard = Eight(world, region, eRealm.Midgard, sx + 2_200, sy, 1024, 35, "E", out _);
+                // #605 (review of #967): on the Battleground goal a level-35 bot may hold (#857), as in scenario 4
+                List<GameBot> midgard = Eight(world, region, eRealm.Midgard, sx + 2_200, sy, 1024, 35, "E", out _, objective: "Battleground");
                 AutonomousBotGroupCoordinator.FormMusterParties(objective, eRealm.Albion, new System.Numerics.Vector3(sx, sy, 0), albion,
                     world.Now, DateTime.UtcNow);
                 AutonomousBotGroupCoordinator.FormMusterParties(objective, eRealm.Midgard, new System.Numerics.Vector3(sx, my, 0), midgardSolos,
@@ -545,6 +550,7 @@ namespace DOL.GS.Tests.Rehearsal
                     if (w.Now < nextSample)
                         return;
                     nextSample = w.Now + 1_000;
+                    DiagBg?.Invoke(w, lead, follower);
                     RvrFightPlan leadPlan = PlanOf(lead), followerPlan = PlanOf(follower);
                     if (leadPlan?.CalledTarget == null || followerPlan?.CalledTarget == null)
                         return;

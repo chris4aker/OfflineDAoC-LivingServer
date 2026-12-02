@@ -106,8 +106,21 @@ namespace DOL.GS.Tests.Rehearsal
         /// <summary>Every error line logged while the world lived.</summary>
         public IReadOnlyList<string> Errors => _errors.Lines;
 
-        /// <summary>Errors a service caught: the entity that threw was removed from the world (GameServiceUtils).</summary>
-        public int ServiceErrors => _errors.Lines.Count(line => line.StartsWith("Critical error encountered", StringComparison.Ordinal));
+        /// <summary>
+        /// Errors a service caught (the entity that threw was removed from the world, GameServiceUtils), and, since the #967
+        /// review (#605), errors the gamebot goal runner caught ("Autonomous goal execution failed": the goal threw, the bot
+        /// lost its camp and waits 15 s; AutonomousWorldBotController). Before, the storm's StartKeepManager
+        /// NullReferenceException (#966) was logged as the second kind and passed every "no service threw" check.
+        /// </summary>
+        public int ServiceErrors => _errors.Lines.Count(IsThrowLine);
+
+        /// <summary>Whether an error line says something threw and was caught: a service's or the goal runner's. Pure.</summary>
+        public static bool IsThrowLine(string line) => line != null &&
+            (line.StartsWith("Critical error encountered", StringComparison.Ordinal) ||
+             line.StartsWith(GoalFailedPrefix, StringComparison.Ordinal));
+
+        /// <summary>The goal runner's error line (AutonomousWorldBotController.Tick's catch).</summary>
+        public const string GoalFailedPrefix = "Autonomous goal execution failed";
 
         public RvrFightWorld(int seed, IReadOnlyDictionary<string, object> settings = null)
         {
@@ -129,6 +142,11 @@ namespace DOL.GS.Tests.Rehearsal
                 // without a configuration only the code that reads the server type differs (none the fight reaches)
             }
             GameServer.LoadTestDouble(server);
+            // #605 (review of #967): every world's stand-in server has an empty keep manager from the start. A goal's turn
+            // that asks for the keeps (a battleground's, a frontier tour's) otherwise made the server start its own, which
+            // threw (GameServer.StartKeepManager) and cost that bot its turn: scenario 7's and the open field's gamebots
+            // hit it too, not only the storm's. A scenario may still give it keeps (StandInKeeps).
+            StandInKeeps();
             // the NPC manager's ambient texts, which AddToWorld reads (empty: the database holds none)
             typeof(GameServer).GetProperty(nameof(GameServer.NpcManager)).SetValue(server, new NpcManager(server));
 
