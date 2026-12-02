@@ -155,7 +155,7 @@ public static class AutonomousChatFieldTalk
         foreach (RvrContact contact in contacts)
         {
             var realm = (eRealm)contact.TargetRealm;
-            if (!contact.Firsthand || contact.Region != region || contact.AgeMilliseconds(now) > FieldIncFreshMilliseconds ||
+            if (contact.Region != region || contact.AgeMilliseconds(now) > FieldIncFreshMilliseconds ||
                 realm is not (eRealm.Albion or eRealm.Midgard or eRealm.Hibernia) || realm == own ||
                 contact.Kind is RvrPerceivedKind.PlayerPet or RvrPerceivedKind.EnemyBotPet ||
                 Array.Exists(hit, attack => Within(attack, contact.X, contact.Y, IncSightRadius)))
