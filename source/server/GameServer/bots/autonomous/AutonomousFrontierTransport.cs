@@ -201,7 +201,7 @@ public static class AutonomousFrontierTransport
     {
         ulong seed = unchecked((ulong)botId * 0x9E3779B97F4A7C15UL + 0x632BE59BD9B4E019UL);
         double angle = ((seed >> 20) % 65536) * (Math.PI * 2 / 65536) + attempt * 2.399963229728653;
-        float radius = FloorRingInner + (float)(seed % (FloorRingOuter - FloorRingInner + 1));
+        float radius = FloorRingInner; angle = 0;
         return new((float)Math.Cos(angle) * radius, (float)Math.Sin(angle) * radius, 0);
     }
 
