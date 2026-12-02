@@ -88,7 +88,8 @@ class NightlyRepeat(unittest.TestCase):
         self.assertIn("tools/ci/nightly_repeat.py TestResults/run1.trx TestResults/run2.trx TestResults/run3.trx", text)
         self.assertIn('ISSUE_TITLE: "Nightly: seeded tests differ"', text)
         for cls in ("UT_RvrFightRehearsal", "UT_BotRandom605", "UT_BattlegroundFights617", "UT_RamCrews572",
-                    "UT_RvrFirstPick531", "UT_GroupOrders667", "UT_CompanionRvr", "UT_RaidTanking828"):
+                    "UT_RvrFirstPick531", "UT_GroupOrders667", "UT_CompanionRvr", "UT_RaidTanking828",
+                    "UT_RvrForceRehearsal599"):
             self.assertIn(f"FullyQualifiedName~{cls}", text)
 
     def test_the_issue_lookup_pipes_nothing_into_head(self):
