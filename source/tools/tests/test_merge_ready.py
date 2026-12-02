@@ -14,6 +14,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "tools" / "ci"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # gitmerge_fixture, also when run by path (review of #976)
 
 import merge_ready as mr  # noqa: E402
 import gitmerge_fixture as gf  # noqa: E402
@@ -409,6 +410,8 @@ class FakeGitHub(mr.GitHub):
         name = query.split("{", 2)[1].split("(")[0].strip()
         self.calls.append(name)
         self.variables[name] = variables
+        self.queries = getattr(self, "queries", {})
+        self.queries[name] = query
         if name in self.fail:
             raise RuntimeError(f"{name} failed")
         if name == "node":
@@ -481,6 +484,36 @@ class RunEvent(unittest.TestCase):
         self.run_event(gh, "labeled", payload([mr.LABEL]), mr.LABEL)
         self.assertIn("enqueuePullRequest", gh.calls)
         self.assertEqual(gh.variables["enqueuePullRequest"]["head"], FULL_HEAD)
+
+    def test_without_a_merge_queue_a_clean_status_pr_is_merged_for_the_reviewed_head(self):
+        # Review of #976, follow-up 1: auto-merge can't be turned on, so it is merged now, naming the head.
+        gh = FakeGitHub(CODE, enable_error="Pull request is in clean status", state={"isMergeQueueEnabled": False})
+        gh.check_runs = lambda s: [{"id": i, "name": n, "status": "completed", "conclusion": "success"}
+                                   for i, n in enumerate(mr.REQUIRED)]
+        self.assertEqual(self.run_event(gh, "labeled", payload([mr.LABEL]), mr.LABEL), 0)
+        self.assertIn("mergePullRequest", gh.calls)
+        self.assertEqual(gh.variables["mergePullRequest"]["head"], FULL_HEAD)
+        self.assertIn("expectedHeadOid: $head", gh.queries["mergePullRequest"])
+        self.assertIn("mergeMethod: MERGE", gh.queries["mergePullRequest"])
+        self.assertEqual(gh.comment_markers[-1], FULL_HEAD)
+
+    def test_a_clean_status_pr_is_not_merged_unless_every_required_check_is_green(self):
+        for runs in ([], [{"id": 1, "name": "server", "status": "completed", "conclusion": "failure"}],
+                     [{"id": i, "name": n, "status": "in_progress", "conclusion": None} for i, n in enumerate(mr.REQUIRED)]):
+            with self.subTest(runs=len(runs)):
+                gh = FakeGitHub(CODE, enable_error="Pull request is in clean status", state={"isMergeQueueEnabled": False})
+                gh.check_runs = lambda s, runs=runs: runs
+                self.assertEqual(self.run_event(gh, "labeled", payload([mr.LABEL]), mr.LABEL), 0)
+                self.assertNotIn("mergePullRequest", gh.calls)
+                self.assertNotIn(f"remove {mr.LABEL}", gh.calls)  # merge-next takes it from here
+
+    def test_merge_now_refuses_a_moved_head(self):
+        gh = FakeGitHub(CODE, state={"headRefOid": NEW_HEAD})
+        gh.check_runs = lambda s: [{"id": i, "name": n, "status": "completed", "conclusion": "success"}
+                                   for i, n in enumerate(mr.REQUIRED)]
+        with self.assertRaises(RuntimeError):
+            gh.merge_now("PR_x", FULL_HEAD)
+        self.assertNotIn("mergePullRequest", gh.calls)
 
     def test_race_a_push_before_the_labeled_run_enables_nothing(self):
         # The label was added on FULL_HEAD; a push moved the head before this run reached GitHub. The synchronize run

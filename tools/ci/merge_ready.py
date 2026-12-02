@@ -344,6 +344,38 @@ def enabled_head(comments: list[dict], owners: list[str]) -> str | None:
     return found
 
 
+# The checks main's ruleset ("main: green checks") requires, as GitHub Actions names them (#975).
+REQUIRED = ("server", "launcher", "encounter-catalog", "new-client", "versions",
+            "update-contract / released launcher takes this build")
+FAILED = {"failure", "cancelled", "timed_out", "action_required", "startup_failure", "stale"}
+PASSED = {"success", "neutral", "skipped"}
+NO_QUEUE_CLEAN = "its checks already passed and main has no merge queue"
+
+
+def required_state(check_runs: list[dict]) -> tuple[str, list[dict]]:
+    """("green" | "pending" | "failed" | "missing", the failed or missing ones) for the required checks on one commit.
+
+    The latest check run of each name counts (a dispatched run after a pull_request run replaces its result)."""
+    latest: dict[str, dict] = {}
+    for c in check_runs:
+        if c.get("name") in REQUIRED and (c.get("app") or {}).get("slug", "github-actions") == "github-actions":
+            if c["name"] not in latest or c.get("id", 0) > latest[c["name"]].get("id", 0):
+                latest[c["name"]] = c
+    # A run marked completed without a completion time is treated as not finished (review of #976).
+    finished = lambda c: c.get("status") == "completed" and bool(c.get("completed_at", "set"))  # noqa: E731
+    failed = [c for c in latest.values() if finished(c) and c.get("conclusion") in FAILED]
+    if failed:
+        return "failed", failed
+    missing = [{"name": n} for n in REQUIRED if n not in latest]
+    if any(not finished(c) for c in latest.values()):
+        return "pending", []
+    if missing:
+        return "missing", missing
+    if all(c.get("conclusion") in PASSED for c in latest.values()):
+        return "green", []
+    return "failed", [c for c in latest.values() if c.get("conclusion") not in PASSED]
+
+
 class GitHistory:
     """The commits clean_update reads, as git objects in the workflow's checkout of main (#975, review of #976). The pull
     request's commits are fetched by sha; no pull request code is checked out or run, git only reads objects.
@@ -549,8 +581,29 @@ class GitHub:
                         "mutation($id: ID!, $head: GitObjectID!) { enqueuePullRequest(input: {pullRequestId: $id, "
                         "expectedHeadOid: $head}) { clientMutationId } }", id=node_id, head=head))
                     return "its checks had already passed: added to the merge queue"
-                return "its checks already passed and main has no merge queue yet: merge it by hand"
+                return NO_QUEUE_CLEAN
             raise
+
+    def check_runs(self, sha: str) -> list[dict]:
+        out = self._gh("--paginate", "--slurp", f"repos/{self.repo}/commits/{sha}/check-runs?per_page=100")
+        return [c for page in json.loads(out) for c in page.get("check_runs", [])]
+
+    def merge_now(self, node_id: str, head: str) -> str:
+        """Merge now, for exactly `head` (#975, review of #976): without a merge queue GitHub won't turn auto-merge on for a
+        pull request whose checks already passed ("clean status"). Only after a fresh look: `head` is still the head and
+        every required check is green on it. The ruleset's own rules (up to date, the checks) still apply to the merge;
+        if it refuses (main moved on), merge-next updates the branch and turns auto-merge on."""
+        st = self.state(node_id)
+        if st.get("headRefOid") != head:
+            raise RuntimeError(f"the head moved to {(st.get('headRefOid') or '')[:12]}; not merging {head[:12]}")
+        state, which = required_state(self.check_runs(head))
+        if state != "green":
+            names = ", ".join(f"`{c['name']}`" for c in which)
+            raise RuntimeError(f"the required checks on {head[:12]} are {state}" + (f" ({names})" if names else ""))
+        self.write(f"merge {head[:12]} (merge commit)", lambda: self.graphql(
+            "mutation($id: ID!, $head: GitObjectID!) { mergePullRequest(input: {pullRequestId: $id, expectedHeadOid: $head, "
+            "mergeMethod: MERGE}) { clientMutationId } }", id=node_id, head=head))
+        return f"merged (its checks had already passed on `{head[:12]}`)"
 
     def disable(self, node_id: str) -> str:
         st = self.state(node_id)
@@ -651,6 +704,13 @@ def run_event(event: dict, gh: GitHub, guard: Guard, sleep=time.sleep) -> int:
     if plan.enable:
         try:
             outcome = gh.enable(pr["node_id"], head)
+            if outcome == NO_QUEUE_CLEAN:
+                # Green and up to date already: auto-merge can't be turned on, so merge now (the refusals above passed).
+                try:
+                    outcome = gh.merge_now(pr["node_id"], head)
+                except RuntimeError as e:
+                    outcome = (f"its checks had passed, but merging now didn't work ({e}); merge-next takes it from "
+                               "here (an update with main, then auto-merge)")
         except RuntimeError as e:
             gh.comment(number, f"`{LABEL}` is on, but auto-merge could not be enabled for `{head[:12]}`: {e}\n\nIf it says "
                                "auto-merge is not allowed, the owner turns on Settings, General, Pull Requests, \"Allow "

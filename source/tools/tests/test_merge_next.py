@@ -77,6 +77,14 @@ class Fake(mn.Api):
         self.calls.append(f"disable {node_id}")
         return "auto-merge off"
 
+    merge_error = None
+
+    def merge_now(self, node_id, head):
+        self.calls.append(f"merge {node_id} {head[:4]}")
+        if self.merge_error:
+            raise RuntimeError(self.merge_error)
+        return f"merged ({head[:12]})"
+
     def enable(self, node_id, head):
         self.calls.append(f"enable {node_id} {head[:4]}")
         return "auto-merge on"
@@ -163,6 +171,11 @@ class RequiredState(unittest.TestCase):
         self.assertEqual(mn.required_state(green("x")[:-1])[0], "missing")
         self.assertEqual(mn.required_state([])[0], "missing")
 
+    def test_a_completed_run_without_a_completion_time_is_not_finished(self):
+        runs = green("x")
+        runs[0] = dict(runs[0], completed_at=None)
+        self.assertEqual(mn.required_state(runs)[0], "pending")
+
     def test_the_latest_run_of_a_name_counts(self):
         runs = green("x") + [{"id": 99, "name": "server", "status": "completed", "conclusion": "failure"}]
         self.assertEqual(mn.required_state(runs)[0], "failed")
@@ -191,6 +204,7 @@ class Line(unittest.TestCase):
     def test_who_is_not_in_line(self):
         api = Fake([pr(1, sha("a"), auto=False), pr(2, sha("b"), labels=(mr.LABEL, "needs-owner")),
                     pr(3, sha("c"), draft=True)])
+        api.comments_[1] = []  # auto-merge off and no enable record: merge-ready refused it or hasn't run
         api.behind = {sha("a"): 1, sha("b"): 1, sha("c"): 1}
         run(api)
         self.assertFalse([c for c in api.calls if c.startswith(("update", "dispatch"))], api.calls)
@@ -355,6 +369,34 @@ class Review976(unittest.TestCase):
         api.update_branch(7, sha("a"))
         self.assertEqual(sent[0][0][:3], ("-X", "PUT", "repos/o/r/pulls/7/update-branch"))
         self.assertEqual(sent[0][1], {"expected_head_sha": sha("a")})
+
+
+class CleanStatus(unittest.TestCase):
+    """Review of #976, follow-up 1: green and up to date when labeled, so auto-merge couldn't be turned on."""
+
+    def test_it_is_in_line_and_merged_now(self):
+        api = Fake([pr(1, sha("a"), auto=False)])  # the enable record is there (merge-ready wrote it)
+        api.checks[sha("a")] = green(sha("a"))
+        self.assertEqual(run(api), 0)
+        self.assertIn("merge PR1 aaaa", api.calls)
+        self.assertNotIn(f"remove {mr.LABEL} #1", api.calls)
+
+    def test_behind_it_is_updated_and_auto_merge_turned_on(self):
+        api = Fake([pr(1, sha("a"), auto=False)])
+        api.behind = {sha("a"): 2}
+        api.after_update = {1: sha("e")}
+        api.parents = {sha("e"): [sha("a"), MAIN_OLD]}
+        run(api)
+        self.assertIn("update #1 aaaa", api.calls)
+        self.assertIn("enable PR1 eeee", api.calls)
+        self.assertFalse([c for c in api.calls if c.startswith("merge ")])
+
+    def test_a_failed_merge_takes_it_out(self):
+        api = Fake([pr(1, sha("a"), auto=False)])
+        api.checks[sha("a")] = green(sha("a"))
+        api.merge_error = "Base branch was modified"
+        run(api)
+        self.assertIn(f"remove {mr.LABEL} #1", api.calls)
 
 
 class MainTip(unittest.TestCase):

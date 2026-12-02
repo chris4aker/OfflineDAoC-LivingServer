@@ -127,12 +127,20 @@ clean. On an accepted update the refusals run again on the new file list (the gu
 an update can't carry a pull request past them. They record the new head and keep auto-merge on for it. Any other new
 commit disables as before.
 
+**Green and up to date already when labeled** (review of #976). Without a merge queue GitHub won't turn auto-merge on
+for a pull request whose checks have all passed ("clean status"). merge-ready then merges it at once
+(`mergePullRequest`, merge commit, `expectedHeadOid` the reviewed head), after the same refusals and a fresh check that
+the head hasn't moved and every required check is green on it. If that merge is refused (main moved on in between), the
+pull request stays in line with its enable record and auto-merge off: merge-next updates it and turns auto-merge on, or
+merges it the same way when it is still up to date and green.
+
 **The line never stalls on one pull request** (review of #976):
 - `mergeable` not worked out yet (null): wait for the next run; a conflict: taken out;
 - update-branch refused (HTTP 422 conflict, or any other error): taken out with the error, the next one moves up;
 - a pull request with `merge-ready` and auto-merge on that the rules refuse now (a `needs-owner` or `blocked` label added
   by a workflow token, which starts no merge-ready run, or a guarded path): taken out, auto-merge off, not just skipped;
-- up to date and green but not merged **30 minutes** after its last required check finished (auto-merge turned off
+- up to date and green but not merged **30 minutes** after its last required check finished (a check marked completed
+  with no completion time counts as still running) (auto-merge turned off
   elsewhere, or another rule blocks it): taken out with a comment.
 
 **Refusals.** The workflow removes `merge-ready` and comments why when the pull request:

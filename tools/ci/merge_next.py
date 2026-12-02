@@ -28,7 +28,6 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
-import json
 import os
 import sys
 import time
@@ -38,12 +37,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import merge_ready as mr  # noqa: E402
 
-REQUIRED = ("server", "launcher", "encounter-catalog", "new-client", "versions",
-            "update-contract / released launcher takes this build")
+REQUIRED = mr.REQUIRED
 CI_WORKFLOW = "build-and-test.yml"
 MAIN_WORKFLOWS = ("build-and-test.yml", "generated-files.yml", "navmesh.yml")
-FAILED = {"failure", "cancelled", "timed_out", "action_required", "startup_failure", "stale"}
-PASSED = {"success", "neutral", "skipped"}
+FAILED, PASSED = mr.FAILED, mr.PASSED
 GRACE_MINUTES = 5
 # Green and up to date but not merged for this long: taken out (review of #976), so the line can't stall.
 STALL_MINUTES = 30
@@ -62,26 +59,7 @@ def parse_time(text: str) -> dt.datetime:
     return dt.datetime.fromisoformat(text.replace("Z", "+00:00"))
 
 
-def required_state(check_runs: list[dict]) -> tuple[str, list[dict]]:
-    """("green" | "pending" | "failed" | "missing", the failed or missing ones) for the required checks on one commit.
-
-    The latest check run of each name counts (a dispatched run after a pull_request run replaces its result)."""
-    latest: dict[str, dict] = {}
-    for c in check_runs:
-        if c.get("name") in REQUIRED and (c.get("app") or {}).get("slug", "github-actions") == "github-actions":
-            if c["name"] not in latest or c.get("id", 0) > latest[c["name"]].get("id", 0):
-                latest[c["name"]] = c
-    failed = [c for c in latest.values() if c.get("status") == "completed" and c.get("conclusion") in FAILED]
-    if failed:
-        return "failed", failed
-    missing = [{"name": n} for n in REQUIRED if n not in latest]
-    if any(c.get("status") != "completed" for c in latest.values()):
-        return "pending", []
-    if missing:
-        return "missing", missing
-    if all(c.get("conclusion") in PASSED for c in latest.values()):
-        return "green", []
-    return "failed", [c for c in latest.values() if c.get("conclusion") not in PASSED]
+required_state = mr.required_state
 
 
 class Api(mr.GitHub):
@@ -101,10 +79,6 @@ class Api(mr.GitHub):
             if e.get("event") == "labeled" and (e.get("label") or {}).get("name") == mr.LABEL:
                 at = e.get("created_at") or at
         return at or "9999"
-
-    def check_runs(self, sha: str) -> list[dict]:
-        out = self._gh("--paginate", "--slurp", f"repos/{self.repo}/commits/{sha}/check-runs?per_page=100")
-        return [c for page in json.loads(out) for c in page.get("check_runs", [])]
 
     def workflow_runs(self, workflow: str, sha: str) -> list[dict]:
         return self.get(f"repos/{self.repo}/actions/workflows/{workflow}/runs?head_sha={sha}&per_page=50") \
@@ -156,8 +130,12 @@ def line(api: Api, guard: mr.Guard, log: Log, sleep=time.sleep) -> list[dict]:
     for n in api.ready_numbers():
         pr = api.pull(n)
         labels = {lb["name"] for lb in pr.get("labels", [])}
-        if pr.get("auto_merge") is None:
-            log(f"#{n}: merge-ready but auto-merge is off (merge-ready refused it, or hasn't run): not in line")
+        if pr.get("auto_merge") is None and mr.enabled_head(api.comments(n), guard.owners) is None:
+            # No enable record: merge-ready refused it, or hasn't run. With a record and auto-merge off, merge-ready
+            # found its checks already green and couldn't turn auto-merge on ("clean status", no merge queue): it is in
+            # line, and merge-next merges it or updates it (review of #976).
+            log(f"#{n}: merge-ready but auto-merge is off and no enable record (merge-ready refused it, or hasn't run): "
+                "not in line")
             continue
         files = api.files(n, int(pr.get("changed_files") or 0))
         hits = mr.guard_hits(guard, files or [])
@@ -236,6 +214,16 @@ def work_on(api: Api, pr: dict, main: str, token_kind: str, log: Log, now: dt.da
         return "waiting"
 
     state, which = required_state(api.check_runs(head))
+    if state == "green" and pr.get("auto_merge") is None:
+        # Green and up to date, auto-merge off ("clean status"): merge it now, for exactly this head.
+        try:
+            outcome = api.merge_now(pr["node_id"], head)
+        except RuntimeError as e:
+            take_out(api, pr, f"It is up to date and green, but merging it failed: {e}", log)
+            return "out"
+        api.comment(n, f"Next in line (#975): {outcome}.")
+        log(f"#{n}: {outcome}")
+        return "waiting"
     if state == "green":
         done = max((c.get("completed_at") or "" for c in api.check_runs(head) if c.get("name") in REQUIRED), default="")
         waited = now - parse_time(done) if done else dt.timedelta(0)
