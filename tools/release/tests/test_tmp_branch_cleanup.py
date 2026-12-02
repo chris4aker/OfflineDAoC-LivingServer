@@ -89,6 +89,8 @@ class Running(unittest.TestCase):
 
         def get(path, token):
             asked.append(path)
+            if "targeted-tests.yml" in path:
+                return {"total_count": 0, "workflow_runs": []}
             busy = "branch=tmp%2F971-pin" in path and "status=in_progress" in path
             return {"total_count": 1 if busy else 0, "workflow_runs": []}
 
@@ -99,6 +101,37 @@ class Running(unittest.TestCase):
         self.assertIn("queued or running", v["tmp/971-pin"].why)
         self.assertTrue(v["tmp/old"].delete)
         self.assertFalse(any("tmp%2Fnew" in p for p in asked))  # only branches about to go are asked about
+
+    def test_a_targeted_tests_run_dispatched_on_main_keeps_its_tmp_branch(self):
+        def get(path, token):
+            if "targeted-tests.yml" in path and "status=in_progress" in path:
+                return {"total_count": 1, "workflow_runs": [
+                    {"head_branch": "main", "display_title": "targeted-tests [f604-x] tmp/604-bgtopic :: FullyQualifiedName~UT_X"}]}
+            return {"total_count": 0, "workflow_runs": []}
+
+        verdicts = tc.decide([br("tmp/604-bgtopic", 48), br("tmp/604-bg", 48)], set(), NOW, DAY)
+        tc.keep_running(verdicts, "a/b", "t", get)
+        v = {x.name: x for x in verdicts}
+        self.assertFalse(v["tmp/604-bgtopic"].delete)
+        self.assertIn("targeted-tests", v["tmp/604-bgtopic"].why)
+        self.assertTrue(v["tmp/604-bg"].delete)  # a prefix of a tested branch is not protected by it
+
+    def test_more_targeted_runs_than_read_fails_closed(self):
+        def get(path, token):
+            if "targeted-tests.yml" in path:
+                return {"total_count": 150, "workflow_runs": [{"display_title": "x"}] * 100 if path.endswith("&page=1") else []}
+            return {"total_count": 0, "workflow_runs": []}
+
+        with self.assertRaises(RuntimeError):
+            tc.keep_running(tc.decide([br("tmp/old", 48)], set(), NOW, DAY), "a/b", "t", get)
+
+    def test_main_checks_running_work_before_deleting(self):
+        from unittest import mock
+        with mock.patch.dict("os.environ", {"GITHUB_TOKEN": "dummy"}), \
+             mock.patch.object(tc, "collect", return_value=([br("tmp/old", 48)], set())), \
+             mock.patch.object(tc, "keep_running") as kr, mock.patch.object(tc, "apply", return_value=0):
+            tc.main(["--repo", "a/b", "--apply"])
+            kr.assert_called_once()
 
     def test_an_odd_api_answer_fails_closed(self):
         verdicts = tc.decide([br("tmp/old", 48)], set(), NOW, DAY)

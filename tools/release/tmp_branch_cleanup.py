@@ -120,10 +120,44 @@ def _get_json(path: str, token: str):
         return json.loads(r.read().decode("utf-8"))
 
 
+def active_targeted_refs(repo: str, token: str, get=None) -> set[str]:
+    """The refs of queued or running targeted-tests runs. targeted_tests.py dispatches them on main and passes the tmp/
+    branch only as an input, so their run name ("targeted-tests [<label>] <ref> :: <filter>") is the only place the
+    branch shows. Pages through every run; if GitHub reports more runs than were read, it raises (fail closed)."""
+    get = get or _get_json
+    refs: set[str] = set()
+    for status in ACTIVE_STATUSES:
+        page, seen, total = 1, 0, None
+        while True:
+            data = get(f"repos/{repo}/actions/workflows/targeted-tests.yml/runs?status={status}&per_page=100&page={page}",
+                       token)
+            total = data["total_count"]
+            runs = data["workflow_runs"]
+            for run in runs:
+                m = re.search(r"\] (\S+) :: ", run.get("display_title") or run.get("name") or "")
+                if m:
+                    refs.add(m.group(1))
+            seen += len(runs)
+            if seen >= total or not runs:
+                break
+            page += 1
+        if seen < total:
+            raise RuntimeError(f"read {seen} of {total} {status} targeted-tests runs; keeping every branch")
+    return refs
+
+
 def keep_running(verdicts: list[Verdict], repo: str, token: str, get=None) -> None:
-    """Turns a delete verdict into a keep while its branch has a queued or running workflow run."""
+    """Turns a delete verdict into a keep while a workflow run on its branch is queued or running, or a targeted-tests
+    run (dispatched on main) is testing it."""
+    if not any(v.delete for v in verdicts):
+        return
+    targeted = active_targeted_refs(repo, token, get)
     for v in verdicts:
-        if v.delete and has_active_run(repo, token, v.name, get):
+        if not v.delete:
+            continue
+        if v.name in targeted:
+            v.delete, v.why = False, "a targeted-tests run is testing it"
+        elif has_active_run(repo, token, v.name, get):
             v.delete, v.why = False, "a workflow run on it is queued or running"
 
 
