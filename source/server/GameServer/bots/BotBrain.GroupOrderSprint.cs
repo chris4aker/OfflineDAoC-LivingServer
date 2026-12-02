@@ -14,7 +14,7 @@ namespace DOL.AI.Brain
         public void GroupOrderSprintTick()
         {
             GameBot bot = BotBody;
-            if (bot?.Group == null && !_orderSprinting) return;
+            if (bot == null || bot.Group == null && !_orderSprinting) return;
             bool ordered = bot.Group != null && bot.IsAlive && PlayerGroupOrders.SprintLeader(bot) != null;
             bool wanted = PlayerGroupOrders.SprintsNow(ordered, bot.IsMoving, bot.EndurancePercent);
             if (wanted && !bot.IsSprinting)
