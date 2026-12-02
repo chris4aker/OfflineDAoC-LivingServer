@@ -350,7 +350,7 @@ namespace DOL.GS
         {
             foreach (List<GameDoorBase> doors in pathBuffer.Doors.Values)
                 foreach (GameDoorBase door in doors)
-                    if (door.State is eDoorState.Closed && !door.CanBeOpenedViaInteraction && KeepGateSeal.IsCrossingDoor(door) &&
+                    if ((door.State is eDoorState.Closed || door.DoorId == KeepGateSeal.CaledonOuterGate) && !door.CanBeOpenedViaInteraction && KeepGateSeal.IsCrossingDoor(door) &&
                         !(door is GameKeepDoor keepDoor && CanUseFriendlyKeepDoor(Owner, keepDoor)))
                         return true;
             return false;
@@ -605,7 +605,7 @@ namespace DOL.GS
             {
                 foreach (GameDoorBase door in doorsAroundNode)
                 {
-                    if (door.State is eDoorState.Closed && !door.CanBeOpenedViaInteraction &&
+                    if ((door.State is eDoorState.Closed || door.DoorId == KeepGateSeal.CaledonOuterGate) && !door.CanBeOpenedViaInteraction &&
                         !(door is GameKeepDoor keepDoor && CanUseFriendlyKeepDoor(Owner, keepDoor)))
                     {
                         closed = door;
