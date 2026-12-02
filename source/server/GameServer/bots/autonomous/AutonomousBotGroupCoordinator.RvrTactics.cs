@@ -125,7 +125,7 @@ public static partial class AutonomousBotGroupCoordinator
             RvrShortEightFallback.Clear();
             RvrPendingIceBomb.Clear();
         }
-        if (!RvrRoamSplitActive || !RvrTacticsScope.Allows(leader))
+        if (!RvrRoamSplitActive || !RvrTacticsScope.AllowsField(leader))
             return rolledSize;
         using var profile = AiProfile.Scope(AiSystem.RvrTactics);
         RvrCheckSpots.EnsureValidation();
@@ -160,7 +160,7 @@ public static partial class AutonomousBotGroupCoordinator
     public static GameBot[] RvrTacticsRoster(GameBot leader, GameBot[] pool, GameBot[] picked, int size,
         IReadOnlyList<GameBot> realmFree = null, ISet<GameBot> claimed = null)
     {
-        if (!Properties.RVR_ROAMING_PARTIES || !Properties.RVR_BOT_FIELD_TACTICS || !RvrTacticsScope.Allows(leader))
+        if (!Properties.RVR_ROAMING_PARTIES || !Properties.RVR_BOT_FIELD_TACTICS || !RvrTacticsScope.AllowsField(leader))
             return null;
         if (pool == null || !RvrPendingKind.TryGetValue(leader, out RvrPartyKind kind) || kind == RvrPartyKind.Warband)
             return null;

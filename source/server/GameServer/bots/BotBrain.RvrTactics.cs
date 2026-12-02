@@ -25,34 +25,60 @@ namespace DOL.AI.Brain
     public partial class BotBrain
     {
         private long _rvrTacticsGateTick = long.MinValue;
-        private bool _rvrTacticsGate;
+        private RvrTacticsProfile _rvrTacticsGate;
 
         /// <summary>
         /// The gate every hook passes first: the master switch is on, and this bot is an autonomous gamebot in a battle
-        /// region that <see cref="RvrTacticsScope"/> allows. The answer is kept for the rest of the game-loop tick, so
-        /// the hooks of one think share one scope check.
+        /// region whose fight profile (<see cref="RvrTacticsScope"/>) is on. The answer is kept for the rest of the
+        /// game-loop tick, so the hooks of one think share one scope check.
         /// </summary>
-        public bool RvrTacticsActive()
+        public bool RvrTacticsActive() => RvrTacticsProfileNow() != RvrTacticsProfile.Off;
+
+        /// <summary>
+        /// #600 step 2: the profile the gate let through this tick (<see cref="RvrTacticsProfile.Off"/>: the hooks have no
+        /// opinion). The field profile, or the battleground profile (a wave's gatherer, rally holder or stormer) with
+        /// rvr_bot_battleground_tactics on.
+        /// </summary>
+        public RvrTacticsProfile RvrTacticsProfileNow()
         {
             if (!Properties.RVR_BOT_FIELD_TACTICS)
-                return false;
+                return RvrTacticsProfile.Off;
             long now = GameLoop.GameLoopTime;
             if (now == _rvrTacticsGateTick)
                 return _rvrTacticsGate;
-            _rvrTacticsGate = RvrTacticsApplyTo(BotBody);
+            _rvrTacticsGate = RvrTacticsProfileOf(BotBody);
             _rvrTacticsGateTick = now;
             return _rvrTacticsGate;
         }
 
         /// <summary>
-        /// Whether the open-field tactics apply to this bot now, checked afresh: the master switch, an autonomous gamebot
-        /// that no player has, in the frontier, a battleground or a neutral battle dungeon, and in
-        /// <see cref="RvrTacticsScope"/> (no raid, battleground assault, keep fight, siege job or relic carrier).
+        /// #600 step 2: the gate for the readers that serve only the open field (the roam destination and checks, the
+        /// stance's travel hold): a battleground wave owns its own travel.
         /// </summary>
-        public static bool RvrTacticsApplyTo(GameBot bot) =>
-            Properties.RVR_BOT_FIELD_TACTICS && bot?.IsAutonomousWorldBot == true && !bot.IsPlayerLedGroup &&
-            !bot.IsTemporaryGroupHelper && !bot.IsHiredCompanion && AutonomousWorldBotController.IsBattleground(bot) &&
-            RvrTacticsScope.Allows(bot);
+        public bool RvrTacticsFieldActive() => RvrTacticsProfileNow() == RvrTacticsProfile.Field;
+
+        /// <summary>
+        /// Whether the group tactics apply to this bot now, checked afresh: the master switch, an autonomous gamebot that
+        /// no player has, in the frontier, a battleground or a neutral battle dungeon, and a fight profile that is on
+        /// (<see cref="RvrTacticsProfileOf"/>).
+        /// </summary>
+        public static bool RvrTacticsApplyTo(GameBot bot) => RvrTacticsProfileOf(bot) != RvrTacticsProfile.Off;
+
+        /// <summary>
+        /// #600 step 2: the fight profile the tactics act on for this bot now, checked afresh, or
+        /// <see cref="RvrTacticsProfile.Off"/>: the master switch, an autonomous gamebot that no player has, in a battle
+        /// region, and its <see cref="RvrTacticsScope.ProfileOf(GameBot)"/> on under the server's switches (the field, and
+        /// the battleground with rvr_bot_battleground_tactics; never a raid, a keep fight, a siege job, a relic carrier,
+        /// a companion or a player's group).
+        /// </summary>
+        public static RvrTacticsProfile RvrTacticsProfileOf(GameBot bot)
+        {
+            if (!Properties.RVR_BOT_FIELD_TACTICS || bot?.IsAutonomousWorldBot != true || bot.IsPlayerLedGroup ||
+                bot.IsTemporaryGroupHelper || bot.IsHiredCompanion || !AutonomousWorldBotController.IsBattleground(bot))
+                return RvrTacticsProfile.Off;
+            RvrTacticsProfile profile = RvrTacticsScope.ProfileOf(bot);
+            return RvrTacticsScope.Acts(profile, RvrTacticsSwitches.Current) ? profile : RvrTacticsProfile.Off;
+        }
 
         /// <summary>
         /// This bot's group's fight board, at most a second old, or null when the tactics do not apply to the bot. Asking
@@ -90,6 +116,8 @@ namespace DOL.AI.Brain
         private long _rvrLastInterruptLogAt = long.MinValue / 2;
         private GameLiving _rvrCcSubject;
         private int _rvrCcCasts;
+        /// <summary>#603 step 2: the start of the crowd-control job last logged (a chain on the same subject is a new job).</summary>
+        private long _rvrCcJobSince;
         /// <summary>#861: the clock of the rate-limited recast rows only; assign, open and opener rows are always written.</summary>
         private long _rvrLastCcRecastLogAt = long.MinValue / 2;
 
@@ -127,8 +155,18 @@ namespace DOL.AI.Brain
                 return false;
             }
             return BotSiegeRuntime.LegalEnemy(Body, enemy) && !BotPvpCrowdControl.Protected(Body, enemy) &&
-                Body.IsWithinRadius(enemy, RvrAssist.CallRadius + 500);
+                Body.IsWithinRadius(enemy, RvrAssist.CallRadius + 500) && RvrHoldAllows(enemy);
         }
+
+        /// <summary>
+        /// #600 step 2 (owner 105A): a battleground wave's gather hold, keep rally and storm still decide what this bot
+        /// may fight (AutonomousWorldBotController.BattlegroundPlanAllows, the one gather-hold rule): the plan's call, its
+        /// interrupt and crowd-control subjects and the opener's centre are taken only on an enemy the hold lets the bot
+        /// fight. Anywhere else (no hold, or no controller) the plan decides alone.
+        /// </summary>
+        private bool RvrHoldAllows(GameLiving enemy) =>
+            RvrBattlegroundProfile.PlanMayGoFor(RvrTacticsProfileNow(),
+                _autonomousWorldController?.BattlegroundPlanAllows(BotBody, enemy));
 
         /// <summary>
         /// Hook: AttackMostWanted, right after the target pick. The target the group's plan wants this bot on, or null
@@ -257,17 +295,24 @@ namespace DOL.AI.Brain
             RvrAssignment? job = RvrFightPlan.JobFor(plan.CrowdControl, Body);
             GameLiving subject = job?.Subject;
             RvrSkillTier tier = RvrTier(plan);
-            if (!ReferenceEquals(subject, _rvrCcSubject))
+            long jobSince = job?.Since ?? 0;
+            if (!ReferenceEquals(subject, _rvrCcSubject) || subject != null && jobSince != _rvrCcJobSince)
             {
                 _rvrCcSubject = subject;
+                _rvrCcJobSince = jobSince;
                 _rvrCcCasts = 0;
-                // #861: the kind the planner gave this job (it was always logged as None)
+                // #861: the kind the planner gave this job (it was always logged as None); #603 step 2: a chained job
+                // (its subject's hold ended and the chain moved on) logs action=chain with the kind it follows
                 if (subject != null)
-                    LogRvrCrowdControl(subject, job.Value.Kind, "assign", plan.CalledTarget, tier, now);
+                {
+                    RvrControlKind from = job.Value.ChainFrom;
+                    LogRvrCrowdControl(subject, job.Value.Kind, RvrCrowdControlPlan.AssignAction(from), plan.CalledTarget, tier, now,
+                        from, job.Value.Pile);
+                }
             }
-            if (subject == null)
+            if (subject == null || !RvrHoldAllows(subject))
                 return false;
-            if (!TryPlannedCrowdControl(subject, plan.CalledTarget, out RvrControlKind kind))
+            if (!TryPlannedCrowdControl(subject, plan.CalledTarget, out RvrControlKind kind, job.Value.Pile))
                 return false;
             LogRvrCrowdControl(subject, kind, ++_rvrCcCasts == 1 ? "open" : "recast", plan.CalledTarget, tier, now);
             return true;
@@ -285,7 +330,8 @@ namespace DOL.AI.Brain
             GameLiving centre = plan.OpenerCentre;
             if (centre == null || !ReferenceEquals(plan.OpenerMember, Body) || BotBody?.CrowdControlSpells == null ||
                 Body.IsCasting || Body.IsIncapacitated || Body.castingComponent?.HasPendingSkillRequests == true ||
-                !centre.IsAlive || centre.IsMezzed || centre.IsStealthed || !BotSiegeRuntime.LegalEnemy(Body, centre))
+                !centre.IsAlive || centre.IsMezzed || centre.IsStealthed || !BotSiegeRuntime.LegalEnemy(Body, centre) ||
+                !RvrHoldAllows(centre))
                 return false;
             foreach (Spell spell in BotBody.CrowdControlSpells.Where(s => s.SpellType == eSpellType.Mesmerize && s.Radius > 0 &&
                          s.Target != eSpellTarget.SELF && s.Range > 0).OrderByDescending(s => s.Level))
@@ -403,7 +449,7 @@ namespace DOL.AI.Brain
         }
 
         private void LogRvrCrowdControl(GameLiving subject, RvrControlKind kind, string action, GameLiving killTarget,
-            RvrSkillTier tier, long now)
+            RvrSkillTier tier, long now, RvrControlKind from = RvrControlKind.None, bool pile = false)
         {
             // #505: the fight's first crowd control (logging only); #861: a cast, not an assignment
             if (RvrCrowdControlPlan.StampsFirstCrowdControl(action))
@@ -414,7 +460,15 @@ namespace DOL.AI.Brain
                 _rvrLastCcRecastLogAt = now;
             log.Info($"RVR_CC_ASSIGN group={RvrGroupLogId()} member=\"{Body.Name}\" subject=\"{subject.Name}\" " +
                      $"subjectClass={(subject as GameBot)?.CharacterClass?.Name ?? (subject as GamePlayer)?.CharacterClass?.Name ?? "pet"} " +
-                     $"kind={kind} action={action} killTarget=\"{killTarget?.Name}\" tier={tier} fight={RvrFights.IdOf(Body)}");
+                     $"kind={kind} action={action} killTarget=\"{killTarget?.Name}\" tier={tier} fight={RvrFights.IdOf(Body)}" +
+                     (action is "chain" or "requeue" ? $" from={from} to={kind} pile={(pile ? 1 : 0)} mezImmuneS={MezImmuneSeconds(subject, now)}" : ""));
+        }
+
+        /// <summary>#603 step 2: whole seconds left on the subject's player-rule mez immunity (0: none, or the monster rule).</summary>
+        private static long MezImmuneSeconds(GameLiving subject, long now)
+        {
+            long until = RvrCrowdControlPlan.MezImmuneUntil(subject);
+            return until <= now ? 0 : (until - now + 999) / 1000;
         }
 
         private void LogRvrInterrupt(GameLiving subject, string action, RvrSkillTier tier, long now)
@@ -508,7 +562,7 @@ namespace DOL.AI.Brain
 
         /// <summary>
         /// Hook (work package 4): TryHoldRetreat, right after the group's retreat order is read, on every think of a live
-        /// bot. For a bot-only group in the open field it keeps the group's fight board fresh while the bot fights or the
+        /// bot. For a bot-only group in the open field (and, #600 step 2, in a battleground wave) it keeps the group's fight board fresh while the bot fights or the
         /// group has a stance to keep (one build per group and second at most), acts once on each new board
         /// (RvrEngagementRuntime.Observe: logs, the group's own retreat order, the warband relay), makes the group's own
         /// retreat ragged (each member reacts after its tier's delay, some never run, a member being hit in melee fights
@@ -533,7 +587,13 @@ namespace DOL.AI.Brain
                 board = RvrFightBoards.Peek(bot);
             if (board != null)
                 RvrEngagementRuntime.Observe(bot, board, now);
-            if (order != null && RvrEngagementRuntime.IsOwnOrder(bot.Group, order, out long publishedAt))
+            long publishedAt = 0;
+            bool ownOrder = order != null && RvrEngagementRuntime.IsOwnOrder(bot.Group, order, out publishedAt);
+            // #600 step 2: a battleground stormer fights on; the storm, not the stance, owns its men (owner 101B).
+            if (ownOrder && !RvrBattlegroundProfile.HeedsStanceRetreat(RvrTacticsProfileNow(),
+                    _autonomousWorldController?.BattlegroundStorming(bot) == true))
+                order = null;
+            else if (ownOrder)
             {
                 RvrSkillTier tier = board?.Plan?.SkillTier ?? RvrFightBoards.StateOf(bot.Group).SkillTier ?? RvrSkillTier.Average;
                 var reaction = RvrEngagement.RetreatReaction(tier, RvrEngagementRuntime.MemberKey(bot), order.Id);

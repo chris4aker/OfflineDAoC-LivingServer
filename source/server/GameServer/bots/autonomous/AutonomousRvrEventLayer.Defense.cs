@@ -584,6 +584,8 @@ namespace DOL.GS
                     {
                         Force force = candidate.Force;
                         if (!active.BattleStarted && force.Realm != active.DefenderRealm) continue;
+                        // #530 step 5c: a strike draws no attacker reinforcements; it fights with the warbands that mustered.
+                        if (active.Strike && force.Realm == active.AttackerRealm) continue;
                         if (Participants(active, force.Realm).ContainsKey(force.GroupId)) continue;
                         // #523 (e), owner 2026-11-27 (48A): the third realm joins a player's siege on its roll, after a delay.
                         if (active.DefenseReaction && force.Realm == OtherRealm(active) &&

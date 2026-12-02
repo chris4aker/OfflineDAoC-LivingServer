@@ -3517,12 +3517,16 @@ namespace DOL.GS
                 HireDialog165.ShowCompanion(player, this);   // the original client's own dialog, with links
                 return true;
             }
+            // #667 step 4 (124A): a bot of the player's group that takes his orders opens the order menu.
+            if (PlayerGroupOrders.ShowMenu(this, player))
+                return true;
             return base.Interact(player);
         }
 
-        /// <summary>A link clicked in one's own hired companion's dialog (HireDialog165).</summary>
+        /// <summary>A link clicked in one's own hired companion's dialog (HireDialog165), or in the order menu (#667 step 4).</summary>
         public override bool WhisperReceive(GameLiving source, string text) =>
-            source is GamePlayer player && HireDialog165.CompanionWhisper(this, player, text) || base.WhisperReceive(source, text);
+            source is GamePlayer player && (HireDialog165.CompanionWhisper(this, player, text) || PlayerGroupOrders.FromMenu(this, player, text)) ||
+            base.WhisperReceive(source, text);
 
         public void WakeRecoveryRest()
         {

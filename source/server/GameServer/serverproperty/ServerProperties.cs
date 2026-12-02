@@ -2669,7 +2669,7 @@ namespace DOL.GS.ServerProperties
 		/// <summary>
 		/// 1.2 work package 2 (assist): the group's crowd-control plan.
 		/// </summary>
-		[ServerProperty("bots", "rvr_bot_cc_plan", "Open-field RvR (1.2): a bot group's mezzers, stunners and rooters each hold one enemy that is not the kill target, from the charge on; the kill target is never mezzed, a resisted mez is cast again and the server's crowd-control immunity is respected. Human errors by skill tier: area damage sometimes breaks a mez, and a mezzed crowd controller is not covered for 2-4 s. Log: RVR_CC_ASSIGN. Needs rvr_bot_field_tactics.", true)]
+		[ServerProperty("bots", "rvr_bot_cc_plan", "Open-field RvR (1.2): a bot group's mezzers, stunners and rooters each hold one enemy that is not the kill target, from the charge on; the kill target is never mezzed, a resisted mez is cast again and the server's crowd-control immunity is respected. When a hold ends and the server refuses that kind again, the next controller chains it in the same moment: mez, then stun (an area stun first on a broken area mez), then root, and a chained root goes back to a mezzer once the mez immunity runs out. Human errors by skill tier: area damage sometimes breaks a mez, and a mezzed crowd controller is not covered for 2-4 s. Log: RVR_CC_ASSIGN (action=chain and requeue for the chain). Needs rvr_bot_field_tactics.", true)]
 		public static bool RVR_BOT_CC_PLAN;
 
 		/// <summary>
@@ -2743,6 +2743,12 @@ namespace DOL.GS.ServerProperties
 		/// </summary>
 		[ServerProperty("bots", "rvr_bot_stealth_openers", "Open-field RvR (1.2): A gamebot Infiltrator, Nightshade or Shadowblade still in stealth opens a fight with its own stealth style (Backstab, Perforate Artery and the like), once per target, and a soloer, duo or stealther opens only when the odds allow it: the target alone or weaker, no enemy group near it, its own health and power up (casual bots misjudge more often). A bot that is hit always fights back. Needs rvr_bot_field_tactics. Log: RVR_STEALTH_OPEN.", true)]
 		public static bool RVR_BOT_STEALTH_OPENERS;
+
+		/// <summary>
+		/// #600 step 2 (owner 105A): the battleground fight profile of the RvR group plan.
+		/// </summary>
+		[ServerProperty("bots", "rvr_bot_battleground_tactics", "RvR fight profiles (#600): Autonomous gamebots in a battleground keep assault (gathering for the wave, holding at the keep rally, storming) fight with their group's plan, as in the open field: the assist train, crowd control with immunity, interrupts, peel, positioning, size-up and the retreat to their guards. The wave's gather hold still decides what they may fight (only what comes at the muster or what the rally saw), the storm keeps its own gate and lord targeting, and a stormer fights on instead of retreating. Companions and the player's group are not affected. Needs rvr_bot_field_tactics. Log: RVR_FIGHT_BOARD profile=Battleground, RVR_ASSIST_CALL, RVR_CC_ASSIGN.", true)]
+		public static bool RVR_BOT_BATTLEGROUND_TACTICS;
 
 		/// <summary>
 		/// 1.2 work package 6 (roamers): the population split of RvR gamebots not in a siege (owner decision 2, 2026-11-16).
