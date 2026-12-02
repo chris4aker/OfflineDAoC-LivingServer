@@ -227,7 +227,7 @@ public static class RvrRegroupRally
     {
         AutonomousGoalSnap.Outcome.OnMesh => reachable ? rally : null,
         AutonomousGoalSnap.Outcome.Snapped => reachable ? floor : null,
-        _ => null,
+        _ => rally,
     };
 
     /// <summary>Whether the last answer still stands for this rally.</summary>
