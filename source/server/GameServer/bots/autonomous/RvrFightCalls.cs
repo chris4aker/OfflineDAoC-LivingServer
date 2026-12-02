@@ -196,7 +196,7 @@ public static class RvrFightCalls
     /// </summary>
     private static RvrFightPlan PlanOf(Group group)
     {
-        if (group?.LivingLeader is not GameBot { IsAlive: true, IsAutonomousWorldBot: true } leader)
+        if (System.Linq.Enumerable.FirstOrDefault(System.Linq.Enumerable.OfType<GameBot>(group?.GetMembersInTheGroup() ?? []), b => b.IsAlive && b.IsAutonomousWorldBot) is not GameBot leader)
             return RvrFightPlan.None;
         GameLiving target = leader.TargetObject as GameLiving;
         return target != null && (leader.IsAttacking || leader.InCombat) && RvrFightBoards.ListsEnemy(leader.Realm, target)
