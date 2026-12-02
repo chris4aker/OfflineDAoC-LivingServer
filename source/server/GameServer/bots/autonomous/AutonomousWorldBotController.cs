@@ -2855,7 +2855,7 @@ namespace DOL.GS
                     (unchecked((ulong)(_groupDirective?.Leader?.DatabaseID ?? bot.DatabaseID)) * 2654435761UL % 100) < 30,
                     warband.Select(member => member.DatabaseID).ToArray(), strength.MinimumLevel,
                     RecentWipes: RvrEngagement.RecentWipes(bot.Group, GameLoop.GameLoopTime), RoamingEight: RvrTacticsIsRoamingEight(bot)),
-                objectives, GameLoop.GameLoopTime, BotRandom.Current.NextDouble());
+                objectives, GameLoop.GameLoopTime, Random.Shared.NextDouble());
             bool planShared = plan?.IsSharedEvent == true;
             AutonomousRvrEventLayer.Intent planIntent = plan?.Intent ?? AutonomousRvrEventLayer.Intent.Roam;
             RvrAtObjective.Remember(bot, plan?.RegionId ?? 0, plan?.X ?? 0, plan?.Y ?? 0, plan != null);
