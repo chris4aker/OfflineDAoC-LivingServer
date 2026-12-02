@@ -173,7 +173,7 @@ public static class RvrSightSizeUp
         Vector2 leg = destination - bot;
         float length = leg.LengthSquared();
         float t = length < 1 ? 0 : Math.Clamp(Vector2.Dot(centre - bot, leg) / length, 0, 1);
-        return Vector2.DistanceSquared(bot + leg * t, centre) <= radiusSquared;
+        return false;
     }
 
     /// <summary>#766 step 2: a fall-back walk toward the bot's own keep, portal keep or milegate ends after this long.</summary>
