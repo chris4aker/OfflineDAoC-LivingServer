@@ -469,7 +469,7 @@ public class UT_RouteCauses766
     }
 
     [Test]
-    public void ACappedRepeatStopsABotWalkingIntoThem()
+    public void ACappedBotClosingOnThemWithNowhereToFallBackHoldsWhereTheBrainSeesIt()
     {
         var controller = new AutonomousWorldBotController();
         var bot = MakeBot(438_500, 300_000);
@@ -479,14 +479,90 @@ public class UT_RouteCauses766
         Field("_sightHoldUntil").SetValue(controller, 0L);   // the capped hold already ended
         Field("_sightCapped").SetValue(controller, true);
         Field("_issuedRouteDestination").SetValue(controller, (Vector3?)new Vector3(445_000, 300_000, 3_000));
+        NowhereToFallBack(controller);
         var enemies = new GameLiving[] { MakeBot(contact.X, contact.Y) };
-        typeof(AutonomousWorldBotController).GetMethod("StartSightBackOff", Hidden)!.Invoke(controller, [bot, enemies, enemies[0], now + 1_000]);
+        Gate(controller, bot, enemies, now + 1_000);
+        long until = (long)Field("_sightHoldUntil").GetValue(controller)!;
         Assert.Multiple(() =>
         {
-            Assert.That(bot.Stops, Is.EqualTo(1), "stopped: the cap ended the wait, not the distance");
-            Assert.That(Field("_sightHoldUntil").GetValue(controller), Is.EqualTo(0L), "no new hold");
+            Assert.That(bot.Stops, Is.EqualTo(1), "it stops");
+            Assert.That(until, Is.EqualTo(now + 1_000 + RvrSightSizeUp.WaitMilliseconds), "and holds: the brain's hold owns the turn");
+            Assert.That(Field("_sightHoldQuiet").GetValue(controller), Is.True);
+            Assert.That(RvrSightSizeUp.HoldStep(now + 2_000, until, true, false, true), Is.Null, "still holding a think later");
+            Assert.That(Field("_issuedRouteDestination").GetValue(controller), Is.Null, "its route order is cleared, not walked on");
+        });
+        // Its next think sees them again: no second turn-away, and the hold isn't re-armed (it ends after the wait).
+        Gate(controller, bot, enemies, now + 5_000);
+        Assert.That(Field("_sightHoldUntil").GetValue(controller), Is.EqualTo(until));
+    }
+
+    [Test]
+    public void ACappedBotWithANewDestinationPastThemNeverClosesInOverSeveralThinks()
+    {
+        var controller = new AutonomousWorldBotController();
+        var bot = MakeBot(438_500, 300_000);   // inside the back-off distance of them
+        var brain = (BotBrain)bot.Brain;
+        brain.Body = bot;
+        var contact = new Vector2(440_000, 300_000);
+        long now = 1_200_000;
+        Capped(controller, contact, now);
+        Field("_sightHoldUntil").SetValue(controller, 0L);
+        Field("_sightCapped").SetValue(controller, true);
+        // A fresh pick after the cap: another keep, its route past the same enemies.
+        Field("_rvrDestination").SetValue(controller, Destination("rvr-keep-52", 0, 455_000, 300_000));
+        Field("_keepTravelPoints").SetValue(controller, new[] { new Vector3(442_000, 300_000, 3_000), new Vector3(455_000, 300_000, 3_000) });
+        Field("_keepTravelIndex").SetValue(controller, 0);
+        var keep = new Vector3(425_000, 300_000, 3_000);
+        Field("_sightRetreatChoice").SetValue(controller, (Func<GameBot, Vector3, Vector3, RvrRetreatChoice>)((_, _, _) =>
+            new RvrRetreatChoice(RvrRetreatKind.Keep, keep, ImmutableArray.Create(new Vector3(432_000, 300_000, 3_000), keep), "Dun Bolg", 1)));
+        var enemies = new GameLiving[] { MakeBot(contact.X, contact.Y) };
+        float start = Vector2.Distance(new(bot.X, bot.Y), contact);
+        MethodInfo holds = typeof(AutonomousWorldBotController).GetMethod("HoldsForSightSizeUp", Hidden)!;
+        for (int think = 0; think < 6; think++)
+        {
+            Gate(controller, bot, enemies, now + 1_000 + think * 3_000);   // the threat scan sees them every think
+            Assert.That((bool)holds.Invoke(controller, [brain])!, Is.True, $"think {think}: the fall-back owns the turn");
+            // The mover walks 300 toward the last order.
+            Vector3 to = bot.Paths[^1];
+            Vector2 step = Vector2.Normalize(new Vector2(to.X - bot.X, to.Y - bot.Y)) * 300;
+            bot.X += (int)step.X; bot.Y += (int)step.Y;
+            Assert.That(Vector2.Distance(new(bot.X, bot.Y), contact), Is.GreaterThan(start), $"think {think}: never closer to them");
+        }
+        Assert.Multiple(() =>
+        {
+            Assert.That(Field("_rvrDestination").GetValue(controller), Is.Null, "the keep past them is given up");
+            Assert.That(Avoids(controller, "rvr-keep-52", 0, 455_000, 300_000, now + 60_000), Is.True);
+            Assert.That(bot.Paths.TrueForAll(p => p.X < bot.X + 1), Is.True, "every order led away (west)");
         });
     }
+
+    [Test]
+    public void APickWhoseWayRunsThroughTheContactIsNotTaken()
+    {
+        var controller = new AutonomousWorldBotController();
+        var bot = MakeBot(436_000, 300_000);
+        var contact = new Vector2(440_000, 300_000);
+        long now = 1_200_000;
+        Capped(controller, contact, now);
+        MethodInfo blocks = typeof(AutonomousWorldBotController).GetMethod("SightContactBlocks", Hidden)!;
+        bool Blocks(int x, int y, long at) => (bool)blocks.Invoke(controller, [bot, (ushort)0, x, y, at])!;
+        Assert.That(Blocks(455_000, 300_000, now), Is.False, "not capped yet: the hold itself keeps it back");
+        Field("_sightCapped").SetValue(controller, true);
+        Assert.Multiple(() =>
+        {
+            Assert.That(Blocks(455_000, 300_000, now), Is.True, "past them");
+            Assert.That(Blocks(425_000, 300_000, now), Is.False, "the other way");
+            Assert.That(Blocks(455_000, 300_000, now - 1_000 + RvrSightSizeUp.RepeatCooldownMilliseconds), Is.False,
+                "once they haven't been seen for the cooldown");
+        });
+    }
+
+    private static void NowhereToFallBack(AutonomousWorldBotController controller) =>
+        Field("_sightRetreatChoice").SetValue(controller, (Func<GameBot, Vector3, Vector3, RvrRetreatChoice>)((_, here, _) =>
+            new RvrRetreatChoice(RvrRetreatKind.Away, here, ImmutableArray<Vector3>.Empty, "", 0)));
+
+    private static void Gate(AutonomousWorldBotController controller, GameBot bot, GameLiving[] enemies, long now) =>
+        typeof(AutonomousWorldBotController).GetMethod("StartSightBackOff", Hidden)!.Invoke(controller, [bot, enemies, enemies[0], now]);
 
     private static void Capped(AutonomousWorldBotController controller, Vector2 contact, long now)
     {

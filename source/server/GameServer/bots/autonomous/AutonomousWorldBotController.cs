@@ -2837,11 +2837,14 @@ namespace DOL.GS
             }
 
             // #766 step 2: an objective given up at a sight-hold cap stays out of this bot's picks for a while.
-            if (_sightAvoidId != null)
+            // Re-review of #970: nor is a pick whose way runs through the enemies the capped bot keeps clear of.
+            if (_sightAvoidId != null || _sightCapped)
             {
                 long avoidNow = GameLoop.GameLoopTime;
-                rejected += choices.RemoveAll(choice => SightAvoids(choice.Id, choice.RegionId, choice.X, choice.Y, avoidNow));
-                objectives.RemoveAll(objective => SightAvoids(objective.Id, objective.RegionId, objective.X, objective.Y, avoidNow));
+                rejected += choices.RemoveAll(choice => SightAvoids(choice.Id, choice.RegionId, choice.X, choice.Y, avoidNow) ||
+                    SightContactBlocks(bot, choice.RegionId, choice.X, choice.Y, avoidNow));
+                objectives.RemoveAll(objective => SightAvoids(objective.Id, objective.RegionId, objective.X, objective.Y, avoidNow) ||
+                    SightContactBlocks(bot, objective.RegionId, objective.X, objective.Y, avoidNow));
             }
 
             if (choices.Count == 0)
@@ -2865,7 +2868,8 @@ namespace DOL.GS
                     RecentWipes: RvrEngagement.RecentWipes(bot.Group, GameLoop.GameLoopTime), RoamingEight: RvrTacticsIsRoamingEight(bot)),
                 objectives, GameLoop.GameLoopTime, Random.Shared.NextDouble());
             // #766 step 2: an event joined at the objective given up at a cap is left again at once.
-            if (plan != null && SightAvoids(plan.TargetId, plan.RegionId, plan.X, plan.Y, GameLoop.GameLoopTime))
+            if (plan != null && (SightAvoids(plan.TargetId, plan.RegionId, plan.X, plan.Y, GameLoop.GameLoopTime) ||
+                                 SightContactBlocks(bot, plan.RegionId, plan.X, plan.Y, GameLoop.GameLoopTime)))
             {
                 AutonomousRvrEventLayer.RemoveForce(_groupDirective?.GroupId ?? $"rvr-{bot.DatabaseID}");
                 plan = null;

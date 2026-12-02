@@ -165,13 +165,11 @@ public sealed partial class AutonomousWorldBotController
         if (_sightCapped && repeat)
         {
             _sightContactTick = now;
-            // Review of #970: the cap ends the wait, never the distance: a bot walking toward them inside the back-off
-            // distance stops where it stands.
-            if (RvrSightSizeUp.ClosesOn(new(bot.X, bot.Y), SightNextPoint(), centre))
-            {
-                bot.StopMovingOnPath();
-                bot.StopMoving();
-            }
+            // Review of #970: the cap ends the wait, never the distance. A bot walking toward them inside the back-off
+            // distance (a new destination past them) turns away: its way meets the contact, as at the cap.
+            if (_sightFallBack == null && _sightHoldUntil == 0 &&
+                RvrSightSizeUp.ClosesOn(new(bot.X, bot.Y), SightNextPoint(), centre))
+                TurnAwayFromContact(bot, centre, now);
             return;
         }
         (long until, bool fresh) = RvrSightSizeUp.Rearm(now, _sightHoldUntil);
@@ -296,8 +294,8 @@ public sealed partial class AutonomousWorldBotController
             EndSightHold(bot, resume, now);
             return false;
         }
-        // #766 step 2: the hold on this contact has run its cap.
-        if (RvrSightSizeUp.CapReached(now, _sightFreshTick, SightHoldCap(bot)))
+        // #766 step 2: the hold on this contact has run its cap (a capped bot's own standing hold has no second cap).
+        if (!_sightCapped && RvrSightSizeUp.CapReached(now, _sightFreshTick, SightHoldCap(bot)))
             return CapSightHold(bot, now);
         // #766: a back-off walk the mover could not path ends here: the bot holds where it stands instead of ordering the same
         // walk again, and the failure stays with the hold (it is not the paused route's).
@@ -355,21 +353,63 @@ public sealed partial class AutonomousWorldBotController
         if (RvrSightSizeUp.PathMeetsContact(new(here.X, here.Y), SightRemainingRoute(bot), centre))
         {
             GiveUpCappedDestination(bot, now);
-            next = "new_destination";
-            RvrRetreatChoice choice = _sightRetreatChoice(bot, here, new Vector3(centre.X, centre.Y, here.Z));
-            if (choice.Kind is RvrRetreatKind.Keep or RvrRetreatKind.Portal or RvrRetreatKind.Milegate)
-            {
-                _sightFallBack = choice.Route.IsDefaultOrEmpty ? [choice.Point] : choice.Route.ToArray();
-                _sightFallBackIndex = 0;
-                _sightFallBackUntil = now + RvrSightSizeUp.FallBackMilliseconds;
-                next = "fall_back";
-            }
+            next = TryStartSightFallBack(bot, centre, now) ? "fall_back" : "new_destination";
         }
         _sightCapped = true;
         _sightResumeNext = next;
         EndSightHold(bot, "cap", now);
         return _sightFallBack != null;
     }
+
+    /// <summary>#766 step 2: starts the fall-back toward the bot's own keep, portal keep or milegate (RvrRetreatPoint), when
+    /// one is in reach; true when it did.</summary>
+    private bool TryStartSightFallBack(GameBot bot, Vector2 centre, long now)
+    {
+        Vector3 here = new(bot.X, bot.Y, bot.Z);
+        RvrRetreatChoice choice = _sightRetreatChoice(bot, here, new Vector3(centre.X, centre.Y, here.Z));
+        if (choice.Kind is not (RvrRetreatKind.Keep or RvrRetreatKind.Portal or RvrRetreatKind.Milegate))
+            return false;
+        _sightFallBack = choice.Route.IsDefaultOrEmpty ? [choice.Point] : choice.Route.ToArray();
+        _sightFallBackIndex = 0;
+        _sightFallBackUntil = now + RvrSightSizeUp.FallBackMilliseconds;
+        return true;
+    }
+
+    /// <summary>
+    /// #766 step 2 (re-review of #970): a capped bot walking back toward the same enemies inside the back-off distance. A
+    /// plain stop lasted one think: nothing owned the turn and the route walked it on. Now it gives the destination up (as
+    /// at the cap) and falls back toward a friendly place, which owns the turn; with none in reach it stands in a quiet hold
+    /// that the brain sees (HoldsForSightSizeUp) until they have been out of sight for the wait, or it is attacked. Logs
+    /// RVR_SIGHT_TURN_AWAY.
+    /// </summary>
+    private void TurnAwayFromContact(GameBot bot, Vector2 centre, long now)
+    {
+        bot.StopMovingOnPath();
+        bot.StopMoving();
+        GiveUpCappedDestination(bot, now);
+        ResetRouteOrderState();
+        bool fallBack = TryStartSightFallBack(bot, centre, now);
+        if (!fallBack)
+        {
+            _sightHoldUntil = now + RvrSightSizeUp.WaitMilliseconds;
+            _sightHoldStarted = now;
+            _sightHoldQuiet = true;
+            _sightBackOffPoint = null;
+        }
+        if (Log.IsInfoEnabled)
+            Log.Info($"RVR_SIGHT_TURN_AWAY bot={bot.Name} id={bot.DatabaseID} realm={GlobalConstants.RealmToName(bot.Realm)} " +
+                     $"region={bot.CurrentRegionID} toContact={(int)Vector2.Distance(new(bot.X, bot.Y), centre)} " +
+                     $"next={(fallBack ? "fall_back" : "hold")}");
+    }
+
+    /// <summary>
+    /// #766 step 2 (re-review of #970): a pick whose straight way runs through the enemies a capped bot is keeping clear of
+    /// (the remembered contact, while it is still being seen) is not taken.
+    /// </summary>
+    private bool SightContactBlocks(GameBot bot, ushort region, int x, int y, long now) =>
+        _sightCapped && _sightContactCentre is Vector2 contact && bot != null && region == bot.CurrentRegionID &&
+        now - _sightContactTick < RvrSightSizeUp.RepeatCooldownMilliseconds &&
+        RvrSightSizeUp.RouteMeetsContact(new(bot.X, bot.Y), new(x, y), contact);
 
     /// <summary>#766 step 2: the rest of the bot's walk, in order: the keep route's remaining points, else the leg it was
     /// sent on; then its RvR objective's own place.</summary>
