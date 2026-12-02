@@ -162,6 +162,10 @@ namespace DOL.GS.Spells
 		/// <param name="spell">the spell to cast</param>
 		/// <param name="spellLine">the spell line that spell belongs to</param>
 		/// </summary>
+		/// <summary>This cast is a planned bomb that took the lift (BotPvpCrowdControl.TakeBombLift): when it lands, the bots'
+		/// protection of mezzed enemies gives way for it, and for no other cast.</summary>
+		public bool LiftsMezProtection { get; set; }
+
 		public SpellHandler(GameLiving caster, Spell spell, SpellLine spellLine)
 		{
 			m_caster = caster;
@@ -2162,6 +2166,12 @@ namespace DOL.GS.Spells
 				&& Spell.SpellType is not eSpellType.Bladeturn
 				&& Spell.SpellType is not eSpellType.Bomber)
 				targets = GetGroupAndPets(Spell);
+			else if (LiftsMezProtection)
+			{
+				// #667 step 2c / #531 step 2f: a planned bomb hits mezzed enemies too (BotPvpCrowdControl.ArmBombLift).
+				using (BotPvpCrowdControl.LiftFor(Caster))
+					targets = SelectTargets(Target);
+			}
 			else
 				targets = SelectTargets(Target);
 
