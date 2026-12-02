@@ -222,7 +222,9 @@ namespace DOL.AI.Brain
             BotAoePolicy.Blast blast;
             try
             {
-                blast = EvaluateBlast(Body, spell);
+                // The plan's bomb hits the mezzed too (owner, 2026-12-01, #667: protection gives way for it), so they count.
+                using (BotPvpCrowdControl.LiftFor(Body))
+                    blast = EvaluateBlast(Body, spell);
             }
             finally
             {
@@ -234,7 +236,7 @@ namespace DOL.AI.Brain
             if (Body.TargetObject is not GameLiving { IsAlive: true })
                 Body.TargetObject = centre;
             ReportRvrBomb("RVR_BOMB", spell, blast.Hits);
-            return CastPointBlank(spell, blast.Hits);
+            return CastLiftedPointBlank(spell, blast.Hits, true);
         }
 
         /// <summary>The plan's bomb steps, as BOT_AREA_SPELL lines (not rate-limited: a few a fight).</summary>
