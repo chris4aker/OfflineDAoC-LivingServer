@@ -27,6 +27,13 @@ namespace DOL.GS
 		private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, GameDoorBase> m_unregisteredInNavmesh = new();
 		public static ICollection<GameDoorBase> UnregisteredInNavmesh => m_unregisteredInNavmesh.Values;
 
+		/// <summary>Whether the navmesh has no door polygons for this door (it is in <see cref="UnregisteredInNavmesh"/>).</summary>
+		public static bool IsUnregisteredInNavmesh(GameDoorBase door) =>
+			door != null && m_unregisteredInNavmesh.TryGetValue(door.DoorId, out GameDoorBase known) && known == door;
+
+		/// <summary>Set once Init has loaded every door and widened the keep gates; later doors are widened as they register.</summary>
+		private static bool m_keepGatesWidened;
+
 		public const string WANT_TO_ADD_DOORS = "WantToAddDoors";
 
 		/// <summary>
@@ -43,7 +50,56 @@ namespace DOL.GS
 					// continue loading, no need to stop server for one bad door!
 				}
 			}
+			WidenKeepGates();
 			return true;
+		}
+
+		/// <summary>
+		/// Issue #924 (owner decision 130A): every sealed keep door takes the Door polygons across its whole gate, once all
+		/// doors are known, so no door's search runs into the opening of a door loaded after it. One summary line at start-up.
+		/// </summary>
+		public static void WidenKeepGates()
+		{
+			int widened = 0, added = 0;
+			List<GameDoorBase> doors;
+			lock (Lock)
+			{
+				doors = new List<GameDoorBase>(m_doors.Values);
+				m_keepGatesWidened = true;
+			}
+			if (PathfindingProvider.Instance is LocalPathfindingMgr local)
+			{
+				foreach (GameDoorBase door in doors)
+				{
+					int count = WidenKeepGate(local, door, doors);
+					if (count <= 0)
+						continue;
+					widened++;
+					added += count;
+				}
+			}
+			lock (Lock)
+			{
+				UpdateCrossingDoors();
+			}
+			if (log.IsInfoEnabled)
+				log.Info($"KEEP_GATE_SEAL on={ServerProperties.Properties.KEEP_GATE_SEAL} widened={widened} addedPolys={added} " +
+					$"unregistered={m_unregisteredInNavmesh.Count} off=\"{ServerProperties.Properties.KEEP_GATE_SEAL_OFF}\"");
+		}
+
+		private static int WidenKeepGate(LocalPathfindingMgr local, GameDoorBase door, IReadOnlyCollection<GameDoorBase> doors)
+		{
+			if (door.CanBeOpenedViaInteraction || !KeepGateSeal.Seals(door))
+				return 0;
+			var others = new List<System.Numerics.Vector3>();
+			foreach (GameDoorBase other in doors)
+				if (other != door && other.CurrentRegionID == door.CurrentRegionID && door.IsWithinRadius(other, 1000))
+					others.Add(new(other.X, other.Y, other.Z));
+			int count = local.WidenDoor(door, others);
+			// A door that had no polygons of its own and found some across its gate is registered now.
+			if (count > 0)
+				m_unregisteredInNavmesh.TryRemove(door.DoorId, out _);
+			return count;
 		}
 
 		public static int SaveKeepDoors()
@@ -136,12 +192,39 @@ namespace DOL.GS
 				}
 
 				m_doors[door.DoorId] = door;
+
+				if (m_keepGatesWidened)
+				{
+					if (PathfindingProvider.Instance is LocalPathfindingMgr local)
+						WidenKeepGate(local, door, m_doors.Values);
+					UpdateCrossingDoors();
+				}
 			}
+		}
+
+		/// <summary>The doors the #924 crossing rule covers (KeepGateSeal.CrossingDoors), from the doors known now. Under Lock.</summary>
+		private static void UpdateCrossingDoors()
+		{
+			var doors = new List<GameDoorBase>();
+			foreach (GameDoorBase door in m_doors.Values)
+				if (KeepGateSeal.NeedsCrossingRule(door, IsUnregisteredInNavmesh(door)))
+					doors.Add(door);
+			KeepGateSeal.SetCrossingDoors(doors);
 		}
 
 		public static void UnregisterDoor(int doorID)
 		{
-			m_doors.Remove(doorID);
+			lock (Lock)
+			{
+				if (!m_doors.Remove(doorID, out GameDoorBase door))
+					return;
+				m_unregisteredInNavmesh.TryRemove(doorID, out _);
+				// #924: its polygons go back to open doorway, and the crossing rule forgets it.
+				if (PathfindingProvider.Instance is LocalPathfindingMgr local)
+					local.UnregisterDoor(door);
+				if (m_keepGatesWidened)
+					UpdateCrossingDoors();
+			}
 		}
 
 		/// <summary>
