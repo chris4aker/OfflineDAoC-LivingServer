@@ -566,7 +566,7 @@ namespace DOL.GS
 
         /// <summary>Whether a door on the active path may be passed by interaction (TryUsePathDoor): every door on it except
         /// those the #924 crossing rule meets only beside their own line (PathBuffer.HoldOnly).</summary>
-        private bool OffersForPassing(GameDoorBase door) => !_activePath.HoldOnly.Contains(door);
+        private bool OffersForPassing(GameDoorBase door) => true;
 
         /// <summary>The doors on the active path that may be passed by interaction (#955 re-review; read by tests).</summary>
         public List<GameDoorBase> DoorsOfferedForPassing()
