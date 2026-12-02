@@ -191,6 +191,62 @@ namespace DOL.GS.Tests
             });
         }
 
+        /// <summary>Reviewer's probe (#950 re-review): the whole pile asleep, so the bots' own rule spares nobody.</summary>
+        private static Dictionary<GameBot, int> CountBombsAllAsleep(Scene scene, double seconds)
+        {
+            var count = scene.Bombers.ToDictionary(bot => bot, _ => 0);
+            var casting = scene.Bombers.ToDictionary(bot => bot, _ => false);
+            scene.World.Run(seconds, _ =>
+            {
+                foreach (GameBot enemy in scene.Pile)
+                    enemy.IsMezzed = enemy.IsAlive;
+                foreach (GameBot bot in scene.Bombers)
+                {
+                    bool now = CastingBomb(bot);
+                    if (now && !casting[bot])
+                        count[bot]++;
+                    casting[bot] = now;
+                }
+            });
+            return count;
+        }
+
+        [Test]
+        public void ProbeWholePileAsleepTheLiftBombsOnce()
+        {
+            using Scene scene = Make();
+            foreach (GameBot enemy in scene.Pile)
+                enemy.IsMezzed = true;
+            PlayerGroupOrders.Give(scene.Player, GroupOrder.Bomb, "command", out bool given);
+            Assert.That(given, Is.True);
+            var bombs = CountBombsAllAsleep(scene, 15);
+            Assert.Multiple(() =>
+            {
+                foreach (GameBot bomber in scene.Bombers)
+                    Assert.That(bombs[bomber], Is.EqualTo(1), $"{bomber.Name}: one bomb on the sleeping pile, then the veto");
+            });
+        }
+
+        [Test]
+        public void ProbeWholePileAsleepWithoutTheLiftNobodyBombs()
+        {
+            using Scene scene = Make();
+            foreach (GameBot enemy in scene.Pile)
+                enemy.IsMezzed = true;
+            PlayerGroupOrders.Give(scene.Player, GroupOrder.Bomb, "command", out bool given);
+            Assert.That(given, Is.True);
+            scene.World.Run(1, _ => { foreach (GameBot e in scene.Pile) e.IsMezzed = e.IsAlive; });
+            FieldInfo done = typeof(BotBrain).GetField("_orderBombDone", Hidden);
+            foreach (GameBot bomber in scene.Bombers)
+                done.SetValue(bomber.Brain, true);
+            var bombs = CountBombsAllAsleep(scene, 15);
+            Assert.Multiple(() =>
+            {
+                foreach (GameBot bomber in scene.Bombers)
+                    Assert.That(bombs[bomber], Is.EqualTo(0), $"{bomber.Name}: no bomb without the lift");
+            });
+        }
+
         [Test]
         public void ControlUnderAttackTheMezVetoesAndNobodyWalksIn()
         {
