@@ -58,7 +58,7 @@ public static class RvrBattlegroupChat
     /// battlegroup is at least <see cref="PlayerInviteGapMilliseconds"/> old, and he is not in a fight. Pure.
     /// </summary>
     public static bool PlayerMayBeAsked(bool refused, long now, long lastInvite, bool inCombat) =>
-        !refused && !inCombat && now - lastInvite >= PlayerInviteGapMilliseconds;
+        !inCombat && now - lastInvite >= PlayerInviteGapMilliseconds;
 
     /// <summary>Remembers that a player said no or left (tests and the dialog).</summary>
     public static void NoteRefused(string player)
