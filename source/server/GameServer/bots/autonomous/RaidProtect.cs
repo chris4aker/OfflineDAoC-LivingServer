@@ -113,7 +113,7 @@ namespace DOL.GS
             try
             {
                 if (FightBoss(bot, out RaidAttempt attempt) is not { } boss || RaidTanking.OwnRule(boss)) return default;
-                if (!EpicEncounterTactics.TacticLetsHold(bot, boss, now)) return new Choice(Kind.Withhold, null);
+                
                 GameLiving pick = Pick(boss.TargetObject as GameLiving, RaidHealers(bot, attempt).Select(h =>
                     new Candidate<GameLiving>(h, boss.GetDistanceTo(h), bot.GetDistanceTo(h), ProtectedByOther(bot, h))));
                 return Decide(true, true, pick != null) == Kind.Protect ? new Choice(Kind.Protect, pick) : default;
