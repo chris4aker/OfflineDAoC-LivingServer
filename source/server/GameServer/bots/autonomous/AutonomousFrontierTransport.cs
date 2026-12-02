@@ -153,7 +153,7 @@ public static class AutonomousFrontierTransport
     /// <see cref="OutsideCircleGiveUpMilliseconds"/> (the spot can't be reached). Pure.
     /// </summary>
     public static bool GiveUpWaitingSpot(bool insideCircle, bool atSpot, long outsideSince, long now) =>
-        !insideCircle && (atSpot || outsideSince > 0 && now - outsideSince >= OutsideCircleGiveUpMilliseconds);
+        !insideCircle && (outsideSince > 0 && now - outsideSince >= OutsideCircleGiveUpMilliseconds);
 
     public static bool TryWaitingPoint(GameBot bot, OFTeleporter porter, out Vector3 point)
         => TryWaitingPoint(bot, porter, 0, out point, out _);
