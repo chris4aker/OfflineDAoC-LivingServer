@@ -67,7 +67,7 @@ namespace DOL.AI.Brain
             GameLiving healer = squishies.FirstOrDefault(member =>
                 PeelClass(member) is eCharacterClass characterClass && BotPartyRoles.IsHealingClass(characterClass));
 
-            if (protect && raidProtect == RaidProtect.Kind.None && (healer ?? threatened) is GameLiving protectTarget)
+            if (protect && (healer ?? threatened) is GameLiving protectTarget)
                 Apply(eEffect.Protect, protectTarget);
             // #569 step 7: Guard blocks only within 256 of the guarded member, so it goes on a member in
             // reach: the one being hit first, then the healer, then another member being hit, then the most hurt. Only when
