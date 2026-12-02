@@ -4673,6 +4673,8 @@ namespace DOL.AI.Brain
             {
                 // #667 step 2c: the player's PBAoE order first (walk in on his target, hold for the other bombers, bomb).
                 if (TryGroupOrderBomb()) return true;
+                // #667 step 3b: the caster of the player's control order casts its hold first.
+                if (TryGroupOrderControl()) return true;
                 // df-bosses L2: from where the target takes no damage, no attack spell: the caller walks in to range
                 if (BeyondTargetDamageRange()) return false;
                 if (TryPvpCrowdControl()) return true;
