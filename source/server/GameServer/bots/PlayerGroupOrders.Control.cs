@@ -4,7 +4,7 @@ using DOL.AI.Brain;
 namespace DOL.GS
 {
     /// <summary>
-    /// #667 step 3b, <c>/order cc</c> ("CC that target", owner answer 122A, 2026-12-01). On the player's selected enemy:
+    /// #667 step 3b, <c>/order cc</c> ("CC that target"; the planning comment's step 3b, no owner question). On the player's selected enemy:
     /// - one crowd-control bot of the group casts on it: a mez first, else a stun, else a root
     ///   (<see cref="ControlRank"/>), the nearest among equals; never a spell the target is immune to;
     /// - nothing changes when the target is already held, or when nobody can hold it (one bot says so);
@@ -31,7 +31,7 @@ namespace DOL.GS
         /// <summary>A cast that hasn't held the target after this long counts as missed, and the caster may try again. A design value.</summary>
         public const long ControlRetryMilliseconds = 5_000;
 
-        /// <summary>The order of control kinds (122A's step 3b: mez, else stun, else root); -1: not a hold. Pure.</summary>
+        /// <summary>The order of control kinds (the planning comment's step 3b: mez, else stun, else root); -1: not a hold. Pure.</summary>
         public static int ControlRank(BotControlSpells.ControlKind kind) => kind switch
         {
             BotControlSpells.ControlKind.Mez => 0,

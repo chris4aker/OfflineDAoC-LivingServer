@@ -67,7 +67,14 @@ namespace DOL.AI.Brain
         {
             // What the spell itself would skip (the caster's side, the untargetable, the dead) is neither counted nor feared.
             if (living == null || living == Body || !living.IsAlive || living.ObjectState != GameObject.eObjectState.Active ||
-                IsUntargetable(living) || !GameServer.ServerRules.IsAllowedToAttack(Body, living, true))
+                IsUntargetable(living))
+                return;
+            // A mezzed enemy player or bot is refused by the bots' own rule while another enemy is free
+            // (BotPvpCrowdControl.Protected), but that rule is read again when the spell lands: by then the free ones may be
+            // down or mezzed, and the blast wakes it. So it stays in the blast and vetoes it (review of #950: without this a
+            // mezzed enemy beside free ones never vetoed, and the order's mez lift, 121A, changed nothing).
+            if (!GameServer.ServerRules.IsAllowedToAttack(Body, living, true) &&
+                !(IsBreakablyControlled(living) && BotPvpCrowdControl.Protected(Body, living)))
                 return;
             // Mesmerized, or rooted by a root that damage breaks: the blast would free it.
             // (1.2 open-field RvR: a bot's damage blast sometimes frees a mezzed enemy anyway, RvrTacticsBlastIgnoresMez.)

@@ -73,27 +73,39 @@ namespace DOL.GS
         public static Func<GamePlayer, IReadOnlyList<RetreatKeep>> RetreatKeeps;
 
         /// <summary>The keeps and towers of the player's region, each with a walkable point at it and whether his group has
-        /// a route there (one route check per keep of his realm, once per order).</summary>
+        /// a route there. His realm's keeps and towers are checked nearest first and the checks stop at the first with a
+        /// route (the one <see cref="PickRetreatKeep"/> takes): the ones past it count as without one (review of #958).</summary>
         private static List<RetreatKeep> RetreatKeepsOf(GamePlayer player)
         {
             var keeps = new List<RetreatKeep>();
             if (GameServer.KeepManager == null || player.CurrentRegion == null) return keeps;
             IPathfindingMgr nav = PathfindingProvider.Instance;
             var from = new Vector3(player.X, player.Y, player.Z);
+            var ours = new List<(AbstractGameKeep Keep, int Distance)>();
             foreach (AbstractGameKeep keep in GameServer.KeepManager.GetKeepsOfRegion(player.CurrentRegionID))
             {
                 if (keep == null) continue;
-                bool ours = keep.Realm == player.Realm;
+                var centre = new Vector3(keep.X, keep.Y, keep.Z);
+                int distance = (int)Vector3.Distance(from, centre);
+                if (keep.Realm == player.Realm && !keep.IsPortalKeep)
+                    ours.Add((keep, distance));
+                else
+                    keeps.Add(new RetreatKeep(keep.Name, centre, keep.Realm == player.Realm, keep.IsPortalKeep, distance, false));
+            }
+            ours.Sort((a, b) => a.Distance.CompareTo(b.Distance));
+            bool found = false;
+            foreach ((AbstractGameKeep keep, int distance) in ours)
+            {
                 var centre = new Vector3(keep.X, keep.Y, keep.Z);
                 Vector3 point = centre;
                 bool routed = false;
-                if (ours && !keep.IsPortalKeep && nav.IsAvailable && player.CurrentRegion.GetZone(keep.X, keep.Y) is { } zone &&
-                    nav.HasNavmesh(zone) && nav.GetClosestPoint(zone, centre, 1_500, 1_500, 4_096, nav.DefaultFilters) is Vector3 floor)
+                if (!found && nav.IsAvailable && player.CurrentRegion.GetZone(keep.X, keep.Y) is { } zone && nav.HasNavmesh(zone) &&
+                    nav.GetClosestPoint(zone, centre, 1_500, 1_500, 4_096, nav.DefaultFilters) is Vector3 floor)
                 {
                     point = floor;
-                    routed = AutonomousRvrRally.HasRoute(player.CurrentRegion, nav, player.Realm, from, floor);
+                    routed = found = AutonomousRvrRally.HasRoute(player.CurrentRegion, nav, player.Realm, from, floor);
                 }
-                keeps.Add(new RetreatKeep(keep.Name, point, ours, keep.IsPortalKeep, (int)Vector3.Distance(from, centre), routed));
+                keeps.Add(new RetreatKeep(keep.Name, point, true, false, distance, routed));
             }
             return keeps;
         }
