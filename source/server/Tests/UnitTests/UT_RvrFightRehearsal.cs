@@ -13,7 +13,8 @@ namespace DOL.UnitTests
     /// harness itself: the fight boards were built from live GameLivings, the services threw nothing, and the fights repeat
     /// by seed. Scenarios 1 and 2 run twice on one seed with the shipped settings (perception and movement habits on; the
     /// fight path draws from BotRandom, seeded by the world, since #605 step 1) and assert the same row; where the two runs
-    /// part, the message names the first line of the fight's trace that differs. Scenario 3 (its rolls all the
+    /// part, the message names the first line of the fight's trace that differs. Each world starts without what earlier worlds'
+    /// bots learned (#973), so a seed repeats however many fights ran before it in the process. Scenario 3 (its rolls all the
     /// rehearsal's) repeats by seed too. Tests only.
     /// </summary>
     [TestFixture, NonParallelizable, Category("Rehearsal")]
@@ -369,6 +370,66 @@ namespace DOL.UnitTests
                 Assert.That(result.FewerId, Does.StartWith("bgrp-albion-"), "26 free: no zerg, the two near eights make a battlegroup");
                 Assert.That(result.Errors, Is.Zero, "no service threw");
             });
+        }
+
+        /// <summary>#973: the per-bot tables a world sets aside, written out, so taking one off the list fails here.</summary>
+        private static readonly string[] SetAsideTables =
+        [
+            "DOL.GS.BotSkill.Bots",
+            "DOL.GS.BotSkillHands.Bots",
+            "DOL.GS.AutonomousObjectiveAssignments.GroupWaits",
+            "DOL.GS.AutonomousBotEconomy.ServiceDecisions",
+            "DOL.GS.AutonomousBotVoices.DiedAt",
+            "DOL.GS.AutonomousBotVoices.Deaths",
+            "DOL.GS.AutonomousLivingServer.AskedAtDeath",
+        ];
+
+        /// <summary>A value of <paramref name="type"/> that nothing else holds: a boxed default, or an object made without
+        /// running its constructor.</summary>
+        private static object Sentinel(System.Type type, long number) =>
+            type == typeof(long) ? number
+            : type.IsValueType ? System.Activator.CreateInstance(type)
+            : System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(type);
+
+        [Test]
+        public void EachWorldStartsWithoutWhatEarlierBotsLearned()
+        {
+            // #973: a world's bots get the same ids on every run of a seed, so what earlier worlds' bots learned (the people
+            // store's skill rows, the skill caches, the waits keyed by bot id) must not reach the next world's bots
+            Assert.That(RvrFightWorld.FreshBotMemory.SetAside, Is.EqualTo(SetAsideTables), "the tables a world sets aside");
+            var tables = RvrFightWorld.FreshBotMemory.Tables();
+            // one entry in each table, as an earlier world's bots would have left: gone inside the world, back after it
+            var sentinels = new System.Collections.Generic.List<(System.Collections.IDictionary Table, object Key, object Value)>();
+            for (int i = 0; i < tables.Count; i++)
+            {
+                System.Type[] types = tables[i].GetType().GetGenericArguments();
+                object key = Sentinel(types[0], -973_000L - i), value = Sentinel(types[1], 973L + i);
+                tables[i][key] = value;
+                sentinels.Add((tables[i], key, value));
+            }
+            BotPeopleStore outside = BotPeopleStore.Current;
+            try
+            {
+                using (new RvrFightWorld(Seed))
+                {
+                    Assert.That(BotPeopleStore.Current, Is.Not.SameAs(outside), "the world has its own people store");
+                    Assert.That(BotPeopleStore.Current.Counts(), Is.All.Zero, "with no rows");
+                    for (int i = 0; i < sentinels.Count; i++)
+                        Assert.That(sentinels[i].Table.Count, Is.Zero, $"{SetAsideTables[i]} is empty in the world");
+                }
+                Assert.That(BotPeopleStore.Current, Is.SameAs(outside), "the server's store comes back when the world ends");
+                for (int i = 0; i < sentinels.Count; i++)
+                {
+                    var (table, key, value) = sentinels[i];
+                    Assert.That(table.Contains(key), Is.True, $"{SetAsideTables[i]}: what was there comes back");
+                    Assert.That(table[key], Is.EqualTo(value), $"{SetAsideTables[i]}: unchanged");
+                }
+            }
+            finally
+            {
+                foreach (var (table, key, _) in sentinels)
+                    table.Remove(key);
+            }
         }
 
         [Test]

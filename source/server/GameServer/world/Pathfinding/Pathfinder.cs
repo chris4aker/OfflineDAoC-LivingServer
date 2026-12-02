@@ -271,6 +271,8 @@ namespace DOL.GS
                         pathBuffer.Doors[node] = new(1);
                         Owner.CurrentRegion.GetInRadius(point, eGameObjectType.DOOR, DOOR_SEARCH_DISTANCE, pathBuffer.Doors[node]);
                     }
+
+                    NoteCrossingRuleDoors(pathBuffer, position, rentedNodeBuffer, nodeCount);
                 }
 
                 return pathfindingResult.Status;
@@ -279,6 +281,79 @@ namespace DOL.GS
             {
                 ArrayPool<WrappedPathfindingNode>.Shared.Return(rentedNodeBuffer);
             }
+        }
+
+        /// <summary>
+        /// Issue #924 (owner decision 130A, and Q131 A): a door the navmesh has no Door polygon for (DoorMgr.UnregisteredInNavmesh)
+        /// is not on any path node's door list, so a shut one never stopped the mover (the probe's walks through Castle
+        /// Myrddin's relic gate); nor did the two gates Q131 lists, whose opening is walkable beside their polygons. Each such
+        /// door the path crosses (KeepGateSeal.CrossingDoors) is listed on the first queued node past it, as the path's Door
+        /// polygons would list it: TryFindClosedUnopenableDoor then holds or detours at it while it is shut, and a bot of its
+        /// realm passes it by interaction (TryUsePathDoor), as at any keep door. Per path: one lookup by region (most regions
+        /// have none), a bounding-box test per door, no allocation unless a door is crossed.
+        /// </summary>
+        private void NoteCrossingRuleDoors(PathBuffer pathBuffer, Vector3 position, WrappedPathfindingNode[] nodes, int nodeCount)
+        {
+            GameDoorBase[] doors = KeepGateSeal.CrossingDoors(Owner.CurrentRegionID);
+            if (doors.Length == 0 || pathBuffer.Nodes.Count == 0 || nodeCount <= 0)
+                return;
+            Vector3 min = position, max = position;
+            for (int i = 0; i < nodeCount; i++)
+            {
+                min = Vector3.Min(min, nodes[i].Position);
+                max = Vector3.Max(max, nodes[i].Position);
+            }
+            foreach (GameDoorBase door in doors)
+            {
+                float margin = KeepGateSeal.Reach(door.DoorId);
+                if (door.X < min.X - margin || door.X > max.X + margin || door.Y < min.Y - margin || door.Y > max.Y + margin ||
+                    door.Z < min.Z - KeepGateSeal.CrossingHeight || door.Z > max.Z + KeepGateSeal.CrossingHeight)
+                    continue;
+                Vector3 previous = position;
+                float farthestOut = 0;
+                for (int i = 0; i < nodeCount; i++)
+                {
+                    Vector3 next = nodes[i].Position;
+                    if (!KeepGateSeal.StepBlockedBy(door, previous, next, ref farthestOut))
+                    {
+                        previous = next;
+                        continue;
+                    }
+                    // The step ends at nodes[i]; the first node is queued only when it is a door, so take the first queued
+                    // node at or after it.
+                    WrappedPathfindingNode key = pathBuffer.Nodes.Peek(0);
+                    for (int n = 0; n < pathBuffer.Nodes.Count; n++)
+                    {
+                        WrappedPathfindingNode queued = pathBuffer.Nodes.Peek(n);
+                        if (queued.Position == next)
+                        {
+                            key = queued;
+                            break;
+                        }
+                    }
+                    if (!pathBuffer.Doors.TryGetValue(key, out List<GameDoorBase> list))
+                        pathBuffer.Doors[key] = list = new(1);
+                    if (!list.Contains(door))
+                        list.Add(door);
+                    // #955 re-review: a step the rule blocks without crossing the door's own line (Caer Caledon's gate,
+                    // judged by the face test) holds or detours, but is never offered to TryUsePathDoor.
+                    if (!KeepGateSeal.StepCrossesOwnLine(door, previous, next))
+                        pathBuffer.HoldOnly.Add(door);
+                    break;
+                }
+            }
+        }
+
+        /// <summary>Whether a path still crosses a shut door of the crossing rule that this NPC cannot pass (#924): such a path
+        /// is no detour.</summary>
+        private bool CrossesShutSealedDoor(PathBuffer pathBuffer)
+        {
+            foreach (List<GameDoorBase> doors in pathBuffer.Doors.Values)
+                foreach (GameDoorBase door in doors)
+                    if (door.State is eDoorState.Closed && !door.CanBeOpenedViaInteraction && KeepGateSeal.IsCrossingDoor(door) &&
+                        !(door is GameKeepDoor keepDoor && CanUseFriendlyKeepDoor(Owner, keepDoor)))
+                        return true;
+            return false;
         }
 
         /// <summary>
@@ -489,6 +564,21 @@ namespace DOL.GS
              door?.Component?.Keep is { } keep && AutonomousKeepGateGoals.IsWithinWalls(keep, bot.X, bot.Y)) &&
             door?.Component?.Keep != null && bot.Realm != eRealm.None && door.Realm == bot.Realm;
 
+        /// <summary>Whether a door on the active path may be passed by interaction (TryUsePathDoor): every door on it except
+        /// those the #924 crossing rule meets only beside their own line (PathBuffer.HoldOnly).</summary>
+        private bool OffersForPassing(GameDoorBase door) => !_activePath.HoldOnly.Contains(door);
+
+        /// <summary>The doors on the active path that may be passed by interaction (#955 re-review; read by tests).</summary>
+        public List<GameDoorBase> DoorsOfferedForPassing()
+        {
+            var offered = new List<GameDoorBase>();
+            foreach (List<GameDoorBase> doors in _activePath.Doors.Values)
+                foreach (GameDoorBase door in doors)
+                    if (OffersForPassing(door) && !offered.Contains(door))
+                        offered.Add(door);
+            return offered;
+        }
+
         private bool TryUsePathDoor()
         {
             if (Owner is not GameBot bot || bot.TempProperties.GetProperty<long>("RvrDoorPassUntil") > GameLoop.GameLoopTime)
@@ -498,7 +588,7 @@ namespace DOL.GS
                 if (!_activePath.Doors.TryGetValue(_activePath.Nodes.Peek(i), out var doors)) continue;
                 foreach (var candidate in doors)
                 {
-                    if (candidate is not GameKeepDoor door || !CanUseFriendlyKeepDoor(bot, door)) continue;
+                    if (candidate is not GameKeepDoor door || !OffersForPassing(candidate) || !CanUseFriendlyKeepDoor(bot, door)) continue;
                     if (!bot.IsWithinRadius(door, Math.Min(200, WorldMgr.INTERACT_DISTANCE)) || Math.Abs(bot.Z-door.Z)>160)
                         return false;
                     if (!door.TryTraverse(bot)) return false;
@@ -603,7 +693,7 @@ namespace DOL.GS
             // Stop here if the alternative path isn't complete.
             // This prevents NPCs from trying to get closer to their target by walking to the other side of a keep.
             // Basically, if the primary path contains an impassable doors, take the alternative path unless it isn't complete.
-            if (altStatus is PathfindingStatus.PathFound)
+            if (altStatus is PathfindingStatus.PathFound && !CrossesShutSealedDoor(_calculationBuffer))
             {
                 (_activePath, _calculationBuffer) = (_calculationBuffer, _activePath);
                 UpdatePathState(altStatus, target);
@@ -794,11 +884,14 @@ namespace DOL.GS
             public Vector3 Origin;
             public RingQueue<WrappedPathfindingNode> Nodes { get; } = new();
             public Dictionary<WrappedPathfindingNode, List<GameDoorBase>> Doors { get; } = new();
+            /// <summary>Doors of the #924 crossing rule this path meets only beside their own line: hold, never pass through.</summary>
+            public HashSet<GameDoorBase> HoldOnly { get; } = new();
 
             public void Clear()
             {
                 Nodes.Clear();
                 Doors.Clear();
+                HoldOnly.Clear();
             }
         }
     }

@@ -1665,6 +1665,21 @@ namespace DOL.GS.ServerProperties
 		public static int TOWER_RP_BASE;
 
 		/// <summary>
+		/// Issue #924 (owner decision 130A): a shut keep gate seals its whole width on the navmesh, and a shut keep door the
+		/// navmesh has no door polygons for blocks the walks that pass it. Off restores the old door handling everywhere
+		/// (restart for the door polygons).
+		/// </summary>
+		[ServerProperty("keeps", "keep_gate_seal", "Shut keep gates block their whole width for NPC paths, and doors the navmesh does not know block walks through them (#924). Restart to change the door polygons.", true)]
+		public static bool KEEP_GATE_SEAL;
+
+		/// <summary>
+		/// Issue #924: keeps or doors left out of the keep gate seal, as KeepIDs or door ids separated by commas (for
+		/// example "52, 14078403"). Empty: every keep is sealed.
+		/// </summary>
+		[ServerProperty("keeps", "keep_gate_seal_off", "KeepIDs or door ids (comma separated) left out of the keep gate seal (#924). Restart to change the door polygons.", "")]
+		public static string KEEP_GATE_SEAL_OFF;
+
+		/// <summary>
 		/// The number of seconds from last kill the this lord is worth no RP
 		/// </summary>
 		[ServerProperty("keeps", "lord_rp_worth_seconds", "The number of seconds from last kill the this lord is worth no RP.", 300)]
