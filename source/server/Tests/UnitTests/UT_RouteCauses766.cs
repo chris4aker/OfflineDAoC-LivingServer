@@ -391,7 +391,8 @@ public class UT_RouteCauses766
         Field("_keepTravelPoints").SetValue(controller, new[] { new Vector3(433_000, 300_000, 3_000), new Vector3(450_000, 300_000, 3_000) });
         Field("_keepTravelIndex").SetValue(controller, 0);
         Field("_issuedRouteDestination").SetValue(controller, (Vector3?)new Vector3(433_000, 300_000, 3_000));
-        Field("_rvrDestination").SetValue(controller, Destination("rvr-keep-51", 0, 452_000, 300_000));
+        // The keep's own place is in another region here, so only the keep route's remaining points can show the crossing.
+        Field("_rvrDestination").SetValue(controller, Destination("rvr-keep-51", 1, 452_000, 300_000));
         Field("_sightRetreatChoice").SetValue(controller, (Func<GameBot, Vector3, Vector3, RvrRetreatChoice>)((_, here, _) =>
             new RvrRetreatChoice(RvrRetreatKind.Away, here, ImmutableArray<Vector3>.Empty, "", 0)));
 
@@ -402,11 +403,30 @@ public class UT_RouteCauses766
             Assert.That(Field("_rvrDestination").GetValue(controller), Is.Null, "the keep itself is given up");
             Assert.That(Field("_keepTravelPoints").GetValue(controller), Is.Null, "and the route to it, so it isn't walked again");
             Assert.That(Field("_sightAvoidId").GetValue(controller), Is.EqualTo("rvr-keep-51"));
-            Assert.That(Avoids(controller, "rvr-keep-51", 0, 452_000, 300_000, now + 60_000), Is.True, "kept out of its picks");
-            Assert.That(Avoids(controller, "rvr-roam-51", 0, 452_000, 300_000, now + 60_000), Is.True, "a pick at the same place too");
-            Assert.That(Avoids(controller, "rvr-keep-52", 0, 470_000, 300_000, now + 60_000), Is.False, "another keep is fine");
-            Assert.That(Avoids(controller, "rvr-keep-51", 0, 452_000, 300_000, now + AutonomousFailedGoalMemory.CooldownMilliseconds), Is.False,
+            Assert.That(Avoids(controller, "rvr-keep-51", 1, 452_000, 300_000, now + 60_000), Is.True, "kept out of its picks");
+            Assert.That(Avoids(controller, "rvr-roam-51", 1, 452_000, 300_000, now + 60_000), Is.True, "a pick at the same place too");
+            Assert.That(Avoids(controller, "rvr-keep-52", 1, 470_000, 300_000, now + 60_000), Is.False, "another keep is fine");
+            Assert.That(Avoids(controller, "rvr-keep-51", 1, 452_000, 300_000, now + AutonomousFailedGoalMemory.CooldownMilliseconds), Is.False,
                 "for the failed-goal cooldown only");
+        });
+    }
+
+    [Test]
+    public void AtTheCapAnObjectiveBeyondTheEnemiesIsGivenUpThoughTheLegIsClear()
+    {
+        var controller = new AutonomousWorldBotController();
+        var bot = MakeBot(436_000, 300_000);
+        long now = 1_200_000;
+        Capped(controller, new Vector2(440_000, 300_000), now);
+        Field("_issuedRouteDestination").SetValue(controller, (Vector3?)new Vector3(433_000, 300_000, 3_000));
+        Field("_rvrDestination").SetValue(controller, Destination("rvr-camp-x", 0, 452_000, 300_000));
+        Field("_sightRetreatChoice").SetValue(controller, (Func<GameBot, Vector3, Vector3, RvrRetreatChoice>)((_, here, _) =>
+            new RvrRetreatChoice(RvrRetreatKind.Away, here, ImmutableArray<Vector3>.Empty, "", 0)));
+        Cap(controller, bot, now);
+        Assert.Multiple(() =>
+        {
+            Assert.That(Field("_rvrDestination").GetValue(controller), Is.Null, "the objective's own place lies past them");
+            Assert.That(Field("_sightAvoidId").GetValue(controller), Is.EqualTo("rvr-camp-x"));
         });
     }
 
