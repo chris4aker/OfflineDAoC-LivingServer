@@ -67,7 +67,7 @@ namespace DOL.AI.Brain
         {
             // What the spell itself would skip (the caster's side, the untargetable, the dead) is neither counted nor feared.
             if (living == null || living == Body || !living.IsAlive || living.ObjectState != GameObject.eObjectState.Active ||
-                IsUntargetable(living))
+                IsUntargetable(living) || !GameServer.ServerRules.IsAllowedToAttack(Body, living, true))
                 return;
             // A mezzed enemy player or bot is refused by the bots' own rule while another enemy is free
             // (BotPvpCrowdControl.Protected), but that rule is read again when the spell lands: by then the free ones may be
