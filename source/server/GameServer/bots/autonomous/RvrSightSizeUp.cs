@@ -134,17 +134,20 @@ public static class RvrSightSizeUp
     public const long HiddenStealtherCapMilliseconds = 300_000;
     /// <summary>Per-bot jitter, either way, so bots don't all move at once (owner: "with per-bot jitter").</summary>
     public const double CapJitter = 0.15;
+    /// <summary>A hidden stealther's jitter only shortens its cap, and never below a veteran's longest (4 min + 15%).</summary>
+    public const double HiddenStealtherJitter = 0.06;
 
     /// <summary>
     /// #766 step 2: how long a hold on one contact may run, from its first fresh back-off: by skill tier, or
     /// <see cref="HiddenStealtherCapMilliseconds"/> for a hidden stealther, times 1 ± <see cref="CapJitter"/> by
-    /// <paramref name="roll"/> (0 to 1, fixed per bot). A hidden stealther's jitter only shortens it (never past 5 minutes). Pure.
+    /// <paramref name="roll"/> (0 to 1, fixed per bot). A hidden stealther's jitter (<see cref="HiddenStealtherJitter"/>) only shortens
+    /// it: never past 5 minutes, and never below a veteran's longest. Pure.
     /// </summary>
     public static long HoldCapMilliseconds(RvrSkillTier tier, bool hiddenStealther, double roll)
     {
         double r = Math.Clamp(roll, 0, 1);
         if (hiddenStealther)
-            return (long)(HiddenStealtherCapMilliseconds * (1 - CapJitter * r));
+            return (long)(HiddenStealtherCapMilliseconds * (1 - HiddenStealtherJitter * r));
         long baseCap = tier switch
         {
             RvrSkillTier.Casual => CasualCapMilliseconds,

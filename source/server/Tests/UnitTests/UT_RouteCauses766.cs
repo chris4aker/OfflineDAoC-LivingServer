@@ -173,7 +173,7 @@ public class UT_RouteCauses766
             Assert.That(RvrSightSizeUp.HoldCapMilliseconds(RvrSkillTier.Casual, false, 1),
                 Is.LessThan(RvrSightSizeUp.HoldCapMilliseconds(RvrSkillTier.Veteran, false, 0)), "a casual bot never outwaits a veteran");
             Assert.That(RvrSightSizeUp.HoldCapMilliseconds(RvrSkillTier.Veteran, true, 0), Is.EqualTo(300_000L), "a hidden stealther: up to 5 minutes");
-            Assert.That(RvrSightSizeUp.HoldCapMilliseconds(RvrSkillTier.Casual, true, 1), Is.InRange(250_000L, 300_000L), "never past 5");
+            Assert.That(RvrSightSizeUp.HoldCapMilliseconds(RvrSkillTier.Casual, true, 1), Is.InRange(281_000L, 283_000L), "never past 5, a little jitter down");
             Assert.That(RvrSightSizeUp.HoldCapMilliseconds(RvrSkillTier.Veteran, false, 1),
                 Is.LessThan(RvrSightSizeUp.HoldCapMilliseconds(RvrSkillTier.Veteran, true, 1)), "a hidden stealther outwaits the rest");
             Assert.That(RvrSightSizeUp.HoldCapMilliseconds(RvrSkillTier.Average, false, -3), Is.EqualTo((long)(180_000 * 0.85)), "the roll is clamped");
