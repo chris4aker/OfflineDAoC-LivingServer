@@ -71,7 +71,7 @@ namespace DOL.GS
         public static int PartyCeiling(IReadOnlyCollection<int> memberLevels, bool partyPve, int wipePenalty)
         {
             if (memberLevels == null || memberLevels.Count == 0) return -1;
-            int lowest = memberLevels.Min();
+            int lowest = memberLevels.Max();
             return PullCeilingApplies(partyPve, lowest) ? PullCeiling(lowest, memberLevels.Count, wipePenalty) : -1;
         }
 
