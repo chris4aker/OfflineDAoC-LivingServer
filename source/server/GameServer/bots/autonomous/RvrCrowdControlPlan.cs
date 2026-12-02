@@ -350,7 +350,7 @@ public static class RvrCrowdControlPlan
                 Take(new RvrAssignment(member.Living, best.Living, now) { Kind = RvrControlKind.Stun, ChainFrom = from, Pile = true }, member, best);
                 foreach (RvrCombatant covered in pile)
                     if (InRadius(best, new[] { covered }, memberFacts.AoeStunRadius) == 1)
-                        takenSubjects.Add(covered.Living);
+                        { }
             }
         }
 
