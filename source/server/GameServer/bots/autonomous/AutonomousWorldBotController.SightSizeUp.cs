@@ -369,7 +369,7 @@ public sealed partial class AutonomousWorldBotController
     {
         Vector3 here = new(bot.X, bot.Y, bot.Z);
         RvrRetreatChoice choice = _sightRetreatChoice(bot, here, new Vector3(centre.X, centre.Y, here.Z));
-        if (!RvrSightSizeUp.FallBackWorth(new(here.X, here.Y), new(choice.Point.X, choice.Point.Y), centre))
+        if (choice.Kind is not (RvrRetreatKind.Keep or RvrRetreatKind.Portal or RvrRetreatKind.Milegate))
             return false;
         _sightFallBack = choice.Route.IsDefaultOrEmpty ? [choice.Point] : choice.Route.ToArray();
         _sightFallBackIndex = 0;
