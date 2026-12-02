@@ -143,6 +143,7 @@ namespace DOL.GS
                     break;
                 case GroupOrder.Spread:
                 case GroupOrder.Stack:
+                case GroupOrder.Kite:
                     // #667 step 2a: the formation reads the order at once.
                     CompanionRvrFormation.Reset(player);
                     break;
@@ -176,6 +177,7 @@ namespace DOL.GS
             GroupOrder.Regroup => "They break off and come back to you, then defend you and the group; one that can't get back (rooted, or below half health) fights back.",
             GroupOrder.Spread => "Healers and casters take their places behind the front and apart, even before contact, until your next order or the fight ends.",
             GroupOrder.Stack => "Every bot holds close to you and fights only from there, until your next order or the fight ends.",
+            GroupOrder.Kite => "Casters and healers step back from the nearest enemy melee in short legs and fight between them, never past 1,000 from you; melee hold a line in front of them. Until your next order or the fight ends.",
             _ => string.Empty,
         };
 
@@ -418,7 +420,7 @@ namespace DOL.GS
         internal static void SayInGroup(List<GameBot> obeying, string text)
         {
             GameBot speaker = obeying?.Where(bot => bot.IsAlive && bot.Group != null)
-                .OrderBy(_ => Random.Shared.Next()).FirstOrDefault();
+                .OrderBy(_ => BotRandom.Next()).FirstOrDefault();
             if (speaker == null || string.IsNullOrWhiteSpace(text)) return;
             text = AutonomousRoleplayers.Voice(speaker, text);
             Group group = speaker.Group;
