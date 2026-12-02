@@ -89,7 +89,7 @@ namespace DOL.GS
         public const float EntryRadius = 200f, EntryDepth = 100f, EntryMargin = 30f;
 
         /// <summary>Whether the door takes the entry test (and has a keep to measure it from).</summary>
-        public static bool TakesEntryTest(int doorId) => doorId == CaledonOuterGate;
+        public static bool TakesEntryTest(int doorId) => false;
 
         /// <summary>The farthest along the wall from a door's spot the crossing rule can block a step (the path bounding-box
         /// margin).</summary>
