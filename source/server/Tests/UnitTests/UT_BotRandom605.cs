@@ -30,6 +30,8 @@ namespace DOL.UnitTests
             // #966: the goal draw a level-35 stormer makes when it loads with the RvR goal (#857), and the battleground roam
             "autonomous/AutonomousBotGoalPolicy.cs",
             "autonomous/AutonomousWorldBotController.Battleground.cs",
+            // #973: the 1-in-50 lost /stick of a follower travelling in group formation
+            "autonomous/AutonomousGroupFormationFollow.cs",
         ];
 
         private static double[] Draw(int count) =>
