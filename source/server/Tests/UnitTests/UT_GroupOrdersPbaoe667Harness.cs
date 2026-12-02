@@ -11,8 +11,9 @@ namespace DOL.GS.Tests
     /// <summary>
     /// #667 step 2c, the PBAoE order, through the real brains in the fight harness (RvrFightWorld, #520 / #605): a stand-in
     /// player with real gamebots befriended into his group (two of them with the stand-in point blank bomb), in Thidranki,
-    /// against a pile of three Midgard gamebots that only stand there, one of them mezzed. The mezzed one vetoes every blast
-    /// but the order's first bomb (121A), though the bots' own rule spares it while its pile-mates are free. Tests only.
+    /// against a pile of three Midgard gamebots that only stand there, one of them mezzed (or all three). The bots' own rule
+    /// spares a mezzed enemy while its pile-mates are free; the order's first bomb lifts that and the mez veto (121A and the
+    /// owner's answer of 2026-12-01), for that one cast. Tests only.
     /// </summary>
     [TestFixture, NonParallelizable]
     public sealed class UT_GroupOrdersPbaoe667Harness
@@ -132,14 +133,22 @@ namespace DOL.GS.Tests
             });
         }
 
-        /// <summary>How many bombs each bomber began in <paramref name="seconds"/> (the sleeper kept asleep throughout).</summary>
-        private static Dictionary<GameBot, int> CountBombs(Scene scene, double seconds)
+        /// <summary>
+        /// How many bombs each bomber began in <paramref name="seconds"/>, the sleepers kept asleep throughout (the pile's
+        /// enemies listed in <paramref name="asleep"/>), and the lowest health each enemy of the pile reached.
+        /// </summary>
+        private static (Dictionary<GameBot, int> Bombs, Dictionary<GameBot, int> Lowest) CountBombs(Scene scene, double seconds,
+            params int[] asleep)
         {
             var count = scene.Bombers.ToDictionary(bot => bot, _ => 0);
             var casting = scene.Bombers.ToDictionary(bot => bot, _ => false);
+            var lowest = scene.Pile.ToDictionary(enemy => enemy, enemy => enemy.Health);
             scene.World.Run(seconds, _ =>
             {
-                scene.Pile[1].IsMezzed = scene.Pile[1].IsAlive;
+                foreach (int i in asleep)
+                    scene.Pile[i].IsMezzed = scene.Pile[i].IsAlive;
+                foreach (GameBot enemy in scene.Pile)
+                    lowest[enemy] = Math.Min(lowest[enemy], enemy.Health);
                 foreach (GameBot bot in scene.Bombers)
                 {
                     bool now = CastingBomb(bot);
@@ -148,18 +157,42 @@ namespace DOL.GS.Tests
                     casting[bot] = now;
                 }
             });
-            return count;
+            return (count, lowest);
+        }
+
+        private static readonly int[] WholePile = [0, 1, 2];
+
+        [Test]
+        public void WholePileAsleepEachBomberBombsOnce()
+        {
+            // 121A on the classic opener, the whole pile mezzed (nobody there is spared by the bots' own rule): each bomber
+            // bombs once, with the veto lifted for that bomb only, and the veto holds again after it.
+            using Scene scene = Make();
+            foreach (GameBot enemy in scene.Pile)
+                enemy.IsMezzed = true;
+            PlayerGroupOrders.Give(scene.Player, GroupOrder.Bomb, "command", out bool given);
+            Assert.That(given, Is.True);
+            var (bombs, lowest) = CountBombs(scene, 15, WholePile);
+            Assert.Multiple(() =>
+            {
+                foreach (GameBot bomber in scene.Bombers)
+                    Assert.That(bombs[bomber], Is.EqualTo(1), $"{bomber.Name}: one bomb on the sleeping pile, then the veto");
+                foreach (GameBot enemy in scene.Pile)
+                    Assert.That(lowest[enemy], Is.LessThan(enemy.MaxHealth), $"{enemy.Name}: the bomb hit the sleeping pile");
+            });
         }
 
         [Test]
-        public void WithoutTheLiftNobodyBombsTheMezzedPile()
+        public void WholePileAsleepWithoutTheLiftNobodyBombs()
         {
-            // 121A's lift is the only way through: a bomber whose order has no lift left (as after its first bomb) walks in
-            // and bombs nothing while one of the pile sleeps, by the order's step or any other casting path (review of #950).
+            // The same pile with the order's lift already spent (as after its first bomb): the order's step weighs the blast
+            // as any other, the mezzed pile vetoes it, and nobody bombs.
             using Scene scene = Make();
+            foreach (GameBot enemy in scene.Pile)
+                enemy.IsMezzed = true;
             PlayerGroupOrders.Give(scene.Player, GroupOrder.Bomb, "command", out bool given);
             Assert.That(given, Is.True);
-            scene.World.Run(1, _ => scene.Pile[1].IsMezzed = scene.Pile[1].IsAlive);
+            scene.World.Run(1, _ => { foreach (GameBot e in scene.Pile) e.IsMezzed = e.IsAlive; });
             FieldInfo givenAt = typeof(BotBrain).GetField("_orderBombGivenAt", Hidden);
             FieldInfo done = typeof(BotBrain).GetField("_orderBombDone", Hidden);
             foreach (GameBot bomber in scene.Bombers)
@@ -167,28 +200,118 @@ namespace DOL.GS.Tests
                 Assert.That((long)givenAt.GetValue(bomber.Brain), Is.Not.EqualTo(0L), $"precondition: {bomber.Name} took the order");
                 done.SetValue(bomber.Brain, true);
             }
-            var bombs = CountBombs(scene, 15);
+            var (bombs, _) = CountBombs(scene, 15, WholePile);
             Assert.Multiple(() =>
             {
                 foreach (GameBot bomber in scene.Bombers)
-                    Assert.That(bombs[bomber], Is.EqualTo(0), $"{bomber.Name}: no bomb on the mezzed pile without the lift " +
-                        $"(now {bomber.GetDistanceTo(scene.Pile[1])} from the sleeper)");
+                    Assert.That(bombs[bomber], Is.EqualTo(0), $"{bomber.Name}: no bomb on the sleeping pile without the lift");
             });
         }
 
         [Test]
-        public void AfterTheFirstBombTheVetoIsBack()
+        public void MixedPileTheOrderedBombHitsTheSleeperAndTheBombersNextCastDoesNot()
         {
-            // 121A "for that bomb only": each bomber bombs the mezzed pile once, then the veto holds again while the order runs.
+            // Owner, 2026-12-01 (#667): for the order's first bomb the bots' protection of mezzed enemies gives way, so the
+            // bomb hits the sleeper beside the free ones. That lift belongs to that one cast: the same bomber's next bomb
+            // in the same pile spares the sleeper again while its pile-mates are free.
             using Scene scene = Make();
+            GameBot sleeper = scene.Pile[1];
+            int start = sleeper.Health;
             PlayerGroupOrders.Give(scene.Player, GroupOrder.Bomb, "command", out bool given);
             Assert.That(given, Is.True);
-            var bombs = CountBombs(scene, 15);
+            // Tick by tick until both first bombs have landed (not longer: the group's attack would finish the free ones).
+            var bombed = scene.Bombers.ToDictionary(bot => bot, _ => false);
+            int lowest = start;
+            for (int tick = 0; tick < 15 * RvrFightWorld.TicksPerSecond; tick++)
+            {
+                scene.World.Tick();
+                sleeper.IsMezzed = sleeper.IsAlive;
+                lowest = Math.Min(lowest, sleeper.Health);
+                foreach (GameBot bot in scene.Bombers)
+                    bombed[bot] |= CastingBomb(bot);
+                if (bombed.Values.All(b => b) && !scene.Bombers.Any(CastingBomb))
+                    break;
+            }
+            Assert.That(bombed.Values.All(b => b), Is.True, "precondition: both bombers bombed");
+            Assert.That(lowest, Is.LessThan(start), "the ordered first bomb hit the mezzed one beside the free ones");
+
+            // The same bomber casts the same bomb again, as any blast (no order step, no plan).
+            GameBot bomber = scene.Bombers[0];
+            bomber.Brain?.Stop();
+            scene.World.Run(1, _ => sleeper.IsMezzed = sleeper.IsAlive); // the order's step is out of it now
+            GameBot free = scene.Pile[2].IsAlive ? scene.Pile[2] : scene.Pile[0];
+            Assert.That(free.IsAlive, Is.True, "precondition: a free one of the pile is still up");
+            bomber.TargetObject = free;
+            bomber.Mana = bomber.MaxMana;
+            Spell bomb = bomber.Spells.First(spell => spell.ID == RvrFightKits.BombId);
+            MethodInfo cast = typeof(BotBrain).GetMethod("CastPointBlank", Hidden);
+            Assert.That((bool)cast.Invoke(bomber.Brain, new object[] { bomb, 2 }), Is.True, "precondition: the next bomb was cast");
+            int sleeperBefore = sleeper.Health, freeBefore = free.Health;
+            int sleeperLowest = sleeperBefore, freeLowest = freeBefore;
+            scene.World.Run(5, _ =>
+            {
+                sleeper.IsMezzed = sleeper.IsAlive;
+                sleeperLowest = Math.Min(sleeperLowest, sleeper.Health);
+                freeLowest = Math.Min(freeLowest, free.Health);
+            });
             Assert.Multiple(() =>
             {
-                foreach (GameBot bomber in scene.Bombers)
-                    Assert.That(bombs[bomber], Is.EqualTo(1), $"{bomber.Name}: the first bomb, and no second on the pile mezzed again");
+                Assert.That(freeLowest, Is.LessThan(freeBefore), "precondition: the next bomb landed on the free one");
+                Assert.That(sleeperLowest, Is.GreaterThanOrEqualTo(sleeperBefore), "the next bomb spared the sleeper: the lift was the first cast's");
             });
+        }
+
+        [Test]
+        public void MixedPileAnOrdinaryBlastSparesTheSleeper()
+        {
+            // The control: a bot's ordinary point blank spell in the same pile (no order, no plan) spares the mezzed one
+            // while its pile-mates are free (the 2026-10-27 rule, unchanged).
+            using Scene scene = Make();
+            GameBot sleeper = scene.Pile[1];
+            GameBot caster = scene.World.NewBot(eRealm.Albion, eCharacterClass.Wizard, 22, "Ordinary", "RvR");
+            Assert.That(scene.World.Place(caster, scene.Region, X + 740, Y + 20), Is.True);
+            RvrFightKits.AddBomb(caster);
+            scene.World.Tick();
+            caster.Brain?.Stop();
+            caster.TargetObject = scene.Pile[0];
+            Spell bomb = caster.Spells.First(spell => spell.ID == RvrFightKits.BombId);
+            MethodInfo cast = typeof(BotBrain).GetMethod("CastPointBlank", Hidden);
+            Assert.That((bool)cast.Invoke(caster.Brain, new object[] { bomb, 2 }), Is.True, "precondition: the bomb was cast");
+            int sleeperStart = sleeper.Health, freeStart = scene.Pile[0].Health;
+            int sleeperLowest = sleeperStart, freeLowest = freeStart;
+            scene.World.Run(5, _ =>
+            {
+                sleeper.IsMezzed = sleeper.IsAlive;
+                sleeperLowest = Math.Min(sleeperLowest, sleeper.Health);
+                freeLowest = Math.Min(freeLowest, scene.Pile[0].Health);
+            });
+            Assert.Multiple(() =>
+            {
+                Assert.That(freeLowest, Is.LessThan(freeStart), "precondition: the bomb landed on the free ones");
+                Assert.That(sleeperLowest, Is.EqualTo(sleeperStart), "the ordinary blast spared the mezzed one");
+            });
+        }
+
+        [Test]
+        public void NoPointBlankFromTheAttackListOnASleepingPile()
+        {
+            // Review of #950: the generic attack-spell list offers a point blank spell once the bot stands within 32 of its
+            // target, past TryPointBlankArea's blast rule. With the whole pile mezzed (nobody spared by the bots' own rule)
+            // and no order, a bomber standing on its target casts nothing that would wake them.
+            using Scene scene = Make();
+            GameBot bomber = scene.Bombers[0];
+            bomber.Brain?.Stop();
+            bomber.Spells = bomber.Spells.Where(spell => spell.ID == RvrFightKits.BombId).ToList();
+            foreach (GameBot enemy in scene.Pile)
+                enemy.IsMezzed = true;
+            GameBot target = scene.Pile[0];
+            bomber.MoveTo(target.CurrentRegionID, target.X + 10, target.Y, target.Z, target.Heading);
+            bomber.TargetObject = target;
+            Assert.That(bomber.GetDistanceTo(target), Is.LessThanOrEqualTo(32), "precondition: within the list's reach of its target");
+            var brain = (BotBrain)bomber.Brain;
+            brain.CheckSpells(BotBrain.eCheckSpellType.Offensive);
+            Assert.That(bomber.IsCasting || bomber.castingComponent.HasPendingSkillRequests, Is.False,
+                "no point blank spell on the sleeping pile from the attack list");
         }
 
         [Test]

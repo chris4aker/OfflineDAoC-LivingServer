@@ -79,14 +79,14 @@ namespace DOL.GS
 
         public static void WatchSpread(GameNPC boss, long now)
         {
-            if (boss == null) return;
+            if (boss == null || Probing) return;
             if (SpreadWatch.Count > 64) SpreadWatch.Clear();
             SpreadWatch[boss] = now;
         }
 
         public static void NoteSpreadSent(GameBot bot, GameNPC boss, long now)
         {
-            if (bot == null || boss == null) return;
+            if (bot == null || boss == null || Probing) return;
             if (SpreadSent.Count > 2_048) SpreadSent.Clear();
             SpreadSent[bot] = (boss, now);
         }
@@ -163,7 +163,7 @@ namespace DOL.GS
 
         public static void NoteJail(GameNPC jailer, long at)
         {
-            if (jailer == null) return;
+            if (jailer == null || Probing) return;
             if (LastJail.Count > 64) LastJail.Clear();
             LastJail[jailer] = at;
         }

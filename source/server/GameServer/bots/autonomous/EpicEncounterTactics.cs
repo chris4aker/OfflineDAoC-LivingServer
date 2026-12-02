@@ -518,6 +518,8 @@ namespace DOL.GS
         /// </summary>
         private static Advice? MeleeBehindAdvice(GameLiving raider, GameNPC boss, GameLiving anchor, int radius, long now)
         {
+            // A probe places nobody (the melee stations are state); it keeps the raider on him either way.
+            if (Probing) return null;
             Vector3 at = At(raider), anchorAt = At(anchor), bossAt = At(boss);
             if (raider == anchor)
             {
@@ -812,12 +814,12 @@ namespace DOL.GS
                 // His area spell is being cast: everyone it would catch but his target steps out, and comes back when it has
                 // landed (the advice below sends them back to their spots).
                 // (Seen here by whoever fights him; ThinkAreaCast then moves the ones who do not: healers, and the pets.)
-                if (IsCasting(target, st.StepOutOfCast))
+                if (!Probing && IsCasting(target, st.StepOutOfCast))
                     CastWatch[target] = st.StepOutOfCast;
                 if (raider != anchor && IsCasting(target, st.StepOutOfCast) &&
                     StepOutOfArea(at, new(anchor.X, anchor.Y, anchor.Z), st.SpreadRadius, raider.ObjectID) is Vector3 outOfCast)
                 {
-                    if (raider is GameBot sent) SentOutOfCast[sent] = target;
+                    if (raider is GameBot sent && !Probing) SentOutOfCast[sent] = target;
                     return new(BotAction.Reposition, target, outOfCast,
                         $"cast: out of \"{st.StepOutOfCast}\" ({st.SpreadRadius} around \"{anchor.Name}\")");
                 }
@@ -1054,7 +1056,7 @@ namespace DOL.GS
             {
                 if (boss == null || !BreakOffs.TryGetValue(boss, out var b)) return null;
                 if (now < b.Until && Present(boss)) return b.Rally;
-                BreakOffs.Remove(boss);
+                if (!Probing) BreakOffs.Remove(boss);
                 return null;
             }
         }
@@ -1151,6 +1153,7 @@ namespace DOL.GS
                     r = (hp, now, r.Rate <= 0 ? sample : r.Rate * 0.6 + sample * 0.4, now);
                 }
                 else r = r with { Seen = now };
+                if (Probing) return r.Rate;
                 if (BlastRates.Count > 64) BlastRates.Clear();
                 BlastRates[boss] = r;
                 System.Threading.Volatile.Write(ref _blastBosses, BlastRates.Count);
@@ -1197,8 +1200,11 @@ namespace DOL.GS
                 if (!BlastClocks.TryGetValue(boss, out var c) || hp > c.Health + 20) c = (hp, 0, 0);
                 foreach (int threshold in t.BlastThresholds)
                     if (c.Health > threshold && hp <= threshold) c = (c.Health, threshold, now + 1);
-                BlastClocks[boss] = (hp, c.Crossed, c.Tick);
-                if (BlastClocks.Count > 64) BlastClocks.Clear();
+                if (!Probing)
+                {
+                    BlastClocks[boss] = (hp, c.Crossed, c.Tick);
+                    if (BlastClocks.Count > 64) BlastClocks.Clear();
+                }
                 return c.Tick > 0 ? now - (c.Tick - 1) : -1;
             }
         }
@@ -1780,6 +1786,62 @@ namespace DOL.GS
                     return true;
                 default:
                     return false;
+            }
+        }
+
+        [ThreadStatic] private static bool _probing;
+
+        /// <summary>
+        /// A probe is asking <see cref="Decide"/> on this thread (<see cref="TacticLetsHold"/>: what the tactic would tell a
+        /// tank that is not fighting the boss yet). While it is set, nothing reachable from Decide writes encounter state or a
+        /// log row (the review of #940): the spread watch and cast watch, the sent-out marks, the curers' post watch, the
+        /// spread-target trace, the ranged-add and leech rows, the post and spread rings, the kept soul, the court leash, the
+        /// silencer slots, Saeor's step-out marks, the Earthmender plan, the blast clocks, rates, calls and reactions, the
+        /// break-off clean-up and the add-party cache. Read-only lookups and pure memo caches of world reads (the nearby NPCs,
+        /// the rule tables) are kept.
+        /// </summary>
+        public static bool Probing => _probing;
+
+        /// <summary>A tactic of the encounter applies to a raider on <paramref name="target"/> (TryHandle's gate, kept in step with it): a catalog
+        /// tactic, a part of one, an epic wave 2 rule, Legion's reach, a dungeon rule or the Crypt Lord's court.</summary>
+        public static bool HasTacticFor(GameBot bot, GameNPC target, long now) =>
+            target != null && (For(target) != null || IsTacticPart(target) || HasWaveTwoRule(bot, target, now) || IsHeldByLegionsReach(target) ||
+                               HasDungeonRule(target) || IsCryptLordCourt(target));
+
+        /// <summary>
+        /// The boss's tactic lets this raider hold him (pure; #828 step 2, the review of #940: tactics win over the raid
+        /// tank rule). Not when a rule forbids it to hit him (<paramref name="mustNotHit"/>), sends it to another monster (his
+        /// newborns, another primal, Kvasir's add for a cold carrier, the adds that shield him) or stands it off him. A move
+        /// that keeps it on him (a hazard step, a spread spot, a lead home) still lets it hold.
+        /// </summary>
+        public static bool LetsHold(Advice advice, GameNPC boss, bool mustNotHit) =>
+            !mustNotHit && advice.Action switch
+            {
+                BotAction.Retarget => advice.Target == null || advice.Target == boss,
+                BotAction.StandOff => false,
+                _ => true,
+            };
+
+        /// <summary>
+        /// The boss's tactic lets <paramref name="bot"/> hold him now (<see cref="LetsHold"/>): a dungeon rule's must-not-hit,
+        /// and what the tactic would tell it if it fought him. Every other boss lets every tank hold him. Called by the raid
+        /// tank rule's pick (RaidTanking, at most once a second per boss), never for a bot that isn't an autonomous tank.
+        /// </summary>
+        public static bool TacticLetsHold(GameBot bot, GameNPC boss, long now)
+        {
+            if (bot == null || boss == null) return false;
+            IReadOnlyList<GameNPC> live = Nearby(boss);
+            bool outer = _probing;
+            _probing = true;
+            try
+            {
+                if (MustNotHit(bot, boss)) return false;
+                if (!HasTacticFor(bot, boss, now)) return true;
+                return LetsHold(Decide(bot, boss, live, PartyIndex(bot), CanShootFlyers(bot), now), boss, false);
+            }
+            finally
+            {
+                _probing = outer;
             }
         }
 
