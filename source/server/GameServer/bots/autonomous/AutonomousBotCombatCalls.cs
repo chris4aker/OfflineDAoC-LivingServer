@@ -71,7 +71,7 @@ public static class AutonomousBotCombatCalls
     /// and the count); every other call is. Pure.
     /// </summary>
     public static bool PveCallFits(string topic, bool realmEnemiesInView) =>
-        topic != null && !(realmEnemiesInView && topic is "pull" or "add");
+        topic != null;
 
     /// <summary>How long after a fight hunting talk ("nice pull", "good camp") still fits.</summary>
     public const int HuntTalkWindowMs = 10 * 60_000;
