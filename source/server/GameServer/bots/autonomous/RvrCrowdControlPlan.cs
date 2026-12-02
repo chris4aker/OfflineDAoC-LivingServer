@@ -290,7 +290,7 @@ public static class RvrCrowdControlPlan
         // mez, another member's, or a job given up above): it joins the chain too.
         foreach (RvrCombatant subject in subjects)
         {
-            if (takenSubjects.Contains(subject.Living) || HeldBy(subject) || chain.Exists(c => ReferenceEquals(c.Subject, subject)))
+            if (takenSubjects.Contains(subject.Living) || chain.Exists(c => ReferenceEquals(c.Subject, subject)))
                 continue;
             RvrControlKind loose = LooseAfter(facts.Enemy(subject));
             if (loose != RvrControlKind.None)
