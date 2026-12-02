@@ -84,7 +84,7 @@ namespace DOL.GS
         {
             Candidate<T>[] inReach = (healers ?? []).Where(c => c.Healer != null && c.ToTank <= Reach).ToArray();
             bool onTarget(Candidate<T> c) => bossTarget != null && ReferenceEquals(c.Healer, bossTarget);
-            if (main == MainTank.ThisTank && inReach.Any(c => onTarget(c) && !c.HeldByOutsider)) return bossTarget;
+            if (main == MainTank.ThisTank && inReach.Any(onTarget)) return bossTarget;
             Candidate<T>[] free = inReach.Where(c => !c.ProtectedByOther && !(main == MainTank.OtherTank && onTarget(c))).ToArray();
             if (free.Any(onTarget)) return bossTarget;
             return free.OrderBy(c => c.ToBoss).Select(c => c.Healer).FirstOrDefault();
