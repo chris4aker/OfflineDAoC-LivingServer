@@ -132,7 +132,7 @@ public static class AutonomousFrontierTransport
     /// ~107 units off a spot 450 out could stand past the 500-unit boarding circle, "Boarding frontier teleporter" with
     /// notReady=outside-circle until the 15-minute watchdog (rc.3: 34 of 57 long waits).
     /// </summary>
-    public const int WaitingSpotMaxDistance = BoardingRadius - WaitingSpotArrivalSlack;
+    public const int WaitingSpotMaxDistance = 450;
 
     /// <summary>Whether a floor point is a waiting spot for a porter at <paramref name="center"/>: inside the circle with
     /// the arrival slack to spare, and at least 200 units clear of the porter in 2D. Pure.</summary>
