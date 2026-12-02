@@ -143,7 +143,7 @@ namespace DOL.GS
         /// <summary>The healers among <paramref name="raiders"/> this tank may protect, alive and in its reach (reach first, so
         /// the effect lists of the healers out of reach are never read), in any party of the raid (Q131 = B).</summary>
         public static IEnumerable<GameLiving> RaidHealers(GameLiving tank, IEnumerable<GameLiving> raiders) =>
-            (raiders ?? []).Where(h => h != null && h != tank && h.IsAlive && tank.IsWithinRadius(h, Reach) && IsRaidHealer(h));
+            (raiders ?? []).Where(h => h != null && h != tank && h.IsAlive && h.CurrentRegionID == tank.CurrentRegionID && IsRaidHealer(h));
 
         /// <summary>Where the boss's main tank stands for <paramref name="bot"/>'s pick (<see cref="MainTank"/>).</summary>
         public static MainTank MainFor(GameBot bot, GameNPC boss, GameLiving bossTarget)
