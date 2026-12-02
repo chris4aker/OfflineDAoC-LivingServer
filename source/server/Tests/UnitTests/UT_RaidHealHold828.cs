@@ -91,15 +91,67 @@ namespace DOL.GS.Tests
         }
 
         [Test]
+        public void OnlyALiveClaimOfAnotherHealerCounts()
+        {
+            const long now = 10_000;
+            Assert.Multiple(() =>
+            {
+                Assert.That(BotGroupSupport.CountsClaim(false, true, true, now - 100, now + 3_000, now, false), Is.True,
+                    "a new claim counts before the casting service takes the cast");
+                Assert.That(BotGroupSupport.CountsClaim(false, true, true, now - 2_000, now + 1_000, now, true), Is.True,
+                    "an old claim whose cast is still going");
+                Assert.That(BotGroupSupport.CountsClaim(false, true, true, now - 501, now + 3_000, now, false), Is.False,
+                    "older than 500 ms and no longer cast (interrupted): nothing is landing");
+                Assert.That(BotGroupSupport.CountsClaim(false, true, true, now - 500, now + 3_000, now, false), Is.True, "500 ms is on the line");
+                Assert.That(BotGroupSupport.CountsClaim(true, true, true, now - 100, now + 3_000, now, true), Is.False, "the healer's own claim");
+                Assert.That(BotGroupSupport.CountsClaim(false, false, true, now - 100, now + 3_000, now, true), Is.False, "another target");
+                Assert.That(BotGroupSupport.CountsClaim(false, true, true, now - 3_000, now, now, true), Is.False, "expired");
+                Assert.That(BotGroupSupport.CountsClaim(false, true, false, now - 100, now + 3_000, now, true), Is.False, "a dead healer");
+            });
+        }
+
+        private sealed class Who { public string Name; public override string ToString() => Name; }
+
+        private static BotGroupSupport.ReserveCandidate<Who> C(Who who, bool tank, int health, double incoming) =>
+            new(who, tank, health, incoming, health + incoming);
+
+        [Test]
         public void TheReservationSkipsAHeldTank()
+        {
+            Who tank = new() { Name = "tank" }, caster = new() { Name = "caster" };
+            Assert.Multiple(() =>
+            {
+                Assert.That(BotGroupSupport.PickReserved(new[] { C(tank, true, 60, 25) }, tank, true), Is.Null,
+                    "a tank another claim brings to 85%: no heal reserved on him");
+                Assert.That(BotGroupSupport.PickReserved(new[] { C(tank, true, 60, 25) }, tank, false), Is.SameAs(tank),
+                    "the hold does not apply: reserved as before");
+                Assert.That(BotGroupSupport.PickReserved(new[] { C(tank, true, 60, 25), C(caster, false, 75, 15) }, caster, true),
+                    Is.SameAs(caster), "re-aimed from the tank to the other raider");
+                Assert.That(BotGroupSupport.PickReserved(new[] { C(tank, true, 60, 25), C(caster, false, 70, 20) }, tank, false),
+                    Is.SameAs(tank), "without the hold the lower projection wins");
+                Assert.That(BotGroupSupport.PickReserved(new[] { C(tank, true, 45, 40) }, tank, true), Is.SameAs(tank),
+                    "under 50% he is still reserved");
+                Assert.That(BotGroupSupport.PickReserved(new[] { C(tank, true, 60, 0), C(caster, false, 70, 0) }, caster, true),
+                    Is.SameAs(tank), "no heal landing on him: the lowest is reserved");
+                Assert.That(BotGroupSupport.PickReserved(new[] { C(caster, false, 80, 0) }, caster, true), Is.Null, "80% needs no heal");
+            });
+        }
+
+        [Test]
+        public void TheHoldRunsAfterTheGroupHealTurnsIntoASingleHealAndTheReservationAlwaysKnowsIt()
         {
             string support = Source("source/server/GameServer/bots/BotGroupSupport.cs");
             string brain = Source("source/server/GameServer/bots/BotBrain.cs");
             Assert.Multiple(() =>
             {
-                Assert.That(support, Does.Contain(
-                    "if (score >= 100) continue; if (RaidHealHold.Holds(holdTanks, BotHealTriage165.IsTank(target), target.HealthPercent, incoming, score)) continue;"));
+                Assert.That(support, Does.Contain("GameLiving best = PickReserved(pool, preferred, holdTanks);"));
+                Assert.That(support, Does.Contain("double incoming = ClaimedOn(state, bot, target, now, ref counted);"));
                 Assert.That(brain, Does.Contain("spellTarget = BotGroupSupport.ReserveHeal(BotBody, spellToCast, spellTarget, holdTankHeals);"));
+                Assert.That(brain, Does.Contain("bool holdTankHeals = spellToCast != null && spellTarget != null && RaidHealHold.Applies(BotBody.IsAutonomousWorldBot, BotBody.IsPlayerLedGroup, IsHealer, InRaidPowerFight(raidSupport, bossFight));"),
+                    "the reservation's skip follows the rule, not the turn's own pick");
+                Assert.That(brain.IndexOf("if (RaidHealHold.Holds(true, true,", StringComparison.Ordinal),
+                    Is.GreaterThan(brain.IndexOf("spellToCast = CheckHealSpell(BotBody.HealBig) ? BotBody.HealBig :", StringComparison.Ordinal)),
+                    "a group heal turned into a big heal for a raider outside the party is held too");
             });
         }
 
@@ -186,7 +238,7 @@ namespace DOL.GS.Tests
         /// <summary>The tank's health with one heal of the first cleric's single heal, in percent.</summary>
         private static double WithOneHeal(Scene scene)
         {
-            Spell heal = scene.First.HealEfficient ?? scene.First.HealBig;
+            Spell heal = Heal(scene.First);
             Assert.That(heal, Is.Not.Null, "the cleric's kit has a cast-time single heal");
             Assert.That(heal.IsInstantCast, Is.False);
             return BotGroupSupport.ProjectedHealthPercent(scene.Tank.Health, scene.Tank.MaxHealth, GameBot.HealAmount(heal, scene.Tank));
@@ -213,6 +265,47 @@ namespace DOL.GS.Tests
                     "the first cleric's heal is landing on him");
                 HealTurn(scene, scene.Second);
                 Assert.That(HealsAt(scene.Second, scene.Tank), Is.False, "the second cleric holds: no second heal on him");
+            }
+        }
+
+        /// <summary>The first cleric's single heal (the kit has one).</summary>
+        private static Spell Heal(GameBot cleric) => cleric.HealEfficient ?? cleric.HealBig;
+
+        [Test]
+        public void ARaidClaimHoldsTheSecondClericUntilItsCastIsGone()
+        {
+            Scene scene = Make<SpiritOfLordEmthoro>("Spirit of Lord Emthoro");
+            using (scene.World)
+            {
+                Hurt(scene);
+                Assert.That(WithOneHeal(scene), Is.GreaterThanOrEqualTo(H.ProjectedEnoughPercent));
+                // The first cleric's raid claim on the tank (as ReserveHeal writes one), its cast not started: the claims path,
+                // which is how healers of different parties of a realm raid see each other.
+                BotGroupSupport.ClaimHealForTests(scene.First, scene.Tank, Heal(scene.First), scene.World.Now);
+                Assert.That(scene.First.IsCasting, Is.False);
+                Assert.That(BotGroupSupport.IncomingHealFromOthers(scene.Second, scene.Tank), Is.GreaterThan(0), "the claim counts");
+                Assert.That(BotGroupSupport.IncomingHealFromOthers(scene.First, scene.Tank), Is.EqualTo(0), "never the healer's own");
+                HealTurn(scene, scene.Second);
+                Assert.That(HealsAt(scene.Second, scene.Tank), Is.False, "the second cleric holds for the claimed heal");
+
+                // 600 ms on, the claimed cast never came (interrupted): nothing is landing, so the second cleric heals him.
+                scene.World.Run(0.6);
+                Assert.That(BotGroupSupport.IncomingHealFromOthers(scene.Second, scene.Tank), Is.EqualTo(0), "a stale claim");
+                HealTurn(scene, scene.Second);
+                Assert.That(HealsAt(scene.Second, scene.Tank), Is.True, "no heal landing: the tank is healed");
+            }
+        }
+
+        [Test]
+        public void AClericIsNeverHeldByItsOwnClaim()
+        {
+            Scene scene = Make<SpiritOfLordEmthoro>("Spirit of Lord Emthoro");
+            using (scene.World)
+            {
+                Hurt(scene);
+                BotGroupSupport.ClaimHealForTests(scene.First, scene.Tank, Heal(scene.First), scene.World.Now);
+                HealTurn(scene, scene.First);
+                Assert.That(HealsAt(scene.First, scene.Tank), Is.True, "its own claim is not another healer's heal");
             }
         }
 

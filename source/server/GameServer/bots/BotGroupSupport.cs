@@ -286,6 +286,70 @@ namespace DOL.GS
             duration <= 0 && type is eSpellType.Heal or eSpellType.CombatHeal or eSpellType.OmniHeal or eSpellType.SpreadHeal or
                 eSpellType.MercHeal;
 
+        /// <summary>How long a claim counts before its healer is seen casting the claimed spell (the casting service takes a
+        /// request on its next tick); after this a claim whose cast was interrupted or ended counts no more.</summary>
+        public const long ClaimGraceMilliseconds = 500;
+
+        /// <summary>
+        /// #828 step 4: whether another healer's raid claim counts as a heal landing on the target (pure): not the asking
+        /// healer's own, on this target, its healer alive, not expired, and either new (within 500 ms) or still being cast.
+        /// </summary>
+        public static bool CountsClaim(bool ownClaim, bool sameTarget, bool healerAlive, long started, long expires, long now,
+            bool stillCastingThatSpell) =>
+            !ownClaim && sameTarget && healerAlive && expires > now &&
+            (now - started <= ClaimGraceMilliseconds || stillCastingThatSpell);
+
+        /// <summary>The heal other healers' claims (<see cref="CountsClaim"/>) put on <paramref name="target"/>; call under
+        /// state.Sync. Each counted healer goes into <paramref name="counted"/>.</summary>
+        private static double ClaimedOn(State state, GameBot bot, GameLiving target, long now, ref HashSet<GameLiving> counted)
+        {
+            double incoming = 0;
+            foreach (KeyValuePair<GameBot, HealClaim> claim in state.Heals)
+            {
+                GameBot healer = claim.Key;
+                if (!CountsClaim(healer == bot, claim.Value.Target == target, healer.IsAlive, claim.Value.Started, claim.Value.Expires,
+                        now, healer.castingComponent?.SpellHandler?.Spell == claim.Value.Spell))
+                    continue;
+                incoming += Math.Max(0, GameBot.HealAmount(claim.Value.Spell, target));
+                (counted ??= new HashSet<GameLiving>()).Add(healer);
+            }
+            return incoming;
+        }
+
+        /// <summary>Tests only: a raid heal claim by <paramref name="healer"/> on <paramref name="target"/>, as ReserveHeal
+        /// writes one (its scope: the healer's raid, warband or party).</summary>
+        public static void ClaimHealForTests(GameBot healer, GameLiving target, Spell spell, long started)
+        {
+            State state = States.GetOrCreateValue(AutonomousRealmRaid.SupportScope(healer));
+            lock (state.Sync)
+                state.Heals[healer] = new(target, spell, started, started + Math.Clamp(spell.CastTime + 500, 1000, 15000));
+        }
+
+        /// <summary>One raider the raid reservation may aim a heal at: its health now and with the other healers' claims.</summary>
+        public readonly record struct ReserveCandidate<T>(T Target, bool Tank, int HealthPercent, double Incoming, double Projected);
+
+        /// <summary>
+        /// The raid reservation's pick (pure): the raider under 80% with the lowest projected health under 100% (the preferred
+        /// one on a tie), skipping a tank the hold leaves be when <paramref name="holdTanks"/> (#828 step 4, RaidHealHold).
+        /// Null when none.
+        /// </summary>
+        public static T PickReserved<T>(IEnumerable<ReserveCandidate<T>> candidates, T preferred, bool holdTanks) where T : class
+        {
+            T best = null;
+            double bestScore = double.MaxValue;
+            foreach (ReserveCandidate<T> c in candidates)
+            {
+                if (c.Target == null || c.HealthPercent >= 80 || c.Projected >= 100) continue;
+                if (RaidHealHold.Holds(holdTanks, c.Tank, c.HealthPercent, c.Incoming, c.Projected)) continue;
+                if (c.Projected < bestScore || c.Projected == bestScore && ReferenceEquals(c.Target, preferred))
+                {
+                    best = c.Target;
+                    bestScore = c.Projected;
+                }
+            }
+            return best;
+        }
+
         /// <summary>
         /// #828 step 4: the heal other healers already have landing on <paramref name="target"/>: the raid's live reservations
         /// by other healers (a cast-time heal claimed in ReserveHeal), and the heals the bot's party mates are casting at him.
@@ -303,15 +367,7 @@ namespace DOL.GS
                 object scope = AutonomousRealmRaid.SupportScope(bot);
                 if (scope != null && States.TryGetValue(scope, out State state))
                     lock (state.Sync)
-                        foreach (KeyValuePair<GameBot, HealClaim> claim in state.Heals)
-                        {
-                            GameBot healer = claim.Key;
-                            if (healer == bot || claim.Value.Target != target || claim.Value.Expires <= now || !healer.IsAlive ||
-                                now - claim.Value.Started > 500 && healer.castingComponent?.SpellHandler?.Spell != claim.Value.Spell)
-                                continue;
-                            incoming += Math.Max(0, GameBot.HealAmount(claim.Value.Spell, target));
-                            (counted ??= new HashSet<GameLiving>()).Add(healer);
-                        }
+                        incoming += ClaimedOn(state, bot, target, now, ref counted);
                 if (bot.Group is Group group)
                     foreach (GameLiving mate in group.GetMembersInTheGroup())
                     {
@@ -329,8 +385,8 @@ namespace DOL.GS
             }
         }
 
-        /// <param name="holdTanks">#828 step 4 (RaidHealHold applies to this healer): a tank another healer's heal already
-        /// brings to 80% is skipped, so the reservation never re-aims a held heal back at him.</param>
+        /// <param name="holdTanks">#828 step 4 (RaidHealHold.Applies to this healer, whatever the turn's own pick): a tank another
+        /// healer's heal already brings to 80% is skipped, so the reservation never aims a heal at a held tank.</param>
         public static GameLiving ReserveHeal(GameBot bot, Spell spell, GameLiving preferred, bool holdTanks = false)
         {
             if (!Reserves(CompanionRaid.IsMember(bot) || AutonomousRealmRaid.HasSharedSupport(bot), spell.IsHealing, spell.SpellType,
@@ -350,17 +406,16 @@ namespace DOL.GS
                         now - entry.Value.Started > 500 && entry.Key.castingComponent.SpellHandler?.Spell != entry.Value.Spell)
                         state.Heals.Remove(entry.Key);
                 state.Heals.Remove(bot);
-                GameLiving best = null;
-                double bestScore = double.MaxValue;
+                var pool = new List<ReserveCandidate<GameLiving>>(candidates.Length);
                 foreach (GameLiving target in candidates)
                 {
                     if (!target.IsAlive || target.CurrentRegionID != bot.CurrentRegionID || !bot.IsWithinRadius(target, range) || target.HealthPercent >= 80) continue;
-                    double incoming = state.Heals.Where(p => p.Value.Target == target).Sum(p => Math.Max(0, GameBot.HealAmount(p.Value.Spell, target)));
-                    double score = ProjectedHealthPercent(target.Health, target.MaxHealth, incoming);
-                    if (score >= 100) continue;
-                    if (RaidHealHold.Holds(holdTanks, BotHealTriage165.IsTank(target), target.HealthPercent, incoming, score)) continue;
-                    if (score < bestScore || score == bestScore && target == preferred) { best = target; bestScore = score; }
+                    HashSet<GameLiving> counted = null;
+                    double incoming = ClaimedOn(state, bot, target, now, ref counted);
+                    pool.Add(new(target, BotHealTriage165.IsTank(target), target.HealthPercent, incoming,
+                        ProjectedHealthPercent(target.Health, target.MaxHealth, incoming)));
                 }
+                GameLiving best = PickReserved(pool, preferred, holdTanks);
                 if (best != null)
                     state.Heals[bot] = new(best, spell, now, now + Math.Clamp(spell.CastTime + 500, 1000, 15000));
                 return best;
