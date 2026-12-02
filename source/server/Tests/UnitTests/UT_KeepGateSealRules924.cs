@@ -85,7 +85,7 @@ namespace DOL.UnitTests
         /// <summary>#955 re-review 2: the nine floors inside the walls just behind the gate (run 46797855456), z 3722.</summary>
         public static readonly Vector3[] CaledonInsideFloors =
         [
-            new(32836, 39264, 3722), new(32820, 39300, 3722), new(32803, 39332, 3722), new(32783, 39284, 3722), new(32767, 39321, 3722),
+            new(32578, 39059, 3722), new(32589, 39027, 3722), new(32557, 39016, 3722), new(32836, 39264, 3722), new(32820, 39300, 3722), new(32803, 39332, 3722), new(32783, 39284, 3722), new(32767, 39321, 3722),
             new(32746, 39269, 3722), new(32733, 39304, 3722), new(32710, 39253, 3722), new(32677, 39234, 3722),
         ];
 
