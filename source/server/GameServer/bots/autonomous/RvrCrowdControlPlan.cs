@@ -349,8 +349,6 @@ public static class RvrCrowdControlPlan
                 RvrControlKind from = chain.Find(c => ReferenceEquals(c.Subject, best)).From;
                 Take(new RvrAssignment(member.Living, best.Living, now) { Kind = RvrControlKind.Stun, ChainFrom = from, Pile = true }, member, best);
                 foreach (RvrCombatant covered in pile)
-                    if (InRadius(best, new[] { covered }, memberFacts.AoeStunRadius) == 1)
-                        takenSubjects.Add(covered.Living);
             }
         }
 
