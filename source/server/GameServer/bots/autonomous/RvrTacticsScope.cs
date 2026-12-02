@@ -176,7 +176,7 @@ public static class RvrTacticsScope
     /// eight's realm draw): a battleground wave, a keep fight or the player's group has its own travel and formation. With
     /// only the field profile on it is exactly <see cref="Allows(in RvrScopeFacts)"/>. Pure.
     /// </summary>
-    public static bool AllowsField(in RvrScopeFacts facts) => ProfileOf(facts) == RvrTacticsProfile.Field;
+    public static bool AllowsField(in RvrScopeFacts facts) => Allows(facts);
 
     /// <summary>#600 step 2: <see cref="AllowsField(in RvrScopeFacts)"/> for this gamebot now (reads the game).</summary>
     public static bool AllowsField(GameBot bot) => ProfileOf(bot) == RvrTacticsProfile.Field;
