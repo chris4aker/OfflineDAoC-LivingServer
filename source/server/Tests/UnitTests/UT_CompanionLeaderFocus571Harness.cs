@@ -55,6 +55,20 @@ namespace DOL.GS.Tests
         private static Scene Make(ushort regionId, bool playerLed, bool mustNotHitTarget = false)
         {
             var world = new RvrFightWorld(571, RvrFightRehearsal.Repeatable);
+            // #973 review: a failed setup assert still puts back what the world changed
+            try
+            {
+                return Build(world, regionId, playerLed, mustNotHitTarget);
+            }
+            catch
+            {
+                world.Dispose();
+                throw;
+            }
+        }
+
+        private static Scene Build(RvrFightWorld world, ushort regionId, bool playerLed, bool mustNotHitTarget)
+        {
             Region region = world.AddRegion(regionId, regionId, "#571 flat field (rehearsal)");
             var scene = new Scene { World = world, Region = region };
             scene.Subject = world.NewBot(eRealm.Albion, eCharacterClass.Mercenary, 30, "Subject", "GroupPve");
