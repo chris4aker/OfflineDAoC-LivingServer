@@ -94,6 +94,7 @@ public static class RvrFightCalls
                 RvrVoiceKind.Assist => "bg_assist",
                 RvrVoiceKind.Regroup => "bg_regroup",
                 RvrVoiceKind.Retreat => "bg_retreat",
+                RvrVoiceKind.Kill => "bg_inc",
                 _ => null,
             };
         return voice.Kind switch
