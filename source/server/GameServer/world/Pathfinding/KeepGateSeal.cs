@@ -83,7 +83,7 @@ namespace DOL.GS
         /// below it, and go in beside it (#924, Q131 A). Caer Berkstead's gate takes the line test.
         /// </summary>
         public const int CaledonOuterGate = 250000301;
-        public const float CaledonGateRadius = 200f;
+        public const float CaledonGateRadius = 400f;
 
         /// <summary>The radius of a gate that takes the side-entry test, or 0 for the line test.</summary>
         public static float SideEntryRadius(int doorId) => doorId == CaledonOuterGate ? CaledonGateRadius : 0f;
