@@ -58,6 +58,13 @@ namespace DOL.GS.Tests
             neighbour.IsMezzed = true;
             try
             {
+                Assert.Multiple(() =>
+                {
+                    Assert.That(neighbour.IsMezzed, Is.True, "diag: mezzed");
+                    Assert.That(subject.GetNPCsInRadius(400), neighbourGap <= 400 ? Has.Member(neighbour) : Has.No.Member(neighbour), "diag: found by radius");
+                    Assert.That(BotSiegeRuntime.LegalEnemy(healer, neighbour), Is.True, "diag: legal enemy");
+                    Assert.That(neighbour.IsAlive, Is.True, "diag: alive");
+                });
                 object[] args = { subject, null, RvrControlKind.None, true };
                 bool started = (bool)typeof(BotBrain).GetMethod("TryPlannedCrowdControl", Hidden)!.Invoke(healer.Brain, args)!;
                 return (Started(healer), started);
