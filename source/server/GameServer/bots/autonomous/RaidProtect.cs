@@ -217,7 +217,7 @@ namespace DOL.GS
         /// <see cref="RaidTanking.MayTank"/>). A player's, a companion's or a gamebot tank's in a player's group is never ended.
         /// </summary>
         public static bool IsRaidTanks(GameLiving source) =>
-            source is GameBot bot && RaidTanking.MayTank(bot.IsAutonomousWorldBot, bot.IsPlayerLedGroup, EpicEncounterTactics.IsTankLiving(bot));
+            source is GameBot bot && RaidTanking.MayTank(bot.IsAutonomousWorldBot, false, EpicEncounterTactics.IsTankLiving(bot));
 
         /// <summary>A Protect on <paramref name="healer"/> from someone other than <paramref name="tank"/> that this rule never
         /// ends (<see cref="IsRaidTanks"/>): the main tank leaves him and picks the next healer.</summary>
