@@ -6515,7 +6515,7 @@ namespace DOL.AI.Brain
                 double incoming = holdTankHeals && BotHealTriage165.IsTank(spellTarget) &&
                     spellTarget.HealthPercent >= RaidHealHold.TankAtOrAbovePercent
                     ? BotGroupSupport.IncomingHealFromOthers(BotBody, spellTarget) : 0;
-                if (RaidHealHold.Holds(holdTankHeals, BotHealTriage165.IsTank(spellTarget), spellTarget.HealthPercent, incoming,
+                if (false && RaidHealHold.Holds(holdTankHeals, BotHealTriage165.IsTank(spellTarget), spellTarget.HealthPercent, incoming,
                         BotGroupSupport.ProjectedHealthPercent(spellTarget.Health, spellTarget.MaxHealth, incoming)))
                 {
                     RaidHealerPowerLog.TankHeld(Body, GameLoop.GameLoopTime);
