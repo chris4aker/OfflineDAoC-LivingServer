@@ -193,7 +193,7 @@ public static class RvrCrowdControlPlan
     public static bool PileCentreSpares(RvrCombatant centre, IReadOnlyList<RvrCombatant> spared, int radius)
     {
         foreach (RvrCombatant enemy in spared)
-            if (!ReferenceEquals(enemy, centre) && InRadius(centre, new[] { enemy }, radius + 50) == 1)
+            if (!ReferenceEquals(enemy, centre) && (enemy.Control & RvrControlState.Stunned) == 0 && InRadius(centre, new[] { enemy }, radius + 50) == 1)
                 return false;
         return true;
     }
