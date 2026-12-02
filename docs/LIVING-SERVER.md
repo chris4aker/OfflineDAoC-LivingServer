@@ -513,8 +513,8 @@ did in 2003. The observer cap, the calibration, duty and the pet caps follow the
   every member looking under the cap took about a quarter (normal: 0.8 s at 1,500, 2.9 s at 2,500 and 10.3 s at 3,400,
   against 0.2, 1.4 and 5.5 s).
 - **How far (1.2):** away from keeps a bot looks only as far as it could notice anyone: 3,500 units on normal (easy
-  2,600, veteran 4,500), not 5,000. That is about half the area. Bots at a keep, raids and battleground assaults still
-  look 5,000.
+  2,600, veteran 4,500), not 5,000. That is about half the area. Bots at a keep and raids still look 5,000; battleground
+  assaults look as in the open field since 1.2.3 (`rvr_bot_battleground_tactics`, #600).
 - **Stealth (1.2, part of `rvr_bot_perception_bots`):** until 1.2 a bot never saw a stealthed enemy until it struck.
   Now a bot may notice one, player or bot, by chance on each scan, never better than a player in its place: only
   within the range the server gives a player to see that stealther ((level - stealth spec) x 20 + 125, wider with
@@ -550,7 +550,8 @@ did in 2003. The observer cap, the calibration, duty and the pet caps follow the
 - **Settings:** `rvr_bot_perception` on, `rvr_bot_awareness` normal, `rvr_bot_spotters` on and `rvr_group_pet_cap` 2 by
   default. With `rvr_bot_perception` off bots see as before. `rvr_bot_perception_bots` and `rvr_bot_group_lookers`
   are on by default and need `rvr_bot_perception` and the master switch `rvr_bot_field_tactics`; they apply only to
-  gamebots away from keeps and not on a raid, in a battleground assault or in a group with a player. With
+  gamebots away from keeps and not on a raid or in a group with a player (and, since 1.2.3, in a battleground assault
+  only while `rvr_bot_battleground_tactics` is on, as it is by default). With
   `rvr_bot_perception_bots` off enemy gamebots are acquired at once again, up to 5,000 units, and stealthers are never
   seen; with `rvr_bot_group_lookers` off every bot looks.
 - **Log:** `RVR_NOTICE` for each sighting (bot, target, `kind` = Player, PlayerCompanion, PlayerPet, EnemyBot or
