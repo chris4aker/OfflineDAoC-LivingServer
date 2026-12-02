@@ -7,3 +7,5 @@ section: Bots and companions
   bombing there without waking anyone mezzed. The rest of your group attacks it as `/order attack`. If nobody in your
   group has a PBAoE, one of them says so and nothing changes. Also `pbaoe`, `pbae`, `pbaoe them`, `pbae them`, `bomb` or
   `bomb them` alone in `/group`.
+- **Enemy gamebots' opening bomb hits the whole sleeping pile** (#667 step 2c, #531). When a gamebot group in the open field
+  mezzes a pile and bombs it together, that bomb now hits the mezzed ones in the pile too, as yours does.
