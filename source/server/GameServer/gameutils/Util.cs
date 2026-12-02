@@ -27,7 +27,42 @@ namespace DOL.GS
         /// Until disposed, this thread's Util.Random, RandomDouble and Chance calls come from a generator seeded with
         /// <paramref name="seed"/>, so the same seed makes the same choices; every other thread is unaffected. Scopes nest.
         /// </summary>
-        public static SeededRandomScope SeededScope(int seed) => new(new Random(seed), new Random(BotStreamSeed(seed)));
+        public static SeededRandomScope SeededScope(int seed) => new(new Random(seed), new DiagRandom(BotStreamSeed(seed)));
+
+        public static readonly List<string> DiagDraws = new();
+        public static bool DiagOn;
+        public sealed class DiagRandom : Random
+        {
+            [ThreadStatic] private static int _depth;
+            public DiagRandom(int seed) : base(seed) { }
+            private void Log(string what)
+            {
+                if (_depth > 1 || !DiagOn || DiagDraws.Count > 20000) return;
+                var frames = new System.Diagnostics.StackTrace(2, false).GetFrames();
+                var sb = new StringBuilder(what);
+                int n = 0;
+                foreach (var f in frames)
+                {
+                    var m = f.GetMethod();
+                    if (m?.DeclaringType == null) continue;
+                    string t = m.DeclaringType.FullName ?? m.DeclaringType.Name;
+                    if (t.StartsWith("System.") || t.StartsWith("NUnit")) continue;
+                    sb.Append(" < ").Append(t).Append('.').Append(m.Name);
+                    if (++n >= 14) break;
+                }
+                DiagDraws.Add($"{DOL.GS.GameLoop.GameLoopTime} " + sb);
+            }
+            public override int Next() { _depth++; try { Log("Next()"); return base.Next(); } finally { _depth--; } }
+            public override int Next(int a) { _depth++; try { Log($"Next({a})"); return base.Next(a); } finally { _depth--; } }
+            public override int Next(int a, int b) { _depth++; try { Log($"Next({a},{b})"); return base.Next(a, b); } finally { _depth--; } }
+            public override double NextDouble() { _depth++; try { Log("NextDouble()"); return base.NextDouble(); } finally { _depth--; } }
+            public override long NextInt64() { _depth++; try { Log("NextInt64()"); return base.NextInt64(); } finally { _depth--; } }
+            public override long NextInt64(long a) { _depth++; try { Log("NextInt64(a)"); return base.NextInt64(a); } finally { _depth--; } }
+            public override long NextInt64(long a, long b) { _depth++; try { Log("NextInt64(a,b)"); return base.NextInt64(a, b); } finally { _depth--; } }
+            public override float NextSingle() { _depth++; try { Log("NextSingle()"); return base.NextSingle(); } finally { _depth--; } }
+            public override void NextBytes(byte[] b) { _depth++; try { Log("NextBytes"); base.NextBytes(b); } finally { _depth--; } }
+            public override void NextBytes(Span<byte> b) { _depth++; try { Log("NextBytesSpan"); base.NextBytes(b); } finally { _depth--; } }
+        }
 
         /// <summary>The seed of a scope's second generator, the one BotRandom draws from.</summary>
         internal static int BotStreamSeed(int seed) => unchecked(seed * -1640531535 + 605);

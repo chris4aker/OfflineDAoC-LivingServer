@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Linq;
 using DOL.GS;
 using DOL.GS.Tests.Rehearsal;
 using NUnit.Framework;
@@ -21,13 +22,23 @@ namespace DOL.UnitTests
         public void Scenario8_TheZergMeetsABattlegroup_TwentyFourVersusSixteen()
         {
             var clock = Stopwatch.StartNew();
+            Util.DiagDraws.Clear(); Util.DiagOn = true;
             RvrForceRehearsal.ZergVsBattlegroupResult first = RvrForceRehearsal.ZergVsBattlegroup(Seed);
+            var d1 = Util.DiagDraws.ToList(); Util.DiagDraws.Clear();
             foreach (string line in first.Detail)
                 TestContext.Out.WriteLine("  " + line);
             TestContext.Out.WriteLine(first.Row);
             TestContext.Out.WriteLine($"  (wall time {clock.Elapsed.TotalSeconds:0.0}s)");
             TestContext.Progress.WriteLine(first.Row);
             RvrForceRehearsal.ZergVsBattlegroupResult again = RvrForceRehearsal.ZergVsBattlegroup(Seed);
+            var d2 = Util.DiagDraws.ToList(); Util.DiagOn = false;
+            int k = 0; while (k < d1.Count && k < d2.Count && d1[k] == d2[k]) k++;
+            TestContext.Progress.WriteLine($"DIAG draws first={d1.Count} again={d2.Count} part at {k}");
+            for (int j = System.Math.Max(0, k - 3); j < k + 6; j++)
+            {
+                if (j < d1.Count) TestContext.Progress.WriteLine($"DIAG1 {j}: {d1[j]}");
+                if (j < d2.Count) TestContext.Progress.WriteLine($"DIAG2 {j}: {d2[j]}");
+            }
             string parted = RvrFightRecorder.FirstDifference(first.Trace, again.Trace);
             TestContext.Out.WriteLine(again.Row == first.Row ? "  repeat (same seed): same row" : "  repeat (same seed): differs:\n" + again.Row);
             TestContext.Out.WriteLine("  repeat (same seed): " + (parted ?? $"same trace ({first.Trace.Count} lines)"));
