@@ -55,7 +55,7 @@ namespace DOL.GS
         /// orange krigsman pulled the purple one beside it (rc.3: 53% of grouped deaths below 50 were to purple).
         /// </summary>
         public static int PullCeiling(int lowestMemberLevel, int groupSize, int wipePenalty) =>
-            HighestLevelAtMost(Math.Max(1, lowestMemberLevel), MaximumConForLowest(groupSize, wipePenalty));
+            HighestLevelAtMost(Math.Max(1, lowestMemberLevel), ConColor.PURPLE);
 
         /// <summary>
         /// Whether the pull ceiling applies: a bot-led PvE party whose lowest member is below 50. Level-50 parties keep the
