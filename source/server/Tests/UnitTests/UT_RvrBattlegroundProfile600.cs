@@ -149,7 +149,10 @@ namespace DOL.UnitTests
         [Test]
         public void AHeldGathererDoesNotWalkOutToBombAPileTheHoldRefuses()
         {
-            var world = new RvrFightWorld(6001, RvrFightRehearsal.Repeatable);
+            // The board searches the area (rvr_board_from_contacts off), so it lists the pile at once, with no contacts
+            // gathered over a run first: this test calls the bomb's turn directly.
+            var settings = new Dictionary<string, object>(RvrFightRehearsal.Repeatable) { ["rvr_board_from_contacts"] = false };
+            var world = new RvrFightWorld(6001, settings);
             try
             {
                 Region region = world.AddRegion(RvrFightRehearsal.BattlegroundRegion, RvrFightRehearsal.BattlegroundZone,
@@ -196,6 +199,8 @@ namespace DOL.UnitTests
                         "precondition: the gather hold refuses a sleeper 1,000 from the muster that is not firing on the realm");
                 });
 
+                Assert.That(brain.RvrBoard()?.Enemies.Count(e => e.Living is GameBot b && pile.Contains(b)), Is.EqualTo(3),
+                    "precondition: the group's board lists the pile");
                 Assert.That(TryRvrBomb(brain, now), Is.False, "the held gatherer does not take the bomb walk");
                 Assert.Multiple(() =>
                 {
