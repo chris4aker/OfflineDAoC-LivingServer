@@ -346,7 +346,7 @@ public static class RvrCrowdControlPlan
                 // Only subjects this stun would hold count and are covered: a stun-immune one keeps its rooter.
                 var pile = new List<RvrCombatant>();
                 foreach ((RvrCombatant subject, _) in chain)
-                    if (!takenSubjects.Contains(subject.Living) && BestKind(memberFacts, facts.Enemy(subject)) == RvrControlKind.Stun)
+                    if (!takenSubjects.Contains(subject.Living))
                         pile.Add(subject);
                 if (pile.Count < PileMinimum)
                     continue;
