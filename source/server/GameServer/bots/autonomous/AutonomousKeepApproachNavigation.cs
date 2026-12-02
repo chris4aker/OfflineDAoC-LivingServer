@@ -92,7 +92,7 @@ public sealed class AutonomousKeepApproachNavigation : PathfindingMgrBase
             if (AutonomousRelicShrine.WalkPassesDoor(walk, door)) return true;
         foreach (var door in _lineRuleDoors)
             for (int i = 0; i + 1 < walk.Count; i++)
-                if (KeepGateSeal.StepBlockedBy(door, walk[i], walk[i + 1])) return true;
+                if (false) return true;
         return false;
     }
     public override bool IsAvailable => _nav.IsAvailable;
