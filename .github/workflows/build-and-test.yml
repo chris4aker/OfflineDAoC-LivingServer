@@ -14,10 +14,19 @@ on:
   pull_request:
   # The merge queue (#969): each queued pull request is tested merged onto main and the pull requests ahead of it, and
   # main's ruleset waits for the same six required checks on that commit. Every required job runs here under the same
-  # name; candidate-install (not required) runs after the merge, on main's push run. docs/CI.md, "Merge queue".
+  # name; candidate-install (not required) runs after the merge, on main's push run. A user-owned repository has no merge
+  # queue, so nothing starts these runs today (#975: merge-next instead); kept for an organization. docs/CI.md.
   merge_group:
     types: [checks_requested]
+  # By hand, and by merge-next (#975) on a pull request's branch after it updated it with main: a push made with the
+  # workflow's token starts no push or pull_request run, and a dispatched run's jobs are the same six required checks on
+  # that commit. merge-next passes candidate_install false (30-45 runner minutes that gate nothing).
   workflow_dispatch:
+    inputs:
+      candidate_install:
+        description: "Also run candidate-install (Setup from this commit, fresh install and updates; 30-45 minutes)"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -53,7 +62,8 @@ jobs:
           # The generated-file guard (#817) needs history: on a pull request run, its merge commit and main before it;
           # on a push run, the whole history, so origin/main and the merge base with it are there; on a merge-group run
           # (#969), the whole history too, so the group's base, each merge commit and each pull request's branch are there.
-          fetch-depth: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && '0' || '2' }}
+          # A dispatched run (#975) guards like a push run, so it needs the whole history too.
+          fetch-depth: ${{ github.event_name == 'pull_request' && '2' || '0' }}
       - name: Check the epic encounter catalog is up to date
         run: |
           python3 source/tools/epic_encounter_catalog.py --check
@@ -73,8 +83,12 @@ jobs:
           github.event_name == 'pull_request' && !(github.head_ref == 'bot/generated-files' &&
           github.event.pull_request.head.repo.full_name == github.repository)
         run: python3 tools/grafana/generated_guard.py --base HEAD^1 --strict
+      # #975: also on a dispatched run (merge-next's run on an updated pull request branch), which would otherwise be the
+      # only run on that commit and carry no guard.
       - name: The branch doesn't commit the files main generates
-        if: github.event_name == 'push' && github.ref_name != 'main' && github.ref_name != 'bot/generated-files'
+        if: >-
+          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref_name != 'main' &&
+          github.ref_name != 'bot/generated-files'
         run: python3 tools/grafana/generated_guard.py --base origin/main --strict
       # #969: a merge group is main's tip (merge_group.base_sha) plus one merge commit per queued pull request. Each pull
       # request in it is checked on its own (its merge commit's second parent against the first), so the bot exception
@@ -427,7 +441,7 @@ jobs:
   candidate-install:
     needs: server
     if: >-
-      (github.event_name == 'workflow_dispatch' && github.ref_name != 'bot/generated-files') ||
+      (github.event_name == 'workflow_dispatch' && github.ref_name != 'bot/generated-files' && inputs.candidate_install != false) ||
       (github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'integration/1.2' ||
         startsWith(github.ref_name, 'release/') || startsWith(github.ref_name, 'ci/')))
     concurrency:
