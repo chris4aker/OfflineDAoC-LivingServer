@@ -179,7 +179,7 @@ public static class RvrSightSizeUp
         float length = leg.LengthSquared();
         float t = length < 1 ? 0 : Math.Clamp(Vector2.Dot(centre - bot, leg) / length, 0, 1);
         float closest = Vector2.DistanceSquared(bot + leg * t, centre);
-        return closest <= radiusSquared && closest < Vector2.DistanceSquared(bot, centre) - 1;
+        return closest <= radiusSquared;
     }
 
     /// <summary>
