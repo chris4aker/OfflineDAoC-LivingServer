@@ -185,5 +185,27 @@ namespace DOL.GS.Tests
                 Assert.That(applies, Is.False);
             });
         }
+        [Test]
+        public void DiagWhoCastsTheBomb()
+        {
+            using Scene scene = Make();
+            var traces = new List<string>();
+            MethodInfo eval = typeof(BotBrain).GetMethod("EvaluateBlast", Hidden);
+            GameBot.CastProbe = (bot, spell) =>
+            {
+                if (spell?.ID != RvrFightKits.BombId || traces.Count >= 6) return;
+                object blast = eval.Invoke(bot.Brain, new object[] { bot, spell, 0 });
+                var tgt = bot.TargetObject;
+                traces.Add($"{bot.Name} cast bomb; target {tgt?.Name} at {(tgt == null ? -1 : bot.GetDistanceTo(tgt))}; sleeper at {bot.GetDistanceTo(scene.Pile[1])}; blast {blast}\n{Environment.StackTrace}");
+            };
+            try
+            {
+                PlayerGroupOrders.Give(scene.Player, GroupOrder.Bomb, "command", out bool given);
+                Assert.That(given, Is.True);
+                Run(scene, 15);
+            }
+            finally { GameBot.CastProbe = null; }
+            Assert.Fail("TRACES " + traces.Count + "\n" + string.Join("\n=========\n", traces));
+        }
     }
 }

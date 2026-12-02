@@ -3560,6 +3560,7 @@ namespace DOL.GS
         // Wake only when an actual affordable spell is requested, not during
         // spell selection. Mobile song maintenance remains compatible with
         // out-of-combat logical recovery.
+        public static Action<GameBot, Spell> CastProbe; // tmp diagnostic
         public override bool CastSpell(Spell spell, SpellLine line, ISpellCastingAbilityHandler spellCastingAbilityHandler = null, bool checkLos = true)
         {
             if (CompanionFollowPolicy.DeferBuff(this, spell)) return false;
@@ -3616,6 +3617,7 @@ namespace DOL.GS
             // a seated bot stands to cast, as a player does (a song keeps the rest; it sits again after)
             if (_seatedForClients)
                 SetSeatedForClients(false);
+            CastProbe?.Invoke(this, spell);
             bool started = base.CastSpell(spell, line, spellCastingAbilityHandler, checkLos);
             CabalistRestDiagnostics.Attempt(this, spell, started);
             if (started && CharacterClass?.ID == (int)eCharacterClass.Animist)
