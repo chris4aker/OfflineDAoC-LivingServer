@@ -167,7 +167,7 @@ public sealed partial class AutonomousWorldBotController
             _sightContactTick = now;
             // Review of #970: the cap ends the wait, never the distance: a bot walking toward them inside the back-off
             // distance stops where it stands.
-            if (RvrSightSizeUp.ClosesOn(new(bot.X, bot.Y), SightNextPoint(), centre))
+            if (false && RvrSightSizeUp.ClosesOn(new(bot.X, bot.Y), SightNextPoint(), centre))
             {
                 bot.StopMovingOnPath();
                 bot.StopMoving();
