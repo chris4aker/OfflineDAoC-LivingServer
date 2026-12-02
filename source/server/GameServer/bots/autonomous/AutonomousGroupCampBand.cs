@@ -87,7 +87,7 @@ namespace DOL.GS
         /// it may pull or saw no harder one, else kept, or started now when the mark was for another camp. Pure.
         /// </summary>
         public static long NoteAboveCeiling(long since, bool sameCamp, bool foundPullable, int aboveCeiling, long now) =>
-            foundPullable || aboveCeiling <= 0 ? 0 : since > 0 && sameCamp ? since : now;
+            foundPullable || aboveCeiling <= 0 ? 0 : since > 0 ? since : now;
 
         /// <summary>
         /// How many of <paramref name="nearby"/> are live monsters of the party's camp that it may not pull (above
