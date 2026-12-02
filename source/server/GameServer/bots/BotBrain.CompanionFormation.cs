@@ -40,16 +40,16 @@ namespace DOL.AI.Brain
         private GamePlayer CompanionFormationLeader()
         {
             GameBot bot = BotBody;
-            if (bot == null || !CompanionRvrFormation.On) return null;
+            if (bot == null) return null; // the switch is in Applies (#667 step 2a: spread turns it on, stack off)
             GamePlayer leader = CompanionRvrEngage.GroupLeader(bot);
             return leader != null && CompanionRvrFormation.Applies(bot, leader) && !RvrTacticsActive() ? leader : null;
         }
 
         /// <summary>Hook: AttackMostWanted, after the gamebots' tactics. True when the formation used the turn to walk.</summary>
-        public bool TryCompanionFormationMove(GameLiving target) => CompanionFormationTurn(target, support: false);
+        public bool TryCompanionFormationMove(GameLiving target) => GroupOrderStackTurn() || CompanionFormationTurn(target, support: false);
 
         /// <summary>Hook: PerformGroupSupport, after the gamebots' tactics. True when the formation used the turn to walk.</summary>
-        public bool TryCompanionFormationSupport() => CompanionFormationTurn(Body.TargetObject as GameLiving, support: true);
+        public bool TryCompanionFormationSupport() => GroupOrderStackTurn() || CompanionFormationTurn(Body.TargetObject as GameLiving, support: true);
 
         /// <summary>
         /// A back member of the player's group holds its place in a fight instead of walking back to its travel slot
