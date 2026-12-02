@@ -793,7 +793,7 @@ namespace DOL.GS
         }
 
         private static ulong[] GetNearestPolys(Zone zone, Vector3 point, EDtPolyFlags[] filters, int maxPolyCount) =>
-            GetPolysInBox(zone, point, new(64f, 64f, 128f), filters, maxPolyCount);
+            GetPolysInBox(zone, point, new(512f, 512f, 512f), filters, maxPolyCount);
 
         /// <summary>The polygons passing <paramref name="filters"/> that overlap the box (half extents in game units) around a
         /// point, at most <paramref name="maxPolyCount"/>.</summary>
