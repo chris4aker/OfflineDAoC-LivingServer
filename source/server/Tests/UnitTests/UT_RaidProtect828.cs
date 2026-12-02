@@ -343,9 +343,17 @@ namespace DOL.GS.Tests
                 SkillHandler.ProtectAbilityHandler.CancelOurEffectThenAddOnTarget(r.Tank, r.OtherHealer);
                 SkillHandler.ProtectAbilityHandler.CancelOurEffectThenAddOnTarget(r.OtherTank, r.OtherHealer);
                 r.World.Tick();
-                Assert.That(ProtectedBy(r.Tank, Everyone(r)), Is.SameAs(r.OtherHealer), "the duplicate is there");
-                Assert.That(ProtectedBy(r.OtherTank, Everyone(r)), Is.SameAs(r.OtherHealer));
-                GameBot keeper = r.Tank.ObjectID < r.OtherTank.ObjectID ? r.Tank : r.OtherTank;
+                // His side of a pair is kept by name (EffectListComponent: "Guard, Intercept, and Protect use the names of both
+                // the source and the target"). In game the names differ, so both stay on him (the review of #968); this world
+                // has no translations, so the second may only renew the first and leave the second tank's own side dangling.
+                // Either way, after both peels exactly one tank's Protect is on him and the other covers another healer.
+                GameBot[] onHim = new[] { r.Tank, r.OtherTank }.Where(t => ProtectedBy(t, [r.OtherHealer]) != null).ToArray();
+                Assert.That(onHim, Is.Not.Empty, "one is on him at least");
+                Assert.That(r.Tank.effectListComponent.GetAbilityEffects(eEffect.Protect).OfType<ProtectECSGameEffect>()
+                    .Any(p => p.Source == r.Tank && p.Target == r.OtherHealer), Is.True, "the first tank's own side");
+                Assert.That(r.OtherTank.effectListComponent.GetAbilityEffects(eEffect.Protect).OfType<ProtectECSGameEffect>()
+                    .Any(p => p.Source == r.OtherTank && p.Target == r.OtherHealer), Is.True, "the second tank's own side");
+                GameBot keeper = onHim.Length == 2 ? onHim.OrderBy(t => t.ObjectID).First() : onHim[0];
                 GameBot mover = keeper == r.Tank ? r.OtherTank : r.Tank;
                 Peel(r, mover);
                 Peel(r, keeper);
@@ -354,6 +362,8 @@ namespace DOL.GS.Tests
                 Assert.That(moved, Is.Not.Null.And.Not.SameAs(r.OtherHealer), "the other moves on to the next healer");
                 Assert.That(r.OtherHealer.effectListComponent.GetAbilityEffects(eEffect.Protect).OfType<ProtectECSGameEffect>()
                     .Count(p => p.Target == r.OtherHealer), Is.EqualTo(1), "one Protect left on him");
+                Assert.That(mover.effectListComponent.GetAbilityEffects(eEffect.Protect).OfType<ProtectECSGameEffect>()
+                    .Any(p => p.Source == mover && p.Target == r.OtherHealer), Is.False, "no side of the mover's left on him");
             }
         }
 
