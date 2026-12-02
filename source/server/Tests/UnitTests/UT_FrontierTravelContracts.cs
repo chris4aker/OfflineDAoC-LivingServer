@@ -78,8 +78,9 @@ public class UT_FrontierTravelContracts
         Assert.That(points.Distinct().Count(), Is.EqualTo(10000));
         foreach (var point in points)
         {
-            Assert.That(point.Length(), Is.InRange(219.9f, 410.1f));
-            Assert.That(point.Length() + 40, Is.LessThan(AutonomousFrontierTransport.BoardingRadius));
+            // #418: the ring is 220-350 (was 410), so a spot plus IssuePath's arrival slack stays inside the circle
+            Assert.That(point.Length(), Is.InRange(219.9f, 350.1f));
+            Assert.That(point.Length() + AutonomousFrontierTransport.WaitingSpotArrivalSlack, Is.LessThan(AutonomousFrontierTransport.BoardingRadius));
         }
         Assert.That(AutonomousFrontierTransport.WaitingOffset(42), Is.EqualTo(AutonomousFrontierTransport.WaitingOffset(42)));
         Assert.That(AutonomousFrontierTransport.WaitingOffset(42,1), Is.Not.EqualTo(AutonomousFrontierTransport.WaitingOffset(42)));
