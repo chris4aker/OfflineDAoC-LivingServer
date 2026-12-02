@@ -340,7 +340,6 @@ namespace DOL.GS
             foreach (ReserveCandidate<T> c in candidates)
             {
                 if (c.Target == null || c.HealthPercent >= 80 || c.Projected >= 100) continue;
-                if (RaidHealHold.Holds(holdTanks, c.Tank, c.HealthPercent, c.Incoming, c.Projected)) continue;
                 if (c.Projected < bestScore || c.Projected == bestScore && ReferenceEquals(c.Target, preferred))
                 {
                     best = c.Target;
