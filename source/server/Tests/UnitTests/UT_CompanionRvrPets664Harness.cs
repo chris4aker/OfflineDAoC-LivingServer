@@ -289,6 +289,31 @@ namespace DOL.GS.Tests
                 Assert.That(CompanionRvrEngage.MayFight(pve.Cleric, pve.Pet), Is.True, "PvE: unchanged");
         }
 
+        private static string Diag(Scene s) =>
+            $"pick={CompanionRvrEngage.CurrentPick(s.Player)?.Name ?? "null"} holding={CompanionRvrEngage.Holding(s.Player)} " +
+            $"knowsPet={CompanionRvrEngage.Knows(s.Player, s.Pet)} knowsOwner={CompanionRvrEngage.Knows(s.Player, s.Owner)} " +
+            $"petEnemy={CompanionPvpEngagement.Enemy(s.Player, s.Pet)} applies={CompanionRvrEngage.Applies(s.Player)} " +
+            $"inFight={CompanionRvrEngage.InEnemyFight(s.Player)} rankPet={CompanionRvrEngage.Candidate(s.Player, s.Pet, true).Rank} " +
+            $"rankOwner={CompanionRvrEngage.Candidate(s.Player, s.Owner, true).Rank} petHp={s.Pet.HealthPercent} ownerHp={s.Owner.HealthPercent} " +
+            $"petFrom={(int)s.Player.GetDistanceTo(s.Pet)} ownerFrom={(int)s.Player.GetDistanceTo(s.Owner)} " +
+            $"allowPet={GameServer.ServerRules.IsAllowedToAttack(s.Tank, s.Pet, true)} allowOwner={GameServer.ServerRules.IsAllowedToAttack(s.Tank, s.Owner, true)}";
+
+        [Test]
+        public void Diag942Necro()
+        {
+            using Scene scene = Make(eCharacterClass.Necromancer, 1_500, recordHit: false);
+            ObserveFor(scene, 4);
+            Assert.Fail("NECRO " + Diag(scene));
+        }
+
+        [Test]
+        public void Diag942Cabalist()
+        {
+            using Scene scene = Make(eCharacterClass.Cabalist, CompanionRvrEngage.AggressiveBound + 400);
+            ObserveFor(scene, 4);
+            Assert.Fail("CABALIST_FAR " + Diag(scene));
+        }
+
         [Test]
         public void AnAutonomousGamebotIsUnchanged()
         {
