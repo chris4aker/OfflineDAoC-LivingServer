@@ -156,15 +156,20 @@ namespace DOL.UnitTests
         [Test]
         public void OpenFieldStaticDrift()
         {
-            Dictionary<string, string> before = Snapshot();
+            Dictionary<string, string> before = null;
             var rows = new List<string>();
             var traces = new List<IReadOnlyList<string>>();
-            for (int i = 0; i < 6; i++)
+            for (int i = 0; i < 8; i++)
             {
                 var r = RvrFightRehearsal.OpenField(520);
                 rows.Add(r.Row);
                 traces.Add(r.Trace);
                 Dictionary<string, string> after = Snapshot();
+                if (before == null)
+                {
+                    before = after;
+                    continue;
+                }
                 TestContext.Out.WriteLine($"=== after run {i}: trace vs run0 {(i == 0 ? "-" : RvrFightRecorder.FirstDifference(traces[0], r.Trace) ?? "same")}");
                 foreach (var (key, value) in after.OrderBy(p => p.Key, StringComparer.Ordinal))
                     if (!before.TryGetValue(key, out string old) || old != value)
