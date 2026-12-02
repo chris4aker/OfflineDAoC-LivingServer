@@ -26,8 +26,9 @@ public enum RvrScopeRefusal : byte
 
 /// <summary>
 /// #600 step 1: the fight profile <see cref="RvrTacticsScope.ProfileOf(in RvrScopeFacts)"/> gives a bot. The group-tactics
-/// plan acts only on a profile that is on (<see cref="RvrTacticsSwitches.ProfileOn"/>). Until #600 steps 2-4 build their
-/// profiles, only <see cref="Field"/> is on, so each other profile keeps today's rules.
+/// plan acts only on a profile that is on (<see cref="RvrTacticsSwitches.ProfileOn"/>). <see cref="Field"/> is always on;
+/// <see cref="Battleground"/> since #600 step 2 (rvr_bot_battleground_tactics, owner 105A). Until #600 steps 3-4 build
+/// theirs, the other profiles keep today's rules.
 /// </summary>
 public enum RvrTacticsProfile : byte
 {
@@ -94,7 +95,8 @@ public readonly record struct RvrScopeFacts
 /// a siege engine operator or a relic carrier: those keep today's rules in 1.2. The lease part mirrors
 /// <see cref="AutonomousRvrPerception.MayAnswerCall"/>. The rule is pure; <see cref="FactsOf"/> reads the game.
 /// #600 step 1: the scope also gives each bot a fight profile (<see cref="ProfileOf(in RvrScopeFacts)"/>), and
-/// <see cref="Allows(GameBot)"/> asks whether that profile is on. Only the field profile is on until #600 steps 2-4.
+/// <see cref="Allows(GameBot)"/> asks whether that profile is on. #600 step 2 turns the battleground profile on
+/// (rvr_bot_battleground_tactics); the open-field-only readers ask <see cref="AllowsField(GameBot)"/>.
 /// </summary>
 public static class RvrTacticsScope
 {
@@ -167,6 +169,17 @@ public static class RvrTacticsScope
 
     /// <summary>Whether the tactics may act on this gamebot now: its profile is on (reads the game; see <see cref="ProfileOf(GameBot)"/>).</summary>
     public static bool Allows(GameBot bot) => Acts(ProfileOf(bot), RvrTacticsSwitches.Current);
+
+    /// <summary>
+    /// #600 step 2: whether this bot is in the open-field profile itself, whatever other profiles are on. For the readers
+    /// that serve only the open field (stealth travel, the stealth ambush's stalk, the roam split and roster, the ice-bomb
+    /// eight's realm draw): a battleground wave, a keep fight or the player's group has its own travel and formation. With
+    /// only the field profile on it is exactly <see cref="Allows(in RvrScopeFacts)"/>. Pure.
+    /// </summary>
+    public static bool AllowsField(in RvrScopeFacts facts) => ProfileOf(facts) == RvrTacticsProfile.Field;
+
+    /// <summary>#600 step 2: <see cref="AllowsField(in RvrScopeFacts)"/> for this gamebot now (reads the game).</summary>
+    public static bool AllowsField(GameBot bot) => ProfileOf(bot) == RvrTacticsProfile.Field;
 
     /// <summary>
     /// #600 step 1: this gamebot's fight profile now. Reads the bot's own flags, lease and properties first, and the group,
@@ -363,7 +376,7 @@ public readonly record struct RvrTacticsSwitches
     // step builds the profile's behaviour (step 2 battleground, step 3 keep attack and defence, step 4 the player's group).
     // That step adds its property, on by default (owner 105A, 106A, 107A), and reads it in Current.
 
-    /// <summary>The battleground profile (#600 step 2).</summary>
+    /// <summary>rvr_bot_battleground_tactics: the battleground profile (#600 step 2, owner 105A).</summary>
     public bool BattlegroundProfile { get; init; }
     /// <summary>The keep-attack profile (#600 step 3).</summary>
     public bool KeepAttackProfile { get; init; }
@@ -391,12 +404,13 @@ public readonly record struct RvrTacticsSwitches
     /// </summary>
     public RvrTacticsSwitches For(RvrTacticsProfile profile) => ProfileOn(profile) ? this : AllOff;
 
-    /// <summary>Every switch on: a default install. The profiles not yet built (#600 steps 2-4) are not in it.</summary>
+    /// <summary>Every switch on: a default install. The profiles not yet built (#600 steps 3-4) are not in it.</summary>
     public static RvrTacticsSwitches AllOn => new()
     {
         FieldTactics = true, PerceptionBots = true, GroupLookers = true, Assist = true, CrowdControlPlan = true,
         Interrupts = true, Peel = true, Positioning = true, SizeUp = true, Disengage = true, Regroup = true,
         MarchLanes = true, RoamLanes = true, RoamingParties = true, RoamChecks = true, StealthOpeners = true,
+        BattlegroundProfile = true,
     };
 
     /// <summary>Every switch off.</summary>
@@ -421,5 +435,6 @@ public readonly record struct RvrTacticsSwitches
         RoamingParties = Properties.RVR_ROAMING_PARTIES,
         RoamChecks = Properties.RVR_ROAM_CHECKS,
         StealthOpeners = Properties.RVR_BOT_STEALTH_OPENERS,
+        BattlegroundProfile = Properties.RVR_BOT_BATTLEGROUND_TACTICS,
     };
 }

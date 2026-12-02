@@ -112,7 +112,7 @@ public static class BotStealthTravel
     private static bool Applies(GameBot bot) =>
         Properties.RVR_ROAM_CHECKS && bot is { IsAutonomousWorldBot: true, IsAlive: true } &&
         bot.ObjectState == GameObject.eObjectState.Active && bot.CurrentRegionID is 1 or 100 or 200 &&
-        RvrTacticsScope.Allows(bot);
+        RvrTacticsScope.AllowsField(bot);
 
     public static bool CanStealth(GameBot bot) => (bot?.GetSpecializationByName(Specs.Stealth)?.Level ?? 0) > 0;
 

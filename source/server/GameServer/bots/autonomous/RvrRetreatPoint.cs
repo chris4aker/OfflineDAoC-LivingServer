@@ -44,9 +44,10 @@ public sealed record RvrRetreatChoice(RvrRetreatKind Kind, Vector3 Point, Immuta
 /// at most <see cref="MaxRouteTries"/> tries), else back the way the group came, else the realm's bindstone close by,
 /// else straight away. The members path to it again every <see cref="BotGroupRetreat.RepathMilliseconds"/>, waypoint by
 /// waypoint along the route. Only the open-field RvR stance (RvrEngagementRuntime) calls it, so it reaches only the
-/// autonomous gamebot groups RvrTacticsScope lets through: never companions, a player's group, a realm raid, a
-/// battleground assault, keep defenders, siege fighters or relic carriers (owner decision 101B: a group losing a siege
-/// fights on). No guard, keep, lord or door changes.
+/// autonomous gamebot groups RvrTacticsScope lets through: never companions, a player's group, a realm raid, keep
+/// defenders, siege fighters or relic carriers (owner decision 101B: a group losing a siege fights on). #600 step 2: a
+/// battleground wave's gatherers and rally holders retreat too; its stormers fight on (RvrBattlegroundProfile). No guard,
+/// keep, lord or door changes.
 /// </summary>
 public static class RvrRetreatPoint
 {

@@ -585,6 +585,88 @@ namespace DOL.GS.Tests.Rehearsal
         }
 
         // ---------------------------------------------------------------------------------------------------------
+        // Scenario 8 (#600 step 2): a battleground wave's eight meets an eight, with the battleground profile on or off
+
+        public sealed record BattlegroundProfileResult(string Row, IReadOnlyList<string> Detail, int Errors, string AlbionProfile,
+            int AlbionPlanSeconds, int AlbionCallSeconds, int AlbionCrowdControlSeconds, int AlbionMezzesLanded, int AlbionAlive,
+            int MidgardAlive);
+
+        /// <summary>
+        /// An Albion eight (level 35, Caledonia's bracket) on a battleground wave (the lease a wave's rally gives,
+        /// eDutyLeaseKind.BattlegroundWave: the battleground profile, #600) meets a Midgard eight in the open of a Caledonia
+        /// stand-in, as scenario 1's eights meet. No gather, rally or storm hold runs here (no wave runtime), so the profile
+        /// alone is compared: with <paramref name="profileOn"/> (rvr_bot_battleground_tactics, the shipped default) the
+        /// Albion group fights by its plan; off, by today's rules before #600 step 2 (no plan). Once a second the row samples
+        /// Albion's published plan: seconds with a plan, with a call and with crowd-control jobs. The outcome is reported,
+        /// not judged.
+        /// </summary>
+        public static BattlegroundProfileResult BattlegroundWaveFight(int seed, bool profileOn, double seconds = FightSeconds,
+            int gap = 2_600, IReadOnlyDictionary<string, object> settings = null)
+        {
+            var chosen = new Dictionary<string, object>();
+            if (settings != null)
+                foreach (KeyValuePair<string, object> setting in settings)
+                    chosen[setting.Key] = setting.Value;
+            chosen["rvr_bot_battleground_tactics"] = profileOn;
+            using var world = new RvrFightWorld(seed, chosen);
+            const string waveOwner = "bg-rehearsal-wave-600";
+            try
+            {
+                Region region = world.AddRegion(BattlegroundRegion, BattlegroundZone, "Caledonia flat stand-in (rehearsal)");
+                List<GameBot> albion = Eight(world, region, eRealm.Albion, 30_000, 30_000, 3072, 35, "W", out RvrRoster albionRoster);
+                List<GameBot> midgard = Eight(world, region, eRealm.Midgard, 30_000 + gap, 30_000, 1024, 35, "M", out _);
+                foreach (GameBot bot in albion)
+                    BotDutyLeases.Claim(bot, eDutyLeaseKind.BattlegroundWave, waveOwner, DutyLeaseReason.BattlegroundRally);
+                string profile = RvrTacticsScope.ProfileOf(albion[0]).ToString();
+                var scan = new RvrFightScan(seed);
+                scan.Add(albion);
+                scan.Add(midgard);
+                int planSeconds = 0, callSeconds = 0, ccSeconds = 0;
+                long nextSample = 0;
+                var planLines = new List<string>();
+                world.Run(seconds, w =>
+                {
+                    scan.Tick(w.Now);
+                    if (w.Now < nextSample)
+                        return;
+                    nextSample = w.Now + 1_000;
+                    RvrFightPlan plan = PlanOf(albion);
+                    if (plan == null)
+                        return;
+                    planSeconds++;
+                    if (plan.CalledTarget != null)
+                        callSeconds++;
+                    if (!plan.CrowdControl.IsEmpty)
+                        ccSeconds++;
+                    if (planLines.Count < 12)
+                        planLines.Add($"plan {S(w.Now)} stance={plan.Stance} called={Short(plan.CalledTarget)} cc={plan.CrowdControl.Length}");
+                });
+                RvrFightRecorder r = world.Recorder;
+                int mezzes = r.Mezzes.Count(m => m.Landed == true && albion.Contains(m.Caster as GameBot));
+                int albionAlive = albion.Count(b => b.IsAlive), midgardAlive = midgard.Count(b => b.IsAlive);
+                int albionHits = r.Hits.Where(h => albion.Contains(h.Attacker as GameBot)).Sum(h => h.Amount);
+                string share = albionHits == 0 ? "-"
+                    : $"{100.0 * r.Hits.Where(h => albion.Contains(h.Attacker as GameBot) && h.OnCalledTarget).Sum(h => h.Amount) / albionHits:0}%";
+                string row = $"RVR_REHEARSAL bg_profile seed={seed} profile={(profileOn ? "on" : "off")} sides=Alb8(wave) vs Mid8 " +
+                             $"alb_profile={profile} plan={planSeconds}s call={callSeconds}s cc_jobs={ccSeconds}s mez_landed={mezzes} " +
+                             $"called_share={share} first_pick={OpeningText(Opening(scan, albion))} " +
+                             $"standing=Alb:{albionAlive}/{albion.Count} Mid:{midgardAlive}/{midgard.Count} after={seconds:0}s";
+                var detail = new List<string> { $"albion roster: {Describe(albionRoster)}" };
+                detail.AddRange(planLines);
+                detail.AddRange(scan.Picks.Where(p => albion.Contains(p.Bot)).Take(12)
+                    .Select(p => $"pick {S(p.At)} {p.Bot.Name} -> {Short(p.Target)} rule={p.Rule}"));
+                detail.AddRange(r.Deaths.Select(d => $"death {S(d.At)} {d.Victim.Name} ({RvrRoles.For(ClassOf(d.Victim))}) by {d.Killer?.Name}"));
+                detail.AddRange(world.Errors.Take(10).Select(e => "error: " + e));
+                return new BattlegroundProfileResult(row, detail, world.ServiceErrors, profile, planSeconds, callSeconds, ccSeconds,
+                    mezzes, albionAlive, midgardAlive);
+            }
+            finally
+            {
+                BotDutyLeases.ReleaseOwner(eDutyLeaseKind.BattlegroundWave, waveOwner);
+            }
+        }
+
+        // ---------------------------------------------------------------------------------------------------------
         // Scenario 5 (#599 step 1): two Albion eights link into a battlegroup and meet a Midgard eight (16v8)
 
         public sealed record BattlegroupResult(string Row, IReadOnlyList<string> Detail, int Errors, string BattlegroupId,

@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using DOL.GS;
+using DOL.GS.ServerProperties;
 using NUnit.Framework;
 using static DOL.UnitTests.DutyLeaseTestKit;
 using Kind = DOL.GS.eDutyLeaseKind;
@@ -21,25 +22,38 @@ namespace DOL.UnitTests
     {
         private const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
 
+        private bool _fieldTactics, _battlegroundTactics;
+
+        /// <summary>A default install: the master switch and the battleground profile on (#600 step 2, 105A).</summary>
         [SetUp]
-        public void Fresh() => BotDutyLeases.Clear();
+        public void Fresh()
+        {
+            BotDutyLeases.Clear();
+            (_fieldTactics, _battlegroundTactics) = (Properties.RVR_BOT_FIELD_TACTICS, Properties.RVR_BOT_BATTLEGROUND_TACTICS);
+            Properties.RVR_BOT_FIELD_TACTICS = Properties.RVR_BOT_BATTLEGROUND_TACTICS = true;
+        }
 
         [TearDown]
-        public void Forget() => BotDutyLeases.Clear();
+        public void Forget()
+        {
+            BotDutyLeases.Clear();
+            (Properties.RVR_BOT_FIELD_TACTICS, Properties.RVR_BOT_BATTLEGROUND_TACTICS) = (_fieldTactics, _battlegroundTactics);
+        }
 
         // ---- the pure rule ---------------------------------------------------------------------------------------------
 
-        [TestCase(Kind.None, true)]
-        [TestCase(Kind.BotGroupSession, true)]
-        [TestCase(Kind.RvrEvent, true)]
-        [TestCase(Kind.RealmRaid, false)]
-        [TestCase(Kind.BattlegroundWave, false)]
-        [TestCase(Kind.BotLedGroupWithPlayer, false)]
-        [TestCase(Kind.PlayerGroup, false)]
-        public void Every_lease_kind_is_in_or_out(Kind duty, bool allowed)
+        [TestCase(Kind.None, true, true)]
+        [TestCase(Kind.BotGroupSession, true, true)]
+        [TestCase(Kind.RvrEvent, true, true)]
+        [TestCase(Kind.RealmRaid, false, false)]
+        [TestCase(Kind.BattlegroundWave, false, true)] // #600 step 2: the battleground profile, on by default (105A)
+        [TestCase(Kind.BotLedGroupWithPlayer, false, false)]
+        [TestCase(Kind.PlayerGroup, false, false)]
+        public void Every_lease_kind_is_in_or_out(Kind duty, bool field, bool allowed)
         {
             Assert.That(RvrTacticsScope.Allows(duty), Is.EqualTo(allowed));
             Assert.That(RvrTacticsScope.Allows(RvrScopeFacts.FreeGamebot with { Duty = duty }), Is.EqualTo(allowed));
+            Assert.That(RvrTacticsScope.AllowsField(RvrScopeFacts.FreeGamebot with { Duty = duty }), Is.EqualTo(field));
         }
 
         [Test]
@@ -57,7 +71,8 @@ namespace DOL.UnitTests
         public void The_lease_part_mirrors_who_may_answer_a_spotters_call()
         {
             foreach (Kind duty in Enum.GetValues<Kind>())
-                Assert.That(RvrTacticsScope.Allows(duty), Is.EqualTo(AutonomousRvrPerception.MayAnswerCall(duty)), duty.ToString());
+                Assert.That(RvrTacticsScope.AllowsField(RvrScopeFacts.FreeGamebot with { Duty = duty }),
+                    Is.EqualTo(AutonomousRvrPerception.MayAnswerCall(duty)), duty.ToString());
         }
 
         [Test]
@@ -106,7 +121,11 @@ namespace DOL.UnitTests
             Assert.That(RvrTacticsScope.Allows(Kind.None, playerLedGroup: true), Is.False);
             Assert.That(RvrTacticsScope.Allows(Kind.BotGroupSession, playerInGroup: true), Is.False);
             Assert.That(RvrTacticsScope.Allows(Kind.BotGroupSession, onRealmRaid: true), Is.False);
-            Assert.That(RvrTacticsScope.Allows(Kind.None, battlegroundAssault: true), Is.False);
+            Assert.That(RvrTacticsScope.Allows(Kind.None, battlegroundAssault: true), Is.True, "#600 step 2: the battleground profile");
+            Assert.That(RvrTacticsScope.AllowsField(RvrScopeFacts.FreeGamebot with { BattlegroundAssault = true }), Is.False);
+            Properties.RVR_BOT_BATTLEGROUND_TACTICS = false;
+            Assert.That(RvrTacticsScope.Allows(Kind.None, battlegroundAssault: true), Is.False, "switched off: today's rules");
+            Properties.RVR_BOT_BATTLEGROUND_TACTICS = true;
             Assert.That(RvrTacticsScope.Allows(Kind.RvrEvent, atObjective: true), Is.False);
             Assert.That(RvrTacticsScope.Allows(Kind.RvrEvent, siegeOperator: true), Is.False);
             Assert.That(RvrTacticsScope.Allows(Kind.RvrEvent, relicCarrier: true), Is.False);
@@ -128,17 +147,27 @@ namespace DOL.UnitTests
                     };
         }
 
+        /// <summary>
+        /// #600 step 2: the field profile is exactly the scope before #600, and <see cref="RvrTacticsScope.AllowsField(in RvrScopeFacts)"/>
+        /// is exactly it, so the open-field-only readers are unchanged. A default install also acts on the battleground
+        /// profile and nothing else; with rvr_bot_battleground_tactics off, the scope before #600 again.
+        /// </summary>
         [Test]
-        public void The_field_profile_is_exactly_todays_scope_and_only_it_acts_by_default()
+        public void The_field_profile_is_exactly_todays_scope_and_a_default_install_adds_only_the_battleground()
         {
             RvrTacticsSwitches current = RvrTacticsSwitches.Current;
+            Assert.That(current.BattlegroundProfile, Is.True);
             foreach (RvrScopeFacts facts in EveryFactCombination())
             {
                 RvrTacticsProfile profile = RvrTacticsScope.ProfileOf(facts);
                 bool today = RvrTacticsScope.Refusal(facts) == RvrScopeRefusal.None;
+                bool battleground = profile == RvrTacticsProfile.Battleground;
                 Assert.That(profile == RvrTacticsProfile.Field, Is.EqualTo(today), facts.ToString());
-                Assert.That(RvrTacticsScope.Allows(facts), Is.EqualTo(today), "no behaviour change: " + facts);
-                Assert.That(RvrTacticsScope.Acts(profile, current), Is.EqualTo(today), facts.ToString());
+                Assert.That(RvrTacticsScope.AllowsField(facts), Is.EqualTo(today), "the field readers are unchanged: " + facts);
+                Assert.That(RvrTacticsScope.Allows(facts), Is.EqualTo(today || battleground), facts.ToString());
+                Assert.That(RvrTacticsScope.Acts(profile, current), Is.EqualTo(today || battleground), facts.ToString());
+                Assert.That(RvrTacticsScope.Acts(profile, current with { BattlegroundProfile = false }), Is.EqualTo(today),
+                    "switched off: the scope before #600 step 2: " + facts);
             }
         }
 
@@ -185,8 +214,16 @@ namespace DOL.UnitTests
             RvrTacticsSwitches none = RvrTacticsSwitches.AllOff, on = RvrTacticsSwitches.AllOn;
             Assert.That(none.ProfileOn(RvrTacticsProfile.Field), Is.True, "the field's own switches act where they are read");
             Assert.That(on.ProfileOn(RvrTacticsProfile.Off), Is.False);
-            foreach (RvrTacticsProfile profile in new[] { RvrTacticsProfile.Battleground, RvrTacticsProfile.KeepAttack,
-                         RvrTacticsProfile.KeepDefense, RvrTacticsProfile.PlayerGroup })
+            Assert.That(on.ProfileOn(RvrTacticsProfile.Battleground), Is.True, "#600 step 2: built and on in a default install (105A)");
+            Assert.That(RvrTacticsSwitches.Current.ProfileOn(RvrTacticsProfile.Battleground), Is.True, "rvr_bot_battleground_tactics");
+            Assert.That(none.ProfileOn(RvrTacticsProfile.Battleground), Is.False);
+            Assert.That(on.For(RvrTacticsProfile.Battleground), Is.EqualTo(on));
+            Assert.That((on with { BattlegroundProfile = false }).For(RvrTacticsProfile.Battleground), Is.EqualTo(RvrTacticsSwitches.AllOff));
+            Properties.RVR_BOT_BATTLEGROUND_TACTICS = false;
+            Assert.That(RvrTacticsSwitches.Current.ProfileOn(RvrTacticsProfile.Battleground), Is.False, "the setting turns it off");
+            Properties.RVR_BOT_BATTLEGROUND_TACTICS = true;
+            foreach (RvrTacticsProfile profile in new[] { RvrTacticsProfile.KeepAttack, RvrTacticsProfile.KeepDefense,
+                         RvrTacticsProfile.PlayerGroup })
             {
                 Assert.That(on.ProfileOn(profile), Is.False, profile + ": not built yet, so not in a default install");
                 Assert.That(RvrTacticsSwitches.Current.ProfileOn(profile), Is.False, profile + ": off until its #600 step");
@@ -201,22 +238,38 @@ namespace DOL.UnitTests
             Assert.That((on with { PlayerGroupProfile = true }).For(RvrTacticsProfile.PlayerGroup), Is.EqualTo(on with { PlayerGroupProfile = true }));
             Assert.That(RvrTacticsScope.Acts(RvrTacticsProfile.Battleground, on with { BattlegroundProfile = true }), Is.True,
                 "Acts reads the profile's switch");
-            Assert.That(RvrTacticsScope.Acts(RvrTacticsProfile.Battleground, on), Is.False);
+            Assert.That(RvrTacticsScope.Acts(RvrTacticsProfile.Battleground, on with { BattlegroundProfile = false }), Is.False);
             Assert.That(Enum.GetValues<RvrTacticsProfile>(), Has.Length.EqualTo(6), "a new profile needs a switch in ProfileOn");
         });
 
         private static string GameServerSource =>
             Path.GetFullPath(Path.Combine(TestContext.CurrentContext.TestDirectory, "..", "..", "..", "..", "GameServer"));
 
-        /// <summary>Every reader of the scope's gate, by file. A new reader picks the profiles it serves before it is added.</summary>
-        private static readonly Dictionary<string, int> AllowsReaders = new()
+        /// <summary>
+        /// Every reader of the scope's gate, by file. A new reader picks the profiles it serves before it is added. #600 step
+        /// 2: the fight plan's gate (BotBrain.RvrTacticsProfileOf) reads ProfileOf and serves every profile that is on; no
+        /// file reads Allows(bot) now. The open-field-only readers ask AllowsField.
+        /// </summary>
+        private static readonly Dictionary<string, int> AllowsReaders = new();
+
+        /// <summary>#600 step 2: the readers that serve the open field only (a battleground wave has its own travel and formation).</summary>
+        private static readonly Dictionary<string, int> FieldReaders = new()
+        {
+            // the stealth ambush's stalk: a wave's stealther keeps to its muster, rally or storm
+            ["bots/BotRvrAmbush.cs"] = 1,
+            // the roam split and the roster templates of a roaming party
+            ["bots/autonomous/AutonomousBotGroupCoordinator.RvrTactics.cs"] = 2,
+            // stealth travel (the three frontiers only)
+            ["bots/autonomous/BotStealthTravel.cs"] = 1,
+            // #603: who may be drawn into an ice-bomb eight (a free field bot)
+            ["bots/autonomous/RvrRosterTemplates.cs"] = 1,
+        };
+
+        /// <summary>#600 step 2: the gate's ProfileOf readers: the fight plan's gate and the fight board's profile= log.</summary>
+        private static readonly Dictionary<string, int> ProfileReaders = new()
         {
             ["bots/BotBrain.RvrTactics.cs"] = 1,
-            ["bots/BotRvrAmbush.cs"] = 1,
-            ["bots/autonomous/AutonomousBotGroupCoordinator.RvrTactics.cs"] = 2,
-            ["bots/autonomous/BotStealthTravel.cs"] = 1,
-            // #603: who may be drawn into an ice-bomb eight (a free field bot today).
-            ["bots/autonomous/RvrRosterTemplates.cs"] = 1,
+            ["bots/autonomous/RvrFightBoards.cs"] = 1,
         };
 
         [Test]
@@ -226,8 +279,15 @@ namespace DOL.UnitTests
             string scope = File.ReadAllText(Path.Combine(root, "bots/autonomous/RvrTacticsScope.cs"));
             Assert.That(scope, Does.Contain("public static bool Allows(in RvrScopeFacts facts) => Acts(ProfileOf(facts), RvrTacticsSwitches.Current);"));
             Assert.That(scope, Does.Contain("public static bool Allows(GameBot bot) => Acts(ProfileOf(bot), RvrTacticsSwitches.Current);"));
+            Assert.That(scope, Does.Contain("public static bool AllowsField(GameBot bot) => ProfileOf(bot) == RvrTacticsProfile.Field;"));
+            string brain = File.ReadAllText(Path.Combine(root, "bots/BotBrain.RvrTactics.cs"));
+            Assert.That(System.Text.RegularExpressions.Regex.IsMatch(brain,
+                    @"RvrTacticsProfile\s+profile\s*=\s*RvrTacticsScope\.ProfileOf\(bot\);\s*return\s+RvrTacticsScope\.Acts\(profile,\s*RvrTacticsSwitches\.Current\)"),
+                Is.True, "the fight plan's gate acts on the profile only when its switch is on");
 
             var readers = new Dictionary<string, int>();
+            var fieldReaders = new Dictionary<string, int>();
+            var profileReaders = new Dictionary<string, int>();
             var refusalReaders = new List<string>();
             foreach (string file in Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories))
             {
@@ -238,11 +298,19 @@ namespace DOL.UnitTests
                 int count = System.Text.RegularExpressions.Regex.Matches(text, @"RvrTacticsScope\.Allows\(").Count;
                 if (count > 0)
                     readers[relative] = count;
+                int field = System.Text.RegularExpressions.Regex.Matches(text, @"RvrTacticsScope\.AllowsField\(").Count;
+                if (field > 0)
+                    fieldReaders[relative] = field;
+                int profile = System.Text.RegularExpressions.Regex.Matches(text, @"(?<!cref="")RvrTacticsScope\.ProfileOf\(").Count;
+                if (profile > 0)
+                    profileReaders[relative] = profile;
                 if (System.Text.RegularExpressions.Regex.IsMatch(text, @"(?<!cref="")RvrTacticsScope\.Refusal\("))
                     refusalReaders.Add(relative);
             }
             Assert.That(refusalReaders, Is.Empty, "gate on the profile (Allows or ProfileOf), not on the refusal reason");
             Assert.That(readers, Is.EquivalentTo(AllowsReaders));
+            Assert.That(fieldReaders, Is.EquivalentTo(FieldReaders), "a new open-field-only reader is listed here");
+            Assert.That(profileReaders, Is.EquivalentTo(ProfileReaders), "a new profile reader is listed here");
         }
 
         // ---- read from gamebots ----------------------------------------------------------------------------------------
@@ -290,12 +358,17 @@ namespace DOL.UnitTests
             BotDutyLeases.Claim(stormer, Kind.BattlegroundWave, "bg-rally", DutyLeaseReason.BattlegroundRally);
             Assert.That(RvrTacticsScope.Refusal(stormer), Is.EqualTo(RvrScopeRefusal.BattlegroundAssault));
             Assert.That(RvrTacticsScope.ProfileOf(stormer), Is.EqualTo(RvrTacticsProfile.Battleground));
-            Assert.That(RvrTacticsScope.Allows(stormer), Is.False, "the battleground profile is off until #600 step 2");
+            Assert.That(RvrTacticsScope.Allows(stormer), Is.True, "#600 step 2: the battleground profile is on (105A)");
+            Assert.That(RvrTacticsScope.AllowsField(stormer), Is.False, "not the open field: no roam, ambush stalk or ice-bomb draw");
+            Properties.RVR_BOT_BATTLEGROUND_TACTICS = false;
+            Assert.That(RvrTacticsScope.Allows(stormer), Is.False, "rvr_bot_battleground_tactics off: today's rules");
+            Properties.RVR_BOT_BATTLEGROUND_TACTICS = true;
             Assert.That(RvrTacticsScope.ProfileOf(raider), Is.EqualTo(RvrTacticsProfile.Off));
 
             Bot roamer = Gamebot(level: 22, objective: "Battleground");
             roamer.Region = 252;
             Assert.That(RvrTacticsScope.Allows(roamer), Is.True, "a battleground bot with no wave, rally or storm is a field fighter");
+            Assert.That(RvrTacticsScope.AllowsField(roamer), Is.True);
         }
 
         [Test]

@@ -299,6 +299,29 @@ namespace DOL.UnitTests
         }
 
         [Test]
+        public void Scenario8_ABattlegroundWavesEightFightsByItsPlanWithTheProfileOn()
+        {
+            // #600 step 2 (105A): the same seed with the battleground profile off (today's rules before step 2) and on (the
+            // shipped default). Off, the wave's eight has no plan, as before; on, it has one with a call. The fight's outcome
+            // is printed, not asserted.
+            var clock = Stopwatch.StartNew();
+            RvrFightRehearsal.BattlegroundProfileResult off = RvrFightRehearsal.BattlegroundWaveFight(Seed, profileOn: false);
+            Print(off.Row, off.Detail, clock);
+            clock.Restart();
+            RvrFightRehearsal.BattlegroundProfileResult on = RvrFightRehearsal.BattlegroundWaveFight(Seed, profileOn: true);
+            Print(on.Row, on.Detail, clock);
+            Assert.Multiple(() =>
+            {
+                Assert.That(on.AlbionProfile, Is.EqualTo(nameof(RvrTacticsProfile.Battleground)), "the wave's lease gives the profile");
+                Assert.That(off.AlbionPlanSeconds, Is.Zero, $"off: no plan for a wave's group, as before #600 step 2: {off.Row}");
+                Assert.That(off.AlbionCallSeconds, Is.Zero);
+                Assert.That(on.AlbionPlanSeconds, Is.GreaterThan(0), $"on: the wave's group has a plan: {on.Row}");
+                Assert.That(on.AlbionCallSeconds, Is.GreaterThan(0), $"on: the plan calls a target: {on.Row}");
+                Assert.That(off.Errors + on.Errors, Is.Zero, "no service threw");
+            });
+        }
+
+        [Test]
         public void Scenario5_TwoEightsLinkIntoABattlegroupAndMeetAnEight()
         {
             // #599 step 1: two nearby Albion eights link (16 heads, one support roster); a pair, a far eight and the other
