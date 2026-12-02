@@ -168,7 +168,7 @@ public static partial class AutonomousRvrEventLayer
     {
         var byId = new Dictionary<string, BattlegroupCandidate>(StringComparer.Ordinal);
         foreach (BattlegroupCandidate candidate in candidates ?? Array.Empty<BattlegroupCandidate>())
-            if (!string.IsNullOrEmpty(candidate.ForceId) && candidate.Realm == realm)
+            if (!string.IsNullOrEmpty(candidate.ForceId))
                 byId.TryAdd(candidate.ForceId, candidate);
         var taken = new HashSet<string>(unavailable ?? Array.Empty<string>(), StringComparer.Ordinal);
         if (existing != null)
