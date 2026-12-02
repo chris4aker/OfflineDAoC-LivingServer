@@ -54,8 +54,70 @@ def offers(model: str) -> dict[str, bool]:
     return {m["name"]: m["value"] == "true" for m in _FLAG.finditer(body)}
 
 
+def blank_comments_and_strings(text: str) -> str:
+    """The C# text with every `//` and `/* */` comment and every string or char literal's content replaced by spaces
+    (newlines kept), so the same positions and lines hold. A comment can't then carry a guard, a brace or a toggle."""
+    out, i, n = list(text), 0, len(text)
+
+    def blank(a: int, b: int) -> None:
+        for k in range(a, min(b, n)):
+            if out[k] != "\n":
+                out[k] = " "
+
+    while i < n:
+        two = text[i:i + 2]
+        if two == "//":
+            end = text.find("\n", i)
+            end = n if end < 0 else end
+            blank(i, end)
+            i = end
+        elif two == "/*":
+            end = text.find("*/", i + 2)
+            end = n if end < 0 else end + 2
+            blank(i, end)
+            i = end
+        elif text[i] in "\"'":
+            quote, verbatim = text[i], i > 0 and text[i - 1] == "@"
+            j = i + 1
+            while j < n:
+                if not verbatim and text[j] == "\\":
+                    j += 2
+                    continue
+                if text[j] == quote:
+                    if verbatim and text[j + 1:j + 2] == quote:   # "" inside @"..."
+                        j += 2
+                        continue
+                    break
+                if text[j] == "\n" and not verbatim:
+                    break
+                j += 1
+            blank(i + 1, j)   # the quotes stay, the content goes
+            i = j + 1
+        else:
+            i += 1
+    return "".join(out)
+
+
+def _if_condition(line: str) -> str | None:
+    """The condition of an `if (...)` that ends the line (comments already blanked): from `if (` to its matching `)`,
+    with nothing but whitespace after it. None when the line isn't such an `if`."""
+    m = None
+    for m in re.finditer(r"\bif\s*\(", line):
+        pass
+    if m is None:
+        return None
+    depth, start = 1, m.end()
+    for k in range(start, len(line)):
+        depth += line[k] == "("
+        depth -= line[k] == ")"
+        if depth == 0:
+            return line[start:k] if not line[k + 1:].strip() else None
+    return None
+
+
 def _enclosing_ifs(text: str, index: int) -> list[str]:
-    """The conditions of the `if (...) {` blocks that enclose position `index` (innermost first)."""
+    """The conditions of the `if (...) {` blocks that enclose position `index` (innermost first). `text` must have its
+    comments and literals blanked (blank_comments_and_strings)."""
     conditions, depth = [], 0
     i = index
     while i > 0:
@@ -67,8 +129,7 @@ def _enclosing_ifs(text: str, index: int) -> list[str]:
             if depth == 0:
                 head = text[:i].rstrip()
                 last = head[head.rfind("\n") + 1:]   # `if (x)` on the line before `{`, or `if (x) {` on one line
-                m = re.search(r"\bif\s*\((?P<cond>.*)\)\s*$", last)
-                conditions.append(m["cond"] if m else "")
+                conditions.append(_if_condition(last) or "")
             else:
                 depth -= 1
     return conditions
@@ -89,10 +150,13 @@ def _strip_parens(text: str) -> str:
 
 def guarded_by(condition: str, offer: str) -> bool:
     """True only when the condition requires the offer: no `||` anywhere, and one `&&` term is exactly `Offers.X`
-    (whitespace and enclosing parentheses ignored). `!Offers.X`, `Offers.X == false`, `Offers.X != true` and
-    `Offers.X || true` are not guards. The wizard's existing-game toggle is `!game.NewClient && Offers.NewClient`."""
+    (whitespace and enclosing parentheses ignored), and no `?` but `?.` (a `?:` or `??` decides the whole condition).
+    `!Offers.X`, `Offers.X == false`, `Offers.X != true`, `Offers.X || true` and `c ? a : b && Offers.X` are not guards. The wizard's existing-game toggle is `!game.NewClient && Offers.NewClient`."""
     cond = _strip_parens(condition)
     if "||" in cond:
+        return False
+    # #960 re-review: a `?:` or `??` can make the whole condition true whatever the offer; only `?.` is allowed.
+    if re.search(r"\?(?!\.)", cond):
         return False
     return any(_strip_parens(term) == offer for term in cond.split("&&"))
 
@@ -129,7 +193,7 @@ def problems(sources: dict[str, str]) -> list[str]:
     builds = _norm(sources["Engine.cs"]).count("Payload.BaseRelease + (")
     if builds != 1:
         found.append(f"Engine.cs: an edition is built from Payload.BaseRelease {builds} times, expected once (the reviewed line)")
-    pages = sources["Pages.cs"]
+    pages = blank_comments_and_strings(sources["Pages.cs"])   # a comment can't guard, open a block or make a toggle
     for toggle, offer in GUARDED.items():
         for m in re.finditer(rf"(?<![\w.]){toggle}\s*=\s*Toggle\(", pages):
             if not any(guarded_by(cond, offer) for cond in _enclosing_ifs(pages, m.start())):

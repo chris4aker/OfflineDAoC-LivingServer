@@ -66,11 +66,46 @@ class EditionGuard(unittest.TestCase):
         found = eg.problems(self.changed("Pages.cs", "!game.NewClient && Offers.NewClient", "!game.NewClient || Offers.NewClient"))
         self.assertTrue(any("client toggle is made outside" in p for p in found), found)
 
+    def test_a_ternary_a_null_coalescing_or_a_comment_is_not_a_guard(self):
+        # #960 re-review: six conditions the earlier check took as guarded.
+        cases = [
+            ("if (Offers.Editions)", "if (Offers.Editions && true ? true : true)", "editionClassic"),
+            ("if (Offers.Editions)", "if (true ? true : false && Offers.Editions)", "editionClassic"),
+            ("if (Offers.Editions)", "if (prev?.Classic ?? true && Offers.Editions)", "editionClassic"),
+            ("if (Offers.Editions)", "if (true) // && Offers.Editions)", "editionClassic"),
+            ("if (Offers.Editions)", "if (true /* && Offers.Editions && */)", "editionClassic"),
+            ("if (Offers.NewClient)\n", "if (Offers.NewClient && true ? true : true)\n", "client"),
+            ("if (Offers.NewClient)\n", "if (true ? true : false && Offers.NewClient)\n", "client"),
+            ("if (Offers.NewClient)\n", "if (prev?.NewClient ?? true && Offers.NewClient)\n", "client"),
+            ("if (Offers.NewClient)\n", "if (true) // && Offers.NewClient)\n", "client"),
+            ("if (Offers.NewClient)\n", "if (true /* && Offers.NewClient && */)\n", "client"),
+            ("if (!game.NewClient && Offers.NewClient)", "if (!game.NewClient && Offers.NewClient && true ? true : true)", "client"),
+            ("if (!game.NewClient && Offers.NewClient)", "if (true ? true : !game.NewClient && Offers.NewClient)", "client"),
+            ("if (!game.NewClient && Offers.NewClient)", "if (game.NewClient ?? true && Offers.NewClient)", "client"),
+            ("if (!game.NewClient && Offers.NewClient)", "if (!game.NewClient) // && Offers.NewClient)", "client"),
+            ("if (!game.NewClient && Offers.NewClient)", "if (!game.NewClient /* && Offers.NewClient */)", "client"),
+        ]
+        for old, guard, toggle in cases:
+            with self.subTest(guard=guard):
+                found = eg.problems(self.changed("Pages.cs", old, guard))
+                self.assertTrue(any(f"{toggle} toggle is made outside" in p for p in found), found)
+
+    def test_comments_and_literals_are_blanked_in_place(self):
+        text = 'a // if (Offers.Editions) {\nb /* { */ c "{ // " d @"x""{" \'{\' e\n'
+        blanked = eg.blank_comments_and_strings(text)
+        self.assertEqual(len(blanked), len(text))
+        self.assertEqual(blanked.count("\n"), text.count("\n"))
+        self.assertNotIn("{", blanked)
+        self.assertNotIn("Offers", blanked)
+        self.assertTrue(all(w in blanked for w in "abcde"))
+
     def test_what_counts_as_a_guard(self):
         for cond in ("Offers.NewClient", " ( Offers.NewClient ) ", "!game.NewClient && Offers.NewClient",
+                     "prev?.Ready == true && Offers.NewClient",
                      "Offers.NewClient && (x > 1)"):
             self.assertTrue(eg.guarded_by(cond, "Offers.NewClient"), cond)
-        for cond in ("!Offers.NewClient", "Offers.NewClient == false", "Offers.NewClient != true", "Offers.NewClient || true",
+        for cond in ("Offers.NewClient && true ? true : true", "true ? true : false && Offers.NewClient",
+                     "prev?.NewClient ?? true && Offers.NewClient", "!Offers.NewClient", "Offers.NewClient == false", "Offers.NewClient != true", "Offers.NewClient || true",
                      "!(Offers.NewClient)", "Offers.NewClientX", "Offers.Editions", "", "a || Offers.NewClient && b"):
             self.assertFalse(eg.guarded_by(cond, "Offers.NewClient"), cond)
 
