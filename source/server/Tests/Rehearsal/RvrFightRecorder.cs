@@ -74,6 +74,9 @@ namespace DOL.GS.Tests.Rehearsal
         /// </summary>
         public IReadOnlyList<string> Trace => _trace;
 
+        /// <summary>#973 diagnostic only: every tick, every living's spot, destination, goal and phase.</summary>
+        public static bool Verbose;
+
         public RvrFightRecorder(RvrFightWorld world)
         {
             _world = world;
@@ -142,6 +145,17 @@ namespace DOL.GS.Tests.Rehearsal
             long now = _world.Now;
             // #605: where the seeded streams stand each tick, read without drawing (the first line where two runs part)
             _trace.Add($"{now} rng util={Fold(UtilSeeded.GetValue(null), 0)} bot={Fold(BotRandom.Current, 0)}");
+            if (Verbose)
+                foreach (GameLiving living in _world.Livings)
+                {
+                    var rec = (living as GameBot)?.PersistentRecord;
+                    var mc = (living as GameNPC)?.movementComponent;
+                    _trace.Add($"{now} v {living.Name} {living.X},{living.Y} moving={living.IsMoving} spd={living.CurrentSpeed} " +
+                               $"dest={(mc != null && mc.IsDestinationValid ? mc.Destination.X.ToString("0") + "," + mc.Destination.Y.ToString("0") : "-")} " +
+                               $"follow={mc?.FollowTarget?.Name ?? "-"} target={living.TargetObject?.Name ?? "-"} " +
+                               $"goal={rec?.CurrentGoal} phase={rec?.ObjectivePhase} act={rec?.Activity} kind={rec?.ObjectiveKind} " +
+                               $"brain={(living as GameNPC)?.Brain?.GetType().Name}");
+                }
             if (now >= _nextPositionSample)
             {
                 _nextPositionSample = now + 1_000;
