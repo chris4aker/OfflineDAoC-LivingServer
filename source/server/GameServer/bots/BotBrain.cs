@@ -4671,6 +4671,8 @@ namespace DOL.AI.Brain
             }
             else if (!casted && type == eCheckSpellType.Offensive)
             {
+                // #667 step 2c: the player's PBAoE order first (walk in on his target, hold for the other bombers, bomb).
+                if (TryGroupOrderBomb()) return true;
                 // df-bosses L2: from where the target takes no damage, no attack spell: the caller walks in to range
                 if (BeyondTargetDamageRange()) return false;
                 if (TryPvpCrowdControl()) return true;
@@ -5043,7 +5045,11 @@ namespace DOL.AI.Brain
                 int range = spell.Target == eSpellTarget.AREA && spell.Range <= 0
                     ? Math.Max(1, spell.Radius)
                     : Math.Max(1, spell.CalculateEffectiveRange(Body));
-                return Body.IsWithinRadius(target, range);
+                if (!Body.IsWithinRadius(target, range))
+                    return false;
+                // A point blank spell hits around the caster: never one that would wake a mezzed enemy or pull one not in the
+                // fight (the blast rule of TryPointBlankArea; review of #950: this list could cast it on a mezzed pile).
+                return !spell.IsPBAoE || !EvaluateBlast(Body, spell).Vetoed;
             }
 
             return false;
@@ -6538,6 +6544,29 @@ namespace DOL.AI.Brain
                 spellToCast = CheckHealSpell(BotBody.HealBig) ? BotBody.HealBig :
                     CheckHealSpell(BotBody.HealEfficient) ? BotBody.HealEfficient :
                     CheckHealSpell(BotBody.HealInstant) ? BotBody.HealInstant : null;
+            // #828 step 4: an autonomous raid healer holds a cast-time single heal (the big or the efficient one, a group heal
+            // turned into one above included) on a tank at 50% or more whom another healer's heal already landing brings to 80%,
+            // and heals the most hurt other patient under 80% instead, else nothing this turn (RaidHealHold). A patient a boss
+            // mechanic chose (displaced or marked) keeps its heal. The raid reservation skips a held tank on every turn.
+            bool holdTankHeals = spellToCast != null && spellTarget != null && RaidHealHold.Applies(BotBody.IsAutonomousWorldBot,
+                BotBody.IsPlayerLedGroup, IsHealer, InRaidPowerFight(raidSupport, bossFight));
+            if (holdTankHeals && spellTarget != Body && !raidCureFirst && displacedPatient == null && markedPatient == null &&
+                (spellToCast == BotBody.HealBig || spellToCast == BotBody.HealEfficient) && BotHealTriage165.IsTank(spellTarget) &&
+                spellTarget.HealthPercent >= RaidHealHold.TankAtOrAbovePercent)
+            {
+                double incoming = BotGroupSupport.IncomingHealFromOthers(BotBody, spellTarget);
+                if (RaidHealHold.Holds(true, true, spellTarget.HealthPercent, incoming,
+                        BotGroupSupport.ProjectedHealthPercent(spellTarget.Health, spellTarget.MaxHealth, incoming)))
+                {
+                    RaidHealerPowerLog.TankHeld(Body, GameLoop.GameLoopTime);
+                    GameLiving heldTank = spellTarget;
+                    spellTarget = mostHurt != null && RaidHealHold.NextPatient(mostHurt.IsAlive, mostHurt == heldTank,
+                        mostHurt.HealthPercent, EpicEncounterTactics.GreenKnightHoldsHeal(BotBody, mostHurt), powerTriage)
+                        ? mostHurt : null;
+                    if (spellTarget == null)
+                        spellToCast = null;
+                }
+            }
             if (spellToCast != null && spellTarget != null)
             {
                 // The same spell is already being cast (a cure mezz on a mate who is still mezzed is picked again on
@@ -6545,7 +6574,7 @@ namespace DOL.AI.Brain
                 if (IsAlreadyCastingSpell(BotBody.IsCasting, BotBody.castingComponent?.SpellHandler?.Spell?.ID, spellToCast.ID,
                         BotBody.castingComponent?.SpellHandler?.Target, spellTarget))
                     return true;
-                spellTarget = BotGroupSupport.ReserveHeal(BotBody, spellToCast, spellTarget);
+                spellTarget = BotGroupSupport.ReserveHeal(BotBody, spellToCast, spellTarget, holdTankHeals);
                 if (spellTarget == null) return isCastingHeal;
                 if (!BotBody.IsWithinRadius(spellTarget, BotBody.castingComponent.CalculateSpellRange(spellToCast)))
                 {

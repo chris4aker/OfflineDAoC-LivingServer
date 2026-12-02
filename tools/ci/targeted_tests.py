@@ -12,8 +12,9 @@ and returns. With --expect fail (a mutation check) it exits 0 only when a test f
 break was not caught) and 2 otherwise.
 
 Mutation check (a reviewer proving a test catches a break): commit the one-line break on a throwaway branch named
-tmp/<pr>-<what> (never a real branch), push it, run this with --ref tmp/<pr>-<what> --expect fail, then delete the
-branch (git push origin --delete tmp/<pr>-<what>). docs/CI.md, "Targeted test runs", has the whole recipe.
+tmp/<pr>-<what> (never a real branch), push it and run this with --ref tmp/<pr>-<what> --expect fail. Leave the branch:
+the daily tmp-branch-cleanup workflow (#964) deletes tmp/ branches a day old. docs/CI.md, "Targeted test runs", has
+the whole recipe.
 
 Needs the GitHub CLI (`gh`) signed in with access to the repository. Uses the REST API only.
 """

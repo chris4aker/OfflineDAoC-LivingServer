@@ -13,7 +13,8 @@ namespace DOL.UnitTests
     /// harness itself: the fight boards were built from live GameLivings, the services threw nothing, and the fights repeat
     /// by seed. Scenarios 1 and 2 run twice on one seed with the shipped settings (perception and movement habits on; the
     /// fight path draws from BotRandom, seeded by the world, since #605 step 1) and assert the same row; where the two runs
-    /// part, the message names the first line of the fight's trace that differs. Scenario 3 (its rolls all the
+    /// part, the message names the first line of the fight's trace that differs. Each world starts without what earlier worlds'
+    /// bots learned (#973), so a seed repeats however many fights ran before it in the process. Scenario 3 (its rolls all the
     /// rehearsal's) repeats by seed too. Tests only.
     /// </summary>
     [TestFixture, NonParallelizable, Category("Rehearsal")]
@@ -134,9 +135,12 @@ namespace DOL.UnitTests
             // the first mez there is about to wear off. Albion fights with one bomber beside its Sorcerer's area mez. This pins
             // the plan's walk-in (BotBrain.TryRvrBomb) and its lift of the mez veto.
             var clock = Stopwatch.StartNew();
-            // #605: the bomb cases stay on the settings of before (perception and habits off): with the shipped settings the
-            // waits and piles dropped on PR #946's runs (lone: 1 of 10 seeds waited and bombed a mezzed pile, 3 before; two:
-            // 3 piles, 1 together on one run against 7 and 6 before), a finding raised on #605 rather than a threshold to loosen.
+            // #605: the bomb cases stay on the settings of before (perception and habits off) until #950 lands. With the shipped
+            // settings the bombers walk in and hold, then give up the bomb: a mezzed enemy is spared by the server rules while
+            // another enemy within 1,500 is free (BotPvpCrowdControl.Protected, OtherEnemyFree), so EvaluateBlast counts no
+            // hits at the pile. With perception and habits on, a free enemy is near more often. #950 (owner answer 2A on
+            // #667) lifts that protection for the plan's bomb; on its head both cases pass with the shipped settings (two
+            // bombers: 7 piles, 7 together). Not a threshold to loosen.
             var results = BombSeeds.Select(seed => RvrFightRehearsal.OpenField(seed, albionBombers: 1, settings: RvrFightRehearsal.Repeatable)).ToList();
             string rows = BombRows(results);
             TestContext.Out.WriteLine(rows);
@@ -158,7 +162,7 @@ namespace DOL.UnitTests
             // #531 step 2f, owner answer 53A: a group with two or more bombers bombs the mezzed pile at once: the first to
             // arrive holds a moment for the other. Albion fights with two bombers beside its Sorcerer's area mez.
             var clock = Stopwatch.StartNew();
-            // #605: on the settings of before, as the lone bomber case above
+            // #605: on the settings of before until #950 lands, as the lone bomber case above
             var results = BombSeeds.Select(seed => RvrFightRehearsal.OpenField(seed, albionBombers: 2, settings: RvrFightRehearsal.Repeatable)).ToList();
             string rows = BombRows(results);
             TestContext.Out.WriteLine(rows);
@@ -278,9 +282,11 @@ namespace DOL.UnitTests
             // #599 step 4: the realm's two muster parties at one keep share one roster (14) and one lead's call; the other
             // realm's lone party is not linked. The fight's outcome is printed, not asserted.
             var clock = Stopwatch.StartNew();
-            // #605: still on the settings of before (perception and habits off). With the shipped settings the follower party
-            // never took the lead's call on PR #946's runs (battlegroup_call 0s, shared_call 0/15s; 7s and 39/53s before), a
-            // finding raised on #605 rather than a threshold to loosen.
+            // #605: still on the settings of before (perception and habits off). With the shipped settings the lead party sizes
+            // up its own seven against the eight (RvrEngagement.SizeUp reads only its board's members, not the battlegroup's
+            // other party beside it) and, on the misread roll the encounter's timing gives it, retreats at contact, so it
+            // calls nothing for the follower to take (battlegroup_call 0s). Whether a battlegroup's party counts its partner
+            // parties is an owner question on #605, not a threshold to loosen.
             RvrFightRehearsal.BattlegroundBattlegroupResult result = RvrFightRehearsal.BattlegroundBattlegroup(Seed,
                 settings: RvrFightRehearsal.Repeatable);
             Print(result.Row, result.Detail, clock);
@@ -347,6 +353,66 @@ namespace DOL.UnitTests
             });
         }
 
+        /// <summary>#973: the per-bot tables a world sets aside, written out, so taking one off the list fails here.</summary>
+        private static readonly string[] SetAsideTables =
+        [
+            "DOL.GS.BotSkill.Bots",
+            "DOL.GS.BotSkillHands.Bots",
+            "DOL.GS.AutonomousObjectiveAssignments.GroupWaits",
+            "DOL.GS.AutonomousBotEconomy.ServiceDecisions",
+            "DOL.GS.AutonomousBotVoices.DiedAt",
+            "DOL.GS.AutonomousBotVoices.Deaths",
+            "DOL.GS.AutonomousLivingServer.AskedAtDeath",
+        ];
+
+        /// <summary>A value of <paramref name="type"/> that nothing else holds: a boxed default, or an object made without
+        /// running its constructor.</summary>
+        private static object Sentinel(System.Type type, long number) =>
+            type == typeof(long) ? number
+            : type.IsValueType ? System.Activator.CreateInstance(type)
+            : System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(type);
+
+        [Test]
+        public void EachWorldStartsWithoutWhatEarlierBotsLearned()
+        {
+            // #973: a world's bots get the same ids on every run of a seed, so what earlier worlds' bots learned (the people
+            // store's skill rows, the skill caches, the waits keyed by bot id) must not reach the next world's bots
+            Assert.That(RvrFightWorld.FreshBotMemory.SetAside, Is.EqualTo(SetAsideTables), "the tables a world sets aside");
+            var tables = RvrFightWorld.FreshBotMemory.Tables();
+            // one entry in each table, as an earlier world's bots would have left: gone inside the world, back after it
+            var sentinels = new System.Collections.Generic.List<(System.Collections.IDictionary Table, object Key, object Value)>();
+            for (int i = 0; i < tables.Count; i++)
+            {
+                System.Type[] types = tables[i].GetType().GetGenericArguments();
+                object key = Sentinel(types[0], -973_000L - i), value = Sentinel(types[1], 973L + i);
+                tables[i][key] = value;
+                sentinels.Add((tables[i], key, value));
+            }
+            BotPeopleStore outside = BotPeopleStore.Current;
+            try
+            {
+                using (new RvrFightWorld(Seed))
+                {
+                    Assert.That(BotPeopleStore.Current, Is.Not.SameAs(outside), "the world has its own people store");
+                    Assert.That(BotPeopleStore.Current.Counts(), Is.All.Zero, "with no rows");
+                    for (int i = 0; i < sentinels.Count; i++)
+                        Assert.That(sentinels[i].Table.Count, Is.Zero, $"{SetAsideTables[i]} is empty in the world");
+                }
+                Assert.That(BotPeopleStore.Current, Is.SameAs(outside), "the server's store comes back when the world ends");
+                for (int i = 0; i < sentinels.Count; i++)
+                {
+                    var (table, key, value) = sentinels[i];
+                    Assert.That(table.Contains(key), Is.True, $"{SetAsideTables[i]}: what was there comes back");
+                    Assert.That(table[key], Is.EqualTo(value), $"{SetAsideTables[i]}: unchanged");
+                }
+            }
+            finally
+            {
+                foreach (var (table, key, _) in sentinels)
+                    table.Remove(key);
+            }
+        }
+
         [Test]
         public void Scenario3_APlayerInRangeOfABotGroup()
         {
@@ -359,6 +425,68 @@ namespace DOL.UnitTests
                 Assert.That(again.Row, Is.EqualTo(first.Row), "same seed, same row");
                 Assert.That(first.Errors, Is.Zero, "no service threw");
             });
+        }
+
+        [Test]
+        public void TheFirstWorldInAProcessDrawsAsTheNextOne()
+        {
+            // #605 (PR #982, seen on PR #990's scenario 8 run alone): the goal allocator's one-minute clock is process-wide. A
+            // fresh process holds it at 0, so the first world ran the allocator's pass on its first tick (a shuffle drawn from
+            // BotRandom) and every later world, its clock restarted, found the pass not due: the first world's bot stream parted
+            // from the next one's at tick one. Here the clock is put back as a fresh process has it before the first world;
+            // the second world finds it as a world that ran the pass leaves it. Each world now starts the clock itself
+            // (RvrFightWorld.StartGoalAllocatorClock), so the same seed must give the same trace.
+            const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+            System.Reflection.FieldInfo clockField = typeof(AutonomousObjectiveAssignments).GetField("_nextRebalanceTick", hidden);
+            System.Reflection.FieldInfo epochField = typeof(AutonomousObjectiveAssignments).GetField("_epoch", hidden);
+            Assert.That(clockField, Is.Not.Null, "the allocator's clock (renamed? update the rehearsal's pinned statics too)");
+            Assert.That(epochField, Is.Not.Null, "the allocator's epoch");
+            object clockBefore = clockField!.GetValue(null), epochBefore = epochField!.GetValue(null);
+            try
+            {
+                clockField.SetValue(null, 0L);
+                epochField.SetValue(null, 0L);
+                RvrFightRehearsal.OpenFieldResult first = RvrFightRehearsal.OpenField(Seed, seconds: 3);
+                clockField.SetValue(null, RvrFightWorld.Start + 60_033L); // as a world that ran its pass on its first tick leaves it
+                epochField.SetValue(null, 1L);
+                RvrFightRehearsal.OpenFieldResult again = RvrFightRehearsal.OpenField(Seed, seconds: 3);
+                string parted = RvrFightRecorder.FirstDifference(first.Trace, again.Trace);
+                TestContext.Out.WriteLine("  first world vs next: " + (parted ?? $"same trace ({first.Trace.Count} lines)"));
+                Assert.That(first.Trace, Is.Not.Empty, "the fight was traced");
+                Assert.That(parted, Is.Null, "the first world in a process draws as the next one");
+            }
+            finally
+            {
+                clockField.SetValue(null, clockBefore);
+                epochField.SetValue(null, epochBefore);
+            }
+        }
+
+        [Test]
+        public void NoServiceThrewCountsAGoalThatThrew()
+        {
+            // #605 (review of #967): the storm's StartKeepManager NullReferenceException (#966) was caught and logged by the
+            // gamebot goal runner, not by a service, so every "no service threw" check above passed with it. ServiceErrors
+            // now counts the goal runner's line too. The line is logged through the controller's own logger, as its catch
+            // logs it; the source pin keeps the catch's wording and the harness's prefix the same.
+            using var world = new RvrFightWorld(Seed);
+            var log = (DOL.Logging.Logger)typeof(AutonomousWorldBotController)
+                .GetField("Log", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.GetValue(null);
+            Assert.That(world.ServiceErrors, Is.Zero, "a fresh world");
+            log!.Error("a line that says nothing threw");
+            Assert.That(world.ServiceErrors, Is.Zero, "an ordinary error line is not a throw");
+            log.Error($"{RvrFightWorld.GoalFailedPrefix} for S108Minstrel", new System.NullReferenceException("rehearsal"));
+            Assert.That(world.ServiceErrors, Is.EqualTo(1), "the goal runner's line counts as a throw");
+
+            string dir = TestContext.CurrentContext.TestDirectory;
+            while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "docs", "encounters", "epic-encounters.json")))
+                dir = System.IO.Path.GetDirectoryName(dir);
+            if (dir == null)
+                Assert.Ignore("Repository not found beside the tests.");
+            string controller = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "source", "server", "GameServer", "bots",
+                "autonomous", "AutonomousWorldBotController.cs"));
+            Assert.That(controller, Does.Contain($"Log.Error($\"{RvrFightWorld.GoalFailedPrefix} for {{bot?.Name}}\", exception);"),
+                "the goal runner's catch logs the line the harness counts");
         }
     }
 }

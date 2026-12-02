@@ -175,6 +175,11 @@
       "why": "the merge-ready decisions"
     },
     {
+      "glob": "tools/ci/merge_next.py",
+      "group": "merge machinery",
+      "why": "the next-in-line merger's decisions (#975)"
+    },
+    {
       "glob": ".github/CODEOWNERS",
       "group": "merge machinery",
       "why": "code owners"

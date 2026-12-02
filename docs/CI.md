@@ -9,7 +9,7 @@ in a job whose name starts with `report`, and no `report` job is required.
 The "main: green checks" ruleset requires these six checks before a pull request merges into
 `main`: **`server`, `launcher`, `encounter-catalog`, `new-client`, `versions`** (jobs of `build-and-test.yml`) and
 **`update-contract / released launcher takes this build`** (its called workflow, since 2026-11-26, #689). `build-and-test.yml` runs on every push
-(main included), every pull request, every merge-queue group (`merge_group`, #969; "Merge queue" below) and by hand.
+(main included), every pull request, every merge-queue group (`merge_group`, #969; none today) and by hand (merge-next dispatches it; "Merging: next in line" below).
 
 | Job | Runner | Gates (each fails the job) |
 |---|---|---|
@@ -66,8 +66,9 @@ The "main: green checks" ruleset requires these six checks before a pull request
 | `navmesh` | pushes to main; pull requests touching `tools/navmesh`, the navmesh test lists, pathfinding, `AutonomousZone*`, the listed test classes or the clean-world rules; by hand | `publish-script`: the navmesh set tool's tests and check, and the packing script in Windows PowerShell 5.1 on a fake install. `navmesh`: once a set is published, the set's hashes, its world checked clean, and the navmesh tests (below). | #684, #687. Not a required check: a cold cache or a slow download never holds up a merge. Skips with a notice while `tools/navmesh/manifest.json` is the placeholder. |
 | `navmesh-publish` | by hand (`version`, `dry_run` on by default, `run_id`); pull requests touching it, `clean_world.py` or the packer, as a dry run | Makes the navmesh set from a fresh Setup install on a runner, checks its world clean (fail closed, twice), reads it back as the navmesh job does, runs the navmesh tests on it, and publishes `navmesh-vN` (main only, dry run off): a pre-release, never Latest, never replaced. | #687. The test step is a report: a failing test is a test to fix, not a reason to withhold the set. Below, "Making a set". |
 | `wayback-fetch` | pushes and pull requests touching `tools/wayback-fetch` | Its tests in Windows PowerShell 5.1 and PowerShell 7, `-RequireE2E` (a missing Python fails). | Sound. |
-| `merge-ready` | `pull_request_target` (labeled, unlabeled, synchronize, converted_to_draft, ready_for_review, reopened, edited) on pull requests that carry `merge-ready` or `owner-approved-merge` or have auto-merge on | Nothing: it turns auto-merge on or off (`tools/ci/merge_ready.py`). | #969. Checks out main, never the pull request; reads the pull request through the API only. Below, "Merge queue". |
-| `determinism-nightly` | nightly 07:43 UTC; by hand | Nothing (it opens or comments on "Nightly: seeded tests differ"). It builds main once and runs the seeded fight and rehearsal tests three times; `tools/ci/nightly_repeat.py` fails on any failure, a test whose outcome differs between runs, or a run that executed nothing. | #969. Below, "Merge queue". |
+| `merge-next` | pushes to main; every 15 minutes; build-and-test or merge-ready finished; by hand | Nothing: it updates the head of the line, starts its checks, takes a failing pull request out and dispatches main's runs when main's tip has none (`tools/ci/merge_next.py`). | #975. Checks out main, never a pull request. Above, "Merging: next in line". |
+| `merge-ready` | `pull_request_target` (labeled, unlabeled, synchronize, converted_to_draft, ready_for_review, reopened, edited) on pull requests that carry `merge-ready` or `owner-approved-merge` or have auto-merge on | Nothing: it turns auto-merge on or off (`tools/ci/merge_ready.py`). | #969. Checks out main, never the pull request; reads the pull request through the API only. Below, "Merging: next in line". |
+| `determinism-nightly` | nightly 07:43 UTC; by hand | Nothing (it opens or comments on "Nightly: seeded tests differ"). It builds main once and runs the seeded fight and rehearsal tests three times; `tools/ci/nightly_repeat.py` fails on any failure, a test whose outcome differs between runs, or a run that executed nothing. | #969. Below, "Merging: next in line". |
 | `targeted-tests` | by hand only (`workflow_dispatch`: `ref`, `filter`, `label`) | Nothing: a report for the caller. It builds the server at `ref` and runs `dotnet test --filter <filter>`; the job fails when a test fails or none matched. | #961. Lets agents and reviewers test on GitHub's runners instead of the shared 2-CPU workspace. Below, "Targeted test runs". |
 | `upstream-watch` | weekly, by hand | Lists upstream commits and updates one issue per repo. | A report by design. `gh label create ... \|\| true` only tolerates an existing label. |
 | `branch-cleanup` | by hand (mode `show` by default, or `APPLY`); also callable from another workflow | Its rules' tests (`tools/release/tests/test_branch_cleanup.py`), then `tools/release/branch_cleanup.py`. It classifies each branch as protected, open PR, recent (14 days), merged, replaced or never merged, and writes the list to the run page and the `branch-cleanup-<mode>` artifact. | #645; it replaced the 2026-10-18 one-off `cleanup-branches`. A dry run changes nothing. APPLY first tags each unmerged branch `archive/<branch>`, reads the tag back, then deletes the branch with a lease on its tip. It never deletes a tag. The owner approves the dry run's list before APPLY. A branch it could not archive or delete fails the run. |
@@ -75,21 +76,73 @@ The "main: green checks" ruleset requires these six checks before a pull request
 | `release` | a published release; by hand | Plans, runs `installer`, attaches Setup (real run) or shows what it would (dry run). | **Audited, not edited.** Sound: every check exits 1, and a dry run has a read-only token. |
 | `publish-release` | by hand | Publishes from a build-and-test push run on main whose conclusion is `success`. | **Audited in #618; fixed in #623.** Besides the run's conclusion, "Every required job succeeded" (`publish_release.py check-jobs`) refuses the run unless `server`, `launcher`, `encounter-catalog`, `new-client` and `versions` each concluded `success` in its latest attempt, and (#689) unless the run has `update-contract`'s job (`update-contract / released launcher takes this build`: the jobs API names a called workflow's jobs `<caller> / <job>`) and every such job concluded `success` (`REQUIRED_CALLED`). |
 
-## Merge queue
+## Merging: next in line
 
-Issue #969 (owner, 2026-12-01: "merge queue, label-driven, guard rails, nightly repeat check"). On 2026-12-01 main broke
-because #954 and #946 each passed CI against an older main and failed together: a pull request's green run proves it
-works on the main it was tested against, not on today's. The merge queue tests each pull request merged onto main and
-the pull requests ahead of it, and merges only what passed there.
+Issue #975, after #969 (owner, 2026-12-01: "merge queue, label-driven, guard rails, nightly repeat check"). On 2026-12-01
+main broke because #954 and #946 each passed CI against an older main and failed together: a pull request's green run
+proves it works on the main it was tested against, not on today's. GitHub's merge queue would fix that, but it needs an
+organization and this repository belongs to a user account. So main's ruleset ("main: green checks") requires a branch
+**up to date with main** (strict, on since 2026-12-01) as well as the six checks, and a serial merger, `merge-next`,
+brings one pull request at a time up to date, tests it there and lets auto-merge merge it.
 
 **The flow**
 1. The pull request is ready (not a draft), its checks are green and the review approves.
 2. The reviewer adds the label **`merge-ready`** instead of merging. `merge-ready.yml` checks the refusals below and
-   turns on auto-merge; the pull request joins the queue once its own required checks pass (at once if they have).
-3. The queue makes a group: main's tip plus up to 5 queued pull requests, each a merge commit on the branch
-   `gh-readonly-queue/main/...`. `build-and-test` runs there on `merge_group` with the same six required checks (and
-   `update-contract`'s called job). Green: main fast-forwards to the group; each pull request shows as merged.
-4. Main's push run then runs everything again on main's new tip (`candidate-install` too), as before.
+   turns on auto-merge for the reviewed head, and records that head.
+3. `merge-next.yml` (`tools/ci/merge_next.py`) keeps the line: the pull requests with `merge-ready` and auto-merge on that
+   merge-ready wouldn't refuse, **oldest label first, one at a time**. For the head of the line:
+   - its head must be the reviewed one, or a clean update of it (below); otherwise it is taken out;
+   - behind main: update-branch (`expected_head_sha`, a merge of main into the branch), record the new head, keep
+     auto-merge on for it (`expectedHeadOid`);
+   - a required check missing on its head: dispatch build-and-test on its branch (`candidate_install` off). A push made
+     with the workflow's token starts no `pull_request` run; a dispatched run's jobs are the same six required checks on
+     the same commit (seen on the `bot/generated-files` runs, e.g. run 46804357642: same names, the GitHub Actions app);
+   - checks running: wait;
+   - **up to date and green: auto-merge merges it**, and the next one moves up.
+4. Main's tip is always tested: when it has no build-and-test run five minutes after it landed (a merge made through
+   auto-merge that the workflow's token turned on starts no push run), merge-next dispatches build-and-test (with
+   candidate-install), generated-files and navmesh on main.
+
+merge-next runs on every push to main, when build-and-test or merge-ready finishes, every 15 minutes (the backstop: runs
+the workflow's token starts may not start the next), and by hand (Actions, merge-next, Run workflow). One run at a time,
+never cancelled. Each pull request takes about as long as its checks: about 40 minutes (server 20-33 minutes, plus
+update-contract and runner queues), longer when main moves under it and it is updated again.
+
+**When its checks fail** on the updated head, merge-next turns auto-merge off, removes `merge-ready` and comments with
+each failing check and its link, then works on the next pull request. Fix it on the branch (the failure is with today's
+main), get it reviewed, add `merge-ready` again: it joins the back of the line. A conflict with main, a branch in another
+repository, or a head that isn't the reviewed one is taken out the same way. A failure that doesn't reproduce (a flaky
+test) gets an issue, never a retry until green; the nightly check below is there to find them.
+
+**A clean update keeps the review.** merge-next's update-branch commit moves the head, but the reviewed changes don't
+change. merge-ready (on that `synchronize`) and merge-next accept a new head only when it is **exactly git's own merge**
+of the recorded reviewed head and main (`clean_update`, after the review of #976): a two-parent merge, its first parent
+the recorded head, its second parent on main (main's tip or an ancestor), and its tree the very tree `git merge-tree
+--write-tree <first> <second>` writes. The workflows check out main's whole history without file contents
+(`fetch-depth: 0`, `filter: blob:none`), fetch the pull request's commits by sha and let git read the objects; no pull
+request code is checked out or run. So a `-s ours` merge, a merge that keeps the branch's old copy of a file main fixed,
+a hand-resolved conflict, a file slipped in or dropped, and an octopus are all refused, while an honest update where
+both sides touched one file (two pull requests' lines in `docs/OPEN-WORK.md`) is accepted. A git error counts as not
+clean. On an accepted update the refusals run again on the new file list (the guard list, `needs-owner`, `blocked`), so
+an update can't carry a pull request past them. They record the new head and keep auto-merge on for it. Any other new
+commit disables as before.
+
+**Green and up to date already when labeled** (review of #976). Without a merge queue GitHub won't turn auto-merge on
+for a pull request whose checks have all passed ("clean status"). merge-ready then merges it at once
+(`mergePullRequest`, merge commit, `expectedHeadOid` the reviewed head), after the refusals read again right before the
+merge (the labels, `needs-owner`, `blocked`, the file list against the guard list) and a fresh check that
+the head hasn't moved and every required check is green on it. If that merge is refused (main moved on in between), the
+pull request stays in line with its enable record and auto-merge off: merge-next updates it and turns auto-merge on, or
+merges it the same way when it is still up to date and green.
+
+**The line never stalls on one pull request** (review of #976):
+- `mergeable` not worked out yet (null): wait for the next run; a conflict: taken out;
+- update-branch refused (HTTP 422 conflict, or any other error): taken out with the error, the next one moves up;
+- a pull request with `merge-ready` and auto-merge on that the rules refuse now (a `needs-owner` or `blocked` label added
+  by a workflow token, which starts no merge-ready run, or a guarded path): taken out, auto-merge off, not just skipped;
+- up to date and green but not merged **30 minutes** after its last required check finished (a check marked completed
+  with no completion time counts as still running) (auto-merge turned off
+  elsewhere, or another rule blocks it): taken out with a comment.
 
 **Refusals.** The workflow removes `merge-ready` and comments why when the pull request:
 - carries `needs-owner` or `blocked` (also when one is added after `merge-ready`: auto-merge goes off);
@@ -138,16 +191,17 @@ older owner event never stands in for a newer one. Otherwise the label is remove
 never add it. It lets `merge-ready` proceed on a pull request that touches the guard list. It never overrides
 `needs-owner` or `blocked`.
 
-**Taking a pull request out.** Remove `merge-ready` (auto-merge goes off and it leaves the queue), or convert it to a
+**Taking a pull request out.** Remove `merge-ready` (auto-merge goes off and it leaves the line), or convert it to a
 draft. A new commit after the label does the same and also removes both labels: the new commit needs a fresh review
-(and the owner's `owner-approved-merge` again if it needs one).
+(and the owner's `owner-approved-merge` again if it needs one). An update with main (merge-next's, or the Update branch
+button) is not a new commit in this sense when it is a clean update (above).
 
 **Only the reviewed commit merges** (review of #971). Each run is its own concurrency group, so no pending run (a
-`synchronize` above all) is ever cancelled by a newer one. Enabling auto-merge, or adding to the queue, names the head
+`synchronize` above all) is ever cancelled by a newer one. Enabling auto-merge names the head
 commit the event saw (`expectedHeadOid`): GitHub refuses once a push has moved the head. The enable comment records that
 head (`enabled-head=<sha>`, trusted only from the workflow's own token); every later run with `merge-ready` compares the
-live head with the event's head and with the recorded one, and takes the pull request out (auto-merge off, out of the
-queue, labels removed) when either differs, so a lost `synchronize` run is caught by the next event. A failed disable
+live head with the event's head and with the recorded one (or a clean update of it), and takes the pull request out
+(auto-merge off, labels removed) when either differs, so a lost `synchronize` run is caught by the next event. A failed disable
 fails the job (red run, `::error`, a comment asking for it by hand).
 
 *Known limit:* the `enabled-head` record is a `github-actions[bot]` comment, and a same-repository branch's own
@@ -157,22 +211,11 @@ always runs, never cancelled, and fails loudly). Every place a workflow token ca
 GitHub records no push time that would tell a reviewed head from a later one, so there is no clean fix from inside
 Actions; the main defences are `expectedHeadOid` and the `synchronize` run.
 
-**When a group fails.** The queue removes the failing pull request and builds the group again without it; the others
-keep their place. The pull request's page says it left the queue, and the failing run is the `merge_group` run of
-`build-and-test` on its `gh-readonly-queue/main/pr-<n>-...` commit.
-1. Open that run and read the failing check, as for any run. It failed together with the pull requests ahead of it
-   (or main moved): fix it on the pull request's branch (merge main in if needed). The new commit removes the labels.
-2. Review the fix, then add `merge-ready` again.
-3. A failure that doesn't reproduce (a flaky test) gets an issue, never a retry until green; the nightly check below
-   is there to find them.
+**Merge-group runs.** build-and-test still answers `merge_group` (#969) and the generated-file guard keeps its
+merge-group step, in case the repository moves to an organization; nothing starts such runs today. A dispatched run on a
+branch (merge-next's) carries the same generated-file guard as a push run.
 
-**Checks on a merge-group run** are at least as strict as on a pull request run: the same six required jobs; the
-generated-file guard checks each pull request in the group, and the bot exemption is narrower (only the open
-`bot/generated-files` pull request by its exact head, which may change only the two files). A push to a
-`gh-readonly-queue/` branch starts no push run (the `merge_group` run is its CI). `candidate-install` (30-45 minutes, not
-required) runs on main's push run after the merge, as before.
-
-**The nightly repeat check** (`determinism-nightly.yml`). The queue trusts one green run per group, so the seeded
+**The nightly repeat check** (`determinism-nightly.yml`). The line trusts one green run per pull request, so the seeded
 tests must give the same result every time. Each night (07:43 UTC) it builds main once and runs `UT_RvrFightRehearsal`,
 `UT_BotRandom605`, `UT_BattlegroundFights617`, `UT_RamCrews572`, `UT_RvrFirstPick531`, `UT_GroupOrders667*`,
 `UT_CompanionRvr*` and `UT_RaidTanking828` three times in one job. Any failure, a test whose outcome differs between
@@ -180,11 +223,20 @@ runs, or a run with no tests opens the issue "Nightly: seeded tests differ" (or 
 link and the tests. Fix the source of the randomness (an unseeded `Random`, the clock, an order that depends on a hash),
 never the assertion. Start it by hand: Actions, determinism-nightly, Run workflow.
 
-**Settings** (the owner's; in the pull request of #969): Settings, General, "Allow auto-merge" on; the "main: green
-checks" ruleset requires the merge queue (merge commit, build concurrency 5, groups of 1 to 5, wait 5 minutes, only
-non-failing pull requests, status check timeout 90 minutes). `MERGE_READY_TOKEN` (optional secret): if a merge made
-through auto-merge turned on by the workflow's own token doesn't start main's push run, the owner adds a fine-grained
-token (this repository; Contents, Pull requests and Issues read and write) under that name, and the workflow uses it.
+**Settings** (the owner's): Settings, General, "Allow auto-merge" on; the "main: green checks" ruleset requires the six
+checks with "Require branches to be up to date before merging" on (strict). No merge queue.
+
+**`MERGE_READY_TOKEN` (optional).** merge-ready and merge-next use this secret instead of the workflow's own token when it
+is set: a fine-grained token of the owner's for this repository (Contents, Pull requests, Issues and Actions: read and
+write; Checks: read). With it, merge-next's update-branch pushes start the pull request's own `pull_request` run and
+auto-merge's merges start main's push runs (merge-next then only fills gaps; it waits five minutes for a fresh commit's
+own run before dispatching), and `publish-release` finds a push run on main's tip. Without it everything still runs, on
+dispatched runs. Records it writes are trusted as the owner's login with no app.
+
+*Releases without the token:* `publish-release` publishes only from a build-and-test **push** run on main
+(`publish-release.yml`, guarded; not changed here). When main's tip was merged by auto-merge under the workflow's token,
+its build-and-test run is a dispatched one; publish from a tip that has a push run (a merge done by hand, or with the
+token set).
 
 ## Targeted test runs
 
@@ -208,10 +260,13 @@ build-and-test.
   2. `git push origin tmp/<pr>-<what>`, then `python3 tools/ci/targeted_tests.py --ref tmp/<pr>-<what> --filter ...
      --expect fail` (exit 0: a test failed, so the break is caught; 1: every test passed, so it isn't; 2: no test
      result, e.g. the break doesn't compile or the filter matched nothing);
-  3. `git push origin --delete tmp/<pr>-<what>`.
+  3. leave the branch: the agents' workspaces can't delete branches, and the daily `tmp-branch-cleanup` workflow
+     (#964) deletes every `tmp/` branch whose newest commit is more than a day old (`git push origin --delete` still
+     works where you have the rights).
 
   Several breaks can run at once, one branch and one run each. A push to a `tmp/` branch starts no build-and-test
-  (`branches-ignore`), and a `tmp/` branch left behind is an ordinary leftover for `branch-cleanup`.
+  (`branches-ignore`). `tmp-branch-cleanup` keeps a `tmp/` branch while an open pull request uses it, and never tags
+  anything; a manual run is a dry run unless `apply` is ticked.
 - It doesn't apply `.github/ci-excluded-tests.txt`: a filter on one of those classes (they need installed game files)
   fails or is skipped here as it would on any machine without them.
 - The workflow file must be on `main` to be started; a change to it is tested by starting it from its own branch with
@@ -378,6 +433,7 @@ Each checker CI runs has a test that plants a defect and sees it fail, and sees 
 | `tools/grafana/kit.py --check` | `tools/grafana/tests/test_kit.py` (stale catalog and hand-edited Alloy config with `--generated`; without it a branch's lagging copies are only a note and `--write` leaves them alone (#817); stale or stray dashboard, unknown policy row, a dashboard row or field that doesn't exist or is dropped) |
 | `tools/grafana/generated_guard.py` | `tools/grafana/tests/test_generated_guard.py` (a branch that commits either generated file fails; code-only branches, main's own regeneration and the branch merging main pass; the merge commit CI checks out, `--base HEAD^1`; `--strict` fails on a range git can't read; build-and-test.yml keeps both guard steps; #969: `--merge-group` fails a group pull request that commits either file, passes the bot pull request only when it changes nothing else, gives a non-merge commit no exemption, and fails an empty or unreadable group) |
 | `tools/ci/merge_ready.py` | `source/tools/tests/test_merge_ready.py` (each refusal; the override and who may add it, an agent-added override refused, an older owner event never standing in for a lagging newer one; the head races (a push before the enable, between the check and the enable, a lost synchronize run); a failed disable failing the job; the real file-list completeness check; a new commit, an unlabel and a draft turning it off; a guarded path, a rename out of one, a gate line, a raid definition line; every glob names a file; the workflow never checks out the pull request) |
+| `tools/ci/merge_next.py` | `source/tools/tests/test_merge_next.py` (the line's order and who is in it; an update when behind, recorded and kept on; an update that isn't clean, a conflict, a fork, an unreviewed head taken out; a dispatch when checks are missing, none while they run or within five minutes with the owner's token; failed checks taken out and the next moved; main's tip dispatched); `clean_update` in `test_merge_ready.py` (a non-merge, the wrong first parent, a second parent off main, a file differing from both parents, too many files) |
 | `tools/ci/nightly_repeat.py` | `source/tools/tests/test_nightly_repeat.py` (a failure in one run, a flip, a missing test, a missing file, an empty run; every filter class exists) |
 | `tools/release/check_brand.py` (and `--internal`) | `tools/release/tests/test_check_brand.py` (planted launcher string, doc line and script message; planted namespace and workflow path) |
 | `tools/fork-build/test-install-scripts.ps1`, `tools/wayback-fetch/tests/run-tests.ps1` | they are tests themselves; each exits 1 on a failed check |
