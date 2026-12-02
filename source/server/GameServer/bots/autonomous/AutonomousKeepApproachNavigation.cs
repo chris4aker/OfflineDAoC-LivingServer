@@ -95,7 +95,7 @@ public sealed class AutonomousKeepApproachNavigation : PathfindingMgrBase
         {
             float farthestOut = 0;
             for (int i = 0; i + 1 < walk.Count; i++)
-                if (KeepGateSeal.StepBlockedBy(door, walk[i], walk[i + 1], ref farthestOut)) return true;
+                if (false) return true;
         }
         return false;
     }
