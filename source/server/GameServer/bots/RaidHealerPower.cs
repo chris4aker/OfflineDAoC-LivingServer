@@ -103,16 +103,16 @@ namespace DOL.GS
         public sealed class Window
         {
             public long Start;
-            public int Transfers, Power, Songs, TriageStarts, Held;
+            public int Transfers, Power, Songs, TriageStarts, Held, TankHeld;
             public readonly HashSet<long> Givers = new();
             public readonly HashSet<long> Receivers = new();
 
-            public bool Any => Transfers + Songs + TriageStarts + Held > 0;
+            public bool Any => Transfers + Songs + TriageStarts + Held + TankHeld > 0;
             public bool Due(long now) => Any && now - Start >= WindowMilliseconds;
 
             public string Line(ushort region, long now) =>
                 $"RAID_HEALER_POWER region={region} transfers={Transfers} power={Power} givers={Givers.Count} receivers={Receivers.Count} " +
-                $"songs={Songs} triage={TriageStarts} held={Held} seconds={(now - Start) / 1000}";
+                $"songs={Songs} triage={TriageStarts} held={Held} seconds={(now - Start) / 1000} tankHeld={TankHeld}";
         }
 
         private static readonly Dictionary<ushort, Window> Windows = new();
@@ -126,6 +126,10 @@ namespace DOL.GS
 
         /// <summary>A heal turn of a healer in triage whose pick was at 50% health or more (moved to a raider under 50%, or none).</summary>
         public static void Held(GameLiving healer, long now) => Note(healer, now, w => w.Held++);
+
+        /// <summary>#828 step 4: a heal turn whose cast-time heal on a tank was held, another healer's heal already landing on
+        /// him (RaidHealHold).</summary>
+        public static void TankHeld(GameLiving healer, long now) => Note(healer, now, w => w.TankHeld++);
 
         private static void Note(GameLiving who, long now, Action<Window> add)
         {

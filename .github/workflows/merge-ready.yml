@@ -1,10 +1,11 @@
 # The merge-ready label (#969; owner, 2026-12-01: "merge queue, label-driven, guard rails, nightly repeat check").
-# A reviewer adds `merge-ready` once the review approves; this turns on auto-merge, so the merge queue tests the pull
-# request merged onto main and the pull requests ahead of it, and merges it when the required checks pass there.
+# A reviewer adds `merge-ready` once the review approves; this turns on auto-merge, and merge-next.yml brings it up to
+# date with main one at a time (#975); auto-merge merges it when the required checks pass there.
 # Refusals (needs-owner, blocked, a path on .github/merge-ready-guard.json, a draft, a base other than main) remove the
 # label with a comment. `owner-approved-merge` (the owner only) overrides the path guard, never needs-owner. Removing the
-# label, converting to a draft or pushing a new commit turns auto-merge off and takes the pull request out of the queue;
-# a new commit also removes the labels. docs/CI.md, "Merge queue".
+# label, converting to a draft or pushing a new commit turns auto-merge off and takes the pull request out of the line;
+# a new commit also removes the labels, unless it is a clean update of the reviewed head with main (#975). docs/CI.md,
+# "Merging: next in line".
 #
 # Safe on pull_request_target: it checks out main (the decisions and the guard list as main has them), never the pull
 # request, and reads the pull request only through the API (metadata, labels, label events, file list). The decisions
@@ -47,6 +48,10 @@ jobs:
           # main's copy, never the pull request's.
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
+          # The whole history without file contents (#976): clean_update fetches the pull request's commits by sha and
+          # compares git's own merge (git merge-tree) with the update; git only reads objects, nothing is checked out.
+          fetch-depth: 0
+          filter: blob:none
           sparse-checkout: |
             /tools/ci/
             /.github/merge-ready-guard.json
@@ -54,6 +59,6 @@ jobs:
       - name: Apply the merge-ready label
         env:
           # MERGE_READY_TOKEN (optional, a fine-grained token or app token the owner adds) is used if set: see docs/CI.md,
-          # "Merge queue", for when it is needed. Otherwise the workflow's own token.
+          # "Merging: next in line", for when it is needed. Otherwise the workflow's own token.
           GH_TOKEN: ${{ secrets.MERGE_READY_TOKEN || github.token }}
         run: python3 tools/ci/merge_ready.py
