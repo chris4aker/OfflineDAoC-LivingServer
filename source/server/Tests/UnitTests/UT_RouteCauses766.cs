@@ -559,6 +559,91 @@ public class UT_RouteCauses766
         });
     }
 
+    [Test]
+    public void ACappedBotNearThemMayStillPickAWayAwayFromThem()
+    {
+        // The third review's probe (tmp/970r-nearpick): 1,500 west of them, where a turn-away leaves it.
+        var controller = new AutonomousWorldBotController();
+        var bot = MakeBot(438_500, 300_000);
+        var contact = new Vector2(440_000, 300_000);
+        long now = 1_200_000;
+        Capped(controller, contact, now);
+        Field("_sightCapped").SetValue(controller, true);
+        MethodInfo blocks = typeof(AutonomousWorldBotController).GetMethod("SightContactBlocks", Hidden)!;
+        bool Blocks(int x, int y) => (bool)blocks.Invoke(controller, [bot, (ushort)0, x, y, now])!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(Blocks(420_000, 300_000), Is.False, "a pick 18,500 the other way, away from them");
+            Assert.That(Blocks(438_000, 320_000), Is.False, "a pick off to the side that never comes closer");
+            Assert.That(Blocks(455_000, 300_000), Is.True, "a pick past them is still refused");
+            Assert.That(Blocks(441_000, 300_500), Is.True, "and a pick at them");
+        });
+    }
+
+    [Test]
+    public void FromInsideTheRadiusOnlyAWayThatComesCloserMeetsThem()
+    {
+        var contact = new Vector2(440_000, 300_000);
+        var near = new Vector2(438_500, 300_000);
+        Assert.Multiple(() =>
+        {
+            Assert.That(RvrSightSizeUp.RouteMeetsContact(near, new(420_000, 300_000), contact), Is.False, "straight away");
+            Assert.That(RvrSightSizeUp.RouteMeetsContact(near, new(455_000, 300_000), contact), Is.True, "through them");
+            Assert.That(RvrSightSizeUp.PathMeetsContact(near, [new(430_000, 300_000), new(420_000, 300_000)], contact), Is.False,
+                "a whole route leading off");
+            Assert.That(RvrSightSizeUp.PathMeetsContact(near, [new(430_000, 300_000), new(450_000, 300_000)], contact), Is.True,
+                "a route that turns back through them");
+            Assert.That(RvrSightSizeUp.FallBackWorth(near, new(435_500, 300_000), contact), Is.True, "3,000 straight away");
+            Assert.That(RvrSightSizeUp.FallBackWorth(near, near, contact), Is.False, "no walk at all");
+            Assert.That(RvrSightSizeUp.FallBackWorth(near, new(441_000, 299_000), contact), Is.False, "toward them");
+        });
+    }
+
+    [Test]
+    public void ACappedBotWithNoFriendlyPlaceWalksAwayOverSeveralThinksAndMayPickAnewThere()
+    {
+        var controller = new AutonomousWorldBotController();
+        var bot = MakeBot(438_500, 300_000);
+        var brain = (BotBrain)bot.Brain;
+        brain.Body = bot;
+        var contact = new Vector2(440_000, 300_000);
+        long now = 1_200_000;
+        Capped(controller, contact, now);
+        Field("_sightHoldUntil").SetValue(controller, 0L);
+        Field("_sightCapped").SetValue(controller, true);
+        Field("_issuedRouteDestination").SetValue(controller, (Vector3?)new Vector3(455_000, 300_000, 3_000));
+        // Deep in enemy land: no friendly keep, portal keep or milegate in reach, only straight away (3,000).
+        var away = new Vector3(435_500, 300_000, 3_000);
+        Field("_sightRetreatChoice").SetValue(controller, (Func<GameBot, Vector3, Vector3, RvrRetreatChoice>)((_, _, _) =>
+            new RvrRetreatChoice(RvrRetreatKind.Away, away, ImmutableArray<Vector3>.Empty, "", 0)));
+        var enemies = new GameLiving[] { MakeBot(contact.X, contact.Y) };
+        MethodInfo holds = typeof(AutonomousWorldBotController).GetMethod("HoldsForSightSizeUp", Hidden)!;
+        float start = Vector2.Distance(new(bot.X, bot.Y), contact);
+        bool owned = true;
+        int think = 0;
+        for (; think < 20 && owned; think++)
+        {
+            Gate(controller, bot, enemies, now + 1_000 + think * 3_000);
+            owned = (bool)holds.Invoke(controller, [brain])!;
+            if (!owned)
+                break;
+            Assert.That(Field("_sightHoldUntil").GetValue(controller), Is.EqualTo(0L), $"think {think}: walking, not standing in a hold");
+            Vector3 to = bot.Paths[^1];
+            Vector2 step = new Vector2(to.X - bot.X, to.Y - bot.Y);
+            step = step.Length() > 300 ? Vector2.Normalize(step) * 300 : step;
+            bot.X += (int)step.X; bot.Y += (int)step.Y;
+            Assert.That(Vector2.Distance(new(bot.X, bot.Y), contact), Is.GreaterThan(start), $"think {think}: never closer");
+        }
+        MethodInfo blocks = typeof(AutonomousWorldBotController).GetMethod("SightContactBlocks", Hidden)!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(owned, Is.False, "the walk ends at the retreat point");
+            Assert.That(Vector2.Distance(new(bot.X, bot.Y), new(away.X, away.Y)), Is.LessThanOrEqualTo(RvrRetreatPoint.WaypointReach));
+            Assert.That((bool)blocks.Invoke(controller, [bot, (ushort)0, 420_000, 300_000, now + 60_000])!, Is.False,
+                "from there it may pick a way off from them");
+        });
+    }
+
     private static void NowhereToFallBack(AutonomousWorldBotController controller) =>
         Field("_sightRetreatChoice").SetValue(controller, (Func<GameBot, Vector3, Vector3, RvrRetreatChoice>)((_, here, _) =>
             new RvrRetreatChoice(RvrRetreatKind.Away, here, ImmutableArray<Vector3>.Empty, "", 0)));

@@ -362,12 +362,14 @@ public sealed partial class AutonomousWorldBotController
     }
 
     /// <summary>#766 step 2: starts the fall-back toward the bot's own keep, portal keep or milegate (RvrRetreatPoint), when
-    /// one is in reach; true when it did.</summary>
+    /// one is in reach, else to its other retreat point: back the way it came, its bindstone, or straight away from them
+    /// (third review of #970). True when it did; false only when that point is no walk at all
+    /// (<see cref="RvrSightSizeUp.FallBackWorth"/>).</summary>
     private bool TryStartSightFallBack(GameBot bot, Vector2 centre, long now)
     {
         Vector3 here = new(bot.X, bot.Y, bot.Z);
         RvrRetreatChoice choice = _sightRetreatChoice(bot, here, new Vector3(centre.X, centre.Y, here.Z));
-        if (choice.Kind is not (RvrRetreatKind.Keep or RvrRetreatKind.Portal or RvrRetreatKind.Milegate))
+        if (!RvrSightSizeUp.FallBackWorth(new(here.X, here.Y), new(choice.Point.X, choice.Point.Y), centre))
             return false;
         _sightFallBack = choice.Route.IsDefaultOrEmpty ? [choice.Point] : choice.Route.ToArray();
         _sightFallBackIndex = 0;
@@ -378,8 +380,9 @@ public sealed partial class AutonomousWorldBotController
     /// <summary>
     /// #766 step 2 (re-review of #970): a capped bot walking back toward the same enemies inside the back-off distance. A
     /// plain stop lasted one think: nothing owned the turn and the route walked it on. Now it gives the destination up (as
-    /// at the cap) and falls back toward a friendly place, which owns the turn; with none in reach it stands in a quiet hold
-    /// that the brain sees (HoldsForSightSizeUp) until they have been out of sight for the wait, or it is attacked. Logs
+    /// at the cap) and falls back toward a friendly place or its other retreat point, which owns the turn; with no point to
+    /// walk to it stands in a quiet hold that the brain sees (HoldsForSightSizeUp) for the wait (30 s), or until it is
+    /// attacked. Logs
     /// RVR_SIGHT_TURN_AWAY.
     /// </summary>
     private void TurnAwayFromContact(GameBot bot, Vector2 centre, long now)

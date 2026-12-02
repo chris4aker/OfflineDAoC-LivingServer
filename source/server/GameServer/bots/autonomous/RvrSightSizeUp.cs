@@ -165,8 +165,10 @@ public static class RvrSightSizeUp
     /// <summary>
     /// #766 step 2: whether walking on to <paramref name="destination"/> would take the bot into the contact: the
     /// destination lies within <see cref="RepeatRadius"/> of the enemies' centre, or the straight line to it passes within
-    /// that radius. Then the capped bot gives the destination up and falls back instead (owner: "the bot never walks into
-    /// the enemies"). Pure.
+    /// that radius <b>and</b> comes closer to them than <paramref name="bot"/> is now. A bot already inside the radius (where a
+    /// turn-away leaves it) may still take a way that leads off from them (third review of #970: every pick was blocked
+    /// there). Then the capped bot gives the destination up and falls back instead (owner: "the bot never walks into the
+    /// enemies"). Pure.
     /// </summary>
     public static bool RouteMeetsContact(Vector2 bot, Vector2 destination, Vector2 centre)
     {
@@ -176,7 +178,8 @@ public static class RvrSightSizeUp
         Vector2 leg = destination - bot;
         float length = leg.LengthSquared();
         float t = length < 1 ? 0 : Math.Clamp(Vector2.Dot(centre - bot, leg) / length, 0, 1);
-        return Vector2.DistanceSquared(bot + leg * t, centre) <= radiusSquared;
+        float closest = Vector2.DistanceSquared(bot + leg * t, centre);
+        return closest <= radiusSquared && closest < Vector2.DistanceSquared(bot, centre) - 1;
     }
 
     /// <summary>
@@ -205,6 +208,18 @@ public static class RvrSightSizeUp
     public static bool ClosesOn(Vector2 bot, Vector2? next, Vector2 centre) =>
         next is Vector2 to && Vector2.DistanceSquared(bot, centre) <= (float)BackOffDistance * BackOffDistance &&
         Vector2.Dot(to - bot, centre - bot) > 0;
+
+    /// <summary>
+    /// #766 step 2 (third review of #970): whether a retreat point is worth walking to: at least
+    /// <see cref="FallBackMinimumWalk"/> from the bot, outside <see cref="RepeatRadius"/> of the enemies, and not by a way that
+    /// comes closer to them (<see cref="RouteMeetsContact"/>). Pure.
+    /// </summary>
+    public static bool FallBackWorth(Vector2 bot, Vector2 point, Vector2 centre) =>
+        Vector2.DistanceSquared(bot, point) >= (float)FallBackMinimumWalk * FallBackMinimumWalk &&
+        !RouteMeetsContact(bot, point, centre);
+
+    /// <summary>A retreat point nearer than this is no walk: the bot holds where it stands instead.</summary>
+    public const int FallBackMinimumWalk = 300;
 
     /// <summary>#766 step 2: a fall-back walk toward the bot's own keep, portal keep or milegate ends after this long.</summary>
     public const long FallBackMilliseconds = 120_000;
