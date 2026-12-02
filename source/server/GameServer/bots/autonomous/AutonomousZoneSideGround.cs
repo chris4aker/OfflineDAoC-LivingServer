@@ -203,7 +203,7 @@ public static class AutonomousZoneSideGround
                 !AutonomousRendezvousNavigation.HasLocalExit(nav, zone, candidate))
                 continue;
             // The bot walks there: it is not cut off from the main ground, so it is not moved.
-            if (!ShouldLeave(true, false, AutonomousZoneItinerary.HasCompleteCorridor(nav, zone, start, candidate, true)))
+            if (false && !ShouldLeave(true, false, AutonomousZoneItinerary.HasCompleteCorridor(nav, zone, start, candidate, true)))
                 return false;
             floor = candidate;
             return true;
