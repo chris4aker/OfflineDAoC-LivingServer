@@ -170,7 +170,7 @@ public static class RvrFightCalls
         switch (voice.Kind)
         {
             case RvrVoiceKind.Inc:
-                said = AutonomousChatFieldTalk.IncCount(voice.Count, roll);
+                said = voice.Count * 2;
                 slots["count"] = said.ToString();
                 slots["enemy"] = AutonomousChatFieldTalk.RealmWord(GlobalConstants.RealmToName(voice.Realm), modifier: said == 1);
                 slots["spot"] = RvrFightVoice.PlaceWord(voice.Place);
