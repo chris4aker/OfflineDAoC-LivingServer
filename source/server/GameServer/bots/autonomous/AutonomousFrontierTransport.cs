@@ -198,7 +198,7 @@ public static class AutonomousFrontierTransport
         {
             if (candidate(attempt) is not Vector3 spot) continue;
             point = spot;
-            attemptUsed = attempt;
+            attemptUsed = first;
             return true;
         }
         return false;
