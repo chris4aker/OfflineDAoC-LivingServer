@@ -777,7 +777,6 @@ public sealed partial class RaidAttempt
             if (_closed) return;
             long add = RaidAttemptRows.LowHeldAdd(_threatSeen && ReferenceEquals(target, _threatTarget), target != null && _index.ContainsKey(target),
                 alive, health, _lowPulseAt < 0 ? 0 : now - _lowPulseAt);
-            if (add > 0) TotalsLocked(target).LowMs += add;
             _lowPulseAt = now;
             if (_threatSeen && ReferenceEquals(target, _threatTarget)) return;
             previous = _threatTarget;
