@@ -24,7 +24,7 @@ env:
   # the harness classes, and UT_CompanionRvr takes UT_CompanionRvrEngage664, UT_CompanionRvrPeel664 and
   # UT_CompanionRvrFormation665.
   SEEDED_FILTER: >-
-    FullyQualifiedName~UT_RvrFightRehearsal|FullyQualifiedName~UT_BotRandom605|FullyQualifiedName~UT_BattlegroundFights617|FullyQualifiedName~UT_RamCrews572|FullyQualifiedName~UT_RvrFirstPick531|FullyQualifiedName~UT_GroupOrders667|FullyQualifiedName~UT_CompanionRvr|FullyQualifiedName~UT_RaidTanking828
+    FullyQualifiedName~UT_RvrFightRehearsal|FullyQualifiedName~UT_BotRandom605|FullyQualifiedName~UT_BattlegroundFights617|FullyQualifiedName~UT_RamCrews572|FullyQualifiedName~UT_RvrFirstPick531|FullyQualifiedName~UT_GroupOrders667|FullyQualifiedName~UT_CompanionRvr|FullyQualifiedName~UT_RaidTanking828|FullyQualifiedName~UT_RvrForceRehearsal599
   ISSUE_TITLE: "Nightly: seeded tests differ"
 
 jobs:

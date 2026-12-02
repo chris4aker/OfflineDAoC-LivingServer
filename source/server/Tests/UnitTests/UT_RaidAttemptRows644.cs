@@ -87,11 +87,26 @@ namespace DOL.UnitTests
         }
 
         [Test]
+        public void TheRecoveryRowHasItsFieldsAndUnknownTimesAreADash()
+        {
+            // #644: the pull after a failed attempt, and how its dead came back (rezzed, released, still dead).
+            string row = RaidAttemptRows.FormatRecovery(new RaidAttemptRows.RecoveryFacts("e.4", "e.3", 240, 35, 20, 10, 5, 180, 60));
+            Assert.That(row, Is.EqualTo("RAID_RECOVERY attempt=e.4 prev=e.3 wipeToPullS=240 dead=35 rezzed=20 released=10 stillDead=5 " +
+                "lastRezS=180 gatherS=60"));
+            string none = RaidAttemptRows.FormatRecovery(new RaidAttemptRows.RecoveryFacts("e.4", "e.3", 30, 0, 0, 0, 0, -1, -1));
+            Assert.Multiple(() =>
+            {
+                Assert.That(F(none, "lastRezS"), Is.EqualTo("-"), "no rez");
+                Assert.That(F(none, "gatherS"), Is.EqualTo("-"), "unknown");
+            });
+        }
+
+        [Test]
         public void TheEndRowHasItsFieldsAndUnknownCountsAreADash()
         {
             string end = RaidAttemptRows.FormatEnd(new RaidAttemptRows.EndFacts("e.3", "wipe", 412, 96, 70, 61, 9, 88, 100, 31));
             Assert.That(end, Is.EqualTo("RAID_ATTEMPT_END attempt=e.3 outcome=wipe secs=412 engaged=96 fallen=70 died=61 left=9 deaths=88 " +
-                "health=100 lowest=31"));
+                "health=100 lowest=31 rezzed=-"));
             string stopped = RaidAttemptRows.FormatEnd(new RaidAttemptRows.EndFacts("e.4", "stopped", 5, 40, -1, -1, -1, 0, -1, -1));
             Assert.Multiple(() =>
             {

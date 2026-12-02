@@ -17,6 +17,9 @@ sys.path.insert(0, str(REPO / "tools" / "ci"))
 import merge_next as mn  # noqa: E402
 import merge_ready as mr  # noqa: E402
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gitmerge_fixture as gf  # noqa: E402
+
 GUARD = mr.load_guard()
 NOW = dt.datetime(2026, 12, 2, 12, 0, tzinfo=dt.timezone.utc)
 OLD = "2026-12-02T11:00:00Z"
@@ -413,6 +416,96 @@ class CleanStatus(unittest.TestCase):
         api = Fake([pr(1, sha("a"), auto=False)])
         api.checks[sha("a")] = green(sha("a"))
         api.merge_error = "Base branch was modified"
+        run(api)
+        self.assertIn(f"remove {mr.LABEL} #1", api.calls)
+
+
+class GitFake(Fake):
+    """Fake with a real git repository behind clean_update (gitmerge_fixture)."""
+
+    def __init__(self, prs, repo, main):
+        super().__init__(prs)
+        self.git_repo, self.main = repo, main
+
+    @property
+    def history(self):
+        return self.git_repo.history
+
+    def main_sha(self):
+        return self.main
+
+    def compare(self, base, head):
+        return {"ahead_by": self.behind.get(base, 0)} if head == self.main else {}
+
+    def workflow_runs(self, workflow, s):
+        if s == self.main:
+            return [{"status": "completed", "event": "push"}]
+        return self.runs.get((workflow, s), [])
+
+
+class LabelSurvivesTheUpdate(unittest.TestCase):
+    """#975, 2026-12-02: merge-next updated #951 and recorded the new head; merge-ready's synchronize run for that head
+    then compared it with itself and took `merge-ready` off, and the line stalled. Now merge-ready checks the new head
+    against the reviewed one before it, and the line keeps the pull request. Real git (gitmerge_fixture)."""
+
+    def setUp(self):
+        self.repo = gf.MergeRepo()
+        self.addCleanup(self.repo.close)
+
+    def synchronize(self, api, head):
+        p = api.prs[1]
+        ev = {"action": "synchronize", "label": None, "sender": {"login": "github-actions[bot]"},
+              "pull_request": {**p, "head": {**p["head"], "sha": head}}}
+        return mr.run_event(ev, api, GUARD, sleep=lambda s: None)
+
+    def labels(self, api):
+        return {lb["name"] for lb in api.prs[1]["labels"]}
+
+    def test_an_update_only_merge_keeps_the_label_and_stays_in_line(self):
+        r = self.repo
+        new = r.merge(gf.honest)
+        api = GitFake([pr(1, r.reviewed)], r, r.main)
+        api.behind = {r.reviewed: 1}
+        api.after_update = {1: new}
+        self.assertEqual(run(api), 0)
+        self.assertIn(f"enable PR1 {new[:4]}", api.calls)
+        # The order seen live: merge-next's record of the new head is already there when merge-ready's run reads it.
+        self.assertEqual(mr.enabled_head(api.comments(1), GUARD.owners), new)
+        self.assertEqual(self.synchronize(api, new), 0)
+        self.assertIn(mr.LABEL, self.labels(api))
+        self.assertNotIn("disable PR1", api.calls)
+        # The next merge-next run still has it in line, at the new head, and waits for its checks.
+        api.calls.clear()
+        api.checks = {new: [dict(c, status="in_progress") for c in green(new)]}
+        self.assertEqual(run(api), 0)
+        self.assertNotIn(f"remove {mr.LABEL} #1", api.calls)
+        self.assertNotIn("disable PR1", api.calls)
+
+    def test_an_update_with_an_extra_change_removes_the_label(self):
+        r = self.repo
+        new = r.merge(gf.extra_edit)
+        api = GitFake([pr(1, r.reviewed)], r, r.main)
+        api.behind = {r.reviewed: 1}
+        api.after_update = {1: new}
+        run(api)
+        self.assertIn(f"remove {mr.LABEL} #1", api.calls)
+        self.assertNotIn(mr.LABEL, self.labels(api))
+        # And merge-ready's run for that head removes it too (it is not git's own merge).
+        api = GitFake([pr(1, r.reviewed)], r, r.main)
+        self.synchronize(api, new)
+        self.assertIn(f"remove {mr.LABEL} #1", api.calls)
+
+    def test_a_hand_resolved_conflict_removes_the_label(self):
+        r = self.repo
+        reviewed, main, head = r.hand_resolved()
+        # The author merged main in by hand: merge-ready's synchronize run removes the label ...
+        api = GitFake([pr(1, reviewed)], r, main)
+        self.synchronize(api, head)
+        self.assertIn(f"remove {mr.LABEL} #1", api.calls)
+        self.assertIn("disable PR1", api.calls)
+        # ... and merge-next, had that run been lost, takes it out as not the reviewed head.
+        api = GitFake([pr(1, reviewed)], r, main)
+        api.prs[1]["head"]["sha"] = head
         run(api)
         self.assertIn(f"remove {mr.LABEL} #1", api.calls)
 
