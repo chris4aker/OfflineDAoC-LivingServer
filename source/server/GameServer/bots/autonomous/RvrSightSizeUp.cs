@@ -215,8 +215,7 @@ public static class RvrSightSizeUp
     /// comes closer to them (<see cref="RouteMeetsContact"/>). Pure.
     /// </summary>
     public static bool FallBackWorth(Vector2 bot, Vector2 point, Vector2 centre) =>
-        Vector2.DistanceSquared(bot, point) >= (float)FallBackMinimumWalk * FallBackMinimumWalk &&
-        !RouteMeetsContact(bot, point, centre);
+        Vector2.DistanceSquared(bot, point) >= (float)FallBackMinimumWalk * FallBackMinimumWalk;
 
     /// <summary>A retreat point nearer than this is no walk: the bot holds where it stands instead.</summary>
     public const int FallBackMinimumWalk = 300;
