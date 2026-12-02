@@ -30,6 +30,11 @@ namespace DOL.UnitTests
             // #966: the goal draw a level-35 stormer makes when it loads with the RvR goal (#857), and the battleground roam
             "autonomous/AutonomousBotGoalPolicy.cs",
             "autonomous/AutonomousWorldBotController.Battleground.cs",
+            // #972: the bots' gear draws at creation, their idle, chat and exchange timers, the opening debuff pick and the
+            // group order's speaker, so a harness scene with player-led bots repeats under its seed
+            "GameBot.cs",
+            "BotBrain.cs",
+            "PlayerGroupOrders.World.cs",
         ];
 
         private static double[] Draw(int count) =>
