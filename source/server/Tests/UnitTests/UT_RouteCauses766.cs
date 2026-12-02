@@ -491,7 +491,9 @@ public class UT_RouteCauses766
             Assert.That(RvrSightSizeUp.HoldStep(now + 2_000, until, true, false, true), Is.Null, "still holding a think later");
             Assert.That(Field("_issuedRouteDestination").GetValue(controller), Is.Null, "its route order is cleared, not walked on");
         });
-        // Its next think sees them again: no second turn-away, and the hold isn't re-armed (it ends after the wait).
+        // Its next think sees them again, its travel having ordered the old way once more: no second turn-away, and the
+        // hold isn't re-armed (it ends after the wait).
+        Field("_issuedRouteDestination").SetValue(controller, (Vector3?)new Vector3(445_000, 300_000, 3_000));
         Gate(controller, bot, enemies, now + 5_000);
         Assert.That(Field("_sightHoldUntil").GetValue(controller), Is.EqualTo(until));
     }
