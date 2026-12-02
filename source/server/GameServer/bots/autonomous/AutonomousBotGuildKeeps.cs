@@ -105,11 +105,29 @@ public static class AutonomousBotGuildKeeps
     {
         if (!Enabled || args is not KeepEventArgs keepArgs || keepArgs.Keep is not AbstractGameKeep keep)
             return;
-        GameKeepComponent owner = keep.KeepComponents?.FirstOrDefault();
-        if (owner == null)
-            return;
+        BeginClaimTries(keep);
+    }
+
+    /// <summary>
+    /// The object the claim timer belongs to: the keep's first component, else a door, else a guard, else none. The owner only
+    /// names the timer in the long-tick and error log lines (ECSGameTimer.Owner), so a keep with none still gets its tries.
+    /// #523, rc.3 (1226c04e6f56): the 1.65 frontier keeps have no components (upstream's keepcomponent table is empty; their
+    /// doors and guards come from the keep area, GameKeepDoor/GameKeepGuard.LoadFromDatabase), and the handler returned when
+    /// it found none, so 6 captures gave 0 BOT_GUILD_CLAIM and 0 BOT_GUILD_CLAIM_SKIPPED rows.
+    /// </summary>
+    public static GameObject ClaimTimerOwner(AbstractGameKeep keep) =>
+        keep == null ? null :
+        (GameObject)keep.KeepComponents?.FirstOrDefault() ?? keep.Doors?.Values.FirstOrDefault() ??
+        (GameObject)keep.Guards?.Values.FirstOrDefault();
+
+    /// <summary>Starts the claim tries on a captured keep (every <see cref="AttemptIntervalMs"/>, at most
+    /// <see cref="MaximumAttempts"/>), whatever the keep is built of. Returns the running timer.</summary>
+    public static ECSGameTimer BeginClaimTries(AbstractGameKeep keep)
+    {
+        if (keep == null)
+            return null;
         int attempts = 0;
-        _ = new ECSGameTimer(owner, timer =>
+        return new ECSGameTimer(ClaimTimerOwner(keep), timer =>
         {
             attempts++;
             try
