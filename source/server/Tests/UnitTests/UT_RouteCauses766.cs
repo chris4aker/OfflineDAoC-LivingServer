@@ -559,6 +559,20 @@ public class UT_RouteCauses766
         });
     }
 
+    [Test]
+    public void ReviewProbe970_ACappedBotNearThemMayStillPickAWayAwayFromThem()
+    {
+        var controller = new AutonomousWorldBotController();
+        var bot = MakeBot(438_500, 300_000);   // 1,500 west of the enemies: where a turn-away leaves it
+        var contact = new Vector2(440_000, 300_000);
+        long now = 1_200_000;
+        Capped(controller, contact, now);
+        Field("_sightCapped").SetValue(controller, true);
+        MethodInfo blocks = typeof(AutonomousWorldBotController).GetMethod("SightContactBlocks", Hidden)!;
+        Assert.That((bool)blocks.Invoke(controller, [bot, (ushort)0, 420_000, 300_000, now])!, Is.False,
+            "a pick 18,500 the other way, away from them");
+    }
+
     private static void NowhereToFallBack(AutonomousWorldBotController controller) =>
         Field("_sightRetreatChoice").SetValue(controller, (Func<GameBot, Vector3, Vector3, RvrRetreatChoice>)((_, here, _) =>
             new RvrRetreatChoice(RvrRetreatKind.Away, here, ImmutableArray<Vector3>.Empty, "", 0)));
