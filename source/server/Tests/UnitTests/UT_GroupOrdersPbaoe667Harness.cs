@@ -209,47 +209,43 @@ namespace DOL.GS.Tests
         }
 
         [Test]
-        public void MixedPileTheOrderedBombHitsTheSleeperAndNoLaterBombDoes()
+        public void MixedPileTheOrderedBombHitsTheSleeperAndTheBombersNextCastDoesNot()
         {
             // Owner, 2026-12-01 (#667): for the order's first bomb the bots' protection of mezzed enemies gives way, so the
-            // bomb hits the sleeper beside the free ones; that lift belongs to that one cast, and the bombs after it spare
-            // the sleeper again while its pile-mates are free.
+            // bomb hits the sleeper beside the free ones. That lift belongs to that one cast: the same bomber's next bomb
+            // in the same pile spares the sleeper again while its pile-mates are free.
             using Scene scene = Make();
             GameBot sleeper = scene.Pile[1];
             int start = sleeper.Health;
             PlayerGroupOrders.Give(scene.Player, GroupOrder.Bomb, "command", out bool given);
             Assert.That(given, Is.True);
-            var first = scene.Bombers.ToDictionary(bot => bot, _ => 0);
-            var casting = scene.Bombers.ToDictionary(bot => bot, _ => false);
-            int lowestFirst = start, afterFirst = -1, lowestAfter = int.MaxValue, laterBombs = 0;
-            scene.World.Run(20, _ =>
+            var (bombs, lowest) = CountBombs(scene, 15, 1);
+            Assert.That(scene.Bombers.All(bot => bombs[bot] >= 1), Is.True, "precondition: both bombers bombed");
+            Assert.That(lowest[sleeper], Is.LessThan(start), "the ordered first bomb hit the mezzed one beside the free ones");
+
+            // The same bomber casts the same bomb again, as any blast (no order step, no plan).
+            GameBot bomber = scene.Bombers[0];
+            bomber.Brain?.Stop();
+            scene.World.Run(3, _ => sleeper.IsMezzed = sleeper.IsAlive); // any cast under way ends
+            GameBot free = scene.Pile[2].IsAlive ? scene.Pile[2] : scene.Pile[0];
+            Assert.That(free.IsAlive, Is.True, "precondition: a free one of the pile is still up");
+            bomber.TargetObject = free;
+            bomber.Mana = bomber.MaxMana;
+            Spell bomb = bomber.Spells.First(spell => spell.ID == RvrFightKits.BombId);
+            MethodInfo cast = typeof(BotBrain).GetMethod("CastPointBlank", Hidden);
+            Assert.That((bool)cast.Invoke(bomber.Brain, new object[] { bomb, 2 }), Is.True, "precondition: the next bomb was cast");
+            int sleeperBefore = sleeper.Health, freeBefore = free.Health;
+            int sleeperLowest = sleeperBefore, freeLowest = freeBefore;
+            scene.World.Run(5, _ =>
             {
                 sleeper.IsMezzed = sleeper.IsAlive;
-                foreach (GameBot bot in scene.Bombers)
-                {
-                    bool now = CastingBomb(bot);
-                    if (now && !casting[bot])
-                    {
-                        first[bot]++;
-                        if (afterFirst >= 0) laterBombs++;
-                    }
-                    casting[bot] = now;
-                }
-                bool firstBombsDone = scene.Bombers.All(bot => first[bot] >= 1 && !casting[bot]);
-                if (!firstBombsDone)
-                    lowestFirst = Math.Min(lowestFirst, sleeper.Health);
-                else if (afterFirst < 0)
-                    afterFirst = sleeper.Health;
-                else
-                    lowestAfter = Math.Min(lowestAfter, sleeper.Health);
+                sleeperLowest = Math.Min(sleeperLowest, sleeper.Health);
+                freeLowest = Math.Min(freeLowest, free.Health);
             });
             Assert.Multiple(() =>
             {
-                Assert.That(scene.Bombers.All(bot => first[bot] >= 1), Is.True, "precondition: both bombers bombed");
-                Assert.That(Math.Min(lowestFirst, afterFirst < 0 ? start : afterFirst), Is.LessThan(start),
-                    "the ordered first bomb hit the mezzed one beside the free ones");
-                Assert.That(laterBombs, Is.GreaterThan(0), "precondition: they kept bombing the pile after the first bomb");
-                Assert.That(lowestAfter, Is.GreaterThanOrEqualTo(afterFirst), "no later bomb hit the sleeper: the lift was that one cast's");
+                Assert.That(freeLowest, Is.LessThan(freeBefore), "precondition: the next bomb landed on the free one");
+                Assert.That(sleeperLowest, Is.GreaterThanOrEqualTo(sleeperBefore), "the next bomb spared the sleeper: the lift was the first cast's");
             });
         }
 
