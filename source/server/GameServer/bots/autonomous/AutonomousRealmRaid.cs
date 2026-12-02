@@ -1397,7 +1397,6 @@ namespace DOL.GS
                 // #644 RAID_RECOVERY: no next pull comes, so the last failed attempt's dead are no longer watched.
                 raid.Transit?.Attempts?.ForgetRecovery();
                 raid.DungeonRoute?.Attempts?.ForgetRecovery();
-                raid.DragonAttempts?.ForgetRecovery();
             }
             catch (Exception exception)
             {
