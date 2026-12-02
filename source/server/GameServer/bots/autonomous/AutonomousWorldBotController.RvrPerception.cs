@@ -276,7 +276,7 @@ public sealed partial class AutonomousWorldBotController
             }
             results.Clear();
             AutonomousRvrPerception.ScanParty(RvrPerceptionMemory, RvrObservers, bot.DatabaseID, (int)bot.Realm, party, members, now,
-                profile, interval, BotRandom.NextDouble(), reactionDelay, mayAnswerCall, results);
+                profile, interval, Random.Shared.NextDouble(), reactionDelay, mayAnswerCall, results);
             int primary = -1, noticed = 0;
             bool rolled = false, capped = false;
             for (int i = 0; i < results.Count; i++)
