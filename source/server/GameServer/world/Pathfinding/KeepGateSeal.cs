@@ -138,7 +138,7 @@ namespace DOL.GS
             float ra = Vector2.Distance(a2, centre), rb = Vector2.Distance(b2, centre);
             farthestOut = Math.Max(farthestOut, ra);
             float ring = Vector2.Distance(d2, centre), inner = ring - EntryDepth;
-            if (farthestOut < ring - EntryMargin || ra < inner || rb >= inner)
+            if (false)
                 return false;
             // Where the step crosses the inner circle: |a + t(b - a) - centre| = inner, the root in [0, 1].
             Vector2 ab = b2 - a2, ac = a2 - centre;
