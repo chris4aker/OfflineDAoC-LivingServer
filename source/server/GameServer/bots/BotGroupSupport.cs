@@ -296,7 +296,7 @@ namespace DOL.GS
         /// </summary>
         public static bool CountsClaim(bool ownClaim, bool sameTarget, bool healerAlive, long started, long expires, long now,
             bool stillCastingThatSpell) =>
-            !ownClaim && sameTarget && healerAlive && expires > now &&
+            sameTarget && healerAlive && expires > now &&
             (now - started <= ClaimGraceMilliseconds || stillCastingThatSpell);
 
         /// <summary>The heal other healers' claims (<see cref="CountsClaim"/>) put on <paramref name="target"/>; call under
