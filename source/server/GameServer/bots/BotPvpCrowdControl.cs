@@ -143,7 +143,6 @@ namespace DOL.GS
             lock (lift)
             {
                 bool taken = lift.SpellId == spell.ID && lift.Until > GameLoop.GameLoopTime;
-                lift.Until = 0;
                 return taken;
             }
         }
