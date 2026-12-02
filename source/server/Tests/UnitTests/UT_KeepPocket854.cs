@@ -35,7 +35,7 @@ namespace DOL.UnitTests;
 public class UT_KeepPocket854
 {
     /// <summary>How far above a pocket floor the connected floor may lie (the rc.3 pockets: 192).</summary>
-    public const float AboveReach = 260;
+    public const float AboveReach = 120;
     /// <summary>GameKeepDoor.TryTraverse: WorldMgr.INTERACT_DISTANCE.</summary>
     private const float TraverseReach = WorldMgr.INTERACT_DISTANCE;
     /// <summary>AutonomousRvrTravel.TraverseFriendlyDoor and Pathfinder.TryUsePathDoor: the door within 160 in height.</summary>
