@@ -1,0 +1,59 @@
+# Merging: next in line (#975). GitHub's merge queue needs an organization; this repository belongs to a user account.
+# main's ruleset requires the six checks and a branch up to date with main (strict), and auto-merge (turned on by
+# merge-ready.yml) merges a pull request once both hold. This keeps the line moving, one pull request at a time:
+# update the head of the line with main, start its checks (a push by this workflow's token starts none), take it out
+# when they fail, and make sure main's tip is tested after each merge. tools/ci/merge_next.py; docs/CI.md, "Merging:
+# next in line".
+#
+# Safe to run with a write token: it checks out main (the decisions and the guard list as main has them), never a pull
+# request, and reads pull requests only through the API.
+name: merge-next
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    # The backstop: a merge, an update or a dispatched run made with the workflow's token starts no push run, and a
+    # workflow_run chain may not start either.
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+  workflow_run:
+    workflows: [build-and-test, merge-ready]
+    types: [completed]
+
+permissions:
+  contents: read
+
+# One at a time, never cancelled: each run looks at the line afresh, so a newer pending run replacing an older pending
+# one loses nothing.
+concurrency:
+  group: merge-next
+  cancel-in-progress: false
+
+jobs:
+  merge-next:
+    if: github.repository == 'chris4aker/OfflineDAoC-LivingServer'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write        # update-branch
+      pull-requests: write   # auto-merge, labels
+      issues: write          # comments, labels through the issues API
+      actions: write         # dispatch build-and-test, generated-files, navmesh
+      checks: read           # the required checks on a pull request's head
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: |
+            /tools/ci/
+            /.github/merge-ready-guard.json
+          sparse-checkout-cone-mode: false
+      - name: Next in line
+        env:
+          # MERGE_READY_TOKEN (optional, the owner's fine-grained token): with it, updates and merges start their own
+          # pull_request and push runs, and merge-next only fills gaps. docs/CI.md, "Merging: next in line".
+          GH_TOKEN: ${{ secrets.MERGE_READY_TOKEN || github.token }}
+          MERGE_NEXT_TOKEN_KIND: ${{ secrets.MERGE_READY_TOKEN != '' && 'pat' || 'github' }}
+        run: python3 tools/ci/merge_next.py

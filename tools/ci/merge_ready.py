@@ -12,10 +12,10 @@ request's metadata, labels, events and file list through the API and never check
 - `owner-approved-merge`, added by hand by one of the guard file's owners, overrides the path guard and nothing else.
   It is read from the issue events, never the webhook sender: agent sessions authenticate as the owner's login too, but
   their events carry `performed_via_github_app`, and such an addition doesn't count. Anyone else's is removed.
-- `merge-ready` removed, a draft, or a new commit: auto-merge is turned off and the pull request leaves the queue. A new
+- `merge-ready` removed, a draft, or a new commit: auto-merge is turned off and the pull request leaves the line. A new
   commit also removes both labels: it needs a fresh review.
 - Enabling names the head the event saw (`expectedHeadOid`), and the enable comment records it; every later run checks the
-  live head against it, so a lost synchronize run can't leave an unreviewed commit in the queue. A failed disable fails
+  live head against it, so a lost synchronize run can't leave an unreviewed commit in line. A failed disable fails
   the job.
 
     python3 tools/ci/merge_ready.py              # in the workflow (GITHUB_EVENT_PATH, GH_TOKEN, gh on the PATH)
@@ -194,7 +194,7 @@ def refusals(pr: dict, labels: set[str], hits: list[Hit], override_ok: bool, fil
         listed = "\n".join(f"  - {h.text()}" for h in hits[:30])
         more = f"\n  - and {len(hits) - 30} more" if len(hits) > 30 else ""
         out.append("it touches the guard list (`.github/merge-ready-guard.json`), so the owner merges it, or adds "
-                   f"`{OVERRIDE}` to let the queue take it:\n{listed}{more}")
+                   f"`{OVERRIDE}` to let the line take it:\n{listed}{more}")
     return out
 
 
@@ -226,7 +226,7 @@ def decide(action: str, pr: dict, label: str | None, guard: Guard, files: list[d
 
     if action == "unlabeled" and label == LABEL:
         plan.disable = True
-        plan.summary = f"{LABEL} removed: auto-merge off, out of the queue"
+        plan.summary = f"{LABEL} removed: auto-merge off, out of the line"
         return plan
 
     if action == "converted_to_draft":
@@ -344,21 +344,57 @@ def enabled_head(comments: list[dict], owners: list[str]) -> str | None:
     return found
 
 
-def head_moved(payload_head: str, state: dict, recorded: str | None) -> str | None:
+def clean_update(api, base: str, head: str, main_sha: str) -> str | None:
+    """None when `head` is a clean update of the reviewed `base` with main (#975), else why not.
+
+    Clean: a two-parent merge whose first parent is `base` and whose second parent is on main (main's tip or an ancestor),
+    and no file differs from both parents. GitHub's update-branch (merge-next) makes such a commit. A hand-resolved
+    conflict or anything slipped into the merge changes some file away from both parents, so it isn't accepted; neither
+    is a merge of two branches that both changed one file (fail closed: a reviewer looks again).
+    api: commit_parents(sha) -> list[str], compare(base, head) -> {"status", "files"}."""
+    if not base or not head:
+        return "no reviewed head to compare with"
+    parents = api.commit_parents(head)
+    if len(parents) != 2:
+        return f"`{head[:12]}` is not a two-parent merge"
+    p1, p2 = parents
+    if p1 != base:
+        return f"its first parent `{p1[:12]}` is not the reviewed head `{base[:12]}`"
+    on_main = api.compare(p2, main_sha)
+    if on_main.get("status") not in ("identical", "ahead"):
+        return f"its second parent `{p2[:12]}` is not on main"
+    names = []
+    for side in (p1, p2):
+        files = api.compare(side, head).get("files") or []
+        if len(files) >= 300:
+            return f"too many files between `{side[:12]}` and the merge to check (GitHub lists at most 300)"
+        names.append({n for f in files for n in (f.get("filename"), f.get("previous_filename")) if n})
+    both = sorted(names[0] & names[1])
+    if both:
+        return "the merge differs from both parents in " + ", ".join(f"`{n}`" for n in both[:10])
+    return None
+
+
+def head_moved(payload_head: str, state: dict, recorded: str | None, accept=None) -> str | None:
     """Why the reviewed head is no longer the head, or None.
 
     payload_head: the head in this event's payload; state: the live pull request (headRefOid, autoMergeRequest,
-    isInMergeQueue); recorded: the head the last enable comment names. Catches a synchronize run that was lost (cancelled,
-    failed) after auto-merge was turned on."""
+    isInMergeQueue); recorded: the head the last enable comment names; accept(recorded, current): None when the current
+    head is a clean update of the recorded one (clean_update; merge-next's update-branch, #975), else why not. Catches a
+    synchronize run that was lost (cancelled, failed) after auto-merge was turned on."""
     current = state.get("headRefOid") or ""
-    if current and payload_head and current != payload_head:
-        return f"The head is now `{current[:12]}`, newer than this event's `{payload_head[:12]}`"
     if state.get("autoMergeRequest") or state.get("isInMergeQueue"):
         if recorded is None:
             return (f"Auto-merge is on for `{current[:12]}` but no merge-ready enable comment names the head it was "
                     "turned on for")
         if recorded != current:
-            return f"Auto-merge was turned on for `{recorded[:12]}`, but the head is now `{current[:12]}`"
+            why = accept(recorded, current) if accept else "no update check"
+            if why is None:
+                return None
+            return f"Auto-merge was turned on for `{recorded[:12]}`, but the head is now `{current[:12]}` ({why})"
+        return None
+    if current and payload_head and current != payload_head:
+        return f"The head is now `{current[:12]}`, newer than this event's `{payload_head[:12]}`"
     return None
 
 
@@ -394,6 +430,18 @@ class GitHub:
 
     def comments(self, number: int) -> list[dict]:
         return self.paged(f"repos/{self.repo}/issues/{number}/comments?per_page=100")
+
+    def get(self, path: str):
+        return json.loads(self._gh(path))
+
+    def commit_parents(self, sha: str) -> list[str]:
+        return [p["sha"] for p in self.get(f"repos/{self.repo}/commits/{sha}").get("parents", [])]
+
+    def compare(self, base: str, head: str) -> dict:
+        return self.get(f"repos/{self.repo}/compare/{base}...{head}")
+
+    def main_sha(self) -> str:
+        return self.get(f"repos/{self.repo}/branches/{BASE}")["commit"]["sha"]
 
     def graphql(self, query: str, **variables: str) -> dict:
         body = {"query": query, "variables": variables}
@@ -500,12 +548,31 @@ def run_event(event: dict, gh: GitHub, guard: Guard, sleep=time.sleep) -> int:
     head = (pr.get("head") or {}).get("sha") or ""
     turning_off = action in ("synchronize", "converted_to_draft") or (action == "unlabeled" and label == LABEL)
 
+    accept = lambda base, cur: clean_update(gh, base, cur, gh.main_sha())  # noqa: E731
+
+    if action == "synchronize" and LABEL in labels:
+        # An update of the reviewed head with main (merge-next's update-branch, or the Update branch button, #975) keeps
+        # the review: record the new head and keep auto-merge on for it. Any other new commit disables below.
+        recorded = enabled_head(gh.comments(number), guard.owners)
+        why = accept(recorded, head) if recorded else "no recorded reviewed head"
+        if why is None:
+            print(f"PR #{number} synchronize: `{head[:12]}` is a clean update of the reviewed `{recorded[:12]}`: kept")
+            try:
+                outcome = gh.enable(pr["node_id"], head)
+            except RuntimeError as e:
+                print(f"::error::keeping auto-merge on for the update failed: {e}")
+                return 1
+            gh.comment(number, f"`{head[:12]}` updates the reviewed `{recorded[:12]}` with main and changes nothing else: "
+                               f"the review stands. `{LABEL}`: {outcome}.", enabled_for=head)
+            return 0
+        print(f"PR #{number} synchronize: not a clean update ({why})")
+
     files = None
     override_by_owner = False
     moved = None
     if LABEL in labels and not turning_off:
         files = gh.files(number, int(pr.get("changed_files") or 0))
-        moved = head_moved(head, gh.state(pr["node_id"]), enabled_head(gh.comments(number), guard.owners))
+        moved = head_moved(head, gh.state(pr["node_id"]), enabled_head(gh.comments(number), guard.owners), accept)
     if OVERRIDE in labels:
         override_by_owner = owner_override(gh, number, guard.owners, sleep)
     plan = decide(action, pr, label, guard, files, override_by_owner, moved)
@@ -513,13 +580,13 @@ def run_event(event: dict, gh: GitHub, guard: Guard, sleep=time.sleep) -> int:
 
     outcome = ""
     if plan.disable:
-        # Fail loudly: a disable that didn't happen may leave an unreviewed commit in the queue.
+        # Fail loudly: a disable that didn't happen may let auto-merge merge an unreviewed commit.
         try:
             outcome = gh.disable(pr["node_id"])
         except RuntimeError as e:
             print(f"::error::turning auto-merge off failed: {e}")
             try:
-                gh.comment(number, f"Turning auto-merge off failed ({e}). Until it is off, the merge queue may still merge "
+                gh.comment(number, f"Turning auto-merge off failed ({e}). Until it is off, auto-merge may still merge "
                                    f"this pull request: turn auto-merge off by hand and remove `{LABEL}`.")
             except RuntimeError as e2:
                 print(f"::error::the comment failed too: {e2}")
@@ -536,7 +603,7 @@ def run_event(event: dict, gh: GitHub, guard: Guard, sleep=time.sleep) -> int:
         except RuntimeError as e:
             gh.comment(number, f"`{LABEL}` is on, but auto-merge could not be enabled for `{head[:12]}`: {e}\n\nIf it says "
                                "auto-merge is not allowed, the owner turns on Settings, General, Pull Requests, \"Allow "
-                               "auto-merge\" (docs/CI.md, \"Merge queue\"). If the head moved, review the new commit and "
+                               "auto-merge\" (docs/CI.md, \"Merging: next in line\"). If the head moved, review the new commit and "
                                "add the label again. Otherwise remove and add the label to try again.")
             print(f"::error::enabling auto-merge failed: {e}")
             return 1
