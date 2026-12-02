@@ -104,7 +104,7 @@ namespace DOL.GS
         public static bool TakenByOther(bool ours, IEnumerable<int> otherTankIds, int ourId)
         {
             int[] others = (otherTankIds ?? []).ToArray();
-            return others.Length > 0 && (!ours || others.Min() < ourId);
+            return others.Length > 0 && (!ours || others.Min() > ourId);
         }
 
         // ---- the tank's peel ---------------------------------------------------------------------------------------------
