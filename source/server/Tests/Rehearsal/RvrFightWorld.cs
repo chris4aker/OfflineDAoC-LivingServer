@@ -637,6 +637,7 @@ namespace DOL.GS.Tests.Rehearsal
                 _previousStore = BotPeopleStore.UseForTests(new BotPeopleStore(() => null));
                 foreach (IDictionary table in tables)
                 {
+                    if (table == tables[0]) continue;
                     var entries = new List<DictionaryEntry>();
                     foreach (DictionaryEntry entry in table)
                         entries.Add(entry);
