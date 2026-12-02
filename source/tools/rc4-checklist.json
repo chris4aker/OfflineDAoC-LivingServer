@@ -1077,6 +1077,266 @@
      "also": "Diagnostics: the rows exist only when the test install has raid_diagnostic_rows on (off in a Setup install; the GM plan's section 1 asks the owner). With it off this line is NOT SEEN, as expected."
     }
    ]
+  },
+  {
+   "issue": 977,
+   "list": 476,
+   "steps": "Crafting 2.0 WP1-WP10, fix/craft-orders-filled and #422 (owner, 2026-12-01: crafting option A)",
+   "bots": "autonomous gamebots (crafters); the player for the craft",
+   "open": "Crafting 2.0 stays as it is for 1.2.3; these lines only ask for its rows in a PC log (docs/CRAFTING-AND-ECONOMY.md section 15 still reads 'Not yet' for every package).",
+   "checks": [
+    {
+     "id": "977-recipe-audit",
+     "look": "The start-up recipe catalog loads and audits itself: CRAFT_RECIPE_AUDIT skill=all and CRAFT_WORLD_AUDIT realm=all, with no 'CRAFT_RECIPE_AUDIT failed'",
+     "rows": [
+      {
+       "tag": "CRAFT_RECIPE_AUDIT",
+       "where": {
+        "skill": "all"
+       }
+      },
+      {
+       "tag": "CRAFT_WORLD_AUDIT",
+       "where": {
+        "realm": "all"
+       }
+      }
+     ],
+     "never": [
+      {
+       "tag": "CRAFT_RECIPE_AUDIT",
+       "contains": [
+        "did not load"
+       ]
+      }
+     ],
+     "count": [
+      {
+       "tag": "CRAFT_RECIPE_BROKEN"
+      },
+      {
+       "tag": "AUTONOMOUS_CRAFT_CATALOG"
+      }
+     ],
+     "also": "Written once, a little after start-up, on a worker thread (RecipeCatalog.LoadInBackground). Read hidden= on the skill=all line and the CRAFT_RECIPE_BROKEN lines: the 2026-11-15 survey found 2 broken recipes ignoring case; many more is an issue. CRAFT_WORLD_AUDIT realm=Albion|Midgard|Hibernia gives masters= and sellers= per realm: a realm with no masters for an order shows again as CRAFT_ENROLL outcome=skipped."
+    },
+    {
+     "id": "977-ledger",
+     "look": "The hourly economy ledger: ECON_SUPPLY and ECON_FLOWS realm=All every hour (economy_ledger_enabled, on by default)",
+     "rows": [
+      {
+       "tag": "ECON_SUPPLY",
+       "where": {
+        "realm": "All"
+       }
+      },
+      {
+       "tag": "ECON_FLOWS",
+       "where": {
+        "realm": "All"
+       }
+      }
+     ],
+     "count": [
+      {
+       "tag": "ECON_SUPPLY"
+      },
+      {
+       "tag": "ECON_FLOWS"
+      },
+      {
+       "tag": "ECON_GOVERNOR"
+      }
+     ],
+     "min_hours": 2,
+     "also": "The first hour is a baseline (baseline=1, no ECON_FLOWS). On ECON_SUPPLY read bot_residual= and bots_unexplained= (docs/ECONOMY-LEDGER.md: residual = change in supply minus the flows), and on the ECON_FLOWS realm=All line unattributed= (a coin move the classifier could not name, a call site to name)."
+    },
+    {
+     "id": "977-crafter-sessions",
+     "look": "Crafter gamebots craft: CRAFT_SESSION_START, and CRAFT_SESSION_END with made>0",
+     "rows": [
+      {
+       "tag": "CRAFT_SESSION_START"
+      },
+      {
+       "tag": "CRAFT_SESSION_END",
+       "where": {
+        "made": ">0"
+       }
+      }
+     ],
+     "count": [
+      {
+       "tag": "CRAFT_ENROLL",
+       "where": {
+        "outcome": "joined"
+       }
+      },
+      {
+       "tag": "CRAFT_ENROLL",
+       "where": {
+        "outcome": "skipped"
+       }
+      },
+      {
+       "tag": "CRAFT_TITLE"
+      },
+      {
+       "tag": "CRAFT_FIRST"
+      }
+     ],
+     "also": "bot_crafters is on by default; 7% of new gamebots are crafters. CRAFT_ENROLL outcome=skipped names a realm and order with no master found. CRAFT_MADE (one line a craft) needs the diagnostics switch craft_made_lines and is not used."
+    },
+    {
+     "id": "977-crafter-listings",
+     "look": "Crafters list their work on the Exchange: ECON_INDEX craftedPosted>0 (crafted bot listings posted in the hour)",
+     "rows": [
+      {
+       "tag": "ECON_INDEX",
+       "where": {
+        "craftedPosted": ">0"
+       }
+      }
+     ],
+     "count": [
+      {
+       "tag": "ECON_INDEX"
+      },
+      {
+       "tag": "ECON_INDEX",
+       "where": {
+        "craftedListed20": ">0"
+       }
+      }
+     ],
+     "min_hours": 3,
+     "also": "ECON_INDEX is written per realm every hour from the second hour of a run. A listing's own line (ECON_LIST) needs the diagnostics switch econ_trade_lines and is not used. craftedListed20= counts the crafted bot listings of level 20 and up (the Exchange's upgrade buyers); the 11/17 night's crafted pieces were mostly practice work below level 10."
+    },
+    {
+     "id": "977-commissions",
+     "look": "Realm commissions are made and handed over, and fewer than half lapse: ECON_ORDER source=quartermaster outcome=made, ECON_COMMISSION outcome=hour delivered>0; outcome=expired under 50% of made plus expired",
+     "rows": [
+      {
+       "tag": "ECON_ORDER",
+       "where": {
+        "outcome": "made",
+        "source": "quartermaster"
+       }
+      },
+      {
+       "tag": "ECON_COMMISSION",
+       "where": {
+        "outcome": "hour",
+        "delivered": ">0"
+       }
+      }
+     ],
+     "count": [
+      {
+       "tag": "ECON_COMMISSION",
+       "where": {
+        "outcome": "hour"
+       }
+      },
+      {
+       "tag": "ECON_ORDER",
+       "where": {
+        "outcome": "expired",
+        "source": "quartermaster"
+       }
+      },
+      {
+       "tag": "ECON_ORDER",
+       "where": {
+        "outcome": "withdrawn",
+        "source": "quartermaster"
+       }
+      }
+     ],
+     "share": [
+      {
+       "tag": "ECON_ORDER",
+       "where": {
+        "source": "quartermaster",
+        "outcome": "re:^(made|expired)$"
+       },
+       "part": {
+        "outcome": "expired"
+       },
+       "max_pct": 50,
+       "min_rows": 20
+      }
+     ],
+     "min_hours": 4,
+     "also": "The first PC night (2026-11-17, build 19e7037) made 227 and lapsed 244; fix/craft-orders-filled withdraws a commission whose crafter can't come after 10 minutes (outcome=withdrawn, posted again; not a lapse) and hands the piece over at the station. A commission lapses after 3 h, so the line needs 4 h. Sum posted=, delivered=, expired= and withdrawn= over the ECON_COMMISSION outcome=hour lines for the night's totals."
+    },
+    {
+     "id": "977-undress-guard",
+     "look": "No gamebot is undressed by a gear change: ECON_UNDRESS_GUARD event=hour lines, every one blocked=0",
+     "rows": [
+      {
+       "tag": "ECON_UNDRESS_GUARD",
+       "where": {
+        "event": "hour"
+       }
+      }
+     ],
+     "never": [
+      {
+       "tag": "ECON_UNDRESS_GUARD",
+       "where": {
+        "event": "hour",
+        "blocked": ">0"
+       }
+      }
+     ],
+     "count": [
+      {
+       "tag": "ECON_UNDRESS_GUARD",
+       "where": {
+        "event": "blocked"
+       }
+      },
+      {
+       "tag": "ECON_GEAR_CHECK",
+       "where": {
+        "event": "hour"
+       }
+      }
+     ],
+     "min_hours": 8,
+     "also": "WP6's overnight check. A blocked equip is written at once as ECON_UNDRESS_GUARD event=blocked (WRN) with the bot, slot, item and the set scores before and after: quote it in the issue."
+    },
+    {
+     "id": "977-player-craft",
+     "look": "One player craft at the shipped pace (crafting_skill_rate 1)",
+     "count": [
+      {
+       "tag": "CRAFT_ERA_JOIN"
+      },
+      {
+       "tag": "CRAFT_PLAYER_TITLE"
+      }
+     ],
+     "in_game": [
+      "The test character crafts one item at a station with materials bought from a merchant; the chat shows the skill gain (1 point at pace 1). CRAFT_ERA_JOIN event=join is written only if the character joined an order at a master in this session."
+     ]
+    },
+    {
+     "id": "977-lscraft",
+     "look": "/lscraft answers on the original client (read-only GM command)",
+     "in_game": [
+      "/lscraft craft, /lscraft ledger, /lscraft commission and /lscraft wtb each answer in the system window, with the switches on and the catalog registered."
+     ]
+    },
+    {
+     "id": "977-economy-page",
+     "look": "The launcher's ECONOMY PAGE (Living Server tab) writes and opens runtime\\herald\\economy.html",
+     "in_game": [
+      "The page shows the night's hours: supply per realm, flows by kind, top sinks, the tax column and the price index."
+     ]
+    }
+   ]
   }
  ]
 }

@@ -38,6 +38,8 @@ Results from this session are **in-game results for build rc.4 only**. Report th
 - **Raids:** `/epictest` with `list`, `status`, and `start <event> era` under owner decision 136A (below and
   scenario 5).
 - **Your own character, read-only:** `/player info`, `/player location`.
+- **Crafting and the economy, read-only:** `/lscraft` with `craft`, `ledger`, `commission`, `wtb` or `crafter <name>`
+  (scenario 9). It only reads: nothing changes by looking.
 - **Any other command, GM or not, needs the owner's go-ahead first**, even one that looks harmless.
 
 **Never type these** (examples of what the allowlist already excludes; they edit the world or the database, grant
@@ -111,6 +113,11 @@ midnight archive. Overnight, use a one-shot read instead:
      notes it.
    - If the owner says no, leave it off: the checklist's `828-taunt-counts` line then reads NOT SEEN, which is expected.
 4. Log in. Type `/gloc`, `/online` and `/relics`, and take a screenshot of the replies.
+   - **Recipe audit (#977):** a minute or two after the server starts, the recipe catalog writes its audit once. Read it:
+     `Select-String -Path $log -Pattern 'CRAFT_RECIPE_AUDIT|CRAFT_RECIPE_BROKEN|CRAFT_WORLD_AUDIT|AUTONOMOUS_CRAFT_CATALOG'`.
+     Note the `CRAFT_RECIPE_AUDIT skill="all"` line (its `valid=` and `hidden=`), the number of `CRAFT_RECIPE_BROKEN`
+     lines, and the four `CRAFT_WORLD_AUDIT` lines (`masters=` per realm). A `CRAFT_RECIPE_AUDIT failed:` line is a FAIL:
+     copy its stack from `error.log` into the session notes.
 5. Type `/gmstealth off` and make sure `/fly` is off. The scenarios say when to use each.
 
 **Checkpoint A:** a screenshot of the character in game, and the `FORK_BUILD` line noted.
@@ -307,7 +314,57 @@ Steps:
    - a busy region shows about 8 lines at once, then one every 3 s.
 3. No log row: this is in-game only. Screenshot three lines of each kind.
 
-### Scenario 9. Overnight idle soak (8-12 h) - #731, #865, #842
+### Scenario 9. Crafting and the economy (30 min, then overnight reads) - #977
+
+Owner decision (2026-12-01, crafting option A): Crafting 2.0 stays as it is for 1.2.3; this scenario only gets its rows
+into a PC log. Every row below is written with the shipped settings (`bot_crafters`, `bot_craft_orders`,
+`realm_commissions` doubled, `economy_ledger_enabled`, all on). Rows that need a diagnostics switch (`CRAFT_MADE`,
+`ECON_LIST`, `ECON_SALE`) are not asked for: don't turn those switches on.
+
+- **Bots:** crafter gamebots (7% of new gamebots), and the realm's commissions to them.
+- **Where:** your realm's capital (Camelot, Jordheim or Tir na Nog): the crafting masters, merchants and stations are
+  there (docs/CRAFTING.md, "Where the masters are"). Do this right before the overnight park, in the same city.
+
+Steps:
+1. **What the server thinks** (read-only; the answers are in the system window):
+   1. `/lscraft craft`: the switches, the recipe catalog and each realm's crafter gamebots (name, order, skill, where,
+      on a break or a task). Screenshot it. **Watch:** the catalog reads as registered and the roster is not empty.
+   2. `/lscraft commission`: the realm commissions this hour (posted, delivered, lapsed, withdrawn).
+   3. `/lscraft ledger`: the realm's coin now and the economy ledger's state.
+   4. `/lscraft wtb`: the bots' want-to-buy posts and the undress guard's count this hour.
+   5. `/lscraft crafter <name>` on one crafter from the roster: its type, skills, purse and record.
+2. **Watch a crafter** (optional, if one is at a station in the capital): `/tele <crafter>` from the `/lscraft craft`
+   roster or a `CRAFT_SESSION_START bot=` row, then `/gmstealth on` and watch it work. **Log** (pattern
+   `CRAFT_SESSION|CRAFT_ENROLL`): `CRAFT_SESSION_START`, then `CRAFT_SESSION_END made=` above 0. `/gmstealth off` after.
+3. **One player craft at the shipped pace** (`crafting_skill_rate` 1; don't change it):
+   1. If the character has no crafting order yet, walk to a master of your capital (docs/CRAFTING.md), right-click
+      them, click the order's name and say yes. **Log:** `CRAFT_ERA_JOIN event="join"`. If the character already has an
+      order, don't join or switch one: craft with it.
+   2. Buy the materials of the lowest recipe of your craft from a merchant beside the stations, with the character's
+      own coin (play; never a GM item command). If the character can't pay, note "not done" and go on.
+   3. Stand at the station (forge, lathe or table) and craft it once from the crafting window.
+   **Watch:** the item lands in the backpack and the chat shows the skill gain (1 point at pace 1; none on a grey
+   recipe). Screenshot the gain line and the item.
+4. **Overnight, every 2 h** (scenario 10's reads, one-shot `Select-String ... | Select-Object -Last 3`):
+   - `ECON_SUPPLY` and `ECON_FLOWS` with `realm=All`, once an hour after the first (the first hour is a `baseline=1`);
+   - `ECON_COMMISSION outcome="hour"`: `posted=`, `delivered=`, `expired=` (lapsed) and `withdrawn=` per realm. The
+     first PC night (11/17) made 227 commissions and lapsed 244: note the totals;
+   - `ECON_INDEX craftedPosted=` above 0 (crafters listed their work this hour);
+   - `ECON_UNDRESS_GUARD event="hour"`: `blocked=0` on every line. Any `ECON_UNDRESS_GUARD event="blocked"` line (a
+     WRN) is a FAIL: copy it into the notes.
+5. **In the morning, the launcher's economy page:** in the test folder's launcher, Living Server tab, press
+   **ECONOMY PAGE**. It reads the database read-only (safe with the server running) and opens
+   `runtime\herald\economy.html`. **Watch:** the night's hours with supply per realm, flows by kind, top sinks, the tax
+   column (0: the tax is off) and the price index. Screenshot it. Change no setting on that tab.
+
+**Log** (all of it is scored by `--checklist rc4`, issue #977): `CRAFT_RECIPE_AUDIT skill="all"`,
+`CRAFT_WORLD_AUDIT realm="all"`, `ECON_SUPPLY` / `ECON_FLOWS realm=All`, `CRAFT_SESSION_START`,
+`CRAFT_SESSION_END made>0`, `ECON_INDEX craftedPosted>0`, `ECON_ORDER source="quartermaster" outcome="made"`,
+`ECON_COMMISSION outcome="hour" delivered>0`, `ECON_UNDRESS_GUARD event="hour" blocked=0`.
+
+**Screenshots:** `/lscraft craft`, the player's skill gain, the economy page.
+
+### Scenario 10. Overnight idle soak (8-12 h) - #731, #865, #842
 
 1. Park the character safely:
    - in your realm's capital, beside a healer;
@@ -321,7 +378,8 @@ Steps:
    - `SERVER_DEPARTED_SWEEP ... boards=`;
    - `SERVER_MEMORY ... caches="... botDetached=<n> petDetached=<n> ..."`: the GameBots and pets held in memory but out
      of the world (#865's leak). They should stay about flat after 2 h; the checklist's bar is 25 an hour each;
-   - no `Critical error encountered` line.
+   - no `Critical error encountered` line;
+   - the crafting and economy rows of scenario 9, step 4.
    - If the client disconnected, reconnect (section 0) and note the time.
 4. **In the morning, optional backup to `botDetached=`:** if the owner can run it, a heap check:
    `dotnet-dump collect -p <server pid>`, then `dumpheap -stat -type DOL.GS.GameBot`. GameBot objects should be near
@@ -334,6 +392,7 @@ Steps:
 | Start | `FORK_BUILD` line, clock time, roster counts per realm, a screenshot |
 | After each scenario | start and end times, the confirming rows seen (tag and time), screenshots, anything odd (`/rvrodd` or `/odd`) |
 | Every 2 h overnight | a screenshot, the last `SERVER_MEMORY liveMB=`, reconnects |
+| Morning | the launcher's ECONOMY PAGE (scenario 9, step 5), a screenshot |
 | End | stop time; copy `server.log` and its rolled files, `error.log` and `warn.log` aside, outside git (AGENTS.md: logs never go in the repository) |
 
 ## 4. After the session: run the checklist

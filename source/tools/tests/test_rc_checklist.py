@@ -18,6 +18,7 @@ import rc_checklist as rc  # noqa: E402
 
 REPO = TOOLS.parents[1]
 SERVER = REPO / "source" / "server" / "GameServer"
+ECONOMY_LOG = SERVER / "craft" / "economy" / "EconomyLog.cs"
 T0 = dt.datetime(2026, 11, 28, 6, 0, 0)
 
 
@@ -349,16 +350,22 @@ class DataFile(unittest.TestCase):
         writers = {}
         files = [p for p in SERVER.rglob("*.cs") if "Tests" not in p.parts]
         texts = {p: p.read_text(encoding="utf-8", errors="replace") for p in files}
+        # Crafting 2.0's rows are written through EconomyLog.Line(EconomyLog.<Name>, ("field", value), ...): a file that
+        # names the tag's constant writes the tag, and ("field", is how it writes a field.
+        consts = {tag: name for name, tag in re.findall(r'public const string (\w+) = "([A-Z0-9_]+)";', ECONOMY_LOG.read_text(
+            encoding="utf-8"))}
         missing = []
         for m, extra in self.matchers():
             tag = m["tag"]
             if tag not in writers:
-                writers[tag] = [t for t in texts.values() if re.search(rf"\b{re.escape(tag)}\b", t)]
+                const = consts.get(tag)
+                writers[tag] = [t for t in texts.values() if re.search(rf"\b{re.escape(tag)}\b", t)
+                                or (const and re.search(rf"\bEconomyLog\.{const}\b", t))]
             if not writers[tag]:
                 missing.append(tag)
                 continue
             for field in [*m.get("where", {}), *extra]:
-                if not any(f"{field}=" in t for t in writers[tag]):
+                if not any(f"{field}=" in t or f'("{field}",' in t for t in writers[tag]):
                     missing.append(f"{tag} {field}=")
         self.assertEqual(missing, [])
 
@@ -708,6 +715,70 @@ class Rc4(unittest.TestCase):
         self.assertIn("growth: SERVER_MEMORY liveMB growth", text)
         self.assertIn("share: RVR_CC_ASSIGN kind=None share of RVR_CC_ASSIGN: 6 of 6 (100%, bar 20%", text)
         self.assertIn("repeat: AUTONOMOUS_SIEGE_RESURRECTION repeats of healer+corpse within 10 s: 0 of 0", text)
+
+    def test_977_crafting_rows(self):
+        """Crafting 2.0's rows as EconomyLog.Line writes them (text quoted, realms unquoted)."""
+        log = Log().start()
+        log.add(2, 'CRAFT_RECIPE_AUDIT skill="all" recipes=4100 valid=4098 hidden=2 albion=1300 midgard=1300 hibernia=1300 '
+                   'norealm=198 materials=90 match="nocase"')
+        log.add(2, 'CRAFT_WORLD_AUDIT realm="all" masters=57 forges=40 lathes=40 tables=40 onSale=90 materials=90')
+        log.add(30, 'CRAFT_SESSION_START bot="Aelf" id=7 level=31 realm="Albion" craft="Weaponcrafting" skill=320 '
+                    'recipe="Short Sword" recipeLevel=300 copies=10 materials=900 station=1 zone="Camelot" order=0')
+        log.add(50, 'CRAFT_SESSION_END bot="Aelf" id=7 level=31 realm="Albion" craft="Weaponcrafting" skill=322 '
+                    'recipe="Short Sword" attempts=10 made=9 masterpieces=0 best="Short Sword" bestQuality=97 seconds=8 '
+                    'enchant="none" reason="done"')
+        made = 'ECON_ORDER outcome="{}" source="quartermaster" order="o{}" realm=Albion crafter="Aelf" crafterId=7 item="Pike"'
+        for n in range(15):
+            log.add(60 + n, made.format("made", n))
+        for n in range(5):
+            log.add(80 + n, made.format("expired", 100 + n))
+        log.add(85, made.format("withdrawn", 200))
+        for hour in range(1, 9):
+            minute = hour * 60
+            log.add(minute, f'ECON_SUPPLY hour=2026-11-28T{6 + hour:02d}:00:00Z realm=All window=3600 bot_coin=1')
+            log.add(minute, f'ECON_FLOWS hour=2026-11-28T{6 + hour:02d}:00:00Z realm=All window=3600 faucets=1 sinks=1')
+            log.add(minute, 'ECON_COMMISSION outcome="hour" realm=Albion mode="doubled" governor=1 posted=60 delivered=12 '
+                            'expired=1 paid=100 withdrawn=2')
+            log.add(minute, 'ECON_UNDRESS_GUARD event="hour" checked=400 blocked=0 blocked_since_start=0')
+            log.add(minute, 'ECON_INDEX realm=Albion bands=40 stock=300 demand=20 sales=4 medianFactor=1 flooded=0 starved=0 '
+                            f'craftedListed=12 craftedPosted={0 if hour < 3 else 3} craftedListed20=2')
+        result = run4(log)[1]
+        for check_id in ("977-recipe-audit", "977-ledger", "977-crafter-sessions", "977-crafter-listings",
+                         "977-commissions", "977-undress-guard"):
+            self.assertEqual(check(result, check_id)["status"], "PASS", (check_id, check(result, check_id)["why"]))
+        share = check(result, "977-commissions")["share"][0]
+        self.assertEqual((share["count"], share["of"], share["pct"]), (5, 20, 25.0))   # withdrawn is not a lapse
+        self.assertEqual(check(result, "977-player-craft")["status"], "IN GAME")
+        self.assertEqual(check(result, "977-lscraft")["status"], "IN GAME")
+        self.assertEqual(issue(result, 977)["status"], "PASS")
+
+    def test_977_crafting_failures(self):
+        log = Log().start()
+        log.add(2, "CRAFT_RECIPE_AUDIT failed: the recipe catalog did not load (players craft as before; nothing reads "
+                   "the catalog yet)", level="ERR")
+        made = 'ECON_ORDER outcome="{}" source="quartermaster" order="o{}" realm=Albion'
+        for n in range(20):
+            log.add(10 + n, made.format("made" if n < 8 else "expired", n))     # the 11/17 night: most lapsed
+        for hour in range(1, 9):
+            log.add(hour * 60, f'ECON_UNDRESS_GUARD event="hour" checked=400 blocked={1 if hour == 5 else 0} '
+                               'blocked_since_start=1')
+        log.add(9 * 60, 'ECON_SUPPLY hour=x realm=All baseline=1')
+        result = run4(log)[1]
+        self.assertEqual(check(result, "977-recipe-audit")["status"], "FAIL")
+        self.assertEqual(check(result, "977-undress-guard")["status"], "FAIL")
+        c = check(result, "977-commissions")
+        self.assertEqual(c["status"], "FAIL", c["why"])
+        self.assertEqual(c["share"][0]["pct"], 60.0)
+        self.assertEqual(check(result, "977-crafter-sessions")["status"], "NOT SEEN")
+        self.assertEqual(check(result, "977-ledger")["status"], "NOT SEEN")      # ECON_FLOWS missing
+
+    def test_977_a_short_run_does_not_judge_the_commissions(self):
+        log = Log().start()
+        made = 'ECON_ORDER outcome="{}" source="quartermaster" order="o{}" realm=Albion'
+        for n in range(20):
+            log.add(10 + n, made.format("expired", n))
+        log.add(120, 'ECON_COMMISSION outcome="hour" realm=Albion posted=60 delivered=0 expired=20 withdrawn=0')
+        self.assertEqual(check(run4(log)[1], "977-commissions")["status"], "NOT SEEN")
 
 
 class GmTestPlan(unittest.TestCase):
