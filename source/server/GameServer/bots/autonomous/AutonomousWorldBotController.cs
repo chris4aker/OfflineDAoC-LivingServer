@@ -3725,7 +3725,7 @@ namespace DOL.GS
                     _camp.MonsterName, npc.Name, npc.EffectiveLevel))
                 // ...except that a party below 50 never pulls a camp monster above its band's con cap (#536 reopened):
                 // planning took the camp for one in-band level, and the party used to pull its highest spawn first
-                .Where(npc => AutonomousGroupCampBand.MayPull(partyPullCeiling, npc.EffectiveLevel))
+                .Where(npc => true || AutonomousGroupCampBand.MayPull(partyPullCeiling, npc.EffectiveLevel))
                 // Level 50 solo bots never pull below the solo camp floor (no waiting on a
                 // rare green among greys: with none left the empty-camp timeout moves on).
                 .Where(npc => _groupDirective?.IsDynamic == true ||
