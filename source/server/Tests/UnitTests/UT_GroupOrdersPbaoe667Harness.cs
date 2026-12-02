@@ -244,6 +244,7 @@ namespace DOL.GS.Tests
             GameBot witness = scene.Pile[2];
             int afterFirst = sleeper.Health, sleeperLowest = afterFirst, laterBombs = 0, landed = 0;
             int witnessBefore = witness.Health;
+            var diag = new List<string>();
             var casting = scene.Bombers.ToDictionary(bot => bot, _ => false);
             scene.World.Run(12, _ =>
             {
@@ -257,11 +258,16 @@ namespace DOL.GS.Tests
                     bot.Mana = bot.MaxMana;
                     bool now = CastingBomb(bot);
                     if (now && !casting[bot])
+                    {
                         laterBombs++;
+                        diag.Add($"{GameLoop.GameLoopTime} {bot.Name} began; lifts={(bot.CurrentSpellHandler as DOL.GS.Spells.SpellHandler)?.LiftsMezProtection} sleeper at {bot.GetDistanceTo(sleeper)} target at {bot.GetDistanceTo(scene.Pile[0])} done={typeof(BotBrain).GetField("_orderBombDone", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(bot.Brain)}");
+                    }
+                    if (!now && casting[bot]) diag.Add($"{GameLoop.GameLoopTime} {bot.Name} ended; sleeper hp {sleeper.Health} witness {witness.Health}");
                     casting[bot] = now;
                 }
                 sleeperLowest = Math.Min(sleeperLowest, sleeper.Health);
             });
+            Assert.Fail(string.Join("\n", diag));
             Assert.Multiple(() =>
             {
                 Assert.That(PlayerGroupOrders.Current(scene.Player), Is.EqualTo(GroupOrder.Bomb), "precondition: the order still runs");
