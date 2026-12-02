@@ -78,31 +78,30 @@ public static class RealmRaidRecruitmentPolicy
         : Math.Min(MaximumBots, (required * 5 / 4 + 7) / 8 * 8);
 
     // ---- Win-rate sizing (owner 2026-10-19: "mostly successful... high stakes but not a guarantee", about 2 in 3) ----
-    // 2026-11-04: the full size is the period's comfortable raid (docs/RAID-SIZES.md), and the size moves from 70% of it
-    // (about the period's "possible, but tough": Apocalypse at 80 of a comfortable 100-105) up to 200% (room for bots that
-    // play worse than 2003 players; 150% until 2026-11-05, when the overnight losses had already had up to 180% with the
-    // Special Forces), never past 300.
-    // "If it keeps winning easily, it needs fewer bots next time, so the stakes stay up." The bosses are never touched:
-    // the lever is the raid's own size. Each automatic raid (dragons too) is sized from its own encounter's record:
-    // a win trims WinTrim points of the period size, a loss adds WinTrim * target / (100 - target) back (20.3 at 67%), so
-    // the size stops moving exactly where the encounter is won target% of the time. It is a running total, not an
-    // average of the last few: it settles at the size that wins 2 in 3, not at a size that still wins more often.
+    // 2026-11-04: the full size is the period's comfortable raid (docs/RAID-SIZES.md). "If it keeps winning easily, it
+    // needs fewer bots next time, so the stakes stay up." The bosses are never touched: the lever is the raid's own size.
     // The other lever is the Epic Special Forces (AutonomousEpicSpecialForces): the help a raid gets after a wipe, from
     // the same record. Size sets the stakes; the Special Forces answer a loss.
     // 2026-11-05 (owner, after a night of 1 win in 7 on the test copy: bots play well below 2003 players): every raid
-    // starts at 125% of its period size, mid-range, and the steps are doubled (10 per win, 20.3 per loss) so it finds
-    // its size in a few raids, still aiming at 2 in 3.
+    // starts at 125% of its period size.
+    // 1.2.3 (#858, owner 2026-11-29 and decisions 2A/3A of 2026-12-01): the auto-size steers each raid row toward about two
+    // wins in three. One percent per raid row, carried on in the world's raid ledger from the size the last raid ran at:
+    // a win without the Special Forces trims 5 points, a loss (a defeat, or a time-out after a wipe) adds 10, a win that
+    // needed the Special Forces adds 5 (a win, but only just). With -5 and +10 it stops moving where p * 5 = (1 - p) * 10,
+    // p = 2/3. Never under 100% of the period size (2A; it was 70%), never over twice it (200%) or the realm's 300. A
+    // time-out without a wipe, a raid under strength, a failed rally or a restart is no result and leaves it where it is.
+    // This is the auto-size around SuggestedBots, not the period size: RaidPeriodSizes and its raise rule are unchanged.
 
     [ServerProperty("autonomous", "realm_raid_target_win_percent",
-        "Automatic realm raids (dragons too) are sized so each encounter is won about this often: a win trims the next raid at that encounter, a loss adds back. 0 = off (every automatic raid recruits its starting size). Bosses are never weakened.", 67)]
+        "Switches the automatic realm raids' auto-size on or off: any value but 0 means on, 0 means off (every automatic raid recruits its starting size). The value sets no win rate: the steps (realm_raid_win_trim_percent, realm_raid_loss_add_percent, realm_raid_special_forces_win_add_percent) do, about two wins in three with the defaults. Bosses are never weakened.", 67)]
     public static int TargetWinPercentSetting = 67;
 
     [ServerProperty("autonomous", "realm_raid_smallest_size_percent",
-        "The smallest an automatic realm raid that keeps winning gets, as a percentage of its full size (its period size, or what realm_raid_minimum_bots and the roster give it).", 70)]
-    public static int SmallestSizePercentSetting = 70;
+        "The smallest an automatic realm raid that keeps winning gets, as a percentage of its full size (its period size, or what realm_raid_minimum_bots and the roster give it). Never under 100: a raid never goes below the size the period raids used (owner, 2026-12-01).", 100)]
+    public static int SmallestSizePercentSetting = 100;
 
     [ServerProperty("autonomous", "realm_raid_largest_size_percent",
-        "The largest an automatic realm raid that keeps losing gets, as a percentage of its full size (its period size), never above 300 bots. Bosses are never weakened: a raid that keeps losing gets bigger instead.", 200)]
+        "The largest an automatic realm raid that keeps losing gets, as a percentage of its full size (its period size), at most 200 and never above 300 bots. Bosses are never weakened: a raid that keeps losing gets bigger instead.", 200)]
     public static int LargestSizePercentSetting = 200;
 
     [ServerProperty("autonomous", "realm_raid_start_size_percent",
@@ -110,35 +109,78 @@ public static class RealmRaidRecruitmentPolicy
     public static int StartSizePercentSetting = 125;
 
     [ServerProperty("autonomous", "realm_raid_win_trim_percent",
-        "Points of its full size an automatic realm raid loses for each win at its encounter (a loss adds more back, so the size settles at the target win rate).", 10)]
-    public static int WinTrimPercentSetting = 10;
+        "Points of its full size an automatic realm raid loses for each win at its encounter that did not need the Epic Special Forces (with a loss adding 10, the size settles at about two wins in three).", 5)]
+    public static int WinTrimPercentSetting = 5;
 
-    /// <summary>The sizing rules, made safe: target 50-90% (0 = off), smallest 25-100%, largest 100-300% and never under
-    /// the smallest, trim 1-25 points, start between the smallest and the largest.</summary>
+    [ServerProperty("autonomous", "realm_raid_loss_add_percent",
+        "Points of its full size an automatic realm raid gains for each loss at its encounter (a defeat, or a time-out after a wipe). A time-out without a wipe or a raid under strength changes nothing.", 10)]
+    public static int LossAddPercentSetting = 10;
+
+    [ServerProperty("autonomous", "realm_raid_special_forces_win_add_percent",
+        "Points of its full size an automatic realm raid gains for a win that needed the Epic Special Forces (a win, but only just).", 5)]
+    public static int SpecialForcesWinAddPercentSetting = 5;
+
+    /// <summary>The sizing rules, made safe: target 50-90% (0 = off), smallest 100-200% (never under the period size,
+    /// owner 2026-12-01), largest 100-200% and never under the smallest (twice the period size, docs/RAID-SIZES.md), win
+    /// trim 1-25 points, loss 1-50, a win with the Special Forces 0-25, start between the smallest and the largest.</summary>
     public readonly record struct SizingRules(int TargetWinPercent, int SmallestPercent, int LargestPercent, int WinTrimPercent,
-        int StartPercent = 100)
+        int StartPercent = 100, int LossAddPercent = 10, int SpecialForcesWinAddPercent = 5)
     {
-        public static readonly SizingRules Default = new(67, 70, 200, 10, 125);
+        public const int Floor = 100;
+        public const int Ceiling = 200;
+        public static readonly SizingRules Default = new(67, 100, 200, 5, 125, 10, 5);
         public bool On => TargetWinPercent > 0;
         public SizingRules Normalized()
         {
-            int smallest = Math.Clamp(SmallestPercent, 25, 100);
-            int largest = Math.Clamp(LargestPercent, Math.Max(100, smallest), 300);
+            int smallest = Math.Clamp(SmallestPercent, Floor, Ceiling);
+            int largest = Math.Clamp(LargestPercent, smallest, Ceiling);
             return new(TargetWinPercent <= 0 ? 0 : Math.Clamp(TargetWinPercent, 50, 90), smallest, largest,
-                Math.Clamp(WinTrimPercent, 1, 25), Math.Clamp(StartPercent, smallest, largest));
+                Math.Clamp(WinTrimPercent, 1, 25), Math.Clamp(StartPercent, smallest, largest), Math.Clamp(LossAddPercent, 1, 50),
+                Math.Clamp(SpecialForcesWinAddPercent, 0, 25));
         }
-        /// <summary>Points a loss adds back: the trim times target / (100 - target), so wins and losses balance at the target.</summary>
-        public double LossAddPercent => On ? WinTrimPercent * (double)TargetWinPercent / (100 - TargetWinPercent) : 0;
+
+        /// <summary>Normalized, with the largest size also kept to the realm's 300 bots for a raid of
+        /// <paramref name="periodSize"/> (0 = no period size known: only the percentage limits).</summary>
+        public SizingRules ForPeriodSize(int periodSize)
+        {
+            SizingRules rules = Normalized();
+            if (periodSize <= 0) return rules;
+            int largest = Math.Max(rules.SmallestPercent, Math.Min(rules.LargestPercent, MaximumBots * 100 / periodSize));
+            return rules with { LargestPercent = largest, StartPercent = Math.Clamp(rules.StartPercent, rules.SmallestPercent, largest) };
+        }
+
+        /// <summary>The win share the steps settle at with no Special Forces wins: loss / (win + loss), 2/3 for -5 and +10.</summary>
+        public double SettlesAt => (double)LossAddPercent / (LossAddPercent + WinTrimPercent);
     }
 
     public static SizingRules RulesFromSettings() =>
         new SizingRules(TargetWinPercentSetting, SmallestSizePercentSetting, LargestSizePercentSetting, WinTrimPercentSetting,
-            StartSizePercentSetting).Normalized();
+            StartSizePercentSetting, LossAddPercentSetting, SpecialForcesWinAddPercentSetting).Normalized();
+
+    /// <summary>What a raid's result does to its auto-size (#858).</summary>
+    public enum AutoSizeReason { NoResult, Win, WinWithSpecialForces, Loss }
+
+    /// <summary>A result's reason: a win without the Special Forces, a win that needed them, a loss (a defeat or a
+    /// time-out after a wipe), or no result (a time-out without a wipe, a loss under strength, a failed rally, a restart,
+    /// a stopped raid: a fault or logistics, not a fight result).</summary>
+    public static AutoSizeReason ReasonOf(RaidResult result) =>
+        AutonomousEpicSpecialForces.IsWin(result.Outcome) ? result.WithSpecialForces ? AutoSizeReason.WinWithSpecialForces : AutoSizeReason.Win
+        : AutonomousEpicSpecialForces.IsLoss(result.Outcome) ? AutoSizeReason.Loss : AutoSizeReason.NoResult;
+
+    /// <summary>Points a result moves the auto-size by (before the limits): -5 a win, +5 a win with the Special Forces,
+    /// +10 a loss, 0 no result.</summary>
+    public static int StepOf(AutoSizeReason reason, SizingRules rules) => reason switch
+    {
+        AutoSizeReason.Win => -rules.WinTrimPercent,
+        AutoSizeReason.WinWithSpecialForces => rules.SpecialForcesWinAddPercent,
+        AutoSizeReason.Loss => rules.LossAddPercent,
+        _ => 0,
+    };
 
     /// <summary>
-    /// The raid's size as a percentage of its full size, from its encounter's results (oldest first; only wins and
-    /// losses count): it starts at the starting size (125% of the period size by default) and each win trims, each loss
-    /// adds, never past the limits.
+    /// The raid's size as a percentage of its full size, from its encounter's results (oldest first): it starts at the
+    /// starting size (125% of the period size by default) and each result steps it (<see cref="StepOf"/>), never past
+    /// the limits.
     /// </summary>
     public static double SizePercent(IEnumerable<string> outcomesOldestFirst, SizingRules rules) =>
         SizePercentOf((outcomesOldestFirst ?? []).Select(o => (RaidResult)o), rules);
@@ -146,23 +188,80 @@ public static class RealmRaidRecruitmentPolicy
     /// <summary>
     /// As <see cref="SizePercent"/>, but a result that says what size the raid ran at (<see cref="RaidResult.SizePercent"/>,
     /// from its ledger row) carries on from that size. So the size never depends on which results are still in the
-    /// record: with the 200% ceiling (2026-11-05) a size replayed only from the last 400 results moved by more than one
-    /// step on a quarter of all raids once the record was full, as old results dropped out.
+    /// record, and the auto-size survives a restart: it is the last raid's stored size and that raid's step. A world that
+    /// ran an older build carries on from its last stored size the same way (kept within today's limits), and a raid row
+    /// with no stored size starts at the starting size.
     /// </summary>
     public static double SizePercentOf(IEnumerable<RaidResult> resultsOldestFirst, SizingRules rules)
     {
         rules = rules.Normalized();
+        return SizePercentOfNormalized(resultsOldestFirst, rules);
+    }
+
+    private static double SizePercentOfNormalized(IEnumerable<RaidResult> resultsOldestFirst, SizingRules rules)
+    {
         double percent = rules.StartPercent;
         if (!rules.On) return percent;
         foreach (RaidResult result in resultsOldestFirst ?? [])
         {
-            if (AutonomousEpicSpecialForces.IsWin(result.Outcome)) percent = (result.SizePercent ?? percent) - rules.WinTrimPercent;
-            else if (AutonomousEpicSpecialForces.IsLoss(result.Outcome)) percent = (result.SizePercent ?? percent) + rules.LossAddPercent;
-            else continue;
-            percent = Math.Clamp(percent, rules.SmallestPercent, rules.LargestPercent);
+            AutoSizeReason reason = ReasonOf(result);
+            if (reason == AutoSizeReason.NoResult) continue;
+            percent = Math.Clamp((result.SizePercent ?? percent) + StepOf(reason, rules), rules.SmallestPercent, rules.LargestPercent);
         }
         return percent;
     }
+
+    /// <summary>The attempts the rolling win rate of the auto-size row is over.</summary>
+    public const int RollingAttempts = 6;
+
+    /// <summary>One move of a raid row's auto-size (REALM_RAID_AUTOSIZE, #858): the size before and after a raid's result,
+    /// why, and the wins in its last <see cref="RollingAttempts"/> counted results.</summary>
+    public sealed record AutoSizeMove(string RaidId, string Outcome, AutoSizeReason Reason, double Old, double New,
+        int RecentWins, int RecentAttempts, SizingRules Rules)
+    {
+        public bool Moved => Math.Abs(New - Old) > 1e-9;
+        /// <summary>The limit the step ran into: "floor", "cap", or "none".</summary>
+        public string Bound => Reason == AutoSizeReason.NoResult ? "none"
+            : Math.Abs(Old + StepOf(Reason, Rules) - New) < 1e-9 ? "none"
+            : New <= Rules.SmallestPercent + 1e-9 ? "floor" : New >= Rules.LargestPercent - 1e-9 ? "cap" : "none";
+        public double RecentWinRate => RecentAttempts == 0 ? 0 : (double)RecentWins / RecentAttempts;
+    }
+
+    /// <summary>
+    /// What a raid's result does to its row's auto-size (pure): <paramref name="before"/> is the row's record before it
+    /// (oldest first), <paramref name="result"/> the raid that just ended. The old size is the size it ran at (or the
+    /// record's size when it was not recorded), the new one the next raid's.
+    /// </summary>
+    public static AutoSizeMove Move(string raidId, IEnumerable<RaidResult> before, RaidResult result, SizingRules rules, int periodSize = 0)
+    {
+        rules = rules.ForPeriodSize(periodSize);
+        RaidResult[] counted = RealmRaidRecord.CountedResults(before).ToArray();
+        double recordSize = SizePercentOfNormalized(counted, rules);
+        AutoSizeReason reason = ReasonOf(result);
+        double old = reason == AutoSizeReason.NoResult ? recordSize
+            : Math.Clamp(result.SizePercent ?? recordSize, rules.SmallestPercent, rules.LargestPercent);
+        double next = reason == AutoSizeReason.NoResult ? recordSize
+            : Math.Clamp((result.SizePercent ?? recordSize) + StepOf(reason, rules), rules.SmallestPercent, rules.LargestPercent);
+        RaidResult[] recent = (reason == AutoSizeReason.NoResult ? counted : [.. counted, result]).TakeLast(RollingAttempts).ToArray();
+        return new(raidId, result.Outcome, reason, old, next, recent.Count(r => AutonomousEpicSpecialForces.IsWin(r.Outcome)),
+            recent.Length, rules);
+    }
+
+    /// <summary>The log row of a raid row's auto-size after an automatic raid ends (REALM_RAID_AUTOSIZE, #858): the raid,
+    /// old and new size, the reason and the rolling win rate over its last six attempts.</summary>
+    public static string AutoSizeLine(AutoSizeMove move) =>
+        $"REALM_RAID_AUTOSIZE event={move.RaidId} old={move.Old:0.#} new={move.New:0.#} moved={(move.Moved ? 1 : 0)} " +
+        $"reason={AutoSizeReasonName(move.Reason)} bound={move.Bound} outcome=\"{move.Outcome}\" " +
+        $"winRate6={move.RecentWinRate:0.00} won6={move.RecentWins} attempts6={move.RecentAttempts} " +
+        $"range={move.Rules.SmallestPercent}-{move.Rules.LargestPercent}";
+
+    public static string AutoSizeReasonName(AutoSizeReason reason) => reason switch
+    {
+        AutoSizeReason.Win => "win",
+        AutoSizeReason.WinWithSpecialForces => "win-special-forces",
+        AutoSizeReason.Loss => "loss",
+        _ => "no-result",
+    };
 
     /// <summary>Bots a sized raid must stage: its share of the full size, never under three parties or over 300.</summary>
     public static int SizedRequired(int fullRequired, double percent) =>
@@ -189,10 +288,12 @@ public static class RealmRaidRecruitmentPolicy
     /// (its last six results). <paramref name="fixedSize"/> = the owner set realm_raid_minimum_bots, which is honoured
     /// as it stands; <paramref name="recordLoaded"/> false = the ledger is still loading, so today's size.
     /// </summary>
+    /// <remarks><paramref name="periodSize"/>: the encounter's period size (SuggestedBots), which keeps the largest size to
+    /// the realm's 300 bots (0 = the full size).</remarks>
     public static RaidSizing Size(int fullRequired, IReadOnlyCollection<RaidResult> resultsOldestFirst, SizingRules rules,
-        bool recordLoaded = true, bool fixedSize = false)
+        bool recordLoaded = true, bool fixedSize = false, int periodSize = 0)
     {
-        rules = rules.Normalized();
+        rules = rules.ForPeriodSize(periodSize > 0 ? periodSize : fullRequired);
         RaidResult[] results = RealmRaidRecord.CountedResults(resultsOldestFirst).ToArray();
         string[] counted = results.Select(r => r.Outcome).ToArray();
         int wins = counted.Count(AutonomousEpicSpecialForces.IsWin), losses = counted.Length - wins;
@@ -214,8 +315,8 @@ public static class RealmRaidRecruitmentPolicy
             percent = SizePercentOf(results, rules);
             string run = streak > 1 ? $", the last {streak} won" : streak < -1 ? $", the last {-streak} lost" : "";
             why = counted.Length == 0 ? $"no wins or losses here yet: the starting size, {rules.StartPercent}%"
-                : $"{wins} won and {losses} lost here{run}: each win trims {rules.WinTrimPercent} points, each loss adds " +
-                  $"{rules.LossAddPercent:0.#}, aiming at {rules.TargetWinPercent}% wins" +
+                : $"{wins} won and {losses} lost here{run}: a win trims {rules.WinTrimPercent} points, a win with the Special " +
+                  $"Forces adds {rules.SpecialForcesWinAddPercent}, a loss adds {rules.LossAddPercent}, aiming at about two wins in three" +
                   (percent <= rules.SmallestPercent ? " (at the smallest size)" : percent >= rules.LargestPercent ? " (at the largest size)" : "");
         }
         int required = percent == 100 ? fullRequired : SizedRequired(fullRequired, percent);
@@ -233,7 +334,8 @@ public static class RealmRaidRecruitmentPolicy
         // The rules in force (2026-11-05: a stored setting from an earlier test build kept the old 5-point step, and only
         // the steps in the why showed it).
         (sizing.Rules is { } rules ? $" rules=\"start={rules.StartPercent}% range={rules.SmallestPercent}-{rules.LargestPercent}% " +
-            $"win={-rules.WinTrimPercent} loss=+{rules.LossAddPercent:0.#} target={rules.TargetWinPercent}%\"" : "");
+            $"win={-rules.WinTrimPercent} winSpecialForces=+{rules.SpecialForcesWinAddPercent} loss=+{rules.LossAddPercent} " +
+            $"sizing={(rules.On ? "on" : "off")}\"" : "");
 
     /// <summary>A realm's next scheduled raid opens when the slot is due, none of its raids is running and it has enough level 50s online.</summary>
     public static bool ScheduledRaidDue(long now, long due, bool realmHasRaid, int onlineLevelFifty, int scheduleMinutes) =>
