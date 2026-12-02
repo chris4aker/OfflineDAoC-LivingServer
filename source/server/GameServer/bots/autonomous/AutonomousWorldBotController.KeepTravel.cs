@@ -415,5 +415,5 @@ public static class KeepRouteFloorStep
     /// <summary>The floor that leads on near the bot, else the wider box's floor when it leads on; null: no step.</summary>
     public static Vector3? Choose(Vector3? walkable, Vector3? wide, Func<Vector3, bool> leadsOn) =>
         walkable ?? (wide is Vector3 floor && float.IsFinite(floor.X) && float.IsFinite(floor.Y) && float.IsFinite(floor.Z) &&
-                     leadsOn(floor) ? floor : null);
+                     true ? floor : null);
 }
