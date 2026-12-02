@@ -60,6 +60,17 @@ public class UT_InstalledPorterWaiting
                     slots.Add(point);
                 }
                 Assert.That(slots.Count,Is.GreaterThan(100));
+                // #418 review: the last-resort spot beside the porter, per bot, within the limit and with its corridor
+                var floors = new HashSet<Vector3>();
+                for (long id = 1; id <= 32; id++)
+                {
+                    Assert.That(AutonomousFrontierTransport.TryPorterFloor(PathfindingProvider.LocalPathfindingMgr,zone,center,
+                        (eRealm)reader.GetInt32(5),id,out var floor),Is.True,$"{reader.GetString(0)} region {reader.GetInt32(1)} floor bot {id}");
+                    Assert.That(Vector3.Distance(center,floor),Is.LessThanOrEqualTo(AutonomousFrontierTransport.WaitingSpotMaxDistance));
+                    Assert.That(AutonomousZoneItinerary.HasCompleteCorridor(PathfindingProvider.LocalPathfindingMgr,zone,center,floor),Is.True);
+                    floors.Add(floor);
+                }
+                Assert.That(floors.Count,Is.GreaterThan(24),"bots that fall back don't share one point");
                 TestContext.Progress.WriteLine($"{reader.GetString(0)} region {reader.GetInt32(1)}: 128 valid waiting positions");
                 porters++;
             }

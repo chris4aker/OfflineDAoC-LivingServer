@@ -189,20 +189,49 @@ public static class AutonomousFrontierTransport
         return false;
     }
 
+    /// <summary>The small ring beside the porter for the last-resort spot (2D): clear of the porter's model, well inside the circle.</summary>
+    public const int FloorRingInner = 60;
+    public const int FloorRingOuter = 180;
+
     /// <summary>
-    /// The last resort for a bot that could not wait inside the circle from the ring (#418): the navmesh floor beside the
-    /// porter itself, within <see cref="WaitingSpotMaxDistance"/> of it.
+    /// A bot's offset on the small ring beside the porter, stable per character like <see cref="WaitingOffset"/> (so bots
+    /// that fall back don't stack on one point at the NPC, which made the porter hard to click). Pure.
     /// </summary>
-    public static bool TryPorterFloor(IPathfindingMgr nav, Zone zone, Vector3 center, eRealm realm, out Vector3 point)
+    public static Vector3 FloorOffset(long botId, int attempt = 0)
+    {
+        ulong seed = unchecked((ulong)botId * 0x9E3779B97F4A7C15UL + 0x632BE59BD9B4E019UL);
+        double angle = ((seed >> 20) % 65536) * (Math.PI * 2 / 65536) + attempt * 2.399963229728653;
+        float radius = FloorRingInner + (float)(seed % (FloorRingOuter - FloorRingInner + 1));
+        return new((float)Math.Cos(angle) * radius, (float)Math.Sin(angle) * radius, 0);
+    }
+
+    /// <summary>Whether a floor point is a last-resort spot beside a porter at <paramref name="center"/>: within
+    /// <see cref="WaitingSpotMaxDistance"/> in 3D and at least <see cref="FloorRingInner"/> - 32 clear in 2D. Pure.</summary>
+    public static bool FloorSpotFits(Vector3 center, Vector3 floor) =>
+        Vector3.Distance(center, floor) <= WaitingSpotMaxDistance &&
+        Vector2.Distance(new(center.X, center.Y), new(floor.X, floor.Y)) >= FloorRingInner - 32;
+
+    /// <summary>
+    /// The last resort for a bot that could not wait inside the circle from the ring (#418): its own spot on a small ring
+    /// beside the porter (<see cref="FloorOffset"/>, 60-180 across), with the same corridor check as the ring spots, so a
+    /// spot on ground under a raised dais or on a navmesh island is refused.
+    /// </summary>
+    public static bool TryPorterFloor(IPathfindingMgr nav, Zone zone, Vector3 center, eRealm realm, long botId, out Vector3 point)
     {
         point = default;
         if (zone == null || !nav.IsAvailable || !nav.HasNavmesh(zone) ||
             !AutonomousRealmBoundary.Allows(realm, zone.ZoneRegion.ID, zone.ID)) return false;
-        Vector3? floor = nav.GetClosestPoint(zone, center, 128, 128, 256, nav.DefaultFilters);
-        if (!floor.HasValue || Vector3.Distance(center, floor.Value) > WaitingSpotMaxDistance) return false;
-        point = floor.Value;
-        return true;
+        for (int attempt = 0; attempt < 8; attempt++)
+        {
+            Vector3? floor = nav.GetClosestPoint(zone, center + FloorOffset(botId, attempt), 32, 32, 96, nav.DefaultFilters);
+            if (!floor.HasValue || !FloorSpotFits(center, floor.Value) ||
+                !AutonomousZoneItinerary.HasCompleteCorridor(nav, zone, center, floor.Value)) continue;
+            point = floor.Value;
+            return true;
+        }
+        return false;
     }
+
     public sealed record Passage(ushort Region, string Medallion, GameLocation Location);
     public sealed record Request(OFTeleporter Porter, Passage Passage, string ForceId);
 

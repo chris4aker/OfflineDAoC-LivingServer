@@ -1,4 +1,8 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Numerics;
+using System.Text.RegularExpressions;
 using DOL.GS;
 using NUnit.Framework;
 
@@ -177,5 +181,151 @@ namespace DOL.GS.Tests
             // all inside the 5-minute RVR_FRONTIER_WAIT_LONG mark
             Assert.That(AutonomousFrontierTransport.WaitingSpotTries * AutonomousFrontierTransport.OutsideCircleGiveUpMilliseconds,
                 Is.LessThanOrEqualTo(120_000));
+
+        // ---- The controller's spot sequence (review of #986: the wiring had no test) -------------------------------------
+
+        /// <summary>A ring that hands out spot <c>attempt * 10</c> on X, and records which attempt each search started from.</summary>
+        private sealed class FakeRing
+        {
+            public readonly List<int> AskedFrom = new();
+            public bool Has = true;
+            public bool Find(int first, out Vector3 point, out int used)
+            {
+                AskedFrom.Add(first);
+                used = first + 1; // the ring skips one unusable angle
+                point = new Vector3(used * 10, 0, 0);
+                return Has;
+            }
+        }
+
+        private static readonly Vector3 Floor = new(-1, -1, 0);
+        private static bool FloorFinder(out Vector3 point) { point = Floor; return true; }
+        private static bool NoFloor(out Vector3 point) { point = default; return false; }
+
+        [Test]
+        public void AGivenUpSpotIsNeverHandedBackAndThreeMovesEndOnTheFloor()
+        {
+            var ring = new FakeRing();
+            var spots = new AutonomousFrontierWaitingSpots();
+            long now = 1_000;
+            spots.BeginTurn(now);
+            Assert.That(spots.Find(ring.Find, FloorFinder), Is.True);
+            Assert.That(spots.Spot, Is.EqualTo(new Vector3(10, 0, 0)));
+            for (int move = 1; move <= AutonomousFrontierTransport.WaitingSpotTries; move++)
+            {
+                now += 1_000;
+                spots.BeginTurn(now);
+                Assert.That(spots.GiveUpIfOutside(false, true, true, now, ring.Find, FloorFinder), Is.True, $"move {move}");
+            }
+            Assert.Multiple(() =>
+            {
+                Assert.That(ring.AskedFrom, Is.EqualTo(new[] { 0, 2, 4 }), "each search starts after the attempt last used");
+                Assert.That(spots.Moves, Is.EqualTo(3));
+                Assert.That(spots.OnFloor, Is.True, "after three moves: beside the porter");
+                Assert.That(spots.Spot, Is.EqualTo(Floor));
+                Assert.That(spots.GiveUpIfOutside(false, true, true, now + 60_000, ring.Find, FloorFinder), Is.False,
+                    "the floor is never given up");
+            });
+        }
+
+        [Test]
+        public void ARingWithNoSpotFallsToTheFloorAndAPorterWithNeitherLeavesNoSpot()
+        {
+            var ring = new FakeRing { Has = false };
+            var spots = new AutonomousFrontierWaitingSpots();
+            Assert.That(spots.Find(ring.Find, FloorFinder), Is.True);
+            Assert.That(spots.OnFloor, Is.True);
+            Assert.That(spots.Find(ring.Find, NoFloor), Is.False);
+            Assert.That(spots.Spot, Is.Null);
+        }
+
+        [Test]
+        public void TheOutsideClockCountsOnlyAtThePorterAndRestartsAfterAGap()
+        {
+            var ring = new FakeRing();
+            var spots = new AutonomousFrontierWaitingSpots();
+            long t = 10_000;
+            spots.BeginTurn(t);
+            spots.Find(ring.Find, FloorFinder);
+            Assert.That(spots.GiveUpIfOutside(false, false, false, t, ring.Find, FloorFinder), Is.False, "still walking in");
+            Assert.That(spots.OutsideSince, Is.Zero);
+            spots.GiveUpIfOutside(false, true, false, t, ring.Find, FloorFinder);
+            Assert.That(spots.OutsideSince, Is.EqualTo(t));
+            // it leaves for a fight for 40 s, then comes back: the 30-s clock starts again, no move is spent
+            long back = t + 40_000;
+            spots.BeginTurn(back);
+            Assert.That(spots.OutsideSince, Is.Zero);
+            Assert.That(spots.GiveUpIfOutside(false, true, false, back, ring.Find, FloorFinder), Is.False);
+            Assert.That(spots.GiveUpIfOutside(false, true, false,
+                back + AutonomousFrontierTransport.OutsideCircleGiveUpMilliseconds, ring.Find, FloorFinder), Is.True);
+            Assert.That(spots.Moves, Is.EqualTo(1));
+            // a new trip to the same porter after more than five minutes away starts afresh
+            spots.BeginTurn(back + AutonomousFrontierTransport.OutsideCircleGiveUpMilliseconds + AutonomousFrontierTransport.LongWaitMilliseconds + 1);
+            Assert.That(spots.Moves, Is.Zero);
+            Assert.That(spots.Spot, Is.Null);
+        }
+
+        [Test]
+        public void InsideTheCircleASpotIsKept()
+        {
+            var ring = new FakeRing();
+            var spots = new AutonomousFrontierWaitingSpots();
+            spots.Find(ring.Find, FloorFinder);
+            Assert.That(spots.GiveUpIfOutside(true, true, true, 900_000, ring.Find, FloorFinder), Is.False);
+            Assert.That(spots.Moves, Is.Zero);
+        }
+
+        [Test]
+        public void FloorSpotsAreSpreadPerBotBesideThePorter()
+        {
+            var points = new HashSet<Vector3>();
+            for (int id = 1; id <= 2000; id++)
+            {
+                Vector3 offset = AutonomousFrontierTransport.FloorOffset(id);
+                Assert.That(offset.Length(), Is.InRange(AutonomousFrontierTransport.FloorRingInner - 0.1f,
+                    AutonomousFrontierTransport.FloorRingOuter + 0.1f));
+                points.Add(offset);
+            }
+            Assert.Multiple(() =>
+            {
+                Assert.That(points.Count, Is.EqualTo(2000), "no shared endpoint at the NPC");
+                Assert.That(AutonomousFrontierTransport.FloorOffset(7, 1), Is.Not.EqualTo(AutonomousFrontierTransport.FloorOffset(7)));
+                Assert.That(AutonomousFrontierTransport.FloorSpotFits(Vector3.Zero, new(100, 0, 50)), Is.True);
+                Assert.That(AutonomousFrontierTransport.FloorSpotFits(Vector3.Zero, new(10, 0, 0)), Is.False, "on the porter's model");
+                Assert.That(AutonomousFrontierTransport.FloorSpotFits(Vector3.Zero, new(150, 0, -380)), Is.False, "under a dais, past the limit");
+            });
+        }
+
+        private static string Source(string relative)
+        {
+            string root = TestContext.CurrentContext.TestDirectory;
+            for (int i = 0; i < 10 && root != null && !File.Exists(Path.Combine(root, relative)); i++)
+                root = Path.GetDirectoryName(root);
+            if (root == null || !File.Exists(Path.Combine(root, relative)))
+                Assert.Fail($"{relative} not found above the test folder.");
+            return Regex.Replace(File.ReadAllText(Path.Combine(root, relative)), @"\s+", " ");
+        }
+
+        [Test]
+        public void TheControllerRunsTheSpotSequenceBeforeItWalks()
+        {
+            string controller = Source("source/server/GameServer/bots/autonomous/AutonomousWorldBotController.FrontierTransport.cs");
+            int method = controller.IndexOf("private bool TryFrontierTransport(", StringComparison.Ordinal);
+            int begin = controller.IndexOf("_frontierSpots.BeginTurn(GameLoop.GameLoopTime);", method, StringComparison.Ordinal);
+            int giveUp = controller.IndexOf("if (MoveFrontierWaitingSpotIfOutside(bot) &&", method, StringComparison.Ordinal);
+            int walk = controller.IndexOf("IssuePath(bot,_frontierSpots.Spot.Value);", method, StringComparison.Ordinal);
+            Assert.Multiple(() =>
+            {
+                Assert.That(method, Is.GreaterThanOrEqualTo(0));
+                Assert.That(begin, Is.GreaterThan(method), "each turn at the porter is counted");
+                Assert.That(giveUp, Is.GreaterThan(begin), "the give-up check runs every turn");
+                Assert.That(walk, Is.GreaterThan(giveUp), "before the walk to the spot");
+                Assert.That(controller, Does.Contain("if (!_frontierSpots.GiveUpIfOutside(bot.IsWithinRadius(_frontierPorter, AutonomousFrontierTransport.BoardingRadius), bot.IsWithinRadius(_frontierPorter, AutonomousFrontierTransport.WaitingApproachRadius), atSpot,"),
+                    "inside = the boarding circle, near = the approach radius");
+                Assert.That(controller, Does.Contain("_frontierSpots.Find(FrontierRing(bot), FrontierFloor(bot));"));
+                Assert.That(controller, Does.Contain("AutonomousFrontierTransport.TryPorterFloor(PathfindingProvider.Instance, porter.CurrentZone, new(porter.X, porter.Y, porter.Z), bot.Realm, bot.DatabaseID, out point)"),
+                    "the floor spot is per bot");
+            });
+        }
     }
 }

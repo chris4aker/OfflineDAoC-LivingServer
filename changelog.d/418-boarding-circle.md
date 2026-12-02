@@ -8,5 +8,7 @@ section: RvR
   there within 48 units across and 96 in height, so it could stop past 500 and never board until the 15-minute watchdog
   moved it. Waiting spots now sit at most 390 units from the porter (the ring is 220-350 across, was 220-410), and a bot
   at its porter that stands at its spot, or has been there 30 s, and is still outside the circle takes another spot;
-  after three it waits on the floor beside the porter. `RVR_FRONTIER_WAIT_LONG` gains `spotMoves=`.
-  `UT_FrontierPorterWait418`.
+  after three (or when the ring has none) it takes its own spot on a small ring beside the porter (60-180 across, the
+  same corridor check), so bots don't stack on the porter. A trip away from the porter restarts the 30-s clock, and a
+  new trip after five minutes gets the ring again. `RVR_FRONTIER_WAIT_LONG` gains `spotMoves=` (`(floor)` once beside
+  the porter). `UT_FrontierPorterWait418`, `UT_InstalledPorterWaiting`.
