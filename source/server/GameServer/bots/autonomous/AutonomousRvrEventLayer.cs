@@ -580,7 +580,7 @@ public static partial class AutonomousRvrEventLayer
                 {
                     // #530 step 5c: a strike draws no reinforcements once its battle is on.
                     if (force.AverageLevel >= ForceStrength.SiegeMinimumLevel && (!active.BattleStarted || active.Attackers.ContainsKey(force.GroupId) ||
-                        !active.Strike && ShouldJoinActiveEvent(force, active.Attackers.Values.Sum(), AttackerCapFor(active), active.RelicKeep, false, roll)) &&
+                        ShouldJoinActiveEvent(force, active.Attackers.Values.Sum(), AttackerCapFor(active), active.RelicKeep, false, roll)) &&
                         TryJoin(active.Attackers, force, AttackerCapFor(active)))
                         return ToPlan(Intent: active.RelicKeep ? Intent.AssaultRelicKeep : Intent.AssaultKeep, target, true,
                             $"Choosing to rally to the active {(active.RelicKeep ? "relic-keep" : "keep")} assault; participation is capped.");
