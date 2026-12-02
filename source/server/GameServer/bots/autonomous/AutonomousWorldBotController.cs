@@ -3404,7 +3404,17 @@ namespace DOL.GS
                     {
                         _reportedEmptySharedCampId = _camp.Id;
                         AutonomousBotGroupCoordinator.ReportCampTemporarilyEmpty(
-                            bot, GameLoop.GameLoopTime - _emptyCampSinceTick);
+                            bot, GameLoop.GameLoopTime - _emptyCampSinceTick, _campAboveCeilingCount);
+                    }
+                    // #536 review: only monsters above the party's con cap live here; holding walked the party among them
+                    // until the task clock. It gives the camp up for another at its level, inside the same task.
+                    if (AutonomousGroupCampBand.LeavesCampAboveCeiling(_campAboveCeilingSince, GameLoop.GameLoopTime))
+                    {
+                        int above = _campAboveCeilingCount;
+                        _campAboveCeilingSince = 0;
+                        AbandonCamp(bot, $"Only {_camp.MonsterName} above the party's con cap remained at the camp (aboveCeiling={above})",
+                            campStillHunted: true);
+                        return true;
                     }
                     long waited = GameLoop.GameLoopTime - _emptyCampSinceTick;
                     if (waited >= EmptyGroupCampRoamMilliseconds &&
@@ -3488,10 +3498,13 @@ namespace DOL.GS
             // is alive there. Prefer a real, same-name target and its connected
             // approach. This is a search route, not a through-wall attack: the
             // normal corridor clearing, rest, formation and attack LOS remain.
+            // #536 review: a party repositions only toward monsters and spawn cells it may pull
+            int partyPullCeiling = PartyPullCeiling(bot);
             if (bot.CurrentZone != null)
             {
                 IPathfindingMgr nav = PathfindingProvider.Instance;
                 foreach (GameNPC npc in bot.GetNPCsInRadius(TargetSearchRadius)
+                    .Where(npc => AutonomousGroupCampBand.MayPull(partyPullCeiling, npc.EffectiveLevel))
                     .Where(npc => npc.IsAlive && IsExperienceMonster(npc) && npc.CurrentRegionID == _camp.RegionId &&
                         npc.CurrentZone == bot.CurrentZone && GameServer.ServerRules.IsAllowedToAttack(bot, npc, true) &&
                         string.Equals(npc.Name, _camp.MonsterName, StringComparison.OrdinalIgnoreCase) &&
@@ -3511,6 +3524,7 @@ namespace DOL.GS
                 }
             }
             CampCatalogCell candidate = CampCatalogSnapshot()
+                .Where(cell => AutonomousGroupCampBand.CellHasPullableLevel(cell.Levels, partyPullCeiling))
                 .Where(cell => cell.RegionId == _camp.RegionId && cell.IsDungeon == _camp.IsDungeon &&
                                string.Equals(cell.MonsterName, _camp.MonsterName, StringComparison.OrdinalIgnoreCase) &&
                                Vector2.DistanceSquared(new(bot.X, bot.Y), new(cell.X, cell.Y)) <=
@@ -3708,6 +3722,7 @@ namespace DOL.GS
                 ? AutonomousHuntingGround.PreferredSoloCon(searchClass) : ConColor.YELLOW;
             // 1.2.3 (#536 reopened): a party below 50 pulls only up to its band's con cap against its lowest member
             int partyPullCeiling = PartyPullCeiling(bot);
+            _campAboveCeilingCount = 0;
             GameNPC FindAmong(List<GameNPC> nearby, bool area) => PreferIsolatedWhenSolo(nearby
                 .Where(npc => IsExperienceMonster(npc) && npc.IsAlive && npc.CurrentRegionID == _camp.RegionId &&
                     !AutonomousAuditedCampPolicy.IsBotExcludedNpc(npc) &&
@@ -3825,6 +3840,19 @@ namespace DOL.GS
                 found = FindAmong(wide ?? (wideAllowed ? bot.GetNPCsInRadius(TargetSearchRadius) : immediate), area: true);
                 LogAreaHunt(bot, found);
             }
+            // #536 review: a party that found nothing it may pull counts the camp's harder monsters it passed over; standing
+            // among only those for AboveCeilingLeaveMilliseconds gives the camp up (HandleEmptyCamp)
+            if (partyPullCeiling >= 0)
+            {
+                if (found == null)
+                    _campAboveCeilingCount = (wide ?? immediate).Count(npc => npc.IsAlive && npc.CurrentRegionID == _camp.RegionId &&
+                        AutonomousPveTargetPolicy.IsAssignedTarget(_camp.MonsterName, npc.Name, npc.EffectiveLevel) &&
+                        !AutonomousGroupCampBand.MayPull(partyPullCeiling, npc.EffectiveLevel));
+                _campAboveCeilingSince = AutonomousGroupCampBand.NoteAboveCeiling(_campAboveCeilingSince, found != null,
+                    _campAboveCeilingCount, nowTick);
+            }
+            else
+                _campAboveCeilingSince = 0;
             return found;
 
             IEnumerable<GameNPC> PreferIsolatedWhenSolo(IEnumerable<GameNPC> sorted, List<GameNPC> nearby) => huntingRules
@@ -3841,11 +3869,13 @@ namespace DOL.GS
         private int PartyPullCeiling(GameBot bot)
         {
             if (_groupDirective is not { IsDynamic: true } directive || bot.Group == null) return -1;
-            int lowest = bot.Group.GetMembersInTheGroup().Min(member => member.EffectiveLevel);
-            if (!AutonomousGroupCampBand.PullCeilingApplies(directive.ObjectiveKind == eAutonomousObjectiveKind.GroupPve, lowest))
-                return -1;
-            return AutonomousGroupCampBand.PullCeiling(lowest, Math.Max(1, (int)bot.Group.MemberCount), directive.WipePenalty);
+            return AutonomousGroupCampBand.PartyCeiling(bot.Group.GetMembersInTheGroup().Select(member => member.EffectiveLevel).ToArray(),
+                directive.ObjectiveKind == eAutonomousObjectiveKind.GroupPve, directive.WipePenalty);
         }
+
+        // #536 review: the camp's harder monsters seen on the last empty search, and since when only those stood there
+        private int _campAboveCeilingCount;
+        private long _campAboveCeilingSince;
 
         private void PatrolCamp(GameBot bot)
         {
@@ -4882,7 +4912,9 @@ namespace DOL.GS
              // #544: live-uncovered camps are live clusters too, so their targets get the same route proof
              campId.StartsWith(AutonomousUncoveredLiveCamps.Prefix, StringComparison.OrdinalIgnoreCase));
 
-        private void AbandonCamp(GameBot bot, string reason)
+        /// <param name="campStillHunted">#536 review: the camp is left for this party only (its monsters are above the party's
+        /// con cap), not as a route failure: no shared route quarantine, a quick replan, counted as an empty camp.</param>
+        private void AbandonCamp(GameBot bot, string reason, bool campStillHunted = false)
         {
             if (AutonomousRealmRaid.GetView(bot.Group) != null)
             {
@@ -4903,7 +4935,7 @@ namespace DOL.GS
                 // too. Otherwise the coordinator immediately republishes the same
                 // failed shared camp and all members retry it every few seconds.
                 _rejectedDungeonCamps[_camp.Id] = GameLoop.GameLoopTime + 30 * 60_000;
-                AutonomousBotGroupCoordinator.RejectUnreachableCamp(bot, _camp.Id, reason);
+                AutonomousBotGroupCoordinator.RejectUnreachableCamp(bot, _camp.Id, reason, quarantineRoute: !campStillHunted);
                 // owner 2026-11-08: only "no live target" outcomes teach the empty-camp memory (never deaths or routes),
                 // and only after the full empty wait - leaving a crowded camp after 15 s says it is busy, not empty
                 if (!_camp.IsDungeon && reason.StartsWith("No live ", StringComparison.Ordinal) && _emptyCampSinceTick > 0 &&
@@ -4911,7 +4943,7 @@ namespace DOL.GS
                     AutonomousCampEmptyMemory.RecordEmpty(EmptyMemoryKey(_camp.Id, _camp), GameLoop.GameLoopTime);
             }
             AutonomousGoalDiagnostics.End(bot,
-                reason.StartsWith("No live ", StringComparison.Ordinal) ? GoalAttemptEnd.EmptyCamp :
+                campStillHunted || reason.StartsWith("No live ", StringComparison.Ordinal) ? GoalAttemptEnd.EmptyCamp :
                 reason.StartsWith("Outleveled ", StringComparison.Ordinal) ? GoalAttemptEnd.Expired :
                 GoalAttemptEnd.RouteFailure,
                 reason);
@@ -4926,7 +4958,7 @@ namespace DOL.GS
             // the same disconnected source polygon. Empty live camps can replan
             // quickly; physical route failures get one quiet recovery window.
             _nextPlanTick = GameLoop.GameLoopTime + AutonomousRouteRecoveryPolicy.ReplanDelayMilliseconds(
-                reason.StartsWith("No live ", StringComparison.Ordinal), bot.ObjectID);
+                campStillHunted || reason.StartsWith("No live ", StringComparison.Ordinal), bot.ObjectID);
             ResetRouteOrderState();
             bot.StopMovingOnPath();
             bot.StopMoving();

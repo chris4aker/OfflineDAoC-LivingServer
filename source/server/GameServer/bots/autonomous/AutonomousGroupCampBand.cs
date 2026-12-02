@@ -63,6 +63,40 @@ namespace DOL.GS
         /// </summary>
         public static bool PullCeilingApplies(bool partyPve, int lowestMemberLevel) => partyPve && lowestMemberLevel < 50;
 
+        /// <summary>
+        /// The pull ceiling of a party with these member levels (every member, a hosted real player included): the con cap
+        /// against the <b>lowest</b>, for a party of that many; -1 (no cap) when <see cref="PullCeilingApplies"/> doesn't hold
+        /// or there are no members. Pure; the controller passes its group's live member levels.
+        /// </summary>
+        public static int PartyCeiling(IReadOnlyCollection<int> memberLevels, bool partyPve, int wipePenalty)
+        {
+            if (memberLevels == null || memberLevels.Count == 0) return -1;
+            int lowest = memberLevels.Min();
+            return PullCeilingApplies(partyPve, lowest) ? PullCeiling(lowest, memberLevels.Count, wipePenalty) : -1;
+        }
+
+        /// <summary>
+        /// How long a party holds a camp where monsters of its name live but none it may pull (#536 review): then it gives
+        /// the camp up for another at its level, inside the same task. The ordinary respawn hold (until the task clock) is
+        /// for a camp with nothing alive; holding among harder monsters walked the party into their aggro range.
+        /// </summary>
+        public const long AboveCeilingLeaveMilliseconds = 180_000;
+
+        /// <summary>
+        /// The new "only harder monsters here since" mark after a camp-target search: cleared when the party found a target
+        /// it may pull or saw no harder one, else kept (or started now). Pure.
+        /// </summary>
+        public static long NoteAboveCeiling(long since, bool foundPullable, int aboveCeiling, long now) =>
+            foundPullable || aboveCeiling <= 0 ? 0 : since > 0 ? since : now;
+
+        /// <summary>Whether the party has stood <see cref="AboveCeilingLeaveMilliseconds"/> at a camp of only harder monsters. Pure.</summary>
+        public static bool LeavesCampAboveCeiling(long since, long now) =>
+            since > 0 && now - since >= AboveCeilingLeaveMilliseconds;
+
+        /// <summary>Whether a catalog spawn cell has a level the party may pull (a negative ceiling: any). Pure.</summary>
+        public static bool CellHasPullableLevel(IEnumerable<int> levels, int ceiling) =>
+            ceiling < 0 || (levels?.Any(level => MayPull(ceiling, level)) ?? false);
+
         /// <summary>Whether a party may pull a camp monster of <paramref name="monsterLevel"/> under <paramref name="ceiling"/>
         /// (a negative ceiling: no cap).</summary>
         public static bool MayPull(int ceiling, int monsterLevel) => ceiling < 0 || monsterLevel <= ceiling;

@@ -1,4 +1,7 @@
+using System;
+using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using DOL.GS;
 using NUnit.Framework;
 
@@ -77,5 +80,109 @@ namespace DOL.UnitTests
                 Is.EqualTo(1), "only harder camps left: kept");
             Assert.That(AutonomousGroupCampBand.PreferWithinCeiling(camps, camp => camp.Item2, -1).Length, Is.EqualTo(3), "no ceiling");
         });
+
+        // ---- Review of #987: the wiring, and a camp of only harder monsters -------------------------------------------
+
+        [Test]
+        public void ThePartysCeilingIsReadFromItsLowestMemberAndItsSize() => Assert.Multiple(() =>
+        {
+            Assert.That(AutonomousGroupCampBand.PartyCeiling(new[] { 14, 9, 12, 13, 12 }, true, 0), Is.EqualTo(10),
+                "orange to the level 9, not to the level 14 (16)");
+            Assert.That(AutonomousGroupCampBand.PartyCeiling(Enumerable.Repeat(12, 8).ToArray(), true, 0), Is.EqualTo(16),
+                "a full eight: red to 12");
+            Assert.That(AutonomousGroupCampBand.PartyCeiling(Enumerable.Repeat(12, 7).ToArray(), true, 0), Is.EqualTo(14),
+                "seven: orange");
+            Assert.That(AutonomousGroupCampBand.PartyCeiling(new[] { 12, 12, 12 }, true, 1), Is.EqualTo(12), "after a wipe: yellow");
+            Assert.That(AutonomousGroupCampBand.PartyCeiling(new[] { 50, 50, 50, 50, 50 }, true, 0), Is.EqualTo(-1), "level 50: no cap");
+            Assert.That(AutonomousGroupCampBand.PartyCeiling(new[] { 49, 50, 50 }, true, 0), Is.Not.EqualTo(-1), "one member below 50");
+            Assert.That(AutonomousGroupCampBand.PartyCeiling(new[] { 12, 12 }, false, 0), Is.EqualTo(-1), "not a PvE party");
+            Assert.That(AutonomousGroupCampBand.PartyCeiling(Array.Empty<int>(), true, 0), Is.EqualTo(-1));
+        });
+
+        [Test]
+        public void APartyAmongOnlyHarderMonstersLeavesTheCampAfterThreeMinutes()
+        {
+            long t = 100_000;
+            long since = AutonomousGroupCampBand.NoteAboveCeiling(0, false, 3, t);
+            Assert.Multiple(() =>
+            {
+                Assert.That(since, Is.EqualTo(t), "harder monsters and nothing to pull: the clock starts");
+                Assert.That(AutonomousGroupCampBand.NoteAboveCeiling(since, false, 2, t + 60_000), Is.EqualTo(t), "and keeps running");
+                Assert.That(AutonomousGroupCampBand.NoteAboveCeiling(since, true, 0, t + 60_000), Is.Zero, "a pullable one: cleared");
+                Assert.That(AutonomousGroupCampBand.NoteAboveCeiling(since, false, 0, t + 60_000), Is.Zero,
+                    "nothing alive at all: an ordinary respawn wait, held as before");
+                Assert.That(AutonomousGroupCampBand.LeavesCampAboveCeiling(since, t + AutonomousGroupCampBand.AboveCeilingLeaveMilliseconds - 1), Is.False);
+                Assert.That(AutonomousGroupCampBand.LeavesCampAboveCeiling(since, t + AutonomousGroupCampBand.AboveCeilingLeaveMilliseconds), Is.True);
+                Assert.That(AutonomousGroupCampBand.LeavesCampAboveCeiling(0, t + 900_000), Is.False);
+            });
+        }
+
+        [Test]
+        public void ARepositionGoesOnlyToSpawnCellsThePartyMayPull() => Assert.Multiple(() =>
+        {
+            Assert.That(AutonomousGroupCampBand.CellHasPullableLevel(new[] { 16, 19 }, 14), Is.False);
+            Assert.That(AutonomousGroupCampBand.CellHasPullableLevel(new[] { 13, 19 }, 14), Is.True);
+            Assert.That(AutonomousGroupCampBand.CellHasPullableLevel(new[] { 80 }, -1), Is.True, "no ceiling");
+        });
+
+        private const string Controller = "source/server/GameServer/bots/autonomous/AutonomousWorldBotController.cs";
+
+        private static string Source(string relative)
+        {
+            string root = TestContext.CurrentContext.TestDirectory;
+            for (int i = 0; i < 10 && root != null && !File.Exists(Path.Combine(root, relative)); i++)
+                root = Path.GetDirectoryName(root);
+            if (root == null || !File.Exists(Path.Combine(root, relative)))
+                Assert.Fail($"{relative} not found above the test folder.");
+            return Regex.Replace(File.ReadAllText(Path.Combine(root, relative)), @"\s+", " ");
+        }
+
+        private static string Method(string text, string signature)
+        {
+            int from = text.IndexOf(signature, StringComparison.Ordinal);
+            Assert.That(from, Is.GreaterThanOrEqualTo(0), signature);
+            int to = text.IndexOf(" private ", from + signature.Length, StringComparison.Ordinal);
+            return text.Substring(from, (to > from ? to : text.Length) - from);
+        }
+
+        [Test]
+        public void TheControllerPullsUnderTheCeilingAndReadsItFromAllMembers()
+        {
+            string controller = Source(Controller);
+            string find = Method(controller, "private GameNPC FindCampTarget(GameBot bot)");
+            string ceiling = Method(controller, "private int PartyPullCeiling(GameBot bot)");
+            int filter = find.IndexOf(".Where(npc => AutonomousGroupCampBand.MayPull(partyPullCeiling, npc.EffectiveLevel))", StringComparison.Ordinal);
+            Assert.Multiple(() =>
+            {
+                Assert.That(find, Does.Contain("int partyPullCeiling = PartyPullCeiling(bot);"));
+                Assert.That(filter, Is.GreaterThan(0), "the pull filter in FindAmong");
+                Assert.That(find.IndexOf(".OrderForPull(", StringComparison.Ordinal), Is.GreaterThan(filter), "before the pull order");
+                Assert.That(find, Does.Contain("_campAboveCeilingSince = AutonomousGroupCampBand.NoteAboveCeiling(_campAboveCeilingSince, found != null, _campAboveCeilingCount, nowTick);"));
+                Assert.That(ceiling, Does.Contain("AutonomousGroupCampBand.PartyCeiling(bot.Group.GetMembersInTheGroup().Select(member => member.EffectiveLevel).ToArray(), directive.ObjectiveKind == eAutonomousObjectiveKind.GroupPve, directive.WipePenalty)"),
+                    "every member's level, the lowest taken inside PartyCeiling");
+                Assert.That(controller, Does.Contain("legal = AutonomousGroupCampBand.PreferWithinCeiling(legal,"), "the planning preference");
+            });
+        }
+
+        [Test]
+        public void TheEmptyCampHoldLeavesAHarderCampAndRepositionsOnlyToPullableOnes()
+        {
+            string controller = Source(Controller);
+            string anchor = Method(controller, "private bool TryFindSameGoalSearchAnchor(GameBot bot, out Vector3 anchor)");
+            int leave = controller.IndexOf("if (AutonomousGroupCampBand.LeavesCampAboveCeiling(_campAboveCeilingSince, GameLoop.GameLoopTime))", StringComparison.Ordinal);
+            int reposition = controller.IndexOf("TryFindSameGoalSearchAnchor(bot, out Vector3 nextAnchor)", StringComparison.Ordinal);
+            Assert.Multiple(() =>
+            {
+                Assert.That(anchor, Does.Contain(".Where(npc => AutonomousGroupCampBand.MayPull(partyPullCeiling, npc.EffectiveLevel))"), "live monsters");
+                Assert.That(anchor, Does.Contain(".Where(cell => AutonomousGroupCampBand.CellHasPullableLevel(cell.Levels, partyPullCeiling))"), "catalog cells");
+                Assert.That(leave, Is.GreaterThan(0));
+                Assert.That(reposition, Is.GreaterThan(leave), "the leave is checked before the reposition");
+                Assert.That(controller, Does.Contain("campStillHunted: true);"));
+                Assert.That(controller, Does.Contain("AutonomousBotGroupCoordinator.RejectUnreachableCamp(bot, _camp.Id, reason, quarantineRoute: !campStillHunted);"),
+                    "no shared route quarantine for a camp left for its level");
+                Assert.That(controller, Does.Contain("ReportCampTemporarilyEmpty( bot, GameLoop.GameLoopTime - _emptyCampSinceTick, _campAboveCeilingCount);"),
+                    "aboveCeiling= on AUTONOMOUS_GROUP_CAMP_WAIT");
+            });
+        }
     }
 }

@@ -8,6 +8,8 @@ section: Bots and companions
   level first, so a level-12 party sent to an orange krigsman pulled the purple one beside it. In rc.3, 808 of 1,527
   grouped deaths below level 50 (53%) were still to purple monsters. A party below 50 now pulls only up to its band's con
   cap against its lowest member (read live, so a lower-level joiner lowers it at once; one step less after a wipe), and
-  among camps at its level it prefers those with no spawn above that cap. With nothing it may pull left, the camp is empty
-  and the party moves on as from any empty camp. Solo bots, level-50 parties and realm raids are unchanged.
-  `UT_GroupCampPullCap536`.
+  among camps at its level it prefers those with no spawn above that cap. A party waiting at an empty camp repositions only
+  toward monsters and spawn points it may pull, and one that has stood three minutes where only harder monsters of its
+  camp's name live gives that camp up for another at its level, inside the same task (no longer holding among them until
+  the task ends; `AUTONOMOUS_GROUP_CAMP_REJECTED` with `aboveCeiling=` in its reason, and `aboveCeiling` on
+  `AUTONOMOUS_GROUP_CAMP_WAIT`). Solo bots, level-50 parties and realm raids are unchanged. `UT_GroupCampPullCap536`.

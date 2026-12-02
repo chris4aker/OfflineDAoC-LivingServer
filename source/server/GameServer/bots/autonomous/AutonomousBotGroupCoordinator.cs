@@ -607,7 +607,7 @@ public static partial class AutonomousBotGroupCoordinator
         directive?.IsDynamic == true && directive.ObjectiveKind == eAutonomousObjectiveKind.GroupPve &&
         directive.Camp != null;
 
-    public static void ReportCampTemporarilyEmpty(GameBot bot, long waitedMilliseconds)
+    public static void ReportCampTemporarilyEmpty(GameBot bot, long waitedMilliseconds, int aboveCeiling = 0)
     {
         if (bot?.Group == null)
             return;
@@ -625,6 +625,8 @@ public static partial class AutonomousBotGroupCoordinator
                 target = session.Camp.MonsterName,
                 zone = session.Camp.ZoneName,
                 waitedSeconds = Math.Max(0, waitedMilliseconds / 1000),
+                // #536 review: live monsters of the camp's name above the party's con cap (it may not pull them)
+                aboveCeiling = Math.Max(0, aboveCeiling),
                 members = members.Select(member => new
                 {
                     name = member.Name,
@@ -698,7 +700,7 @@ public static partial class AutonomousBotGroupCoordinator
         RejectUnreachableCamp(bot, campId);
     }
 
-    public static void RejectUnreachableCamp(GameBot bot, string campId, string reason = "")
+    public static void RejectUnreachableCamp(GameBot bot, string campId, string reason = "", bool quarantineRoute = true)
     {
         if (AutonomousRealmRaid.GetView(bot?.Group) != null) return;
         using (AiProfile.Lock(Sync, AiSystem.LockCoordinator))
@@ -723,7 +725,8 @@ public static partial class AutonomousBotGroupCoordinator
             // Feed the shared route quarantine too: one group's rejection only lasted for that
             // group, so other groups kept drawing the same unroutable camp (2,574 rejections
             // Oct 3-5, mostly Hibernia Shrouded Isles). Three different reporters bench it.
-            if (AutonomousCampRouteQuarantine.ReportFailure(campId, bot.DatabaseID))
+            // #536 review: a camp left because its monsters are above the party's con cap is no route failure
+            if (quarantineRoute && AutonomousCampRouteQuarantine.ReportFailure(campId, bot.DatabaseID))
                 Log.Warn($"AUTONOMOUS_CAMP_ROUTE_QUARANTINE camp=\"{campId}\" target=\"{rejected.MonsterName}\" hours={AutonomousCampRouteQuarantine.QuarantineDuration.TotalHours:0} reason=group-camp-rejected");
             session.Camp = null;
             session.DungeonArrivalRegion = 0;
