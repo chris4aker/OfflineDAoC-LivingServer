@@ -307,6 +307,17 @@ namespace DOL.GS.Tests
         }
 
         [Test]
+        public void Diag942NecroPickThroughChoose()
+        {
+            using Scene scene = Make(eCharacterClass.Necromancer, 1_500, recordHit: false);
+            scene.Pet.StopAttack();
+            scene.Pet.TargetObject = null;
+            CompanionPvpEngagement.Reset(scene.Player);
+            ObserveFor(scene, 3);
+            Assert.That(CompanionRvrEngage.CurrentPick(scene.Player), Is.SameAs(scene.Pet), "NECRO_CHOOSE " + Diag(scene));
+        }
+
+        [Test]
         public void Diag942Cabalist()
         {
             using Scene scene = Make(eCharacterClass.Cabalist, CompanionRvrEngage.AggressiveBound + 400);
