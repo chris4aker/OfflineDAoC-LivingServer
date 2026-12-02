@@ -10,10 +10,11 @@ namespace DOL.UnitTests
     /// The RvR fight rehearsal (#520; docs/rvr-audit-1.2.3/evidence.md F2, F6, 5.2-5.3): three scenarios on a real Region
     /// with real gamebots, their own brains and the server's own handlers, for 120 simulated seconds each. The rows are a
     /// report, printed to the CI log; none is a gate until an owner's PC log agrees with it. What these tests assert is the
-    /// harness itself: the fight boards were built from live GameLivings, the services threw nothing, and scenario 3 (its
-    /// rolls all the rehearsal's) repeats by seed. Scenarios 1 and 2 are run twice and both rows printed with whether they
-    /// matched: the server's own fight code still draws from Random.Shared and from process-wide serials, so a fight
-    /// repeats closely but not yet exactly (see the PR for #520). Tests only.
+    /// harness itself: the fight boards were built from live GameLivings, the services threw nothing, and the fights repeat
+    /// by seed. Scenarios 1 and 2 run twice on one seed with the shipped settings (perception and movement habits on; the
+    /// fight path draws from BotRandom, seeded by the world, since #605 step 1) and assert the same row; where the two runs
+    /// part, the message names the first line of the fight's trace that differs. Scenario 3 (its rolls all the
+    /// rehearsal's) repeats by seed too. Tests only.
     /// </summary>
     [TestFixture, NonParallelizable, Category("Rehearsal")]
     public sealed class UT_RvrFightRehearsal
@@ -35,6 +36,19 @@ namespace DOL.UnitTests
             if (again != first)
                 TestContext.Out.WriteLine(again);
             TestContext.Progress.WriteLine(again == first ? "  repeat: same row" : "  repeat: " + again);
+        }
+
+        /// <summary>
+        /// #605: prints whether the second run of the seed gave the same row (and where its trace parted from the first's),
+        /// and returns the message an assert on the two rows gives when they differ.
+        /// </summary>
+        private static string RepeatWithTrace(string first, string again, System.Collections.Generic.IReadOnlyList<string> firstTrace,
+            System.Collections.Generic.IReadOnlyList<string> againTrace)
+        {
+            Repeat(first, again);
+            string parted = RvrFightRecorder.FirstDifference(firstTrace, againTrace);
+            TestContext.Out.WriteLine("  repeat (same seed): " + (parted == null ? $"same trace ({firstTrace.Count} lines)" : parted));
+            return $"the same seed gives the same row; {parted ?? "the traces are the same"}\nfirst: {first}\nagain: {again}";
         }
 
         [Test]
@@ -68,7 +82,7 @@ namespace DOL.UnitTests
             Assert.That(actives, Does.Contain(" pr=").And.Contain(" vanish=").And.Contain(" ts="), "the row has Perfect Recovery, Vanish and True Sight");
             TestContext.Progress.WriteLine(actives);
             RvrFightRehearsal.OpenFieldResult again = RvrFightRehearsal.OpenField(Seed);
-            Repeat(first.Row, again.Row);
+            string repeat = RepeatWithTrace(first.Row, again.Row, first.Trace, again.Trace);
             Assert.That(first.Errors + again.Errors, Is.Zero, "no service threw");
             // #531 step 1: each eight's opening came from the plan's first pick (not the spread), and the plan opened on no more
             // enemies than the spread pick would have from the same scans.
@@ -89,6 +103,8 @@ namespace DOL.UnitTests
                 }
             });
             TestContext.Progress.WriteLine($"  #531 opening: Albion {first.Albion} / Midgard {first.Midgard}");
+            // #605 step 1: the same seed, the same fight
+            Assert.That(again.Row, Is.EqualTo(first.Row), repeat);
         }
 
         /// <summary>One side's bomb= part of the open_field row.</summary>
@@ -118,7 +134,10 @@ namespace DOL.UnitTests
             // the first mez there is about to wear off. Albion fights with one bomber beside its Sorcerer's area mez. This pins
             // the plan's walk-in (BotBrain.TryRvrBomb) and its lift of the mez veto.
             var clock = Stopwatch.StartNew();
-            var results = BombSeeds.Select(seed => RvrFightRehearsal.OpenField(seed, albionBombers: 1)).ToList();
+            // #605: the bomb cases stay on the settings of before (perception and habits off): with the shipped settings the
+            // waits and piles dropped on PR #946's runs (lone: 1 of 10 seeds waited and bombed a mezzed pile, 3 before; two:
+            // 3 piles, 1 together on one run against 7 and 6 before), a finding raised on #605 rather than a threshold to loosen.
+            var results = BombSeeds.Select(seed => RvrFightRehearsal.OpenField(seed, albionBombers: 1, settings: RvrFightRehearsal.Repeatable)).ToList();
             string rows = BombRows(results);
             TestContext.Out.WriteLine(rows);
             TestContext.Out.WriteLine($"  (wall time {clock.Elapsed.TotalSeconds:0.0}s)");
@@ -139,7 +158,8 @@ namespace DOL.UnitTests
             // #531 step 2f, owner answer 53A: a group with two or more bombers bombs the mezzed pile at once: the first to
             // arrive holds a moment for the other. Albion fights with two bombers beside its Sorcerer's area mez.
             var clock = Stopwatch.StartNew();
-            var results = BombSeeds.Select(seed => RvrFightRehearsal.OpenField(seed, albionBombers: 2)).ToList();
+            // #605: on the settings of before, as the lone bomber case above
+            var results = BombSeeds.Select(seed => RvrFightRehearsal.OpenField(seed, albionBombers: 2, settings: RvrFightRehearsal.Repeatable)).ToList();
             string rows = BombRows(results);
             TestContext.Out.WriteLine(rows);
             TestContext.Out.WriteLine($"  (wall time {clock.Elapsed.TotalSeconds:0.0}s)");
@@ -227,8 +247,10 @@ namespace DOL.UnitTests
             RvrFightRehearsal.StormResult first = RvrFightRehearsal.Storm(Seed);
             Print(first.Row, first.Detail, clock);
             RvrFightRehearsal.StormResult again = RvrFightRehearsal.Storm(Seed);
-            Repeat(first.Row, again.Row);
+            string repeat = RepeatWithTrace(first.Row, again.Row, first.Trace, again.Trace);
             Assert.That(first.Errors + again.Errors, Is.Zero, "no service threw");
+            // #605 step 1: the same seed, the same storm
+            Assert.That(again.Row, Is.EqualTo(first.Row), repeat);
         }
 
         [Test]
@@ -256,7 +278,11 @@ namespace DOL.UnitTests
             // #599 step 4: the realm's two muster parties at one keep share one roster (14) and one lead's call; the other
             // realm's lone party is not linked. The fight's outcome is printed, not asserted.
             var clock = Stopwatch.StartNew();
-            RvrFightRehearsal.BattlegroundBattlegroupResult result = RvrFightRehearsal.BattlegroundBattlegroup(Seed);
+            // #605: still on the settings of before (perception and habits off). With the shipped settings the follower party
+            // never took the lead's call on PR #946's runs (battlegroup_call 0s, shared_call 0/15s; 7s and 39/53s before), a
+            // finding raised on #605 rather than a threshold to loosen.
+            RvrFightRehearsal.BattlegroundBattlegroupResult result = RvrFightRehearsal.BattlegroundBattlegroup(Seed,
+                settings: RvrFightRehearsal.Repeatable);
             Print(result.Row, result.Detail, clock);
             Assert.Multiple(() =>
             {

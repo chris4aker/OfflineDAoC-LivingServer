@@ -126,13 +126,13 @@ public static class RvrAfterTheKill
         GameBot[] killers = hostile.Keys.OfType<GameBot>().Where(bot => bot.Realm != victim.Realm && MayEmote(bot, victim)).ToArray();
         if (killers.Length == 0)
             return;
-        eEmote? emote = Choose(hostile.Count == 1, Random.Shared.NextDouble(), Random.Shared.NextDouble());
+        eEmote? emote = Choose(hostile.Count == 1, BotRandom.NextDouble(), BotRandom.NextDouble());
         if (emote == null || !Corpses.TryClaim(victim, now))
             return;
-        GameBot emoter = killers[Random.Shared.Next(killers.Length)];
+        GameBot emoter = killers[BotRandom.Next(killers.Length)];
         eEmote chosen = emote.Value;
         // Checked again when it is due: a killer that has gone on to the next fight (attacking again) does not turn away to emote.
-        AutonomousLivingServer.Later(emoter, 900 + Random.Shared.Next(1_800), () => !victim.IsAlive && !emoter.IsAttacking && MayEmote(emoter, victim), () =>
+        AutonomousLivingServer.Later(emoter, 900 + BotRandom.Next(1_800), () => !victim.IsAlive && !emoter.IsAttacking && MayEmote(emoter, victim), () =>
         {
             BotTurning.TurnGradually(emoter, victim);
             // GameBot.Emote sends the animation and its line ("Brannoc laughs at you.") through the say gate (#475).

@@ -138,7 +138,7 @@ public sealed partial class AutonomousWorldBotController
 
     private static int RvrReactionDelay(GameBot bot, RvrAwarenessProfile profile) =>
         AutonomousRvrPerception.ReactionDelayMilliseconds(bot.Level,
-            AutonomousBotPersonality.Applies(bot) ? AutonomousBotPersonality.For(bot) : null, Random.Shared.NextDouble(), profile);
+            AutonomousBotPersonality.Applies(bot) ? AutonomousBotPersonality.For(bot) : null, BotRandom.NextDouble(), profile);
 
     /// <summary>Whether this bot may leave what it is doing to answer a mate's call (its duty lease).</summary>
     public static bool MayAnswerRvrCall(GameBot bot) =>
@@ -276,7 +276,7 @@ public sealed partial class AutonomousWorldBotController
             }
             results.Clear();
             AutonomousRvrPerception.ScanParty(RvrPerceptionMemory, RvrObservers, bot.DatabaseID, (int)bot.Realm, party, members, now,
-                profile, interval, Random.Shared.NextDouble(), reactionDelay, mayAnswerCall, results);
+                profile, interval, BotRandom.NextDouble(), reactionDelay, mayAnswerCall, results);
             int primary = -1, noticed = 0;
             bool rolled = false, capped = false;
             for (int i = 0; i < results.Count; i++)
@@ -447,7 +447,7 @@ public sealed partial class AutonomousWorldBotController
         RvrStealthSighting sighting = StealthSighting(bot, target, lineOfSight: true);
         double chance = RvrStealthNotice.ChancePerScan(sighting, context.Awareness, interval);
         RvrScanOutcome outcome = AutonomousRvrPerception.ScanStealthed(RvrPerceptionMemory, bot.DatabaseID, RvrTargetKey(target), now,
-            chance, Random.Shared.NextDouble(), reactionDelay);
+            chance, BotRandom.NextDouble(), reactionDelay);
         // #529: a stealther this bot noticed is its contact (never its mates': a call about a stealther is not answered).
         NoteRvrContact(bot, target, RvrContacts.SourceOf(outcome.Result, RvrNoticeFactors.Stealth), now);
         if (outcome.Result is RvrScanResult.Noticed || outcome.Result is RvrScanResult.Unseen && chance > 0)
@@ -506,7 +506,7 @@ public sealed partial class AutonomousWorldBotController
             return;
 
         List<RvrCallee> callees = AutonomousRvrPerception.CallRecipients(spotter.DatabaseID, spotter.X, spotter.Y, spotter.Z,
-            groupMates, otherGroups.Values, profile.SpotterRadius, () => Random.Shared.NextDouble(), out int held);
+            groupMates, otherGroups.Values, profile.SpotterRadius, () => BotRandom.NextDouble(), out int held);
         int told = 0, relayed = 0;
         foreach (RvrCallee callee in callees)
         {

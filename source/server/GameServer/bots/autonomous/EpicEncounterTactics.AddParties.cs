@@ -82,11 +82,12 @@ namespace DOL.GS
                 else picks = AddPartyPicks(healers, AddPartyCount(raid.Parties.Length, max));
                 mine = Array.IndexOf(picks, Array.IndexOf(raid.Parties, group)) >= 0;
             }
-            lock (AddPartyCache)
-            {
-                if (AddPartyCache.Count > 512) AddPartyCache.Clear();
-                AddPartyCache[group] = (mine, now);
-            }
+            if (!Probing)
+                lock (AddPartyCache)
+                {
+                    if (AddPartyCache.Count > 512) AddPartyCache.Clear();
+                    AddPartyCache[group] = (mine, now);
+                }
             return mine;
         }
 
@@ -164,6 +165,7 @@ namespace DOL.GS
         /// <summary>One EPIC_RANGED_ADDS line per boss every 30 s while its ranged adds live: its health and how many are alive.</summary>
         private static void LogRangedAdds(GameNPC boss, int alive, long now)
         {
+            if (Probing) return;
             lock (LastRangedAddsLog)
             {
                 if (LastRangedAddsLog.TryGetValue(boss, out long last) && now - last < 30_000) return;
@@ -172,6 +174,13 @@ namespace DOL.GS
             }
             if (Log.IsInfoEnabled)
                 Log.Info($"EPIC_RANGED_ADDS boss=\"{boss.Name}\" region={boss.CurrentRegionID} health={boss.HealthPercent} alive={alive}");
+        }
+
+        /// <summary>Tests: whether <paramref name="group"/> is an add party, as the raid's pick would say (no raid needed).</summary>
+        public static void SetAddPartyForTests(Group group, bool addParty, long now)
+        {
+            if (group == null) return;
+            lock (AddPartyCache) AddPartyCache[group] = (addParty, now);
         }
 
         public static void ResetAddPartiesForTests()
