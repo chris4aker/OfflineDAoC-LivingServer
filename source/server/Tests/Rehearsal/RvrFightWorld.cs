@@ -93,6 +93,8 @@ namespace DOL.GS.Tests.Rehearsal
         private readonly FreshServiceStores _stores;
         private readonly PinnedStatics _statics;
         private readonly FreshBotMemory _memory;
+        private readonly bool _navReplaced, _randomOpen;
+        private bool _disposed, _clockSet;
         private long _nextBotId;
 
         public int Seed { get; }
@@ -119,64 +121,76 @@ namespace DOL.GS.Tests.Rehearsal
             _previousPool = ThreadPoolField.GetValue(null);
             _previousTickDuration = GameLoop.TickDuration;
             _previousContext = SynchronizationContext.Current;
-            var server = (Server)RuntimeHelpers.GetUninitializedObject(typeof(Server));
-            typeof(GameServer).GetField("m_database", Hidden)?.SetValue(server, Db);
+            // #973 review: a constructor that throws part way puts back what it had changed (Dispose skips the rest)
             try
             {
-                typeof(DOL.Network.BaseServer).GetField("<Configuration>k__BackingField", Hidden)?.SetValue(server, new GameServerConfiguration());
+                var server = (Server)RuntimeHelpers.GetUninitializedObject(typeof(Server));
+                typeof(GameServer).GetField("m_database", Hidden)?.SetValue(server, Db);
+                try
+                {
+                    typeof(DOL.Network.BaseServer).GetField("<Configuration>k__BackingField", Hidden)?.SetValue(server, new GameServerConfiguration());
+                }
+                catch (Exception)
+                {
+                    // without a configuration only the code that reads the server type differs (none the fight reaches)
+                }
+                GameServer.LoadTestDouble(server);
+                // the NPC manager's ambient texts, which AddToWorld reads (empty: the database holds none)
+                typeof(GameServer).GetProperty(nameof(GameServer.NpcManager)).SetValue(server, new NpcManager(server));
+
+                PropertyInfo translations = typeof(LanguageMgr).GetProperty(nameof(LanguageMgr.Translations));
+                _previousTranslations = translations.GetValue(null);
+                _previousLanguage = Properties.SERV_LANGUAGE;
+                if (_previousTranslations == null)
+                    translations.SetValue(null, Activator.CreateInstance(translations.PropertyType));
+                _undo.Add(() =>
+                {
+                    translations.SetValue(null, _previousTranslations);
+                    Properties.SERV_LANGUAGE = _previousLanguage;
+                });
+
+                // AutonomousBeggars chooses its beggars once per run from the world database and keeps the set: under this
+                // world's empty stand-in database that is an empty set, which outlived the world and made every later test
+                // that asks who begs see no beggar (UT_BotCrafterRoster, #664's CI). Put back what was there.
+                FieldInfo beggars = typeof(AutonomousBeggars).GetField("_chosen", HiddenStatic);
+                object previousBeggars = beggars?.GetValue(null);
+                _undo.Add(() => beggars?.SetValue(null, previousBeggars));
+                ShippedSettings(settings);
+                Properties.SERV_LANGUAGE ??= "EN";
+
+                var calculators = (IPropertyCalculator[])typeof(GameLiving).GetField("m_propertyCalc", HiddenStatic).GetValue(null);
+                _previousCalculators = calculators.ToArray();
+                GameLiving.LoadCalculators();
+
+                _clockSet = true;
+                Clock.SetValue(null, Start);
+                TickDurationField.SetValue(null, 1000.0 / TicksPerSecond);
+                var pool = new GameLoopThreadPoolSingleThreaded();
+                pool.Init();
+                // Init makes this thread look like the game loop's; loads that wait on a task then wait on a service that
+                // is not running. The rehearsal runs the services itself, so the thread keeps its own context.
+                SynchronizationContext.SetSynchronizationContext(_previousContext);
+                ThreadPoolField.SetValue(null, pool);
+
+                // #605: the services tick their objects in store order, so each world starts with empty stores (what earlier
+                // tests left there would otherwise change the order the bots think in, and a seed would not repeat)
+                _stores = new FreshServiceStores();
+                _statics = new PinnedStatics();
+                _memory = new FreshBotMemory();
+                _previousNav = PathfindingProvider.Instance;
+                _navReplaced = true;
+                PathfindingProvider.SetPathfindingMgr(Nav = new FlatNavmesh(seed));
+                _random = Util.SeededScope(seed);
+                _randomOpen = true;
+                _errors = new ErrorCapture();
+                Recorder = new RvrFightRecorder(this);
+                ForgetRvrState();
             }
             catch (Exception)
             {
-                // without a configuration only the code that reads the server type differs (none the fight reaches)
+                Dispose();
+                throw;
             }
-            GameServer.LoadTestDouble(server);
-            // the NPC manager's ambient texts, which AddToWorld reads (empty: the database holds none)
-            typeof(GameServer).GetProperty(nameof(GameServer.NpcManager)).SetValue(server, new NpcManager(server));
-
-            PropertyInfo translations = typeof(LanguageMgr).GetProperty(nameof(LanguageMgr.Translations));
-            _previousTranslations = translations.GetValue(null);
-            _previousLanguage = Properties.SERV_LANGUAGE;
-            if (_previousTranslations == null)
-                translations.SetValue(null, Activator.CreateInstance(translations.PropertyType));
-            _undo.Add(() =>
-            {
-                translations.SetValue(null, _previousTranslations);
-                Properties.SERV_LANGUAGE = _previousLanguage;
-            });
-
-            // AutonomousBeggars chooses its beggars once per run from the world database and keeps the set: under this
-            // world's empty stand-in database that is an empty set, which outlived the world and made every later test
-            // that asks who begs see no beggar (UT_BotCrafterRoster, #664's CI). Put back what was there.
-            FieldInfo beggars = typeof(AutonomousBeggars).GetField("_chosen", HiddenStatic);
-            object previousBeggars = beggars?.GetValue(null);
-            _undo.Add(() => beggars?.SetValue(null, previousBeggars));
-            ShippedSettings(settings);
-            Properties.SERV_LANGUAGE ??= "EN";
-
-            var calculators = (IPropertyCalculator[])typeof(GameLiving).GetField("m_propertyCalc", HiddenStatic).GetValue(null);
-            _previousCalculators = calculators.ToArray();
-            GameLiving.LoadCalculators();
-
-            Clock.SetValue(null, Start);
-            TickDurationField.SetValue(null, 1000.0 / TicksPerSecond);
-            var pool = new GameLoopThreadPoolSingleThreaded();
-            pool.Init();
-            // Init makes this thread look like the game loop's; loads that wait on a task then wait on a service that
-            // is not running. The rehearsal runs the services itself, so the thread keeps its own context.
-            SynchronizationContext.SetSynchronizationContext(_previousContext);
-            ThreadPoolField.SetValue(null, pool);
-
-            // #605: the services tick their objects in store order, so each world starts with empty stores (what earlier
-            // tests left there would otherwise change the order the bots think in, and a seed would not repeat)
-            _stores = new FreshServiceStores();
-            _statics = new PinnedStatics();
-            _memory = new FreshBotMemory();
-            _previousNav = PathfindingProvider.Instance;
-            PathfindingProvider.SetPathfindingMgr(Nav = new FlatNavmesh(seed));
-            _random = Util.SeededScope(seed);
-            _errors = new ErrorCapture();
-            Recorder = new RvrFightRecorder(this);
-            ForgetRvrState();
         }
 
         /// <summary>
@@ -389,67 +403,83 @@ namespace DOL.GS.Tests.Rehearsal
 
         public void Dispose()
         {
-            Recorder.Dispose();
-            foreach (GameLiving living in _livings)
+            if (_disposed)
+                return;
+            _disposed = true;
+            // #973 review: what the world changed is put back even when taking its livings out throws
+            try
             {
-                try
+                Recorder?.Dispose();
+                foreach (GameLiving living in _livings)
                 {
-                    if (living.ObjectState == GameObject.eObjectState.Active)
-                        living.RemoveFromWorld();
+                    try
+                    {
+                        if (living.ObjectState == GameObject.eObjectState.Active)
+                            living.RemoveFromWorld();
+                    }
+                    catch (Exception)
+                    {
+                        // the world is going anyway
+                    }
+                    if (living is GameNPC npc && npc.Brain != null)
+                        ServiceObjectStore.Remove(npc.Brain);
+                    if (living.castingComponent != null) ServiceObjectStore.Remove(living.castingComponent);
+                    if (living.effectListComponent != null) ServiceObjectStore.Remove(living.effectListComponent);
+                    if (living.movementComponent != null) ServiceObjectStore.Remove(living.movementComponent);
+                    if (living.attackComponent != null) ServiceObjectStore.Remove(living.attackComponent);
+                    if (living is GameBot bot)
+                    {
+                        AutonomousBotRegistry.Unregister(bot);
+                        AutonomousStuckWatchdog.Unregister(bot);
+                        RvrFightBoards.Forget(bot);
+                    }
                 }
-                catch (Exception)
+                // the services drop what was removed on their next pass
+                for (int i = 0; i < 3; i++)
                 {
-                    // the world is going anyway
-                }
-                if (living is GameNPC npc && npc.Brain != null)
-                    ServiceObjectStore.Remove(npc.Brain);
-                if (living.castingComponent != null) ServiceObjectStore.Remove(living.castingComponent);
-                if (living.effectListComponent != null) ServiceObjectStore.Remove(living.effectListComponent);
-                if (living.movementComponent != null) ServiceObjectStore.Remove(living.movementComponent);
-                if (living.attackComponent != null) ServiceObjectStore.Remove(living.attackComponent);
-                if (living is GameBot bot)
-                {
-                    AutonomousBotRegistry.Unregister(bot);
-                    AutonomousStuckWatchdog.Unregister(bot);
-                    RvrFightBoards.Forget(bot);
+                    Clock.SetValue(null, GameLoop.GameLoopTime + 34);
+                    TimerService.Instance.Tick();
+                    NpcService.Instance.Tick();
+                    AttackService.Instance.Tick();
+                    CastingService.Instance.Tick();
+                    EffectService.Instance.Tick();
+                    EffectListService.Instance.BeginTick();
+                    EffectListService.Instance.EndTick();
+                    MovementService.Instance.Tick();
+                    ZoneService.Instance.Tick();
                 }
             }
-            // the services drop what was removed on their next pass
-            for (int i = 0; i < 3; i++)
+            finally
             {
-                Clock.SetValue(null, GameLoop.GameLoopTime + 34);
-                TimerService.Instance.Tick();
-                NpcService.Instance.Tick();
-                AttackService.Instance.Tick();
-                CastingService.Instance.Tick();
-                EffectService.Instance.Tick();
-                EffectListService.Instance.BeginTick();
-                EffectListService.Instance.EndTick();
-                MovementService.Instance.Tick();
-                ZoneService.Instance.Tick();
+                _stores?.Dispose();
+                _statics?.Dispose();
+                _memory?.Dispose();
+                for (int i = _undo.Count - 1; i >= 0; i--)
+                    _undo[i]();
+                foreach (ushort id in _addedRegions)
+                    WorldMgr.Regions.Remove(id);
+                foreach (var (id, region) in _previousRegions)
+                    WorldMgr.Regions[id] = region;
+                ForgetRvrState();
+                _errors?.Dispose();
+                if (_randomOpen)
+                    _random.Dispose();
+                if (_navReplaced)
+                    PathfindingProvider.SetPathfindingMgr(_previousNav);
+                ThreadPoolField.SetValue(null, _previousPool);
+                TickDurationField.SetValue(null, _previousTickDuration);
+                SynchronizationContext.SetSynchronizationContext(_previousContext);
+                if (_previousCalculators != null)
+                {
+                    var calculators = (IPropertyCalculator[])typeof(GameLiving).GetField("m_propertyCalc", HiddenStatic).GetValue(null);
+                    Array.Copy(_previousCalculators, calculators, calculators.Length);
+                }
+                foreach (var (field, value) in _previousProperties)
+                    field.SetValue(null, value);
+                if (_clockSet)
+                    Clock.SetValue(null, _previousClock);
+                GameServer.LoadTestDouble(_previousServer);
             }
-            _stores.Dispose();
-            _statics.Dispose();
-            _memory.Dispose();
-            for (int i = _undo.Count - 1; i >= 0; i--)
-                _undo[i]();
-            foreach (ushort id in _addedRegions)
-                WorldMgr.Regions.Remove(id);
-            foreach (var (id, region) in _previousRegions)
-                WorldMgr.Regions[id] = region;
-            ForgetRvrState();
-            _errors.Dispose();
-            _random.Dispose();
-            PathfindingProvider.SetPathfindingMgr(_previousNav);
-            ThreadPoolField.SetValue(null, _previousPool);
-            TickDurationField.SetValue(null, _previousTickDuration);
-            SynchronizationContext.SetSynchronizationContext(_previousContext);
-            var calculators = (IPropertyCalculator[])typeof(GameLiving).GetField("m_propertyCalc", HiddenStatic).GetValue(null);
-            Array.Copy(_previousCalculators, calculators, calculators.Length);
-            foreach (var (field, value) in _previousProperties)
-                field.SetValue(null, value);
-            Clock.SetValue(null, _previousClock);
-            GameServer.LoadTestDouble(_previousServer);
         }
 
         /// <summary>

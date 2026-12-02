@@ -348,19 +348,64 @@ namespace DOL.UnitTests
             });
         }
 
+        /// <summary>#973: the per-bot tables a world sets aside, written out, so taking one off the list fails here.</summary>
+        private static readonly string[] SetAsideTables =
+        [
+            "DOL.GS.BotSkill.Bots",
+            "DOL.GS.BotSkillHands.Bots",
+            "DOL.GS.AutonomousObjectiveAssignments.GroupWaits",
+            "DOL.GS.AutonomousBotEconomy.ServiceDecisions",
+            "DOL.GS.AutonomousBotVoices.DiedAt",
+            "DOL.GS.AutonomousBotVoices.Deaths",
+            "DOL.GS.AutonomousLivingServer.AskedAtDeath",
+        ];
+
+        /// <summary>A value of <paramref name="type"/> that nothing else holds: a boxed default, or an object made without
+        /// running its constructor.</summary>
+        private static object Sentinel(System.Type type, long number) =>
+            type == typeof(long) ? number
+            : type.IsValueType ? System.Activator.CreateInstance(type)
+            : System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(type);
+
         [Test]
         public void EachWorldStartsWithoutWhatEarlierBotsLearned()
         {
             // #973: a world's bots get the same ids on every run of a seed, so what earlier worlds' bots learned (the people
             // store's skill rows, the skill caches, the waits keyed by bot id) must not reach the next world's bots
-            BotPeopleStore outside = BotPeopleStore.Current;
-            using (new RvrFightWorld(Seed))
+            Assert.That(RvrFightWorld.FreshBotMemory.SetAside, Is.EqualTo(SetAsideTables), "the tables a world sets aside");
+            var tables = RvrFightWorld.FreshBotMemory.Tables();
+            // one entry in each table, as an earlier world's bots would have left: gone inside the world, back after it
+            var sentinels = new System.Collections.Generic.List<(System.Collections.IDictionary Table, object Key, object Value)>();
+            for (int i = 0; i < tables.Count; i++)
             {
-                Assert.That(BotPeopleStore.Current, Is.Not.SameAs(outside), "the world has its own people store");
-                Assert.That(BotPeopleStore.Current.Counts(), Is.All.Zero, "with no rows");
-                Assert.That(RvrFightWorld.FreshBotMemory.Tables().Select(t => t.Count), Is.All.Zero, "and empty per-bot tables");
+                System.Type[] types = tables[i].GetType().GetGenericArguments();
+                object key = Sentinel(types[0], -973_000L - i), value = Sentinel(types[1], 973L + i);
+                tables[i][key] = value;
+                sentinels.Add((tables[i], key, value));
             }
-            Assert.That(BotPeopleStore.Current, Is.SameAs(outside), "the server's store comes back when the world ends");
+            BotPeopleStore outside = BotPeopleStore.Current;
+            try
+            {
+                using (new RvrFightWorld(Seed))
+                {
+                    Assert.That(BotPeopleStore.Current, Is.Not.SameAs(outside), "the world has its own people store");
+                    Assert.That(BotPeopleStore.Current.Counts(), Is.All.Zero, "with no rows");
+                    for (int i = 0; i < sentinels.Count; i++)
+                        Assert.That(sentinels[i].Table.Count, Is.Zero, $"{SetAsideTables[i]} is empty in the world");
+                }
+                Assert.That(BotPeopleStore.Current, Is.SameAs(outside), "the server's store comes back when the world ends");
+                for (int i = 0; i < sentinels.Count; i++)
+                {
+                    var (table, key, value) = sentinels[i];
+                    Assert.That(table.Contains(key), Is.True, $"{SetAsideTables[i]}: what was there comes back");
+                    Assert.That(table[key], Is.EqualTo(value), $"{SetAsideTables[i]}: unchanged");
+                }
+            }
+            finally
+            {
+                foreach (var (table, key, _) in sentinels)
+                    table.Remove(key);
+            }
         }
 
         [Test]
