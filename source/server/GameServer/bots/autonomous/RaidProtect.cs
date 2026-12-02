@@ -61,7 +61,7 @@ namespace DOL.GS
         /// </summary>
         public static T Pick<T>(T bossTarget, IEnumerable<Candidate<T>> healers) where T : class
         {
-            Candidate<T>[] free = (healers ?? []).Where(c => c.Healer != null && !c.ProtectedByOther && c.ToTank <= Reach).ToArray();
+            Candidate<T>[] free = (healers ?? []).Where(c => c.Healer != null && c.ToTank <= Reach).ToArray();
             if (bossTarget != null && free.Any(c => ReferenceEquals(c.Healer, bossTarget))) return bossTarget;
             return free.OrderBy(c => c.ToBoss).Select(c => c.Healer).FirstOrDefault();
         }
