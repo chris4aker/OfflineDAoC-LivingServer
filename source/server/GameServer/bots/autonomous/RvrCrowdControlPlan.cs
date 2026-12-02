@@ -186,6 +186,19 @@ public static class RvrCrowdControlPlan
     }
 
     /// <summary>
+    /// Pure (#603 step 2, #992 review): an area stun centred on <paramref name="centre"/> with <paramref name="radius"/>
+    /// reaches none of <paramref name="spared"/> (enemies still mezzed or stunned, whose hold the stun would break, and
+    /// the kill target). The same 50-unit margin as <see cref="AreaSpareKillTarget"/>.
+    /// </summary>
+    public static bool PileCentreSpares(RvrCombatant centre, IReadOnlyList<RvrCombatant> spared, int radius)
+    {
+        foreach (RvrCombatant enemy in spared)
+            if (!ReferenceEquals(enemy, centre) && InRadius(centre, new[] { enemy }, radius + 50) == 1)
+                return false;
+        return true;
+    }
+
+    /// <summary>
     /// The plan step (RvrFightPlanner.PlanCrowdControl). Jobs that still stand are kept (and keep their start). #603 step
     /// 2, the chain: a subject whose mez or stun has ended and that the server now refuses that kind on is handed on, in
     /// the same board, to a free controller with the next kind (mez, then stun, then root; a controller that has the
@@ -315,27 +328,36 @@ public static class RvrCrowdControlPlan
             busyMembers.Add(mezzer.Living);
         }
 
-        // 2b. #603 step 2: a broken area mez (two or more chain subjects together) goes to a free area stunner first, on
-        // the subject with the most chain subjects in its radius; those it covers are taken (one controller each).
+        // 2b. #603 step 2: a broken area mez (two or more chain subjects the area stun will hold, together) goes to a free
+        // area stunner first, on the subject with the most of them in its radius; those it covers are taken (one
+        // controller each). A stun breaks a mez (GameLiving.HandleCrowdControlOnAttacked), so no centre is chosen whose
+        // radius holds an enemy still mezzed or stunned, or the kill target (#992 review).
         if (chain.Count >= PileMinimum)
         {
-            var pile = new List<RvrCombatant>();
-            foreach ((RvrCombatant subject, _) in chain)
-                pile.Add(subject);
+            var spared = new List<RvrCombatant>();
+            foreach (RvrCombatant enemy in board.Enemies)
+                if (enemy != null && (HeldBy(enemy) || ReferenceEquals(enemy.Living, plan.CalledTarget)))
+                    spared.Add(enemy);
             foreach (RvrCombatant member in controllers)
             {
                 RvrMemberFacts memberFacts = facts.Member(member);
                 if (!Free(member) || !memberFacts.AoeStun)
                     continue;
+                // Only subjects this stun would hold count and are covered: a stun-immune one keeps its rooter.
+                var pile = new List<RvrCombatant>();
+                foreach ((RvrCombatant subject, _) in chain)
+                    if (!takenSubjects.Contains(subject.Living) && BestKind(memberFacts, facts.Enemy(subject)) == RvrControlKind.Stun)
+                        pile.Add(subject);
+                if (pile.Count < PileMinimum)
+                    continue;
                 RvrCombatant best = null;
                 int bestCount = 0;
                 bool bestInReach = false;
-                foreach ((RvrCombatant subject, _) in chain)
+                foreach (RvrCombatant subject in pile)
                 {
-                    if (takenSubjects.Contains(subject.Living) || BestKind(memberFacts, facts.Enemy(subject)) != RvrControlKind.Stun)
+                    if (!PileCentreSpares(subject, spared, memberFacts.AoeStunRadius))
                         continue;
-                    var open = pile.FindAll(other => !takenSubjects.Contains(other.Living));
-                    int count = InRadius(subject, open, memberFacts.AoeStunRadius);
+                    int count = InRadius(subject, pile, memberFacts.AoeStunRadius);
                     bool inReach = InReach(member, memberFacts, subject);
                     if (count >= PileMinimum && (inReach && !bestInReach || inReach == bestInReach && count > bestCount))
                     {

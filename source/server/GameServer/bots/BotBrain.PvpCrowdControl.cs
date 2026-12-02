@@ -113,6 +113,19 @@ namespace DOL.AI.Brain
             return false;
         }
 
+        /// <summary>#603 step 2: an enemy of this bot other than <paramref name="subject"/>, mezzed or stunned, stands within <paramref name="radius"/> of <paramref name="centre"/>.</summary>
+        private bool AreaReachesHeldEnemy(GameLiving centre, GameLiving subject, int radius)
+        {
+            bool Held(GameLiving t) => t != subject && t.IsAlive && (t.IsMezzed || t.IsStunned) && BotSiegeRuntime.LegalEnemy(Body, t);
+            foreach (GamePlayer player in centre.GetPlayersInRadius((ushort)radius))
+                if (Held(player))
+                    return true;
+            foreach (GameNPC npc in centre.GetNPCsInRadius((ushort)radius))
+                if (Held(npc))
+                    return true;
+            return false;
+        }
+
         /// <summary>
         /// Open-field RvR, work package 2 (RvrCrowdControlPlan): the plan's crowd control on <paramref name="subject"/>,
         /// never on <paramref name="killTarget"/>. Mez first, then a stun spell, then a root; a kind the server would
@@ -160,6 +173,10 @@ namespace DOL.AI.Brain
                 int range = self ? spell.Radius : spell.CalculateEffectiveRange(Body);
                 GameLiving centre = self ? Body : subject;
                 if (spell.Radius > 0 && !RvrCrowdControlPlan.AreaSpareKillTarget(new(centre.X, centre.Y, 0), spell.Radius, killSpot))
+                    continue;
+                // #603 step 2 (#992 review): a stun breaks a mez, so an area stun is not cast where it would reach an
+                // enemy still mezzed or stunned (the rest of a pile whose mez has not ended).
+                if (spellKind == RvrControlKind.Stun && spell.Radius > 0 && AreaReachesHeldEnemy(centre, subject, spell.Radius + 50))
                     continue;
                 if (!Body.IsWithinRadius(subject, range) || LivingHasEffect(subject, spell) ||
                     !NeedsOffensiveSpellApplication(subject, spell) || !BotSiegeRuntime.Visible(Body, subject) ||

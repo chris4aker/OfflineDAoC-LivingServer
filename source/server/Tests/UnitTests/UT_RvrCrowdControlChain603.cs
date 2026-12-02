@@ -232,6 +232,104 @@ namespace DOL.UnitTests
         }
 
         [Test]
+        public void The_pile_stun_never_reaches_an_enemy_still_held_or_the_kill_target()
+        {
+            // #992 review: a stun breaks a mez (GameLiving.HandleCrowdControlOnAttacked), so the rest of a pile still
+            // mezzed, and the kill target, must stand outside the area stun
+            var eight = new Eight();
+            RvrCombatant a = Foe(eRealm.Midgard, eCharacterClass.Healer, 400, 0);
+            RvrCombatant b = Foe(eRealm.Midgard, eCharacterClass.Runemaster, 600, 0);
+            RvrCombatant c = Foe(eRealm.Midgard, eCharacterClass.Spiritmaster, 800, 0);
+            RvrCombatant mezzed = Foe(eRealm.Midgard, eCharacterClass.Savage, 650, 100, control: RvrControlState.Mezzed);
+            RvrCombatant stunned = Foe(eRealm.Midgard, eCharacterClass.Savage, 650, 100, control: RvrControlState.Stunned);
+            RvrCombatant killFar = Foe(eRealm.Midgard, eCharacterClass.Shaman, 5_000);
+            RvrCombatant killIn = Foe(eRealm.Midgard, eCharacterClass.Shaman, 650, 100);
+            RvrFieldFacts Facts_(params RvrCombatant[] extra)
+            {
+                var f = Facts().Member(eight.Cleric, AreaStunner).Enemy(a, AfterMez).Enemy(b, AfterMez).Enemy(c, AfterMez);
+                foreach (RvrCombatant e in extra)
+                    f.Enemy(e, AfterMez);
+                return f.Build();
+            }
+
+            RvrFightPlan control = Plan(Called(1_000, killFar), 30_000, eight, [a, b, c, killFar], Facts_());
+            Assert.That(Job(control, eight.Cleric)?.Pile, Is.True, "control: with nothing held near, the pile stun is chosen");
+
+            foreach ((RvrCombatant near, RvrCombatant kill, string why) in new[]
+                     {
+                         (mezzed, killFar, "a still-mezzed neighbour"), (stunned, killFar, "a still-stunned neighbour"),
+                         ((RvrCombatant)null, killIn, "the kill target"),
+                     })
+            {
+                var enemies = new List<RvrCombatant> { a, b, c, kill };
+                if (near != null)
+                    enemies.Add(near);
+                RvrFightPlan plan = Plan(Called(1_000, kill), 30_000, eight, enemies, Facts_(near == null ? System.Array.Empty<RvrCombatant>() : new[] { near }));
+                RvrAssignment? job = Job(plan, eight.Cleric);
+                Assert.That(job?.Pile, Is.False, $"{why} within every centre's radius: no pile stun");
+                Assert.That(job?.Subject, Is.Not.Null, $"{why}: the stunner still stuns one chain subject on its own");
+                Assert.That(plan.CrowdControl.Select(j => j.Subject), Has.None.SameAs(near?.Living), $"{why}: the held one is left alone");
+                NoDoubleUp(plan, kill);
+            }
+
+            // held near one end only: the centre moves to the end that spares it
+            RvrCombatant e2 = Foe(eRealm.Midgard, eCharacterClass.Warrior, 1_000, 0);
+            RvrCombatant heldLeft = Foe(eRealm.Midgard, eCharacterClass.Savage, 300, 0, control: RvrControlState.Mezzed);
+            RvrFightPlan moved = Plan(Called(1_000, killFar), 30_000, eight, [a, b, c, e2, heldLeft, killFar], Facts_(e2, heldLeft));
+            Assert.That(Job(moved, eight.Cleric)?.Subject, Is.SameAs(c.Living), "c's radius holds b, c and e2, not the mezzed one");
+            Assert.That(Job(moved, eight.Cleric)?.Pile, Is.True);
+
+            Assert.That(RvrCrowdControlPlan.PileCentreSpares(b, [mezzed], 350), Is.False);
+            Assert.That(RvrCrowdControlPlan.PileCentreSpares(b, [Foe(eRealm.Midgard, eCharacterClass.Savage, 1_000, 0)], 350), Is.False,
+                "the 50-unit margin of AreaSpareKillTarget");
+            Assert.That(RvrCrowdControlPlan.PileCentreSpares(b, [Foe(eRealm.Midgard, eCharacterClass.Savage, 1_001, 0)], 350), Is.True);
+        }
+
+        [Test]
+        public void The_pile_counts_and_covers_only_subjects_its_stun_will_hold()
+        {
+            // #992 review: a stun-immune chain subject is not held by the area stun, so it neither counts toward the pile
+            // nor is covered: it keeps its rooter
+            var eight = new Eight();
+            RvrCombatant a = Foe(eRealm.Midgard, eCharacterClass.Healer, 400, 0);
+            RvrCombatant b = Foe(eRealm.Midgard, eCharacterClass.Runemaster, 600, 0);
+            RvrCombatant c = Foe(eRealm.Midgard, eCharacterClass.Spiritmaster, 800, 0);
+            RvrCombatant kill = Foe(eRealm.Midgard, eCharacterClass.Shaman, 5_000);
+
+            RvrFightPlan oneStunnable = Plan(Called(1_000, kill), 30_000, eight, [a, b, c, kill],
+                Facts().Member(eight.Cleric, AreaStunner).Member(eight.Paladin, Rooter)
+                    .Enemy(a, AfterStun).Enemy(b, AfterMez).Enemy(c, AfterStun).Build());
+            Assert.That(Job(oneStunnable, eight.Cleric)?.Pile, Is.False, "one stunnable subject is no pile");
+            Assert.That(Job(oneStunnable, eight.Cleric)?.Subject, Is.SameAs(b.Living));
+            Assert.That(Job(oneStunnable, eight.Paladin)?.Subject, Is.AnyOf(a.Living, c.Living), "a stun-immune one gets the root");
+            NoDoubleUp(oneStunnable, kill);
+
+            RvrFightPlan twoStunnable = Plan(Called(1_000, kill), 30_000, eight, [a, b, c, kill],
+                Facts().Member(eight.Cleric, AreaStunner).Member(eight.Paladin, Rooter)
+                    .Enemy(a, AfterMez).Enemy(b, AfterMez).Enemy(c, AfterStun).Build());
+            Assert.That(Job(twoStunnable, eight.Cleric)?.Pile, Is.True);
+            Assert.That(Job(twoStunnable, eight.Paladin)?.Subject, Is.SameAs(c.Living), "the stun-immune one is not covered: it is rooted");
+            NoDoubleUp(twoStunnable, kill);
+        }
+
+        [Test]
+        public void A_subject_still_held_is_never_chained_even_when_the_server_counts_it_immune()
+        {
+            // #992 review: the opener's mez still holds it (no job), and the monster rule already counts it mez immune: no
+            // stunner may take it (the stun would break the mez)
+            var eight = new Eight();
+            RvrCombatant held = Foe(eRealm.Midgard, eCharacterClass.Healer, 400, control: RvrControlState.Mezzed);
+            RvrCombatant kill = Foe(eRealm.Midgard, eCharacterClass.Shaman, 2_000);
+            foreach (RvrEnemyFacts immune in new[] { AfterMez, AfterStun })
+            {
+                RvrFightPlan plan = Plan(Called(1_000, kill), 30_000, eight, [held, kill],
+                    Facts().Member(eight.Cleric, Stunner).Member(eight.Paladin, Rooter).Member(eight.Minstrel, AreaStunner)
+                        .Enemy(held, immune).Build());
+                Assert.That(plan.CrowdControl, Is.Empty);
+            }
+        }
+
+        [Test]
         public void Loose_subjects_and_the_stunners_choice()
         {
             Assert.Multiple(() =>
