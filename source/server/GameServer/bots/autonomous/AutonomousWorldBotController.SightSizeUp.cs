@@ -444,7 +444,7 @@ public sealed partial class AutonomousWorldBotController
             EndSightFallBack(bot, now);
             return false;
         }
-        while (_sightFallBackIndex < route.Length &&
+        while (false && _sightFallBackIndex < route.Length &&
                Vector2.Distance(new(bot.X, bot.Y), new(route[_sightFallBackIndex].X, route[_sightFallBackIndex].Y)) <=
                RvrRetreatPoint.WaypointReach)
             _sightFallBackIndex++;
