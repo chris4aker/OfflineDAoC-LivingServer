@@ -160,10 +160,10 @@ public class UT_RouteCauses766
             GameBot first = AutonomousRvrEventLayer.MarchLeader(target);
             Assert.That(first, Is.Not.Null);
             GameBot[] others = new GameBot[] { a, b, c }.Where(bot => bot != first).ToArray();
-            // One other marcher's own route fails too; the third can walk.
+            // The marcher nearer the keep has a failing route too; the one further back can walk.
             AutonomousRvrEventLayer.ReportMarchLeading(target, first, routeFailing: true);
-            AutonomousRvrEventLayer.ReportMarchLeading(target, others[0], routeFailing: true);
-            AutonomousRvrEventLayer.ReportMarchLeading(target, others[1], routeFailing: false);
+            AutonomousRvrEventLayer.ReportMarchLeading(target, others[0], routeFailing: false);
+            AutonomousRvrEventLayer.ReportMarchLeading(target, others[1], routeFailing: true);
 
             Assert.That(AutonomousRvrEventLayer.StepDownMarchLeader(target, first, "keep route failed"), Is.True);
             // Its own route state resets (a key change clears the failures) while it still stands on its island: only the
@@ -173,7 +173,7 @@ public class UT_RouteCauses766
             Assert.Multiple(() =>
             {
                 Assert.That(next, Is.Not.EqualTo(first), "the stranded leader is set aside, not picked again at once");
-                Assert.That(next, Is.EqualTo(others[1]), "the marcher whose route works leads, not the one whose route fails too");
+                Assert.That(next, Is.EqualTo(others[0]), "the marcher whose route works leads, though the other stands nearer the keep");
             });
         }
         finally { RvrEventTestState.Clear(); }
