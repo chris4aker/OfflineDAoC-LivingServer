@@ -19,6 +19,8 @@ namespace DOL.GS;
 //                      At most 10 a minute.
 //   RAID_DEATH         each death of a raider (player, companion or gamebot) in a live attempt. No cap during an attempt
 //                      (owner, 2026-11-25, #644 decision a): a 160-raider wipe writes 160 rows.
+//   RAID_RECOVERY      each pull after a failed attempt (wipe, reset, skirmish) of the same route or fight: how its dead came
+//                      back before the pull (rezzed, released, still dead). At most 10 a minute (#644, the recovery row).
 //
 // Every row carries attempt=<event>.<n> (n counts the event's attempts since the server started), so one grep of an id gives
 // a whole attempt. The four existing attempt-end rows carry the same attempt= at their end (#644 decision b).
@@ -29,7 +31,9 @@ public static partial class RaidAttemptRows
     public const string AttemptMarker = "RAID_ATTEMPT";
     public const string EndMarker = "RAID_ATTEMPT_END";
     public const string DeathMarker = "RAID_DEATH";
+    public const string RecoveryMarker = "RAID_RECOVERY";
     public const int AttemptPerMinute = 10;
+    public const int RecoveryPerMinute = 10;
     public const int EndPerMinute = 10;
 
     /// <summary>The distance a healer counts as "in range" of a dying raider (healersIn=): the usual heal range.</summary>
@@ -40,6 +44,18 @@ public static partial class RaidAttemptRows
 
     /// <summary>Raiders in a live attempt and the attempt they are in. Read on every hit and death: empty outside raids.</summary>
     internal static readonly ConcurrentDictionary<GameLiving, RaidAttempt> ByRaider = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// The dead of a failed attempt between its end and the next pull of the same route or fight (#644, RAID_RECOVERY): a rez
+    /// on one of them counts for the tracker that will write the recovery row. Empty outside raids.
+    /// </summary>
+    internal static readonly ConcurrentDictionary<GameLiving, RaidAttemptTracker> Recovering = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>How many failed attempts' dead are watched for a rez now (RAID_RECOVERY; tests and diagnostics).</summary>
+    public static int RecoveringCount => Recovering.Count;
+
+    /// <summary>Whether <paramref name="raider"/> is a failed attempt's dead watched for a rez (RAID_RECOVERY).</summary>
+    public static bool IsRecovering(GameLiving raider) => raider != null && Recovering.ContainsKey(raider);
 
     private static readonly Dictionary<string, int> Sequence = new(StringComparer.Ordinal);
 
@@ -64,6 +80,7 @@ public static partial class RaidAttemptRows
     {
         lock (Sequence) Sequence.Clear();
         ByRaider.Clear();
+        Recovering.Clear();
         ResetLiveForTests();
     }
 
@@ -224,15 +241,61 @@ public static partial class RaidAttemptRows
         (f.Prev != null ? string.Create(CultureInfo.InvariantCulture, $" prev={Token(f.Prev)} wipeToPullS={Math.Max(0, f.WipeToPullS)}") : "") +
         (f.GatherS >= 0 ? string.Create(CultureInfo.InvariantCulture, $" gatherS={f.GatherS}") : "");
 
-    /// <summary>What a RAID_ATTEMPT_END row says. A negative count is unknown ("-").</summary>
+    /// <summary>What a RAID_ATTEMPT_END row says. A negative count is unknown ("-"). <c>Rezzed</c>: resurrections of the
+    /// attempt's raiders during it (#644; a raider rezzed twice counts twice).</summary>
     public sealed record EndFacts(string Attempt, string Outcome, long Secs, int Engaged, int Fallen, int Died, int Left, int Deaths,
-        int Health, int Lowest);
+        int Health, int Lowest, int Rezzed = -1);
 
-    /// <summary><c>RAID_ATTEMPT_END attempt= outcome= secs= engaged= fallen= died= left= deaths= health= lowest=</c>. Pure.</summary>
+    /// <summary>
+    /// <c>RAID_ATTEMPT_END attempt= outcome= secs= engaged= fallen= died= left= deaths= health= lowest= rezzed=</c>. Pure. rezzed
+    /// (#644) comes last, so a reader of the older rows still reads these.
+    /// </summary>
     public static string FormatEnd(EndFacts f) =>
         string.Create(CultureInfo.InvariantCulture,
             $"{EndMarker} attempt={Token(f.Attempt)} outcome={Token(f.Outcome)} secs={Math.Max(0, f.Secs)} engaged={Num(f.Engaged)} " +
-            $"fallen={Num(f.Fallen)} died={Num(f.Died)} left={Num(f.Left)} deaths={Num(f.Deaths)} health={Num(f.Health)} lowest={Num(f.Lowest)}");
+            $"fallen={Num(f.Fallen)} died={Num(f.Died)} left={Num(f.Left)} deaths={Num(f.Deaths)} health={Num(f.Health)} lowest={Num(f.Lowest)} " +
+            $"rezzed={Num(f.Rezzed)}");
+
+    /// <summary>
+    /// What a RAID_RECOVERY row says (#644): at the pull <c>Attempt</c> after the failed attempt <c>Prev</c>. <c>Dead</c>: Prev's
+    /// raiders who died in it; <c>Rezzed</c>: those resurrected between its end and this pull; <c>Released</c>: those alive again
+    /// without a rez (released to their bind); <c>StillDead</c>: those dead at the pull; <c>LastRezS</c>: seconds from Prev's end to
+    /// the last such rez (-1: none); <c>GatherS</c>: the muster's wait before the pull (-1: unknown).
+    /// </summary>
+    public sealed record RecoveryFacts(string Attempt, string Prev, long WipeToPullS, int Dead, int Rezzed, int Released, int StillDead,
+        long LastRezS, long GatherS);
+
+    /// <summary><c>RAID_RECOVERY attempt= prev= wipeToPullS= dead= rezzed= released= stillDead= lastRezS= gatherS=</c>. Pure.</summary>
+    public static string FormatRecovery(RecoveryFacts f) =>
+        string.Create(CultureInfo.InvariantCulture,
+            $"{RecoveryMarker} attempt={Token(f.Attempt)} prev={Token(f.Prev)} wipeToPullS={Math.Max(0, f.WipeToPullS)} dead={Math.Max(0, f.Dead)} " +
+            $"rezzed={Math.Max(0, f.Rezzed)} released={Math.Max(0, f.Released)} stillDead={Math.Max(0, f.StillDead)} " +
+            $"lastRezS={(f.LastRezS < 0 ? "-" : f.LastRezS.ToString(CultureInfo.InvariantCulture))} " +
+            $"gatherS={(f.GatherS < 0 ? "-" : f.GatherS.ToString(CultureInfo.InvariantCulture))}");
+
+    /// <summary>
+    /// The recovery counts of a failed attempt's dead at the next pull (pure): rezzed (resurrected since its end), stillDead
+    /// (dead at the pull, rezzed or not), released (alive now without a rez since the end).
+    /// Each dead raider is in exactly one of the three.
+    /// </summary>
+    public static (int Rezzed, int Released, int StillDead) RecoveryCounts<T>(IEnumerable<T> dead, Func<T, bool> rezzed, Func<T, bool> alive)
+    {
+        int r = 0, rel = 0, still = 0;
+        foreach (T raider in dead ?? [])
+        {
+            if (alive == null || !alive(raider)) still++;
+            else if (rezzed != null && rezzed(raider)) r++;
+            else rel++;
+        }
+        return (r, rel, still);
+    }
+
+    /// <summary>
+    /// A route gate's period size (pure, #852 follow-up): the period of the raid dungeon the gate's boss stands in (Hall of the
+    /// Corrupt's Aidon: 48), or 0 when the region is no raid dungeon. Logging only: RAID_ATTEMPT's period= and sizePct=.
+    /// </summary>
+    public static int GatePeriod(ushort region) =>
+        AutonomousRealmRaid.RaidDungeons.FirstOrDefault(d => d.Region == region)?.SuggestedBots ?? 0;
 
     /// <summary>What a RAID_DEATH row says. No names: the raider is its per-attempt index, kind, class and role.</summary>
     public sealed record DeathFacts(string Attempt, long T, int Idx, string Kind, bool Player, string Class, string Role, int Level,
@@ -282,6 +345,28 @@ public static partial class RaidAttemptRows
         {
             if (ByRaider.TryGetValue(victim, out RaidAttempt attempt))
                 attempt.NoteHit(victim, new LastHit(LivingRows.Now(), true, AttackData.eAttackType.Unknown, 0, eSpellType.None, 0));
+        }
+        catch
+        {
+            // Logging only.
+        }
+    }
+
+    /// <summary>
+    /// A resurrection of <paramref name="living"/> (ResurrectSpellHandler.ResurrectLiving, Perfect Recovery), after it is back
+    /// (#644): counted for its live attempt's RAID_ATTEMPT_END rezzed=, or, between a failed attempt and the next pull, for
+    /// RAID_RECOVERY. Logging only; never throws.
+    /// </summary>
+    public static void NoteRez(GameLiving living)
+    {
+        if (living == null || (ByRaider.IsEmpty && Recovering.IsEmpty)) return;
+        try
+        {
+            long now = LivingRows.Now();
+            if (ByRaider.TryGetValue(living, out RaidAttempt attempt))
+                attempt.NoteRez(living);
+            else if (Recovering.TryGetValue(living, out RaidAttemptTracker tracker))
+                tracker.NoteRecoveryRez(living, now);
         }
         catch
         {
@@ -391,6 +476,7 @@ public sealed partial class RaidAttempt
     /// <summary>Each raider's last hit by a mechanic fire of this attempt (#860 item 5: RAID_DEATH's mechanic=).</summary>
     private readonly Dictionary<GameLiving, (string Mechanic, long Tick)> _mechanicHits = new(ReferenceEqualityComparer.Instance);
     private int _deaths;
+    private int _rezzed;
     private bool _closed;
 
     public RaidAttempt(string id, string eventId, string kind, ushort region, GameNPC boss, string bossName, long start)
@@ -421,6 +507,19 @@ public sealed partial class RaidAttempt
     public int Members
     {
         get { lock (_sync) return _index.Count; }
+    }
+
+    /// <summary>Resurrections of the attempt's raiders during it (#644: RAID_ATTEMPT_END rezzed=).</summary>
+    public int Rezzed
+    {
+        get { lock (_sync) return _rezzed; }
+    }
+
+    /// <summary>A raider of this attempt was resurrected (#644).</summary>
+    internal void NoteRez(GameLiving raider)
+    {
+        lock (_sync)
+            if (!_closed && raider != null && _index.ContainsKey(raider)) _rezzed++;
     }
 
     public bool Closed
@@ -611,6 +710,11 @@ public sealed class RaidAttemptTracker
     private readonly Dictionary<string, int> _pulls = new(StringComparer.Ordinal);
     private string _lastOutcome;
     private long _lastEnd;
+    // #644 RAID_RECOVERY: the last failed attempt's dead, and those rezzed since it ended (under _recoverySync).
+    private readonly object _recoverySync = new();
+    private GameLiving[] _recoveryDead = [];
+    private readonly HashSet<GameLiving> _recoveryRezzed = new(ReferenceEqualityComparer.Instance);
+    private long _lastRez = -1;
 
     /// <param name="eventId">The raid's event id (AutonomousRealmRaid.Definition.Id).</param>
     /// <param name="kind">dungeon, dragon or open.</param>
@@ -684,7 +788,7 @@ public sealed class RaidAttemptTracker
             RaidAttemptRows.Register(attempt);
             Current = attempt;
             if (FirstBegin < 0) FirstBegin = now;
-            bool afterFailure = LastId != null && _lastOutcome is "wipe" or "reset" or "skirmish";
+            bool afterFailure = AfterFailure(LastId, _lastOutcome);
             if (LivingRows.Enabled && LivingRows.Take(RaidAttemptRows.AttemptMarker, RaidAttemptRows.AttemptPerMinute))
                 LivingRows.Emit(RaidAttemptRows.FormatAttempt(new RaidAttemptRows.AttemptFacts(id, EventId, Kind, region, bossName, n,
                     size.Length, Period, size.Count(p => p is GameBot { IsEpicSpecialForce: true }),
@@ -692,12 +796,80 @@ public sealed class RaidAttemptTracker
                     size.Count(p => p is GamePlayer), RaidAttemptRows.Build(SafeCommit()),
                     afterFailure ? LastId : null, afterFailure ? (now - _lastEnd) / 1000 : -1,
                     gatherMilliseconds >= 0 ? gatherMilliseconds / 1000 : -1)));
+            // #644: how the last failed attempt's dead came back before this pull.
+            if (afterFailure) WriteRecovery(id, now, gatherMilliseconds);
+            ForgetRecovery();
             return attempt;
         }
         catch
         {
             // Logging only.
             return Current;
+        }
+    }
+
+    /// <summary>Whether a pull follows a failed attempt (wipe, reset or skirmish) of this tracker (pure).</summary>
+    public static bool AfterFailure(string lastId, string lastOutcome) => lastId != null && lastOutcome is "wipe" or "reset" or "skirmish";
+
+    /// <summary>A rez of one of the last failed attempt's dead before the next pull (RaidAttemptRows.NoteRez).</summary>
+    internal void NoteRecoveryRez(GameLiving raider, long now)
+    {
+        lock (_recoverySync)
+        {
+            if (Array.IndexOf(_recoveryDead, raider) < 0) return;
+            _recoveryRezzed.Add(raider);
+            _lastRez = now;
+        }
+    }
+
+    private void WriteRecovery(string id, long now, long gatherMilliseconds)
+    {
+        GameLiving[] dead;
+        HashSet<GameLiving> rezzed;
+        long lastRez;
+        lock (_recoverySync)
+        {
+            dead = _recoveryDead;
+            rezzed = new HashSet<GameLiving>(_recoveryRezzed, ReferenceEqualityComparer.Instance);
+            lastRez = _lastRez;
+        }
+        var (r, released, still) = RaidAttemptRows.RecoveryCounts(dead, rezzed.Contains, RaidAttemptRows.Alive);
+        if (LivingRows.Enabled && LivingRows.Take(RaidAttemptRows.RecoveryMarker, RaidAttemptRows.RecoveryPerMinute))
+            LivingRows.Emit(RaidAttemptRows.FormatRecovery(new RaidAttemptRows.RecoveryFacts(id, LastId, (now - _lastEnd) / 1000, dead.Length,
+                r, released, still, lastRez >= _lastEnd ? (lastRez - _lastEnd) / 1000 : -1,
+                gatherMilliseconds >= 0 ? gatherMilliseconds / 1000 : -1)));
+    }
+
+    /// <summary>Starts watching a failed attempt's dead for rezzes until the next pull (#644 RAID_RECOVERY).</summary>
+    private void WatchRecovery(GameLiving[] dead, long now)
+    {
+        ForgetRecovery();
+        lock (_recoverySync)
+        {
+            _recoveryDead = dead ?? [];
+            _lastRez = -1;
+            foreach (GameLiving raider in _recoveryDead)
+                RaidAttemptRows.Recovering[raider] = this;
+        }
+    }
+
+    /// <summary>Stops watching the last failed attempt's dead (the next pull, or the raid or route ended). Never throws.</summary>
+    public void ForgetRecovery()
+    {
+        try
+        {
+            lock (_recoverySync)
+            {
+                foreach (GameLiving raider in _recoveryDead)
+                    RaidAttemptRows.Recovering.TryRemove(new KeyValuePair<GameLiving, RaidAttemptTracker>(raider, this));
+                _recoveryDead = [];
+                _recoveryRezzed.Clear();
+                _lastRez = -1;
+            }
+        }
+        catch
+        {
+            // Logging only.
         }
     }
 
@@ -739,7 +911,10 @@ public sealed class RaidAttemptTracker
             attempt.Close();
             if (LivingRows.Enabled && LivingRows.Take(RaidAttemptRows.EndMarker, RaidAttemptRows.EndPerMinute))
                 LivingRows.Emit(RaidAttemptRows.FormatEnd(new RaidAttemptRows.EndFacts(attempt.Id, outcome, (now - attempt.Start) / 1000,
-                    engaged, fallen, died, left, attempt.Deaths, health, lowest)));
+                    engaged, fallen, died, left, attempt.Deaths, health, lowest, attempt.Rezzed)));
+            // #644 RAID_RECOVERY: a failed attempt's dead are watched for rezzes until the next pull.
+            if (AfterFailure(attempt.Id, outcome)) WatchRecovery(attempt.DiedMembers(), now);
+            else ForgetRecovery();
             // #644 part 5 (diagnostics switch): one RAID_ROLE_TOTALS a role.
             if (RaidDiagnosticRows.On) attempt.WriteRoleTotals();
         }
