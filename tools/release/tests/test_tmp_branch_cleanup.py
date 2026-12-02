@@ -71,8 +71,26 @@ class Apply(unittest.TestCase):
 
 
 class Arguments(unittest.TestCase):
-    def test_an_age_under_an_hour_is_refused(self):
-        self.assertEqual(tc.main(["--min-age-hours", "0.5", "--repo", "a/b"]), 2)
+    def test_an_age_under_an_hour_is_refused_before_anything_is_read(self):
+        from unittest import mock
+        with mock.patch.dict("os.environ", {"GITHUB_TOKEN": "dummy"}), \
+             mock.patch.object(tc, "collect", side_effect=AssertionError("collected")) as collect:
+            self.assertEqual(tc.main(["--min-age-hours", "0.5", "--repo", "a/b"]), 2)
+            collect.assert_not_called()
+            # one hour is allowed: the run goes on to collect (stubbed empty), so the refusal above is the age check
+            collect.side_effect = None
+            collect.return_value = ([], set(), set())
+            self.assertEqual(tc.main(["--min-age-hours", "1", "--repo", "a/b"]), 0)
+
+
+class Running(unittest.TestCase):
+    def test_a_branch_with_a_queued_or_running_workflow_is_kept(self):
+        v = {x.name: x for x in tc.decide([br("tmp/971-pin", 48)], set(), NOW, DAY, {"tmp/971-pin"})}
+        self.assertFalse(v["tmp/971-pin"].delete)
+        self.assertIn("queued or running", v["tmp/971-pin"].why)
+
+    def test_a_bare_tmp_name_is_never_judged(self):
+        self.assertEqual(tc.decide([br("tmp", 900)], set(), NOW, DAY), [])
 
 
 if __name__ == "__main__":

@@ -27,12 +27,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 1
+          ref: main
       - name: Test the cleanup rules
         run: python3 -m unittest discover -s tools/release/tests -p test_tmp_branch_cleanup.py -v
       - name: List (and on the daily run or with apply, delete)
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          APPLY: ${{ github.event_name == 'schedule' || inputs.apply == true }}
+          # Only main's own copy of the script ever deletes: a manual run from another branch is a dry run.
+          APPLY: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.apply == true) }}
         run: |
           if [ "$APPLY" = "true" ]; then flag=--apply; else flag=; fi
           python3 tools/release/tmp_branch_cleanup.py $flag --repo "$GITHUB_REPOSITORY" --summary "$GITHUB_STEP_SUMMARY"

@@ -6,7 +6,8 @@ them can't delete branches, so this runs daily from .github/workflows/tmp-branch
 Rules:
 - Only branches whose name starts with "tmp/". Every other branch is left to branch-cleanup (#645).
 - A tmp/ branch is deleted once its newest commit is more than --min-age-hours old (default 24).
-- A tmp/ branch is kept while an open pull request uses it as its head, or while it is protected.
+- A tmp/ branch is kept while an open pull request uses it as its head or base, while a workflow run on it is queued
+  or running (a targeted-tests mutation check still waiting), or while it is protected.
 - Nothing is tagged or archived: a tmp/ branch holds a deliberate break, never work to keep.
 - The default is a dry run; --apply deletes.
 """
@@ -43,7 +44,8 @@ class Verdict:
     result: str = ""
 
 
-def decide(branches: list[TmpBranch], open_pr_heads: set[str], now: datetime, min_age: timedelta) -> list[Verdict]:
+def decide(branches: list[TmpBranch], open_pr_heads: set[str], now: datetime, min_age: timedelta,
+           running: frozenset[str] | set[str] = frozenset()) -> list[Verdict]:
     out = []
     for b in sorted(branches, key=lambda b: b.name):
         if not b.name.startswith(PREFIX):
@@ -52,7 +54,9 @@ def decide(branches: list[TmpBranch], open_pr_heads: set[str], now: datetime, mi
         if b.protected:
             keep, why = True, "protected"
         elif b.name in open_pr_heads:
-            keep, why = True, "an open pull request uses it"
+            keep, why = True, "an open pull request uses it (as head or base)"
+        elif b.name in running:
+            keep, why = True, "a workflow run on it is queued or running"
         elif age <= min_age:
             keep, why = True, f"newest commit {age.total_seconds() / 3600:.1f} h old"
         else:
@@ -80,16 +84,32 @@ def api_pages(path: str, token: str):
 
 
 def collect(remote: str, repo: str, token: str):
-    git("fetch", "--quiet", "--prune", remote, f"+refs/heads/{PREFIX}*:refs/remotes/{remote}/{PREFIX}*")
+    git("fetch", "--quiet", "--prune", "--depth=1", remote, f"+refs/heads/{PREFIX}*:refs/remotes/{remote}/{PREFIX}*")
     protected = {b["name"] for b in api_pages(f"repos/{repo}/branches?per_page=100&protected=true", token)}
-    open_heads = {p["head"]["ref"] for p in api_pages(f"repos/{repo}/pulls?state=open&per_page=100", token)
-                  if (p.get("head") or {}).get("repo") and p["head"]["repo"]["full_name"].lower() == repo.lower()}
+    open_heads: set[str] = set()
+    for p in api_pages(f"repos/{repo}/pulls?state=open&per_page=100", token):
+        if (p.get("head") or {}).get("repo") and p["head"]["repo"]["full_name"].lower() == repo.lower():
+            open_heads.add(p["head"]["ref"])
+        open_heads.add((p.get("base") or {}).get("ref", ""))  # a tmp/ branch some PR targets is kept too
     branches = []
     fmt = "%(refname:strip=3)\t%(objectname)\t%(committerdate:iso-strict)"
     for line in git("for-each-ref", f"--format={fmt}", f"refs/remotes/{remote}/{PREFIX}").splitlines():
         name, sha, date = line.split("\t")
         branches.append(TmpBranch(name, sha, datetime.fromisoformat(date), name in protected))
-    return branches, open_heads
+    return branches, open_heads, running_branches(repo, token)
+
+
+def running_branches(repo: str, token: str) -> set[str]:
+    """Branches with a queued or running workflow run: a mutation check still waiting on its tmp/ branch keeps it."""
+    out: set[str] = set()
+    for status in ("queued", "in_progress", "waiting", "pending", "requested"):
+        url = f"https://api.github.com/repos/{repo}/actions/runs?status={status}&per_page=100"
+        req = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json",
+                                                   "Authorization": f"Bearer {token}",
+                                                   "X-GitHub-Api-Version": "2022-11-28"})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            out |= {run.get("head_branch") or "" for run in json.loads(r.read().decode("utf-8")).get("workflow_runs", [])}
+    return out
 
 
 def apply(verdicts: list[Verdict], remote: str, run=subprocess.run) -> int:
@@ -138,8 +158,8 @@ def main(argv=None) -> int:
     if not a.repo or not token:
         print("needs --repo (or GITHUB_REPOSITORY) and GITHUB_TOKEN", file=sys.stderr)
         return 2
-    branches, open_heads = collect(a.remote, a.repo, token)
-    verdicts = decide(branches, open_heads, datetime.now(timezone.utc), timedelta(hours=a.min_age_hours))
+    branches, open_heads, running = collect(a.remote, a.repo, token)
+    verdicts = decide(branches, open_heads, datetime.now(timezone.utc), timedelta(hours=a.min_age_hours), running)
     failures = apply(verdicts, a.remote) if a.apply else 0
     text = summary(verdicts, a.apply)
     print(text)
