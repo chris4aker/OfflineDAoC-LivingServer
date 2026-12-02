@@ -45,7 +45,6 @@ namespace DOL.GS
         /// Green Knight's hold (#412), and under 50% when the healer is in power triage (#860 item 6).
         /// </summary>
         public static bool NextPatient(bool alive, bool isTheHeldTank, int healthPercent, bool greenKnightHolds, bool powerTriage) =>
-            alive && !isTheHeldTank && healthPercent < NextPatientBelowPercent && !greenKnightHolds &&
-            RaidHealerPower.MayHeal(powerTriage, healthPercent);
+            alive && !isTheHeldTank && healthPercent < NextPatientBelowPercent && !greenKnightHolds;
     }
 }
