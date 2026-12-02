@@ -100,12 +100,15 @@ class ParserTests(unittest.TestCase):
         for m in re.finditer(r'Is\.EqualTo\(("RAID_[A-Z_]+ [^;]+?)\)\);', text):
             row = "".join(re.findall(r'"((?:[^"\\]|\\.)*)"', m.group(1))).replace('\\"', '"')
             pinned[row.split(" ", 1)[0]] = row
-        self.assertEqual(set(pinned), {"RAID_ATTEMPT", "RAID_ATTEMPT_END", "RAID_DEATH"})
+        self.assertEqual(set(pinned), {"RAID_ATTEMPT", "RAID_ATTEMPT_END", "RAID_DEATH", "RAID_RECOVERY"})
         a = _raid.attempts([at("22:00:00") + pinned["RAID_ATTEMPT"]])[0]
         self.assertEqual((a.id, a.boss, a.pull["size"], a.pull["sizePct"], a.pull["roles"], a.pull["gatherS"]),
                          ("dungeon-albion-krondon.1", "Orylle", "96", "150", "12:30:8:46", "312"))
         e = fields(pinned["RAID_ATTEMPT_END"])
         self.assertEqual((e["outcome"], e["secs"], e["died"], e["left"], e["lowest"]), ("wipe", "412", "61", "9", "31"))
+        self.assertEqual(e["rezzed"], "-", "#644: rezzed= last, '-' when not given")
+        r = fields(pinned["RAID_RECOVERY"])
+        self.assertEqual((r["prev"], r["dead"], r["rezzed"], r["released"], r["stillDead"]), ("e.3", "35", "20", "10", "5"))
         d = fields(pinned["RAID_DEATH"])
         self.assertEqual((_raid.killer_of(d), d["role"], d["source"], _raid.mechanics_of(d), d["healersIn"]),
                          ("boss: Icelord Kvasir", "healer", "aoe", ["breath"], "3"))
@@ -117,7 +120,8 @@ class SectionTests(unittest.TestCase):
 
     def test_has_the_section_interface(self):
         self.assertEqual(raid_attempts.ROWS, ["RAID_ATTEMPT", "RAID_ATTEMPT_END", "RAID_DEATH", "RAID_FIGHT_SAMPLE",
-                                              "RAID_MECHANIC_FIRE", "RAID_THREAT", "RAID_ROLE_TOTALS", "RAID_FUNNEL"])
+                                              "RAID_MECHANIC_FIRE", "RAID_THREAT", "RAID_ROLE_TOTALS", "RAID_RECOVERY",
+                                              "RAID_FUNNEL"])
         self.assertTrue(raid_attempts.TITLE)
 
     def test_attempts_per_boss_outcomes_and_time_to_kill(self):
@@ -480,8 +484,8 @@ class MechanicPostmortemTests(unittest.TestCase):
         self.assertIn("- 1:40 mechanic: adds of Orylle (measure only), lands in 0 ms, hit 3, died 1, damage 900", out)
         self.assertIn("- 0:45 threat: healer -> tank (gamebot), taunt, held 0:10", out)
         self.assertIn("## Roles at the end", out)
-        self.assertIn("| healer | 30 | 0 | 100 | 9000 | 16000 | 4000 | 2 | 0 | 0 | 3 | - | - | Cleric:20/100/12000, Friar:10/0/4000 |", out)
-        self.assertIn("| tank | 10 | 40000 | 5000 | 60000 | 0 | 0 | 1 | 0 | 2 | 0 | 7 | 1:35 | Armsman:10/45000/0 |", out)
+        self.assertIn("| healer | 30 | 0 | 100 | 9000 | 16000 | 4000 | 2 | 0 | 0 | 3 | - | - | - | Cleric:20/100/12000, Friar:10/0/4000 |", out)
+        self.assertIn("| tank | 10 | 40000 | 5000 | 60000 | 0 | 0 | 1 | 0 | 2 | 0 | 7 | 1:35 | - | Armsman:10/45000/0 |", out)
         self.assertNotIn("`RAID_MECHANIC_FIRE", out, "in the timeline, not repeated under other rows")
 
 
