@@ -472,6 +472,7 @@ namespace DOL.GS
                 newSpellHandler.Target = Target;
                 newSpellHandler.LosChecker = LosChecker;
                 newSpellHandler.Ability = SpellCastingAbilityHandler;
+                newSpellHandler.LiftsMezProtection = BotPvpCrowdControl.TakeBombLift(CastingComponent.Owner, Spell);
                 Spell newSpell = newSpellHandler.Spell;
 
                 SpellHandler currentSpellHandler = CastingComponent.SpellHandler;

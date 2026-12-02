@@ -102,11 +102,18 @@ namespace DOL.AI.Brain
                 case OrderBombStep.Bomb:
                     _orderBombWalking = false;
                     _orderBombArrived = true;
-                    _orderBombLiftsMez = PlayerGroupOrders.BombLiftsMez(_orderBombDone);
+                    bool lifts = PlayerGroupOrders.BombLiftsMez(_orderBombDone);
+                    _orderBombLiftsMez = lifts;
                     BotAoePolicy.Blast blast;
                     try
                     {
-                        blast = EvaluateBlast(Body, spell);
+                        // The first bomb hits the mezzed too (owner, 2026-12-01: the bots' protection of mezzed enemies gives
+                        // way for it), so they count; every later bomb weighs the pile as any blast does.
+                        if (lifts)
+                            using (BotPvpCrowdControl.LiftFor(Body))
+                                blast = EvaluateBlast(Body, spell);
+                        else
+                            blast = EvaluateBlast(Body, spell);
                     }
                     finally
                     {
@@ -117,7 +124,7 @@ namespace DOL.AI.Brain
                     Body.TargetObject = centre;
                     _orderBombDone = true;
                     ReportRvrBomb("ORDER_BOMB", spell, blast.Hits);
-                    return CastPointBlank(spell, blast.Hits);
+                    return CastLiftedPointBlank(spell, blast.Hits, lifts);
                 default:
                     if (_orderBombWalking && bot.IsMoving)
                         bot.StopMoving();

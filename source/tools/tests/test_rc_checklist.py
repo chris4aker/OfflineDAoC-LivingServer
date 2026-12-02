@@ -236,12 +236,28 @@ class Builds(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertEqual(result["builds"], [])
 
-    def test_two_files_each_split_on_its_own(self):
+    def test_a_file_with_no_server_start_goes_on_with_the_previous_run(self):
         server = Log().start().add(1, "RVR_ASSIST_CALL group=g1 realm=Albion region=250")
-        detail = Log().add(2, "AUTONOMOUS_AREA_HUNT bot=Aelf id=7 level=12 camp=c", "DBG")
-        code, result = run(server, detail)
+        archived = Log().add(2, "AUTONOMOUS_AREA_HUNT bot=Aelf id=7 level=12 camp=c", "DBG")
+        code, result = run(server, archived)
         self.assertEqual(len(result["builds"]), 1)
-        self.assertEqual(len(result["not_judged"]), 1)   # a detail.log with no FORK_BUILD of its own
+        self.assertEqual(result["not_judged"], [])        # the second file is the same run (a rotated server.log)
+        self.assertEqual(check(result, "570-hunt")["rows"][0]["count"], 1)
+
+    def test_a_file_that_opens_with_a_server_start_is_a_new_run(self):
+        first = Log().start(0, commit="aaaa1111").add(1, "RVR_FORCE_ZERG what=formed id=1")
+        second = Log().start(30, commit="bbbb2222").add(31, "RVR_FORCE_ZERG what=joined id=1")
+        result = run(first, second)[1]
+        self.assertEqual([b["commit"] for b in result["builds"]], ["aaaa1111", "bbbb2222"])
+        self.assertEqual(check(result, "599-zerg", 0)["status"], "NOT SEEN")
+
+    def test_a_stray_continuation_file_with_no_run_before_it_stays_apart(self):
+        stray = Log().add(1, "RVR_FORCE_ZERG what=formed id=1")
+        server = Log().start(10).add(11, "RVR_FORCE_ZERG what=joined id=1")
+        code, result = run(stray, server)
+        self.assertEqual(len(result["builds"]), 1)
+        self.assertEqual(len(result["not_judged"]), 1)
+        self.assertEqual(check(result, "599-zerg")["status"], "NOT SEEN")   # the stray file's formed row isn't counted
 
     def test_chat_names_are_masked(self):
         log = Log().start().add(1, 'CHAT_LINE who=player ch=say realm=Albion from="Somebody" text="hi"')
@@ -294,21 +310,36 @@ class DataFile(unittest.TestCase):
     data = json.loads(rc.CHECKLIST.read_text(encoding="utf-8"))
 
     def matchers(self):
+        """Every row spec the file names, with the fields it reads: (spec, extra field names)."""
+        def with_of(m, extra=()):
+            yield m, tuple(extra)
+            if m.get("of"):
+                yield m["of"], (m["of"]["join"],)
         for issue in self.data["issues"]:
             for c in issue["checks"]:
                 for r in c.get("rows", []):
-                    yield from (r["any"] if "any" in r else [r])
+                    for m in (r["any"] if "any" in r else [r]):
+                        yield from with_of(m)
                 for key in ("count", "never", "rate"):
-                    yield from c.get(key, [])
+                    for m in c.get(key, []):
+                        yield from with_of(m)
                 for n in c.get("near", []):
-                    yield n["a"]
-                    yield n["b"]
+                    yield n["a"], ()
+                    yield n["b"], ()
+                for g in c.get("growth", []):
+                    yield g, (g["field"],)
+                for sh in c.get("share", []):
+                    yield dict(sh, where=dict(sh.get("where") or {}, **sh["part"])), ()
+                for r in c.get("repeat", []):
+                    yield r, tuple(r["key"])
 
     def test_both_checklists_are_encoded(self):
         on_503 = {766, 664, 599, 572, 531, 530, 529, 528, 526, 523, 520}
         on_476 = {768, 540, 544, 569, 570, 571, 565, 564, 562, 580, 479, 480, 425}
         self.assertEqual({i["issue"] for i in self.data["issues"] if i["list"] == 503}, on_503)
         self.assertEqual({i["issue"] for i in self.data["issues"] if i["list"] == 476}, on_476)
+
+    def test_check_ids_are_unique(self):
         ids = [c["id"] for i in self.data["issues"] for c in i["checks"]]
         self.assertEqual(len(ids), len(set(ids)))
 
@@ -319,22 +350,394 @@ class DataFile(unittest.TestCase):
         files = [p for p in SERVER.rglob("*.cs") if "Tests" not in p.parts]
         texts = {p: p.read_text(encoding="utf-8", errors="replace") for p in files}
         missing = []
-        for m in self.matchers():
+        for m, extra in self.matchers():
             tag = m["tag"]
             if tag not in writers:
                 writers[tag] = [t for t in texts.values() if re.search(rf"\b{re.escape(tag)}\b", t)]
             if not writers[tag]:
                 missing.append(tag)
                 continue
-            for field in m.get("where", {}):
+            for field in [*m.get("where", {}), *extra]:
                 if not any(f"{field}=" in t for t in writers[tag]):
                     missing.append(f"{tag} {field}=")
         self.assertEqual(missing, [])
 
     def test_every_condition_parses(self):
-        for m in self.matchers():
+        for m, _ in self.matchers():
             for value in (m.get("where") or {}).values():
                 rc.condition(value)("1")
+
+
+class Rc4DataFile(DataFile):
+    data = json.loads(rc.checklist_path("rc4").read_text(encoding="utf-8"))
+
+    def test_both_checklists_are_encoded(self):
+        """Every rc.4 item a log can confirm, from the PRs merged since rc.3 (#870-#925)."""
+        issues = {i["issue"] for i in self.data["issues"]}
+        self.assertTrue({842, 869, 865, 731, 849, 850, 852, 851, 843, 860, 861, 862, 855, 854, 856, 840, 603, 845, 846,
+                         853, 863, 828}.issubset(issues), issues)
+        self.assertEqual({i["list"] for i in self.data["issues"]}, {503, 476})
+        self.assertEqual(self.data["build"], "1.2.3")
+
+
+def run4(*logs, args=()):
+    return run(*logs, args=("--checklist", "rc4", *args))
+
+
+def attempt(log, minute, n, boss, outcome, secs=300):
+    log.add(minute, f'RAID_ATTEMPT attempt=dungeon-x.{n} event=dungeon-x kind=dungeon region=1 boss="{boss}" n={n} size=60 '
+                    "period=56 sizePct=107 sf=0 roles=8:12:20:20 classes=x players=0 build=abc1234")
+    log.add(minute + 5, f"RAID_ATTEMPT_END attempt=dungeon-x.{n} outcome={outcome} secs={secs} engaged=60 fallen=60 died=60 "
+                        "left=0 deaths=70 health=100 lowest=12")
+
+
+class Rc4(unittest.TestCase):
+    def test_checklist_by_name_or_path(self):
+        self.assertEqual(rc.checklist_path("rc4").name, "rc4-checklist.json")
+        self.assertEqual(rc.checklist_path("rc3"), rc.CHECKLIST)
+        self.assertEqual(rc.checklist_path("some/path.json"), Path("some/path.json"))
+        code, result = run4(Log().start())
+        self.assertEqual(code, 0)
+        self.assertTrue(result["title"].startswith("rc.4"))
+
+    def test_joined_row_counts_only_its_boss(self):
+        log = Log().start()
+        attempt(log, 1, 1, "Krackenschtein", "wipe")
+        self.assertEqual(check(run4(log)[1], "849-myrddraxis-wipe")["status"], "NOT SEEN")
+        attempt(log, 10, 2, "Myrddraxis", "broke-off")
+        c = check(run4(log)[1], "849-myrddraxis-wipe")
+        self.assertEqual(c["status"], "NOT SEEN")
+        self.assertEqual(c["count"][1]["count"], 1)       # the broke-off, joined
+        attempt(log, 20, 3, "Myrddraxis", "wipe")
+        c = check(run4(log)[1], "849-myrddraxis-wipe")
+        self.assertEqual(c["status"], "PASS", c["why"])
+        self.assertEqual(c["rows"][0]["count"], 1)
+        self.assertIn("dungeon-x.3", c["rows"][0]["line"])
+
+    def test_join_values_do_not_cross_a_restart(self):
+        log = Log().start()
+        log.add(1, 'RAID_ATTEMPT attempt=dungeon-x.1 event=dungeon-x boss="Summoner Roesia" n=1')
+        log.start(30)                                       # the same build restarts: attempt ids start again
+        log.add(31, "RAID_ATTEMPT_END attempt=dungeon-x.1 outcome=wipe secs=100")
+        self.assertEqual(check(run4(log)[1], "850-roesia-closes")["rows"][0]["count"], 0)
+
+    def test_critical_nre_fails_the_line(self):
+        log = Log().start()
+        log.add(1, "RVR_STEALTH_UNCOVER t=1 hider=bot bot=Aelf realm=Albion byKind=Guard by=Guard byLevel=50 distance=100")
+        log.add(2, "Critical error encountered in TimerService: System.NullReferenceException: Object reference not set",
+                "ERR", "DOL.GS.GameServiceUtils")
+        c = check(run4(log)[1], "842-timer-nre")
+        self.assertEqual(c["status"], "FAIL")
+        self.assertEqual(c["never"][0]["count"], 1)
+        log = Log().start().add(2, "Critical error encountered in NpcService: System.NullReferenceException: x", "ERR")
+        self.assertEqual(check(run4(log)[1], "869-npc-nre")["status"], "FAIL")
+        log = Log().start().add(2, "Critical error encountered in NpcService: System.InvalidOperationException: x", "ERR")
+        self.assertEqual(check(run4(log)[1], "869-npc-nre")["status"], "PASS")   # another exception: not this line
+
+    def test_share_of_kind_none(self):
+        log = Log().start()
+        for i in range(200):
+            kind = "None" if i % 2 else "Mez"
+            log.add(i / 10, f'RVR_CC_ASSIGN group=g member="Aelf" subject="Foe" subjectClass=Cleric kind={kind} action=assign')
+        c = check(run4(log)[1], "861-cc-kind")
+        self.assertEqual(c["status"], "FAIL")
+        self.assertEqual(c["share"][0]["pct"], 50.0)
+        log = Log().start()
+        for i in range(200):
+            kind = "None" if i % 10 == 0 else "Stun"
+            log.add(i / 10, f'RVR_CC_ASSIGN group=g member="Aelf" subject="Foe" kind={kind} action=assign')
+        c = check(run4(log)[1], "861-cc-kind")
+        self.assertEqual(c["status"], "PASS", c["why"])
+        self.assertEqual(c["share"][0]["pct"], 10.0)
+        log = Log().start().add(1, 'RVR_CC_ASSIGN subject="Foe" kind=Mez')
+        self.assertEqual(check(run4(log)[1], "861-cc-kind")["status"], "NOT SEEN")   # 1 of the 200 lines it needs
+
+    def test_repeat_of_the_same_raise(self):
+        def raise_(log, second, healer, corpse):
+            log.add(second / 60, f'AUTONOMOUS_SIEGE_RESURRECTION healer="{healer}" corpse="{corpse}" realm=Albion region=1')
+        log = Log().start()
+        for i in range(100):
+            raise_(log, i * 30, f"H{i % 7}", f"C{i}")
+        c = check(run4(log)[1], "854-raise-loop")
+        self.assertEqual(c["status"], "PASS", c["why"])
+        self.assertEqual(c["repeat"][0]["count"], 0)
+        for i in range(20):
+            raise_(log, i * 30 + 5, f"H{i % 7}", f"C{i}")   # the same healer on the same corpse 5 s later
+        c = check(run4(log)[1], "854-raise-loop")
+        self.assertEqual(c["status"], "FAIL")
+        self.assertEqual(c["repeat"][0]["count"], 20)
+        line = c["repeat"][0]["line"]
+        self.assertIn('healer="H0"', line)          # a bot's name is kept
+        self.assertIn("corpse=<name>", line)         # the corpse may be the player's
+
+    def test_live_mb_growth_bar(self):
+        def memory(rate):
+            log = Log().start()
+            for minute in range(0, 13 * 60, 10):
+                log.add(minute, f"SERVER_MEMORY heapMB=1 liveMB={1000 + int(rate * minute / 60)} handles=900")
+            return log
+        c = check(run4(memory(2))[1], "731-live-mb")
+        self.assertEqual(c["status"], "PASS", c["why"])
+        self.assertAlmostEqual(c["growth"][0]["per_hour"], 2, delta=0.1)
+        c = check(run4(memory(40))[1], "731-live-mb")
+        self.assertEqual(c["status"], "FAIL")
+        self.assertIn("bar 5/h", " ".join(c["why"]))
+
+    def test_growth_needs_its_hours_and_skips_the_first_two(self):
+        log = Log().start()
+        for minute in range(0, 3 * 60, 10):       # fast warm-up, then flat
+            live = 500 + 10 * minute if minute < 120 else 2000
+            log.add(minute, f"SERVER_MEMORY liveMB={live}")
+        c = check(run4(log)[1], "865-departed-sweep")
+        self.assertEqual(c["growth"][0]["per_hour"], 0)        # the first 2 h of the run are left out
+        self.assertEqual(c["status"], "NOT SEEN")              # no sweep row, and a 3 h run is under the 4 h it needs
+
+    def test_census_top_growers(self):
+        log = Log().start()
+        for minute in range(0, 4 * 60, 30):
+            log.add(minute, f'SERVER_COLLECTION_CENSUS part=1/1 collections=3 counts="A.x={minute},B.y=5,C.z={minute // 3}"')
+            log.add(minute, f"SERVER_HANDLE_OWNERS osHandles={9000 + minute * 10} osEvents={4000 + minute * 13} "
+                            f"eventsUnowned={minute * 13} lockEvents=100 waitHandles=2 clientSockets=1")
+        c = check(run4(log)[1], "731-handle-owners")
+        self.assertEqual(c["status"], "PASS", c["why"])         # diagnostics: shown, never judged
+        census = c["growth"][-1]
+        self.assertEqual([e["name"] for e in census["top"]][:3], ["A.x", "C.z", "B.y"])
+        self.assertAlmostEqual(census["top"][0]["per_hour"], 60, delta=0.1)
+        events = next(g for g in c["growth"] if g["row"].startswith("SERVER_HANDLE_OWNERS osEvents"))
+        self.assertAlmostEqual(events["per_hour"], 780, delta=1)
+
+    def test_new_rows_pass(self):
+        log = Log().start()
+        log.add(1, 'GROUP_CAMP leader="Somebody" call=set via=command why=- bots=3 region=1 loc=1,2,3')
+        log.add(2, 'GROUP_CAMP leader="Somebody" call=ended via=command why=follow bots=- region=1 loc=1,2,3')
+        log.add(3, 'GROUP_RALLY leader="Somebody" call=rally via=command walked=2 moved=1 why=- region=1')
+        log.add(4, 'RELIC_HANDOVER relic="Scabbard" bot=Aelf player=Somebody realm=Albion region=1 x=1 y=2 z=3')
+        log.add(5, 'RELIC_PICKUP relic="Scabbard" carrier=Somebody bot=False mounted=False region=1 x=1 y=2 z=3')
+        log.add(6, 'EPIC_TACTIC_TAUNT boss="Summoner Roesia" tank=Somebody dist=100 spell=False style="x" held=True')
+        log.add(7, 'EPIC_TACTIC_ERRAND end job=vifil bot="Aelf" reason="done" cleared=True at=1,2,3 goal=10')
+        log.add(8, "BG_RALLY_REGROUP battleground=Thidranki realm=Albion keep=\"Thidranki Faste\" upPeak=4")
+        result = run4(log)[1]
+        self.assertEqual(check(result, "846-camp")["status"], "PASS")
+        self.assertEqual(check(result, "898-rally")["status"], "PASS")
+        self.assertEqual(check(result, "862-handover")["status"], "PASS")
+        self.assertEqual(check(result, "860-jail")["status"], "PASS")
+        lines = [check(result, "846-camp")["rows"][0]["line"], check(result, "898-rally")["rows"][0]["line"],
+                 check(result, "862-handover")["rows"][0]["line"], check(result, "862-handover")["count"][1]["line"],
+                 check(result, "860-taunt")["rows"][1]["line"]]
+        for line in lines:
+            self.assertIsNotNone(line)
+            self.assertNotIn("Somebody", line)
+        self.assertIn('bot="Aelf"', check(result, "860-jail")["rows"][0]["line"])   # a bot's name is kept
+        self.assertEqual(check(result, "855-bg-capture")["rows"][1]["count"], 1)
+
+    def test_a_14_hour_run_across_two_files_is_one_run(self):
+        first, second = Log().start(), Log()
+        for minute in range(0, 14 * 60, 10):
+            (first if minute < 6 * 60 else second).add(minute, f"SERVER_MEMORY heapMB=1 liveMB={1000 + 40 * minute // 60}")
+        attempt(first, 5 * 60, 7, "Myrddraxis", "wipe")
+        # the attempt opens in file 1 and ends in file 2
+        first.lines.pop()
+        second.lines.insert(0, Log().add(6 * 60 + 1, "RAID_ATTEMPT_END attempt=dungeon-x.7 outcome=wipe secs=100").lines[0])
+        second.lines.sort()
+        code, result = run4(first, second)
+        self.assertEqual(result["not_judged"], [])
+        self.assertAlmostEqual(result["builds"][0]["hours"], 13.83, delta=0.01)
+        c = check(result, "731-live-mb")
+        self.assertEqual(c["status"], "FAIL", c["why"])                   # 14 h at +40 MB/h, not "the run is 5.8 h"
+        self.assertAlmostEqual(c["growth"][0]["per_hour"], 40, delta=0.5)
+        self.assertEqual(check(result, "849-myrddraxis-wipe")["status"], "PASS")
+
+    def test_repeat_keys_reset_at_a_restart(self):
+        log = Log().start()
+        for i in range(100):
+            log.add(i / 10, f'AUTONOMOUS_SIEGE_RESURRECTION healer="H{i}" corpse="C{i}"')
+        log.add(10.0, 'AUTONOMOUS_SIEGE_RESURRECTION healer="H0" corpse="C0"')
+        log.start(10.05)                                       # 3 s later, in a new run
+        log.add(10.05, 'AUTONOMOUS_SIEGE_RESURRECTION healer="H0" corpse="C0"')
+        c = check(run4(log)[1], "854-raise-loop")
+        self.assertEqual(c["repeat"][0]["count"], 0)
+        self.assertEqual(c["repeat"][0]["of"], 102)
+
+    def test_growth_weighs_each_run_by_its_hours(self):
+        log = Log().start(0, commit="aaaa1111")
+        for minute in range(0, 61, 12):                        # run 1: +10/h over 1 h
+            log.add(minute, f"SERVER_MEMORY liveMB={1000 + minute // 6}")
+        log.start(70, commit="aaaa1111")
+        for minute in range(70, 70 + 181, 10):                 # run 2: flat at a new level over 3 h
+            log.add(minute, "SERVER_MEMORY liveMB=500")
+        checklist = {"title": "t", "build": "1.2.3", "format": "", "issues": [{"issue": 1, "list": 1, "checks": [{
+            "id": "g", "look": "x", "growth": [{"tag": "SERVER_MEMORY", "field": "liveMB"}]}]}]}
+        c = check(run(log, checklist=checklist)[1], "g")
+        self.assertAlmostEqual(c["growth"][0]["per_hour"], 2.5, delta=0.01)   # (10 x 1 + 0 x 3) / 4, not a pooled line
+        self.assertEqual(c["growth"][0]["hours"], 4.0)
+
+    def test_near_reads_its_b_row_when_nothing_else_names_it(self):
+        checklist = {"title": "t", "build": "1.2.3", "format": "", "issues": [{"issue": 1, "list": 1, "checks": [{
+            "id": "n", "look": "x", "near": [{"a": {"tag": "ROW_A"}, "a_point": "to", "b": {"tag": "ROW_B"},
+                                             "b_point": "at", "within": 10}]}]}]}
+        log = Log().start().add(1, "ROW_A to=1,1,0").add(2, "ROW_B at=2,2,0")
+        self.assertEqual(check(run(log, checklist=checklist)[1], "n")["status"], "FAIL")
+
+    def test_cc_subject_and_kill_target_are_masked(self):
+        log = Log().start().add(1, 'RVR_CC_ASSIGN group=g member="Aelf" subject="Somebody" subjectClass=Wizard kind=Mez '
+                                   'action=assign killTarget="Other Body" tier=1')
+        line = check(run4(log)[1], "861-cc-kind")["rows"][0]["line"]
+        self.assertIn("subject=<name>", line)
+        self.assertIn("killTarget=<name>", line)
+        self.assertNotIn("Somebody", line)
+        self.assertIn('member="Aelf"', line)
+
+    def test_ice_bomb_share_of_albion_eights(self):
+        log = Log().start()
+        for i in range(30):
+            template = "ice-bomb-albion" if i % 10 == 0 else "standard-albion"
+            log.add(i, f"RVR_PARTY_FORMED group=g{i} realm=Albion kind=Eight template={template} size=8 tier=1")
+        log.add(40, "RVR_PARTY_FORMED group=w realm=Albion kind=Warband template=- size=8 tier=1")
+        c = check(run4(log)[1], "603-ice-bomb")
+        self.assertEqual(c["status"], "PASS", c["why"])
+        self.assertEqual((c["share"][0]["count"], c["share"][0]["of"]), (3, 30))   # the warband isn't an eight
+
+    def test_taunt_counts_need_the_diagnostic_rows(self):
+        self.assertEqual(check(run4(Log().start())[1], "828-taunt-counts")["status"], "NOT SEEN")
+        log = Log().start().add(1, "RAID_ROLE_TOTALS attempt=a role=Tank dmg=1 heal=0 cc=0 interrupts=0 powerOuts=0 "
+                                   "classes=Armsman taunts=4 heldMs=60000")
+        self.assertEqual(check(run4(log)[1], "828-taunt-counts")["status"], "PASS")
+
+    def test_a_long_roesia_attempt_fails(self):
+        log = Log().start()
+        attempt(log, 1, 1, "Summoner Roesia", "wipe")
+        c = check(run4(log)[1], "850-roesia-closes")
+        self.assertEqual(c["status"], "PASS", c["why"])
+        attempt(log, 20, 2, "Summoner Roesia", "wipe", secs=3960)          # rc.3's attempt 4: open 66 minutes
+        c = check(run4(log)[1], "850-roesia-closes")
+        self.assertEqual(c["status"], "FAIL")
+        self.assertEqual(c["never"][0]["count"], 1)
+        attempt(log, 90, 3, "Krackenschtein", "wipe", secs=3960)           # another boss's long attempt isn't Roesia's
+        self.assertEqual(check(run4(log)[1], "850-roesia-closes")["never"][0]["count"], 1)
+        log = Log().start()
+        log.add(1, 'RAID_ATTEMPT attempt=dungeon-x.9 event=dungeon-x boss="Summoner Roesia" n=9')
+        c = check(run4(log)[1], "850-roesia-closes")                      # still open when the log ends
+        self.assertEqual((c["count"][0]["count"], c["count"][1]["count"]), (1, 0))
+        self.assertEqual(c["status"], "NOT SEEN")
+
+    def test_returners_held_needs_one_of_the_two_reasons(self):
+        log = Log().start().add(1, 'REALM_EXPEDITION_RETURNERS_HELD region=1 target="Summoner Roesia" held=True why=other')
+        self.assertEqual(check(run4(log)[1], "850-returners-held")["status"], "NOT SEEN")
+        log.add(2, 'REALM_EXPEDITION_RETURNERS_HELD region=1 target="Summoner Roesia" held=True why=no-new-low')
+        self.assertEqual(check(run4(log)[1], "850-returners-held")["status"], "PASS")
+
+    def test_relic_custody_pass_fail_and_not_seen(self):
+        pickup = 'RELIC_PICKUP relic="Scabbard" carrier=Aelf bot=True mounted=True region=1 x=1 y=2 z=3'
+        drop = 'RELIC_DROP relic="Scabbard" carrier=Aelf bot=True reason=carrier-died region=1 x=1 y=2 z=3'
+        log = Log().start().add(1, pickup)
+        c = check(run4(log)[1], "862-bot-custody")
+        self.assertEqual(c["status"], "NOT SEEN")                         # a pickup with no carrier-died drop
+        self.assertIn("RELIC_DROP reason=carrier-died", " ".join(c["why"]))
+        log.add(2, 'RELIC_DROP relic="Scabbard" carrier=Aelf bot=True reason=dead region=1 x=1 y=2 z=3')
+        self.assertEqual(check(run4(log)[1], "862-bot-custody")["status"], "NOT SEEN")
+        log.add(3, drop)
+        self.assertEqual(check(run4(log)[1], "862-bot-custody")["status"], "PASS")
+        log.add(4, 'RELIC_PICKUP_FAILED relic="Scabbard" carrier=Aelf bot=True mounted=True step=handlers')
+        c = check(run4(log)[1], "862-bot-custody")
+        self.assertEqual(c["status"], "FAIL")
+        self.assertEqual(c["never"][0]["count"], 1)
+        self.assertEqual(issue(run4(log)[1], 862)["status"], "FAIL")
+
+    def test_865_live_mb_and_detached_bots_bars(self):
+        def run_of(live_rate, bot_rate):
+            log = Log().start()
+            for minute in range(0, 6 * 60 + 1, 10):
+                grown = max(0, minute - 120) / 60
+                log.add(minute, f"SERVER_MEMORY heapMB=1 liveMB={1000 + int(live_rate * grown)} "
+                                f'caches="zoneRoutes=5 npcDetached=9 botDetached={40 + int(bot_rate * grown)} petDetached=3"')
+                if minute % 30 == 0:
+                    log.add(minute, "SERVER_DEPARTED_SWEEP sweeps=15 livings=2800 failures=0 totalMs=12 boards=4")
+            return check(run4(log)[1], "865-departed-sweep")
+        c = run_of(0, 0)
+        self.assertEqual(c["status"], "PASS", c["why"])
+        self.assertEqual([g["per_hour"] for g in c["growth"]], [0, 0, 0])
+        c = run_of(20, 0)
+        self.assertEqual(c["status"], "FAIL")
+        self.assertIn("liveMB growth", " ".join(c["why"]))
+        self.assertAlmostEqual(c["growth"][0]["per_hour"], 20, delta=0.5)
+        c = run_of(0, 370)                                                  # rc.3's brb leak
+        self.assertEqual(c["status"], "FAIL")
+        self.assertIn("caches[botDetached]", " ".join(c["why"]))
+        self.assertEqual(c["growth"][2]["per_hour"], 0)                     # petDetached read on its own
+
+    def test_krondon_short_muster_is_region_61(self):
+        line = ('REALM_EXPEDITION_SHORT_MUSTER_START region={} target="Orshom Brong" present=45 required=50 floor=45 '
+                "living=45 shortMinutes=10.0 minutes=25.0 attempt=1")
+        log = Log().start().add(1, line.format(50))
+        self.assertEqual(check(run4(log)[1], "843-krondon")["rows"][0]["count"], 0)
+        log.add(2, line.format(61))
+        self.assertEqual(check(run4(log)[1], "843-krondon")["rows"][0]["count"], 1)
+
+    def test_true_sight_and_vanish_both_needed(self):
+        log = Log().start().add(1, "BOT_REALM_ABILITY_USED bot=Aelf ability=TrueSight health=90 endurance=90 region=200")
+        self.assertEqual(check(run4(log)[1], "840-vanish-true-sight")["status"], "NOT SEEN")
+        log.add(2, "BOT_REALM_ABILITY_USED bot=Shade ability=Vanish health=40 endurance=90 region=200")
+        self.assertEqual(check(run4(log)[1], "840-vanish-true-sight")["status"], "PASS")
+
+    def test_merchant_ammo_needs_a_swap(self):
+        log = Log().start().add(1, "MERCHANT_REALM_AMMO list=fletcher realm=Albion swapped=0")
+        self.assertEqual(check(run4(log)[1], "863-ammo")["status"], "NOT SEEN")
+        log.add(2, "MERCHANT_REALM_AMMO list=fletcher2 realm=Albion swapped=12")
+        self.assertEqual(check(run4(log)[1], "863-ammo")["status"], "PASS")
+
+    def test_dummy_uncover_fails(self):
+        log = Log().start()
+        log.add(1, 'RVR_STEALTH_UNCOVER t=1 hider=bot bot=Aelf realm=Albion byKind=Npc by="Total: 0 DPS: 0" byLevel=50')
+        log.add(2, "RVR_NOTICE bot=Aelf id=1 realm=Midgard target=\"Foe\" kind=Bot reasonFactors=Close+Stealth")
+        c = check(run4(log)[1], "856-uncover")
+        self.assertEqual(c["status"], "FAIL")
+        self.assertEqual(c["rows"][0]["count"], 1)
+
+    def test_text_report_shows_growth_share_and_repeat(self):
+        log = Log().start()
+        for minute in range(0, 60, 10):
+            log.add(minute, f"SERVER_MEMORY liveMB={1000 + minute}")
+            log.add(minute, 'RVR_CC_ASSIGN subject="Foe" kind=None')
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "server.log"
+            path.write_text(log.text(), encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(rc.main([str(path), "--year", "2026", "--checklist", "rc4"]), 0)
+        text = out.getvalue()
+        self.assertIn("growth: SERVER_MEMORY liveMB growth", text)
+        self.assertIn("share: RVR_CC_ASSIGN kind=None share of RVR_CC_ASSIGN: 6 of 6 (100%, bar 20%", text)
+        self.assertIn("repeat: AUTONOMOUS_SIEGE_RESURRECTION repeats of healer+corpse within 10 s: 0 of 0", text)
+
+
+class GmTestPlan(unittest.TestCase):
+    def test_every_command_in_the_plan_is_registered_in_the_server(self):
+        """docs/RC4-GM-TEST-PLAN.md names only commands the server registers (CmdAttribute "&name" or an alias)."""
+        plan = (REPO / "docs" / "RC4-GM-TEST-PLAN.md").read_text(encoding="utf-8")
+        named = set(re.findall(r"`/([a-z]+)\b", plan))
+        self.assertGreater(len(named), 20)
+        code = "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in SERVER.rglob("*.cs")
+                         if "Tests" not in p.parts and ("commands" in p.parts or "Cmd" in p.read_text(errors="replace")[:4000]))
+        missing = sorted(n for n in named if f'"&{n}"' not in code)
+        self.assertEqual(missing, [])
+
+    def test_the_plan_uses_only_its_allowlist(self):
+        """Every command the plan tells the agent to type is on its allowlist; nothing on the ban list is allowed."""
+        plan = (REPO / "docs" / "RC4-GM-TEST-PLAN.md").read_text(encoding="utf-8")
+        allow_part = plan.split("**Allowlist", 1)[1].split("**Never type these**", 1)[0]
+        ban_part = plan.split("**Never type these**", 1)[1].split("**Owner decision 136A", 1)[0]
+        allowed = set(re.findall(r"`/([a-z]+)\b", allow_part))
+        banned = set(re.findall(r"`/([a-z]+)\b", ban_part)) - {"player", "epictest"}   # banned except the read-only forms
+        rest = plan.replace(ban_part, "")
+        used = set(re.findall(r"`/([a-z]+)\b", rest))
+        self.assertEqual(sorted(used - allowed), [])
+        self.assertEqual(sorted(allowed & banned), [])
+        for needed in ("cast", "heal", "resetability", "speclock", "crafting", "jump", "zone", "minorelic"):
+            self.assertIn(needed, banned)
+
+    def test_the_plan_ends_with_the_rc4_checklist(self):
+        plan = (REPO / "docs" / "RC4-GM-TEST-PLAN.md").read_text(encoding="utf-8")
+        self.assertIn("--checklist rc4", plan.split("## 4.")[-1])
 
 
 if __name__ == "__main__":

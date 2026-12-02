@@ -168,7 +168,7 @@ namespace DOL.GS
                 if (SavageBotCombatPolicy.IsReliableAnytimeStyle(style) && !IsTauntStyle(style) && Better(style, anytime)) anytime = style;
             }
             bot.styleComponent.NextCombatBackupStyle = anytime;
-            return Choose(scored, lastAttack?.Style, Random.Shared.NextDouble());
+            return Choose(scored, lastAttack?.Style, BotRandom.NextDouble());
         }
     }
 }
