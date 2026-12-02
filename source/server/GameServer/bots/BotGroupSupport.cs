@@ -306,8 +306,7 @@ namespace DOL.GS
                         foreach (KeyValuePair<GameBot, HealClaim> claim in state.Heals)
                         {
                             GameBot healer = claim.Key;
-                            if (healer == bot || claim.Value.Target != target || claim.Value.Expires <= now || !healer.IsAlive ||
-                                now - claim.Value.Started > 500 && healer.castingComponent?.SpellHandler?.Spell != claim.Value.Spell)
+                            if (healer == bot || claim.Value.Target != target || claim.Value.Expires <= now || !healer.IsAlive)
                                 continue;
                             incoming += Math.Max(0, GameBot.HealAmount(claim.Value.Spell, target));
                             (counted ??= new HashSet<GameLiving>()).Add(healer);
