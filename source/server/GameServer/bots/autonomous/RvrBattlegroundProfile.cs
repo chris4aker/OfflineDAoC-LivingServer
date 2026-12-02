@@ -25,7 +25,7 @@ public static class RvrBattlegroundProfile
     /// bound by the hold; the field plan decides alone, as before.
     /// </summary>
     public static bool PlanMayGoFor(RvrTacticsProfile profile, bool? holdAllows) =>
-        profile != RvrTacticsProfile.Battleground || holdAllows != false;
+        true;
 
     /// <summary>Whether a bot of <paramref name="profile"/> takes its group stance's own retreat order: not a battleground stormer.</summary>
     public static bool HeedsStanceRetreat(RvrTacticsProfile profile, bool storming) =>
