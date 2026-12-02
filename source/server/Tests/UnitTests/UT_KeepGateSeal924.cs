@@ -369,7 +369,10 @@ public class UT_KeepGateSeal924
         // fails here).
         foreach (var gate in doors.Where(d => KeepGateSeal.CrossingRuleDoorIds.Contains(d.Id)))
         {
-            Vector2 axis = KeepGateSeal.RuleAxis(gate.Id, gate.At, gate.Heading, gate.KeepCentre), wall = new(axis.Y, -axis.X);
+            // Through the gate: towards the keep's centre for the entry test, the door's heading for the line test.
+            Vector2 axis = KeepGateSeal.TakesEntryTest(gate.Id) ? Vector2.Normalize(gate.KeepCentre - new Vector2(gate.X, gate.Y))
+                : KeepGateSeal.ThroughAxis(gate.Heading), wall = new(axis.Y, -axis.X);
+            if (Vector2.Dot(axis, gate.KeepCentre - new Vector2(gate.X, gate.Y)) < 0) { axis = -axis; wall = -wall; }
             foreach (float depth in new[] { -150f, 250f })
             {
                 var floors = new List<Vector3>();
@@ -404,7 +407,7 @@ public class UT_KeepGateSeal924
     private static bool CrossingRuleBlocks(List<(Vector3 At, EDtPolyFlags Flags)> walk, List<ProbeDoor> doors)
     {
         return doors.Any(d => (!d.Registered || KeepGateSeal.CrossingRuleDoorIds.Contains(d.Id)) && d.State == eDoorState.Closed &&
-                              Enumerable.Range(0, walk.Count - 1).Any(i => KeepGateSeal.StepBlockedBy(d.Id, d.At, d.Heading, d.KeepCentre, walk[i].At, walk[i + 1].At)));
+                              KeepGateSeal.WalkBlockedBy(d.Id, d.At, d.Heading, d.KeepCentre, walk.Select(w => w.At).ToList()));
     }
 
     /// <summary>Doors' states as the scenario asks; open doors are flagged first, so a polygon two doors share ends shut

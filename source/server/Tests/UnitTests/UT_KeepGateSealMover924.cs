@@ -187,8 +187,8 @@ namespace DOL.UnitTests
 
         private bool MovesFrom(Vector3 from, Vector3 to) => MovesFrom(from, to, out _);
 
-        /// <summary>Caer Caledon's gate (Q131 A) at 1000,1000, heading 0; its Midgard keep 1,200 behind it along +Y, so the
-        /// rule's line (square to the keep) is y = 1000, 240 each way.</summary>
+        /// <summary>Caer Caledon's gate (Q131 A) at 1000,1000, heading 0; its Midgard keep 1,200 behind it along +Y (the entry
+        /// test's ring 1,200 from the centre, its inner circle 1,100).</summary>
         private TestDoor Caledon()
         {
             var door = Door(KeepGateSeal.CaledonOuterGate, 31, keepCentre: new(1000, 2200));
@@ -203,11 +203,12 @@ namespace DOL.UnitTests
             UseMesh(registers: true);
             var door = Caledon();
             Assert.That(MovesFrom(From, To), Is.False, "straight in through the shut gate");
-            Assert.That(MovesFrom(new(1200, 800, 0), new(1200, 1200, 0)), Is.False, "in beside the gate, 200 from its spot");
+            Assert.That(MovesFrom(new(1150, 800, 0), new(1150, 1200, 0)), Is.False, "in beside the gate, 150 from its spot");
+            Assert.That(MovesFrom(new(600, 1020, 0), new(1050, 1150, 0)), Is.False, "along the wall, then in at the gate");
             Assert.That(MovesFrom(new(1300, 800, 0), new(1300, 1200, 0)), Is.True, "300 from its spot: not the gate's opening");
             door.State = eDoorState.Open;
             Assert.That(MovesFrom(From, To), Is.True, "open gate");
-            Assert.That(MovesFrom(new(1200, 800, 0), new(1200, 1200, 0)), Is.True, "open gate, beside");
+            Assert.That(MovesFrom(new(1150, 800, 0), new(1150, 1200, 0)), Is.True, "open gate, beside");
         }
 
         // #955 re-review (tmp/955r-caledon-disc-hold): walks that never pass the shut gate are not held.
@@ -244,22 +245,34 @@ namespace DOL.UnitTests
         {
             UseMesh(registers: true);
             Caledon();
-            // A Midgard bot inside its keep's walls, 187 from the gate's spot, whose step crosses the rule's line 187 along it:
-            // beyond the door's own line (160), so the door is not offered for passing; a friend is not held either.
-            Vector3 from = new(1180, 950, 0);
-            Assert.That(MovesFrom(from, new(1210, 1150, 0), out Vector3 standsAt, eRealm.Midgard), Is.True);
-            Assert.That(standsAt, Is.EqualTo(from), "not moved through the gate");
+            // A Midgard bot 187 from the gate's spot whose step goes in at the gate (the entry test) but crosses the door's own
+            // line 171 along it, past its 160: the door is held for others, never offered to it for passing.
+            Vector3 from = new(1180, 950, 0), to = new(1150, 1120, 0);
+            Assert.That(KeepGateSeal.WalkBlockedBy(KeepGateSeal.CaledonOuterGate, new(1000, 1000, 0), 0, new(1000, 2200), [from, to]), Is.True);
+            var bot = Bot();
+            bot.Realm = eRealm.Midgard;
+            bot.X = (int)from.X; bot.Y = (int)from.Y;
+            var path = new Pathfinder(bot);
+            Assert.That(path.TryGetNextNode(_zone, from, to, out _), Is.True, "a friend is not held");
+            Assert.That(path.DoorsOfferedForPassing(), Is.Empty, "not offered for passing");
+            Assert.That(new Vector3(bot.X, bot.Y, bot.Z), Is.EqualTo(from), "not moved through the gate");
+
+            // Straight through, the door's own line is crossed: then it is offered.
+            var straight = new Pathfinder(Bot());
+            straight.TryGetNextNode(_zone, From, To, out _);
+            Assert.That(straight.DoorsOfferedForPassing().Select(d => d.DoorId), Does.Contain(KeepGateSeal.CaledonOuterGate));
         }
 
         [Test]
-        public void ThePlannerJudgesTheQ131GatesWithTheMoversLine()
+        public void ThePlannerJudgesTheQ131GatesAsTheMoverDoes()
         {
             var mesh = UseMesh(registers: true);
             var door = Caledon();
             var planner = new AutonomousKeepApproachNavigation(mesh, [], [], [door]);
             var nodes = new WrappedPathfindingNode[8];
             PathfindingResult Plan(Vector3 from, Vector3 to) => planner.GetPathStraight(_zone, from, to, mesh.DefaultFilters, nodes);
-            Assert.That(Plan(new(1200, 800, 0), new(1200, 1200, 0)).Status, Is.EqualTo(PathfindingStatus.NoPathFound), "in beside the shut gate");
+            Assert.That(Plan(new(1150, 800, 0), new(1150, 1200, 0)).Status, Is.EqualTo(PathfindingStatus.NoPathFound), "in beside the shut gate");
+            Assert.That(Plan(new(600, 1020, 0), new(1050, 1150, 0)).Status, Is.EqualTo(PathfindingStatus.NoPathFound), "along the wall, then in");
             Assert.That(Plan(new(1000, 880, 0), new(1000, 300, 0)).Status, Is.EqualTo(PathfindingStatus.PathFound), "away from it");
             Assert.That(Plan(new(600, 1150, 0), new(1400, 1150, 0)).Status, Is.EqualTo(PathfindingStatus.PathFound), "inside, along it");
         }

@@ -76,36 +76,55 @@ namespace DOL.UnitTests
             Assert.That(KeepGateSeal.SegmentCrossesDoor(new(1000, 800, 520), new(1000, 1200, 520), Door, 0, height: 10), Is.False);
         }
 
+        /// <summary>Caledon's entry test: the gate at Door, its keep 1,200 behind it along +Y (the ring 1,200, the inner circle
+        /// 1,100 from the centre).</summary>
+        private static bool Caledon(params Vector3[] walk) =>
+            KeepGateSeal.WalkBlockedBy(KeepGateSeal.CaledonOuterGate, Door, 0, new Vector2(1000, 2200), walk);
+
         [Test]
-        public void CaledonsGateTakesTheLineSquareToItsKeep()
+        public void CaledonsGateBlocksAWalkThatGoesInAtIt()
         {
-            const int caledon = KeepGateSeal.CaledonOuterGate, berkstead = 14078701;
-            // The door's heading (0) faces +Y; its keep lies along +X, so Caledon's rule line is x = 1000.
-            Vector2 keep = new(2500, 1000);
-            Assert.That(KeepGateSeal.FacesKeepCentre(caledon), Is.True);
-            Assert.That(KeepGateSeal.FacesKeepCentre(berkstead), Is.False);
-            Assert.That(KeepGateSeal.RuleAxis(caledon, Door, 0, keep).X, Is.EqualTo(1).Within(1e-5));
-            Assert.That(KeepGateSeal.RuleAxis(caledon, Door, 0, null).Y, Is.EqualTo(1).Within(1e-5), "no keep: the heading");
-            Assert.That(KeepGateSeal.RuleAxis(berkstead, Door, 0, keep).Y, Is.EqualTo(1).Within(1e-5));
+            Assert.That(KeepGateSeal.TakesEntryTest(KeepGateSeal.CaledonOuterGate), Is.True);
+            Assert.That(KeepGateSeal.TakesEntryTest(14078701), Is.False, "Berkstead takes the line test");
+            Assert.That(Caledon(new(1000, 800, 500), new(1000, 1200, 500)), Is.True, "straight in");
+            // Along the outside of the wall, then in at the gate: never crosses the door's own line (y = 1000).
+            Assert.That(Caledon(new(600, 1020, 500), new(1000, 1020, 500), new(1050, 1150, 500)), Is.True, "along, then in");
+            Assert.That(KeepGateSeal.WalkCrossesDoor([new(600, 1020, 500), new(1000, 1020, 500), new(1050, 1150, 500)], Door, 0), Is.False,
+                "the line test misses it");
+            Assert.That(Caledon(new(1150, 800, 500), new(1150, 1200, 500)), Is.True, "in, 150 beside the spot");
+            Assert.That(Caledon(new(1000, 880, 500), new(1000, 1300, 500)), Is.True, "from where an attacker stands at the gate");
+        }
 
-            // In from the side, along the door's own line: crosses the keep-facing line 100 from the spot.
-            Vector3 a = new(800, 1100, 500), b = new(1200, 1100, 500);
-            Assert.That(KeepGateSeal.StepBlockedBy(caledon, Door, 0, keep, a, b), Is.True);
-            Assert.That(KeepGateSeal.StepBlockedBy(caledon, Door, 0, keep, b, a), Is.True, "either way");
-            Assert.That(KeepGateSeal.StepBlockedBy(berkstead, Door, 0, keep, a, b), Is.False, "Berkstead's own line is not crossed");
+        [Test]
+        public void CaledonsGatePassesWalksThatDoNotGoInAtIt()
+        {
+            Assert.That(Caledon(new(1000, 880, 500), new(1000, 300, 500)), Is.False, "standing at the gate, walking away");
+            Assert.That(Caledon(new(600, 1150, 500), new(1400, 1150, 500)), Is.False, "inside, along the gate");
+            Assert.That(Caledon(new(1000, 1150, 500), new(1300, 1600, 500)), Is.False, "from just inside, further in");
+            Assert.That(Caledon(new(600, 850, 500), new(1400, 850, 500)), Is.False, "outside, along the wall");
+            Assert.That(Caledon(new(1300, 800, 500), new(1300, 1200, 500)), Is.False, "in, 300 beside the spot: not this gate");
+            Assert.That(Caledon(new(1000, 800, 900), new(1000, 1200, 900)), Is.False, "on the wall top");
+            Assert.That(Caledon(new(1000, 1200, 500), new(1000, 800, 500)), Is.False, "out through it (the entry test is one way)");
+            Assert.That(KeepGateSeal.WalkBlockedBy(KeepGateSeal.CaledonOuterGate, Door, 0, null, [new(1300, 800, 500), new(1300, 1200, 500)]),
+                Is.False, "no keep: the line test, and 300 beside the spot is past its 160");
+            Assert.That(KeepGateSeal.WalkBlockedBy(KeepGateSeal.CaledonOuterGate, Door, 0, null, [new(1150, 800, 500), new(1150, 1200, 500)]),
+                Is.True, "no keep: the line test, 150 beside the spot");
+        }
 
-            // The half-width is pinned: 230 from the spot blocks, 250 does not.
-            Assert.That(KeepGateSeal.HalfWidth(caledon), Is.EqualTo(240));
-            Assert.That(KeepGateSeal.StepBlockedBy(caledon, Door, 0, keep, new(800, 1230, 500), new(1200, 1230, 500)), Is.True);
-            Assert.That(KeepGateSeal.StepBlockedBy(caledon, Door, 0, keep, new(800, 1250, 500), new(1200, 1250, 500)), Is.False);
-            Assert.That(KeepGateSeal.Reach(caledon), Is.EqualTo(240));
-            Assert.That(KeepGateSeal.Reach(berkstead), Is.EqualTo(KeepGateSeal.CrossingHalfWidth));
-
-            // Standing at the gate and walking away, or along it on either side, never crosses.
-            Assert.That(KeepGateSeal.StepBlockedBy(caledon, Door, 0, keep, new(950, 1000, 500), new(400, 1000, 500)), Is.False, "away, outside");
-            Assert.That(KeepGateSeal.StepBlockedBy(caledon, Door, 0, keep, new(1150, 700, 500), new(1150, 1300, 500)), Is.False, "along, inside");
-            Assert.That(KeepGateSeal.StepBlockedBy(caledon, Door, 0, keep, new(850, 700, 500), new(850, 1300, 500)), Is.False, "along, outside");
-            Assert.That(KeepGateSeal.StepBlockedBy(caledon, Door, 0, keep, new(800, 1100, 900), new(1200, 1100, 900)), Is.False, "on the wall top");
+        [Test]
+        public void TheEntryTestsSizesArePinned()
+        {
+            Assert.That(KeepGateSeal.EntryRadius, Is.EqualTo(200));
+            Assert.That(KeepGateSeal.EntryDepth, Is.EqualTo(100));
+            Assert.That(KeepGateSeal.EntryMargin, Is.EqualTo(30));
+            Assert.That(KeepGateSeal.Reach(KeepGateSeal.CaledonOuterGate), Is.EqualTo(200));
+            Assert.That(KeepGateSeal.Reach(14078701), Is.EqualTo(KeepGateSeal.CrossingHalfWidth));
+            // The radius: the step goes in 186 from the spot (blocked) and 232 from it (not).
+            Assert.That(Caledon(new(1150, 800, 500), new(1150, 1200, 500)), Is.True);
+            Assert.That(Caledon(new(1200, 800, 500), new(1200, 1200, 500)), Is.False);
+            // The margin: a walk that never got out to the ring less 30 is not blocked.
+            Assert.That(Caledon(new(1000, 1040, 500), new(1000, 1200, 500)), Is.False, "from 1,160 out");
+            Assert.That(Caledon(new(1000, 1020, 500), new(1000, 1200, 500)), Is.True, "from 1,180 out");
         }
 
         [Test]

@@ -310,10 +310,11 @@ namespace DOL.GS
                     door.Z < min.Z - KeepGateSeal.CrossingHeight || door.Z > max.Z + KeepGateSeal.CrossingHeight)
                     continue;
                 Vector3 previous = position;
+                float farthestOut = 0;
                 for (int i = 0; i < nodeCount; i++)
                 {
                     Vector3 next = nodes[i].Position;
-                    if (!KeepGateSeal.StepBlockedBy(door, previous, next))
+                    if (!KeepGateSeal.StepBlockedBy(door, previous, next, ref farthestOut))
                     {
                         previous = next;
                         continue;
@@ -335,7 +336,7 @@ namespace DOL.GS
                     if (!list.Contains(door))
                         list.Add(door);
                     // #955 re-review: a step the rule blocks without crossing the door's own line (Caer Caledon's gate,
-                    // judged on its keep-facing line) holds or detours, but is never offered to TryUsePathDoor.
+                    // judged by the entry test) holds or detours, but is never offered to TryUsePathDoor.
                     if (!KeepGateSeal.StepCrossesOwnLine(door, previous, next))
                         pathBuffer.HoldOnly.Add(door);
                     break;
@@ -563,6 +564,21 @@ namespace DOL.GS
              door?.Component?.Keep is { } keep && AutonomousKeepGateGoals.IsWithinWalls(keep, bot.X, bot.Y)) &&
             door?.Component?.Keep != null && bot.Realm != eRealm.None && door.Realm == bot.Realm;
 
+        /// <summary>Whether a door on the active path may be passed by interaction (TryUsePathDoor): every door on it except
+        /// those the #924 crossing rule meets only beside their own line (PathBuffer.HoldOnly).</summary>
+        private bool OffersForPassing(GameDoorBase door) => !_activePath.HoldOnly.Contains(door);
+
+        /// <summary>The doors on the active path that may be passed by interaction (#955 re-review; read by tests).</summary>
+        public List<GameDoorBase> DoorsOfferedForPassing()
+        {
+            var offered = new List<GameDoorBase>();
+            foreach (List<GameDoorBase> doors in _activePath.Doors.Values)
+                foreach (GameDoorBase door in doors)
+                    if (OffersForPassing(door) && !offered.Contains(door))
+                        offered.Add(door);
+            return offered;
+        }
+
         private bool TryUsePathDoor()
         {
             if (Owner is not GameBot bot || bot.TempProperties.GetProperty<long>("RvrDoorPassUntil") > GameLoop.GameLoopTime)
@@ -572,7 +588,7 @@ namespace DOL.GS
                 if (!_activePath.Doors.TryGetValue(_activePath.Nodes.Peek(i), out var doors)) continue;
                 foreach (var candidate in doors)
                 {
-                    if (candidate is not GameKeepDoor door || _activePath.HoldOnly.Contains(door) || !CanUseFriendlyKeepDoor(bot, door)) continue;
+                    if (candidate is not GameKeepDoor door || !OffersForPassing(candidate) || !CanUseFriendlyKeepDoor(bot, door)) continue;
                     if (!bot.IsWithinRadius(door, Math.Min(200, WorldMgr.INTERACT_DISTANCE)) || Math.Abs(bot.Z-door.Z)>160)
                         return false;
                     if (!door.TryTraverse(bot)) return false;

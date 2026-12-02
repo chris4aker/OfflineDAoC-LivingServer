@@ -13,7 +13,8 @@ public sealed class AutonomousKeepApproachNavigation : PathfindingMgrBase
     private readonly Vector3[] _unregisteredClosedDoors;
     private readonly GameDoorBase[] _lineRuleDoors;
     /// <param name="lineRuleDoors">Shut enemy gates of the #924 Q131 list (KeepGateSeal.CrossingRuleDoorIds): judged with the
-    /// live mover's own line test (KeepGateSeal.StepBlockedBy), so the planner and the mover agree at those gates.</param>
+    /// live mover's own test (KeepGateSeal.StepBlockedBy: the line test, or Caledon's entry test), so the planner and the
+    /// mover agree at those gates.</param>
     public AutonomousKeepApproachNavigation(IPathfindingMgr nav, Vector3[] friendlyDoors, Vector3[] unregisteredClosedDoors = null,
         GameDoorBase[] lineRuleDoors = null)
     { _nav = nav; _friendlyDoors = friendlyDoors; _unregisteredClosedDoors = unregisteredClosedDoors ?? []; _lineRuleDoors = lineRuleDoors ?? []; }
@@ -91,8 +92,11 @@ public sealed class AutonomousKeepApproachNavigation : PathfindingMgrBase
         foreach (var door in _unregisteredClosedDoors)
             if (AutonomousRelicShrine.WalkPassesDoor(walk, door)) return true;
         foreach (var door in _lineRuleDoors)
+        {
+            float farthestOut = 0;
             for (int i = 0; i + 1 < walk.Count; i++)
-                if (KeepGateSeal.StepBlockedBy(door, walk[i], walk[i + 1])) return true;
+                if (KeepGateSeal.StepBlockedBy(door, walk[i], walk[i + 1], ref farthestOut)) return true;
+        }
         return false;
     }
     public override bool IsAvailable => _nav.IsAvailable;
