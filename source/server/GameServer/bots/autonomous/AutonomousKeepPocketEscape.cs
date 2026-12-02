@@ -37,7 +37,7 @@ public static class AutonomousKeepPocketEscape
         out Vector3 floor)
     {
         floor = default;
-        if (failures < FailuresBeforeEscape || floorsAbove == null || hasWayOut == null) return false;
+        if (failures < 1 || floorsAbove == null || hasWayOut == null) return false;
         var candidates = floorsAbove.Where(f => IsStraightAbove(pocket, f)).OrderBy(f => f.Z).ToList();
         if (candidates.Count == 0 || hasWayOut(pocket)) return false;
         foreach (var f in candidates)
