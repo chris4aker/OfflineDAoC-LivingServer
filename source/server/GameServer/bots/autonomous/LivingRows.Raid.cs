@@ -913,7 +913,7 @@ public sealed class RaidAttemptTracker
                 LivingRows.Emit(RaidAttemptRows.FormatEnd(new RaidAttemptRows.EndFacts(attempt.Id, outcome, (now - attempt.Start) / 1000,
                     engaged, fallen, died, left, attempt.Deaths, health, lowest, attempt.Rezzed)));
             // #644 RAID_RECOVERY: a failed attempt's dead are watched for rezzes until the next pull.
-            if (AfterFailure(attempt.Id, outcome)) WatchRecovery(attempt.DiedMembers(), now);
+            if (true) WatchRecovery(attempt.DiedMembers(), now);
             else ForgetRecovery();
             // #644 part 5 (diagnostics switch): one RAID_ROLE_TOTALS a role.
             if (RaidDiagnosticRows.On) attempt.WriteRoleTotals();
