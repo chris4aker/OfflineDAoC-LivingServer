@@ -140,7 +140,8 @@ public static class AutonomousChatFieldTalk
 
     /// <summary>
     /// #604 step 3 (#528 step 2.3): what a field inc may say, from the speaker's own <paramref name="contacts"/> (#529): only
-    /// first-hand contacts at most <see cref="FieldIncFreshMilliseconds"/> old, in the speaker's region, of an enemy realm,
+    /// contacts whose last write was the speaker's own sight (its last source first-hand: a mate's call moves a contact's
+    /// time and place too, PR #980 review) at most <see cref="FieldIncFreshMilliseconds"/> old, in the speaker's region, of an enemy realm,
     /// pets left out, and none near an attacked keep (<see cref="IncSightRadius"/>; that is the keep's inc). The realm with
     /// the most heads is called, at the check spot nearest their centre; a sighting no check spot names is not called (a
     /// realm inc without a place tells nobody where). Null: nothing to call. Pure.
@@ -155,7 +156,7 @@ public static class AutonomousChatFieldTalk
         foreach (RvrContact contact in contacts)
         {
             var realm = (eRealm)contact.TargetRealm;
-            if (!contact.Firsthand || contact.Region != region || contact.AgeMilliseconds(now) > FieldIncFreshMilliseconds ||
+            if ((contact.LastSource & RvrContacts.FirsthandSources) == 0 || contact.Region != region || contact.AgeMilliseconds(now) > FieldIncFreshMilliseconds ||
                 realm is not (eRealm.Albion or eRealm.Midgard or eRealm.Hibernia) || realm == own ||
                 contact.Kind is RvrPerceivedKind.PlayerPet or RvrPerceivedKind.EnemyBotPet ||
                 Array.Exists(hit, attack => Within(attack, contact.X, contact.Y, IncSightRadius)))

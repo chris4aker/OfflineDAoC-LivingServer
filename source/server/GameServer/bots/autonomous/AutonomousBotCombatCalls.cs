@@ -284,6 +284,9 @@ public static class AutonomousBotCombatCalls
     {
         if (topic != "wipe" && now - group.LastCall < GroupGapMs)
             return false;
+        // #604 (PR #980 review): in RvR the group's PvE calls share the RvR calls' budget, so both together stay under its cap.
+        if (topic != "wipe" && !RvrFightCalls.AllowsPve(group.Rvr, now))
+            return false;
         if (now - bot.LastCall < BotGapMs)
             return false;
         group.LastCall = now;
@@ -377,8 +380,8 @@ public static class AutonomousBotCombatCalls
             }
             if (own != null)
                 lock (state)
-                    if (Gate(state, self, own, now))
-                        Say(bot, own, enemies);
+                    if (Gate(state, self, own, now) && Say(bot, own, enemies))
+                        RvrFightCalls.NotePve(state.Rvr, now);
         }
         catch (Exception exception)
         {
@@ -397,7 +400,10 @@ public static class AutonomousBotCombatCalls
             if (Gate(state, own, topic, now))
             {
                 if (SayLeaderPull(leader))
+                {
+                    RvrFightCalls.NotePve(state.Rvr, now);
                     return;
+                }
                 state.LastCall = long.MinValue / 2;
                 own.LastCall = long.MinValue / 2;
             }
@@ -418,7 +424,10 @@ public static class AutonomousBotCombatCalls
             if (!Gate(state, self, topic, now))
                 continue;
             if (Say(speaker, topic, enemies, state.LastFightGaveExperience))
+            {
+                RvrFightCalls.NotePve(state.Rvr, now);
                 return;
+            }
             // Nothing to say for this bot (its role has no line): let the next one try.
             state.LastCall = long.MinValue / 2;
             self.LastCall = long.MinValue / 2;

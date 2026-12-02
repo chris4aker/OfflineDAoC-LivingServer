@@ -42,6 +42,8 @@ public static class RvrFightCalls
         public RvrFightBoard Previous { get; set; }
         /// <summary>The last call board held an enemy head (the PvE "pull" and "add" lines stay quiet then: the inc is said).</summary>
         public bool EnemiesInView { get; set; }
+        /// <summary>The group is in RvR (its last call board was built): its PvE calls count in the budget too.</summary>
+        public bool InRvr { get; set; }
         /// <summary>The calls said in the window (tests and the meter).</summary>
         public int SaidInWindow => Said.Count;
     }
@@ -61,6 +63,29 @@ public static class RvrFightCalls
         if (budget.Said.Count >= BudgetPerMinute || now - budget.Last < GapMilliseconds)
             return false;
         return voice.Kind != RvrVoiceKind.Inc || now - budget.LastInc[RealmIndex(voice.Realm)] >= IncRepeatMilliseconds;
+    }
+
+    /// <summary>
+    /// PR #980 review: whether an ordinary PvE call of a group in RvR (AutonomousBotCombatCalls) may go out at
+    /// <paramref name="now"/>: the same gap and minute's budget as the RvR calls, so the group's calls of both kinds stay
+    /// under <see cref="BudgetPerMinute"/> together. A group out of RvR is not held. Drops old calls; pure but for that.
+    /// </summary>
+    public static bool AllowsPve(Budget budget, long now)
+    {
+        if (budget is not { InRvr: true })
+            return true;
+        while (budget.Said.Count > 0 && now - budget.Said.Peek() >= BudgetWindowMilliseconds)
+            budget.Said.Dequeue();
+        return budget.Said.Count < BudgetPerMinute && now - budget.Last >= GapMilliseconds;
+    }
+
+    /// <summary>Books a PvE call of a group in RvR in its budget (nothing out of RvR).</summary>
+    public static void NotePve(Budget budget, long now)
+    {
+        if (budget is not { InRvr: true })
+            return;
+        budget.Said.Enqueue(now);
+        budget.Last = now;
     }
 
     /// <summary>Books a call that went out.</summary>
@@ -186,8 +211,32 @@ public static class RvrFightCalls
     }
 
     /// <summary>A class as a call names it ("cleric", "runemaster"); null for none. Pure.</summary>
-    public static string ClassWord(eCharacterClass characterClass) =>
-        characterClass == eCharacterClass.Unknown ? null : characterClass.ToString().ToLowerInvariant();
+    public static string ClassWord(eCharacterClass characterClass) => characterClass switch
+    {
+        eCharacterClass.Unknown => null,
+        // PR #980 review: the spoken name, never the code name ("mauleralb", "albionrogue").
+        eCharacterClass.MaulerAlb or eCharacterClass.MaulerMid or eCharacterClass.MaulerHib => "mauler",
+        eCharacterClass.AlbionRogue or eCharacterClass.MidgardRogue => "rogue",
+        _ => characterClass.ToString().ToLowerInvariant(),
+    };
+
+    /// <summary>
+    /// Whether a group's living leader makes the target call: only an autonomous gamebot leading (a party hosting the
+    /// player). A group the player leads has the player as its main assist, so no bot calls a target there. Pure.
+    /// </summary>
+    public static bool BotCallsTarget(bool leaderIsGamebot, bool leaderAutonomous, bool leaderAlive) =>
+        leaderIsGamebot && leaderAutonomous && leaderAlive;
+
+    /// <summary>The distance within which a battlegroup lead stands at its rally point ("regroup on me" is true then).</summary>
+    public const int AtRallyRadius = 500;
+
+    /// <summary>
+    /// PR #980 review: a regroup line fits the lead: one that says "on me" only when the lead stands at the rally point
+    /// (<paramref name="leadToRally"/>: its distance to it, or null with no rally point). Pure.
+    /// </summary>
+    public static bool RegroupLineFits(string text, double? leadToRally) =>
+        !string.IsNullOrEmpty(text) && (!text.Contains("on me", StringComparison.OrdinalIgnoreCase) ||
+                                        leadToRally is { } distance && distance <= AtRallyRadius);
 
     /// <summary>
     /// The target call a party makes when a gamebot leads it (a party hosting the player): its leader is the main assist and
@@ -196,8 +245,11 @@ public static class RvrFightCalls
     /// </summary>
     private static RvrFightPlan PlanOf(Group group)
     {
-        if (group?.LivingLeader is not GameBot { IsAlive: true, IsAutonomousWorldBot: true } leader)
+        GameLiving living = group?.LivingLeader;
+        var leaderBot = living as GameBot;
+        if (!BotCallsTarget(leaderBot != null, leaderBot?.IsAutonomousWorldBot == true, living?.IsAlive == true))
             return RvrFightPlan.None;
+        GameBot leader = leaderBot;
         GameLiving target = leader.TargetObject as GameLiving;
         return target != null && (leader.IsAttacking || leader.InCombat) && RvrFightBoards.ListsEnemy(leader.Realm, target)
             ? RvrFightPlan.None with { MainAssist = leader, CalledTarget = target }
@@ -235,7 +287,8 @@ public static class RvrFightCalls
     {
         if (asker == null || group == null || budget == null)
             return false;
-        if (!AutonomousWorldBotController.IsBattleground(asker))
+        budget.InRvr = AutonomousWorldBotController.IsBattleground(asker);
+        if (!budget.InRvr)
         {
             budget.Previous = null;
             budget.EnemiesInView = false;
@@ -262,8 +315,10 @@ public static class RvrFightCalls
             (Dictionary<string, string> slots, int count) = Slots(voice, Random.Shared.NextDouble());
             if (!AutonomousBotVoices.TryLine(speaker, "combat", out VC.Picked picked, topic: topic, slots: slots, relax: true))
                 continue;
-            AutonomousBotGroupChatter.Send(speaker, picked.Text, "none", act: "rvr_call", lineId: "rvr:" + voice.Kind);
+            // The budget books the try; the row is written only for a line a player saw (PR #980 review).
             Book(budget, voice, now);
+            if (!AutonomousBotGroupChatter.Send(speaker, picked.Text, "none", act: "rvr_call", lineId: "rvr:" + voice.Kind))
+                continue;
             said = true;
             if (Log.IsInfoEnabled)
                 Log.Info(RvrFightVoice.Describe(GroupIdOf(asker), board, voice, 0, "group", speaker.DatabaseID, count));

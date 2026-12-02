@@ -211,8 +211,20 @@ namespace DOL.UnitTests
         // ---- step 3: the field inc -------------------------------------------------------------------------------------
 
         private static RvrContact Contact(long target, eRealm realm, int x, int y, long seen, RvrContactSource source = RvrContactSource.Noticed,
-            long party = 0, RvrPerceivedKind kind = RvrPerceivedKind.EnemyBot, ushort region = 51) =>
-            new(1, (int)eRealm.Albion, target, party, (int)realm, kind, region, x, y, 0, seen, seen, source, source, null);
+            long party = 0, RvrPerceivedKind kind = RvrPerceivedKind.EnemyBot, ushort region = 51, RvrContactSource? last = null) =>
+            new(1, (int)eRealm.Albion, target, party, (int)realm, kind, region, x, y, 0, seen, seen, source, last ?? source, null);
+
+        [Test]
+        public void A_contact_seen_once_and_since_only_called_by_a_mate_is_no_field_inc()
+        {
+            // PR #980 review: Sources keeps every way it was known; the time and place were moved by the mate's call.
+            RvrFrontierPoi[] spots = [Spot("MMG, Hadrian's Wall", 10_000, 10_000)];
+            RvrContact told = Contact(1, eRealm.Midgard, 10_000, 10_000, T0, RvrContactSource.Noticed | RvrContactSource.Called,
+                last: RvrContactSource.Called);
+            Assert.That(AutonomousChatFieldTalk.FieldSighting([told], 51, eRealm.Albion, T0, spots, null), Is.Null);
+            RvrContact seen = told with { LastSource = RvrContactSource.Noticed };
+            Assert.That(AutonomousChatFieldTalk.FieldSighting([seen], 51, eRealm.Albion, T0, spots, null), Is.Not.Null, "its own last sight");
+        }
 
         [Test]
         public void A_field_inc_comes_only_from_fresh_first_hand_contacts_of_an_enemy_realm_with_a_place()
@@ -319,6 +331,104 @@ namespace DOL.UnitTests
             Assert.That(coordinator, Does.Contain("RvrFightCalls.LogFieldInc(starter, said.FieldInc)"));
             string talk = Code("bots", "autonomous", "AutonomousChatFieldTalk.cs");
             Assert.That(talk, Does.Contain("options.Add((() => FieldInc(f.SawField, random), 5))"));
+        }
+
+        // ---- PR #980 review ------------------------------------------------------------------------------------------
+
+        [Test]
+        public void A_player_who_said_no_or_left_is_not_asked_again_and_never_in_a_fight()
+        {
+            RvrBattlegroupChat.ResetForTests();
+            try
+            {
+                Assert.That(RvrBattlegroupChat.MayAsk("Player1", T0, false), Is.True);
+                Assert.That(RvrBattlegroupChat.MayAsk("Player1", T0, true), Is.False, "never in a fight");
+                RvrBattlegroupChat.NoteInvited("Player1", T0);
+                Assert.That(RvrBattlegroupChat.MayAsk("Player1", T0 + 5 * 60_000, false), Is.False,
+                    "one invite per player in ten minutes, whichever battlegroup asks");
+                Assert.That(RvrBattlegroupChat.MayAsk("Player1", T0 + RvrBattlegroupChat.PlayerInviteGapMilliseconds, false), Is.True);
+                RvrBattlegroupChat.NoteRefused("Player1");
+                Assert.That(RvrBattlegroupChat.MayAsk("Player1", T0 + 24 * 3_600_000L, false), Is.False, "a no stands for the session");
+                Assert.That(RvrBattlegroupChat.MayAsk("Player2", T0, false), Is.True, "per player");
+                Assert.That(RvrBattlegroupChat.PlayerMayBeAsked(false, T0, long.MinValue / 2, false), Is.True);
+                Assert.That(RvrBattlegroupChat.PlayerMayBeAsked(true, T0, long.MinValue / 2, false), Is.False);
+            }
+            finally
+            {
+                RvrBattlegroupChat.ResetForTests();
+            }
+            string chat = Code("bots", "autonomous", "RvrBattlegroupChat.cs");
+            Assert.That(chat, Does.Contain("NoteRefused(who?.Name);"), "a declined dialog is remembered");
+            Assert.That(chat, Does.Contain("AskedOf(gone.Name).Refused = true;"), "a /cg leave is remembered");
+            Assert.That(chat, Does.Contain("MayAskLocked(invite.Name, now, invite.InCombat)"));
+        }
+
+        [Test]
+        public void No_bot_calls_a_target_in_a_group_the_player_leads()
+        {
+            Assert.That(RvrFightCalls.BotCallsTarget(leaderIsGamebot: false, leaderAutonomous: false, leaderAlive: true), Is.False, "the player leads");
+            Assert.That(RvrFightCalls.BotCallsTarget(true, false, true), Is.False, "a companion leads");
+            Assert.That(RvrFightCalls.BotCallsTarget(true, true, false), Is.False, "a dead leader");
+            Assert.That(RvrFightCalls.BotCallsTarget(true, true, true), Is.True, "a gamebot leads the party hosting the player");
+            string code = Code("bots", "autonomous", "RvrFightCalls.cs");
+            Assert.That(code, Does.Contain("GameLiving living = group?.LivingLeader;"), "the leader, never another member");
+            Assert.That(code, Does.Contain("if (!BotCallsTarget(leaderBot != null, leaderBot?.IsAutonomousWorldBot == true, living?.IsAlive == true))"));
+            Assert.That(code, Does.Contain("RvrFightPlan.None with { MainAssist = leader, CalledTarget = target }"));
+        }
+
+        [Test]
+        public void A_class_is_called_by_its_spoken_name()
+        {
+            Assert.That(RvrFightCalls.ClassWord(eCharacterClass.MaulerAlb), Is.EqualTo("mauler"));
+            Assert.That(RvrFightCalls.ClassWord(eCharacterClass.MaulerHib), Is.EqualTo("mauler"));
+            Assert.That(RvrFightCalls.ClassWord(eCharacterClass.AlbionRogue), Is.EqualTo("rogue"));
+            Assert.That(RvrFightCalls.ClassWord(eCharacterClass.MidgardRogue), Is.EqualTo("rogue"));
+            Assert.That(RvrFightCalls.ClassWord(eCharacterClass.Runemaster), Is.EqualTo("runemaster"));
+        }
+
+        [Test]
+        public void Pve_and_rvr_calls_share_one_budget_in_rvr()
+        {
+            var budget = new RvrFightCalls.Budget();
+            Assert.That(RvrFightCalls.AllowsPve(budget, T0), Is.True);
+            RvrFightCalls.NotePve(budget, T0);
+            Assert.That(budget.SaidInWindow, Is.Zero, "out of RvR nothing is booked");
+            budget.InRvr = true;
+            RvrFightCalls.Book(budget, new RvrVoiceEvent(RvrVoiceKind.Kill), T0);
+            Assert.That(RvrFightCalls.AllowsPve(budget, T0 + 1_000), Is.False, "a PvE call waits the gap after an RvR call");
+            Assert.That(RvrFightCalls.AllowsPve(budget, T0 + RvrFightCalls.GapMilliseconds), Is.True);
+            for (int i = 1; i < RvrFightCalls.BudgetPerMinute; i++)
+                RvrFightCalls.NotePve(budget, T0 + i * RvrFightCalls.GapMilliseconds);
+            long next = T0 + RvrFightCalls.BudgetPerMinute * RvrFightCalls.GapMilliseconds;
+            Assert.That(RvrFightCalls.Allows(budget, new RvrVoiceEvent(RvrVoiceKind.Kill), next), Is.False, "12 in the minute, both kinds");
+            Assert.That(RvrFightCalls.AllowsPve(budget, next), Is.False);
+
+            var state = new AutonomousBotCombatCalls.GroupState();
+            state.Rvr.InRvr = true;
+            for (int i = 0; i < RvrFightCalls.BudgetPerMinute; i++)
+                RvrFightCalls.NotePve(state.Rvr, T0 + i * RvrFightCalls.GapMilliseconds);
+            Assert.That(AutonomousBotCombatCalls.Gate(state, new AutonomousBotCombatCalls.BotState(), "kill", next), Is.False,
+                "the PvE gate keeps the shared budget");
+            Assert.That(AutonomousBotCombatCalls.Gate(state, new AutonomousBotCombatCalls.BotState(), "wipe", next), Is.True,
+                "a wipe call still goes out");
+        }
+
+        [Test]
+        public void Regroup_on_me_is_said_only_by_a_lead_at_the_rally_point()
+        {
+            Assert.That(RvrFightCalls.RegroupLineFits("regroup on me", null), Is.False, "no rally point");
+            Assert.That(RvrFightCalls.RegroupLineFits("regroup on me", 900), Is.False, "away from it");
+            Assert.That(RvrFightCalls.RegroupLineFits("regroup on me", 300), Is.True);
+            Assert.That(RvrFightCalls.RegroupLineFits("regroup at {spot}", null), Is.True);
+        }
+
+        [Test]
+        public void A_row_is_written_only_for_a_line_a_player_saw()
+        {
+            string calls = Code("bots", "autonomous", "RvrFightCalls.cs");
+            Assert.That(calls, Does.Contain("if (!AutonomousBotGroupChatter.Send(speaker, picked.Text, \"none\", act: \"rvr_call\", lineId: \"rvr:\" + voice.Kind))\n                continue;"));
+            string chat = Code("bots", "autonomous", "RvrBattlegroupChat.cs");
+            Assert.That(chat, Does.Contain("if (shown != null)\n                RvrFightCalls.LogChatGroupCall(lead, board, voice, count);"));
         }
     }
 }
