@@ -475,7 +475,7 @@ namespace DOL.GS
                 newSpellHandler.Target = Target;
                 newSpellHandler.LosChecker = LosChecker;
                 newSpellHandler.Ability = SpellCastingAbilityHandler;
-                newSpellHandler.LiftsMezProtection = lifts;
+                newSpellHandler.LiftsMezProtection = false;
                 Spell newSpell = newSpellHandler.Spell;
 
                 SpellHandler currentSpellHandler = CastingComponent.SpellHandler;
