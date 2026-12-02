@@ -217,7 +217,7 @@ namespace DOL.GS
             bool ours = false;
             foreach (ProtectECSGameEffect protect in ProtectsOn(healer))
                 if (protect.Source != tank)
-                    protect.End();
+                    { }
                 else
                     ours = true;
             if (!ours)
