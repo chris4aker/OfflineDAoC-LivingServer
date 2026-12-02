@@ -156,16 +156,16 @@ namespace DOL.GS.Spells
 			}
 		}
 
+		/// <summary>This cast is a planned bomb that took the lift (BotPvpCrowdControl.TakeBombLift): when it lands, the bots'
+		/// protection of mezzed enemies gives way for it, and for no other cast.</summary>
+		public bool LiftsMezProtection { get; set; }
+
 		/// <summary>
 		/// spell handler constructor
 		/// <param name="caster">living that is casting that spell</param>
 		/// <param name="spell">the spell to cast</param>
 		/// <param name="spellLine">the spell line that spell belongs to</param>
 		/// </summary>
-		/// <summary>This cast is a planned bomb that took the lift (BotPvpCrowdControl.TakeBombLift): when it lands, the bots'
-		/// protection of mezzed enemies gives way for it, and for no other cast.</summary>
-		public bool LiftsMezProtection { get; set; }
-
 		public SpellHandler(GameLiving caster, Spell spell, SpellLine spellLine)
 		{
 			m_caster = caster;
