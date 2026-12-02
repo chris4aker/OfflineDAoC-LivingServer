@@ -172,6 +172,46 @@ namespace DOL.UnitTests
             return path.TryGetNextNode(_zone, From, To, out next);
         }
 
+        // #955 re-review evidence: the Caledon side-entry disc (Q131 A) holds walks that never pass the gate.
+        private bool MovesFrom(Vector3 from, Vector3 to)
+        {
+            var bot = Bot();
+            bot.X = (int)from.X; bot.Y = (int)from.Y; bot.Z = (int)from.Z;
+            return new Pathfinder(bot).TryGetNextNode(_zone, from, to, out _);
+        }
+
+        [Test]
+        public void RR955_CaledonDisc_OpenGateControl()
+        {
+            UseMesh(registers: true);
+            var door = Door(KeepGateSeal.CaledonOuterGate, 31);
+            DoorMgr.WidenKeepGates();
+            Assert.That(KeepGateSeal.CrossingDoors(RegionId), Does.Contain(door));
+            door.State = eDoorState.Open;
+            Assert.That(MovesFrom(new(1000, 880, 0), new(1000, 300, 0)), Is.True, "open gate: walk away");
+            Assert.That(MovesFrom(new(600, 1150, 0), new(1400, 1150, 0)), Is.True, "open gate: walk inside");
+        }
+
+        [Test]
+        public void RR955_CaledonDisc_AnNpcStandingAtTheShutGateCanWalkAway()
+        {
+            UseMesh(registers: true);
+            Door(KeepGateSeal.CaledonOuterGate, 31);
+            DoorMgr.WidenKeepGates();
+            // 120 outside the shut gate (where a gate attacker stands), walking straight away from the keep.
+            Assert.That(MovesFrom(new(1000, 880, 0), new(1000, 300, 0)), Is.True, "walks away from the gate, never enters");
+        }
+
+        [Test]
+        public void RR955_CaledonDisc_AWalkInsideTheCourtyardBehindTheShutGatePasses()
+        {
+            UseMesh(registers: true);
+            Door(KeepGateSeal.CaledonOuterGate, 31);
+            DoorMgr.WidenKeepGates();
+            // 150 inside the walls, along the gate: never outside.
+            Assert.That(MovesFrom(new(600, 1150, 0), new(1400, 1150, 0)), Is.True, "a walk inside the walls");
+        }
+
         [Test]
         public void AShutUnregisteredKeepDoorHoldsTheMover()
         {
