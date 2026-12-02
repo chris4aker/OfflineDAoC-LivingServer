@@ -897,7 +897,7 @@ public static partial class AutonomousRvrEventLayer
 
     /// <summary>#530 step 5c: the strike roll, the share it must beat (<see cref="RealmEventPolicy.StrikeShare"/>, 0 until the
     /// owner answers question 138) and the count of the keep realm's gamebots near a keep. Fields so a test can fix them.</summary>
-    private static Func<double> StrikeRoll = () => BotRandom.NextDouble();
+    private static Func<double> StrikeRoll = () => Random.Shared.NextDouble();
     private static double StrikeShareNow = RealmEventPolicy.StrikeShare;
     private static Func<LiveObjective, int> DefendersNearKeep = CountDefendersNearKeep;
 
