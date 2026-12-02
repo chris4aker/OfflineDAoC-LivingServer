@@ -260,4 +260,103 @@ public class UT_KeepPocket854
             Environment.CurrentDirectory = previous;
         }
     }
+    /// <summary>
+    /// Q 854-D1 = A (owner, 2026-12-02): a gamebot stranded on the Caer Erasleigh pocket (the first pinned rc.3 origin)
+    /// is not moved after one failure; after two, <c>AutonomousKeepPocketEscape.TryEscape</c> (the runtime step, with the
+    /// keep's outside point from <c>TryOutsidePoint</c> as at runtime) lands it on the connected floor straight above,
+    /// within 260, and from there it has a complete corridor out of the keep.
+    /// </summary>
+    [Test]
+    public void StrandedBotAtTheErasleighPocketLandsOnTheConnectedFloorAndRoutesOut()
+    {
+        string root = Environment.GetEnvironmentVariable("OFFLINE_DAOC_NAV_ROOT");
+        Assert.That(root, Is.Not.Null.And.Not.Empty, "set OFFLINE_DAOC_NAV_ROOT to a folder with navmesh/ and lib/");
+        string previous = Environment.CurrentDirectory;
+        Zone zone = null;
+        try
+        {
+            InstalledDetour.Use(root);
+            Environment.CurrentDirectory = root;
+            string databasePath = Environment.GetEnvironmentVariable("OFFLINE_DAOC_DB_PATH");
+            if (string.IsNullOrEmpty(databasePath))
+                databasePath = Path.GetFullPath(Path.Combine(root, "..", "data", "opendaoc.sqlite3.db"));
+            using var db = new SQLiteConnection($"Data Source={databasePath};Read Only=True;Pooling=False;");
+            db.Open();
+            var nav = PathfindingProvider.LocalPathfindingMgr;
+            var pin = Pinned[0];
+            Vector3 center;
+            int region;
+            using (var q = db.CreateCommand())
+            {
+                q.CommandText = $"select Region,X,Y,Z from [Keep] where KeepID={pin.Keep}";
+                using var r = q.ExecuteReader();
+                Assert.That(r.Read(), Is.True, "Caer Erasleigh's keep row");
+                region = r.GetInt32(0);
+                center = new(r.GetInt32(1), r.GetInt32(2), r.GetInt32(3));
+            }
+            ZoneRow zoneRow = null;
+            var zoneRegion = new Dictionary<int, int>();
+            using (var q = db.CreateCommand())
+            {
+                q.CommandText = "select ZoneID,Name,RegionID,OffsetX,OffsetY,Width,Height from Zones";
+                using var r = q.ExecuteReader();
+                while (r.Read())
+                {
+                    var z = new ZoneRow(r.GetInt32(0), r.GetString(1), r.GetInt32(2), r.GetInt32(3) * 8192, r.GetInt32(4) * 8192,
+                        r.GetInt32(5) * 8192, r.GetInt32(6) * 8192);
+                    zoneRegion[z.Id] = z.Region;
+                    if (z.Region == region && pin.At.X >= z.X && pin.At.X < z.X + z.W && pin.At.Y >= z.Y && pin.At.Y < z.Y + z.H)
+                        zoneRow = z;
+                }
+            }
+            Assert.That(zoneRow, Is.Not.Null, "the pocket's zone");
+            var doors = new List<(Vector3 At, ushort Heading, bool Postern)>();
+            using (var q = db.CreateCommand())
+            {
+                q.CommandText = "select InternalID,X,Y,Z,Heading,IsPostern from Door";
+                using var r = q.ExecuteReader();
+                while (r.Read())
+                {
+                    if (!zoneRegion.TryGetValue(r.GetInt32(0) / 1000000, out int doorRegion) || doorRegion != region) continue;
+                    var at = new Vector3(r.GetInt32(1), r.GetInt32(2), r.GetInt32(3));
+                    if (Math.Abs(at.X - center.X) < 2500 && Math.Abs(at.Y - center.Y) < 2500)
+                        doors.Add((at, (ushort)r.GetInt32(4), r.GetInt32(5) != 0));
+                }
+            }
+            zone = new Zone(null, (ushort)zoneRow.Id, zoneRow.Name, zoneRow.X, zoneRow.Y, zoneRow.W, zoneRow.H, (ushort)zoneRow.Id,
+                false, 0, false, 0, 0, 0, 0, 0);
+            LocalPathfindingMgr.LoadNavMesh(zone);
+            Assert.That(nav.HasNavmesh(zone), Is.True, "the pocket's zone has a navmesh");
+
+            Assert.That(AutonomousKeepPocketEscape.TryOutsidePoint(center, doors, out Vector3 outsideRaw, out float ring), Is.True,
+                "Caer Erasleigh's outer gate");
+            Assert.That(AutonomousKeepPocketEscape.InsideWalls(center, ring, pin.At), Is.True, "the pocket lies inside the walls");
+            Vector3? outside = nav.GetClosestPoint(zone, outsideRaw, 96, 96, 512, nav.DefaultFilters);
+            Assert.That(outside, Is.Not.Null, "a floor outside the outer gate");
+            Vector3? pocket = nav.GetClosestPoint(zone, pin.At, 64, 64, 64, nav.DefaultFilters);
+            Assert.That(pocket, Is.Not.Null, "the pocket floor");
+            Assert.That(AutonomousZoneItinerary.HasCompleteCorridor(nav, zone, pocket.Value, outside.Value), Is.False,
+                "the stranded bot has no way out from the pocket");
+
+            Assert.That(AutonomousKeepPocketEscape.TryEscape(nav, zone, pin.At, outside.Value, 1, out _), Is.False,
+                "one failure: not moved yet");
+            Assert.That(AutonomousKeepPocketEscape.TryEscape(nav, zone, pin.At, outside.Value,
+                AutonomousKeepPocketEscape.FailuresBeforeEscape, out Vector3 landed), Is.True, "two failures: moved up");
+            string row = $"ESCAPE {pin.Name}: pocket {pocket.Value.X:0},{pocket.Value.Y:0},{pocket.Value.Z:0.0} -> " +
+                         $"{landed.X:0},{landed.Y:0},{landed.Z:0.0} (+{landed.Z - pocket.Value.Z:0}); ring {ring:0}";
+            TestContext.Progress.WriteLine(row);
+            TestContext.WriteLine(row);
+            Assert.That(landed.Z - pocket.Value.Z, Is.GreaterThan(AutonomousKeepPocketEscape.MinimumRise)
+                .And.LessThanOrEqualTo(AutonomousKeepPocketEscape.AboveReach), "straight up, within 260");
+            Assert.That(Vector2.Distance(new(landed.X, landed.Y), new(pocket.Value.X, pocket.Value.Y)),
+                Is.LessThanOrEqualTo(AutonomousKeepPocketEscape.FlatReach), "at the same spot");
+            Assert.That(AutonomousZoneItinerary.HasCompleteCorridor(nav, zone, landed, outside.Value), Is.True,
+                "from the landing floor the bot routes out of the keep");
+        }
+        finally
+        {
+            if (zone != null) LocalPathfindingMgr.UnloadNavMesh(zone);
+            Environment.CurrentDirectory = previous;
+        }
+    }
 }
