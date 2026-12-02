@@ -107,7 +107,6 @@ namespace DOL.GS.ServerProperties
 			// 1.2.3 raid auto-size (#858): -5 a win, +10 a loss (a new setting), +5 a win with the Special Forces (a new setting),
 			// never under 100% of the period size (owner decision 2A, 2026-12-01).
 			new("1.2.3.1", "realm_raid_win_trim_percent", "10", "5"),
-			new("1.2.3.1", "realm_raid_smallest_size_percent", "70", "100"),
 		];
 
 		/// <summary>A changed default kept in a settings file rather than a database row: since which build, and the file.</summary>
