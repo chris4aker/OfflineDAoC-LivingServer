@@ -17,25 +17,42 @@ namespace DOL.GS
         // Util.Random calls from a seeded generator on this thread only, for the length of a SeededScope.
         [ThreadStatic] private static Random _seeded;
 
+        // #605: the bots' fight-path draws (BotRandom) inside the same scope come from a second generator seeded from the same
+        // seed, so adding or removing a fight-path draw never shifts this thread's Util.Random sequence.
+        [ThreadStatic] private static Random _seededBots;
+
         private static Random Rng => _seeded ?? _random;
 
         /// <summary>
         /// Until disposed, this thread's Util.Random, RandomDouble and Chance calls come from a generator seeded with
         /// <paramref name="seed"/>, so the same seed makes the same choices; every other thread is unaffected. Scopes nest.
         /// </summary>
-        public static SeededRandomScope SeededScope(int seed) => new(new Random(seed));
+        public static SeededRandomScope SeededScope(int seed) => new(new Random(seed), new Random(BotStreamSeed(seed)));
+
+        /// <summary>The seed of a scope's second generator, the one BotRandom draws from.</summary>
+        internal static int BotStreamSeed(int seed) => unchecked(seed * -1640531535 + 605);
+
+        /// <summary>This thread's BotRandom generator while a <see cref="SeededScope"/> is open, otherwise null.</summary>
+        internal static Random SeededBotGenerator => _seededBots;
 
         public readonly struct SeededRandomScope : IDisposable
         {
             private readonly Random _previous;
+            private readonly Random _previousBots;
 
-            internal SeededRandomScope(Random generator)
+            internal SeededRandomScope(Random generator, Random bots)
             {
                 _previous = _seeded;
+                _previousBots = _seededBots;
                 _seeded = generator;
+                _seededBots = bots;
             }
 
-            public void Dispose() => _seeded = _previous;
+            public void Dispose()
+            {
+                _seeded = _previous;
+                _seededBots = _previousBots;
+            }
         }
 
         /// <summary>

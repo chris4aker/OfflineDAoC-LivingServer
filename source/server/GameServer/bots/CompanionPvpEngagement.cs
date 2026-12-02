@@ -14,6 +14,13 @@ namespace DOL.GS
             public GameLiving Focus;
             public long FocusUntil, NextScan;
             public readonly Dictionary<GameLiving, long> Threats = new();
+            // #664 step 3b: owners of other classes' pets that hit the group, while the group's focus is on them.
+            public readonly Dictionary<GameLiving, long> PetOwners = new();
+            // When the group last saw each of them (the hold through a short spell out of sight).
+            public readonly Dictionary<GameLiving, long> PetOwnersSeen = new();
+            // #664 step 3b: hits from enemy pets never registered with their owner (a Theurgist's pets, an Animist's turrets,
+            // bombers, ambushers), which Enemy does not see: only so the group can turn on their owner (Observe).
+            public readonly Dictionary<GameLiving, long> PetHits = new();
         }
         private static readonly ConditionalWeakTable<GamePlayer, State> States = new();
 
@@ -79,7 +86,14 @@ namespace DOL.GS
         {
             GamePlayer leader = Leader(actor);
             if (!Live(leader, target) || !States.TryGetValue(leader, out State state)) return false;
-            lock (state) return state.Threats.TryGetValue(target, out long until) && GameLoop.GameLoopTime < until;
+            lock (state)
+            {
+                long now = GameLoop.GameLoopTime;
+                // #664 step 3b: the owner of a pet that hit the group, once the group's focus went to him, is defended against too
+                // (so a /defensive companion may go for him within the bound, and crowd control leaves him alone).
+                return state.Threats.TryGetValue(target, out long until) && now < until ||
+                    state.PetOwners.TryGetValue(target, out long ownerUntil) && now < ownerUntil;
+            }
         }
 
         /// <summary>
@@ -92,6 +106,22 @@ namespace DOL.GS
             lock (state) return state.Threats.TryGetValue(target, out long until) && GameLoop.GameLoopTime < until;
         }
 
+        /// <summary>
+        /// #664 step 3a: the enemies that hit someone of <paramref name="leader"/>'s group lately (RecordThreat's memory), for
+        /// the tank's peel list. Added to <paramref name="into"/>.
+        /// </summary>
+        public static void AddThreats(GamePlayer leader, ICollection<GameLiving> into)
+        {
+            if (leader == null || into == null || !States.TryGetValue(leader, out State state)) return;
+            lock (state)
+            {
+                long now = GameLoop.GameLoopTime;
+                foreach (KeyValuePair<GameLiving, long> threat in state.Threats)
+                    if (threat.Value > now && threat.Key != null)
+                        into.Add(threat.Key);
+            }
+        }
+
         public static bool RecordThreat(GameBot helper, GameLiving victim, AttackData attack)
         {
             GamePlayer leader = Leader(helper);
@@ -99,8 +129,10 @@ namespace DOL.GS
             GameLiving enemy = attack?.Attacker;
             if (leader == null || member?.Group != helper.Group || !helper.Group.IsInTheGroup(member) ||
                 victim.CurrentRegionID != helper.CurrentRegionID || !helper.IsWithinRadius(victim, BotBrain.GROUP_DEFENSE_ASSIST_RADIUS) ||
-                attack?.CausesCombat != true || !attack.IsHit || !Live(leader, enemy) ||
-                !GameServer.ServerRules.IsAllowedToAttack(leader, enemy, true)) return false;
+                attack?.CausesCombat != true || !attack.IsHit) return false;
+            if (!Live(leader, enemy))
+                return RecordUnregisteredPetHit(leader, enemy);
+            if (!GameServer.ServerRules.IsAllowedToAttack(leader, enemy, true)) return false;
             State state = States.GetOrCreateValue(leader);
             lock (state)
             {
@@ -116,6 +148,29 @@ namespace DOL.GS
                 state.Threats[enemy] = Math.Max(previous, now + 12_000 + Math.Clamp(hostileDuration * 2, 0, 120_000));
             }
             return true;
+        }
+
+        /// <summary>
+        /// #664 step 3b: a hit from an enemy pet that Enemy does not see (CompanionRvrPets.UnregisteredEnemyPet), in the #663
+        /// places only: remembered 12 s so the group may turn on its owner. Never a threat of its own (no leash exception, no
+        /// group focus on the pet).
+        /// </summary>
+        private static bool RecordUnregisteredPetHit(GamePlayer leader, GameLiving pet)
+        {
+            if (!CompanionRvrEngage.Applies(leader) || !CompanionRvrPets.UnregisteredEnemyPet(leader, pet) ||
+                !leader.IsWithinRadius(pet, BotBrain.GROUP_DEFENSE_ASSIST_RADIUS))
+                return false;
+            State state = States.GetOrCreateValue(leader);
+            lock (state)
+            {
+                long now = GameLoop.GameLoopTime;
+                foreach (GameLiving old in state.PetHits.Where(p => p.Value <= now || !p.Key.IsAlive).Select(p => p.Key).ToArray())
+                    state.PetHits.Remove(old);
+                if (state.PetHits.Count >= 64 && !state.PetHits.ContainsKey(pet))
+                    state.PetHits.Remove(state.PetHits.MinBy(p => p.Value).Key);
+                state.PetHits[pet] = now + 12_000;
+            }
+            return false;
         }
 
         // Once per whole party/raid, not 80 independent proximity scans.
@@ -137,6 +192,7 @@ namespace DOL.GS
             bool ownPick = !PlayerGroupOrders.SuppressesOwnPick(order);
             State state = States.GetOrCreateValue(leader);
             GameLiving focus;
+            KeyValuePair<GameLiving, long>[] threats = null;
             lock (state)
             {
                 long now = GameLoop.GameLoopTime;
@@ -145,12 +201,61 @@ namespace DOL.GS
                 focus = now < state.FocusUntil ? state.Focus : null;
                 if (!Live(leader, focus)) state.Focus = focus = null;
                 if (focus == null && ownPick)
-                    focus = state.Threats.Where(p => p.Value > now && Live(leader, p.Key))
-                        .OrderBy(p => leader.GetDistanceTo(p.Key)).Select(p => p.Key).FirstOrDefault();
+                    threats = state.Threats.Where(p => p.Value > now && Live(leader, p.Key))
+                        // #664 step 3b: hits from pets never registered with their owner, so the group may turn on him.
+                        .Concat(state.PetHits.Where(p => p.Value > now && CompanionRvrPets.UnregisteredEnemyPet(leader, p.Key) &&
+                            leader.IsWithinRadius(p.Key, BotBrain.GROUP_DEFENSE_ASSIST_RADIUS)))
+                        .OrderBy(p => leader.GetDistanceTo(p.Key)).ToArray();
+            }
+            // #664 step 3b (owner decision 126C): in the #663 places another class's pet that hit the group is not the group's
+            // focus: its owner is, when the group sees him within the bound; else the next threat, else the group's pick. Only
+            // the bot it hits and the peeling tank fight the pet (CompanionRvrEngage.MayFight). A Necromancer's pet stays the
+            // focus: it is the necro's body.
+            bool petOwner = false;
+            if (threats != null)
+            {
+                bool petRules = CompanionRvrEngage.Applies(leader);
+                bool playerDefensive = CompanionEngagementMode.PlayerDefensive(leader);
+                // An owner the group is already on is held through a short spell out of sight (no flip each look).
+                bool Held(GameLiving owner)
+                {
+                    lock (state)
+                    {
+                        long now = GameLoop.GameLoopTime;
+                        return state.PetOwners.TryGetValue(owner, out long until) && now < until &&
+                            state.PetOwnersSeen.TryGetValue(owner, out long seenAt) &&
+                            CompanionRvrEngage.KeepsOutOfSight(false, now, seenAt);
+                    }
+                }
+                foreach (KeyValuePair<GameLiving, long> threat in threats)
+                {
+                    bool ownerSeen = false;
+                    GameLiving chosen = petRules ? CompanionRvrPets.FocusFor(leader, threat.Key, playerDefensive, Held, out ownerSeen) :
+                        threat.Key;
+                    if (chosen == null || !Live(leader, chosen)) continue;
+                    focus = chosen;
+                    petOwner = chosen != threat.Key;
+                    if (petOwner)
+                    {
+                        lock (state)
+                        {
+                            long now = GameLoop.GameLoopTime;
+                            foreach (GameLiving old in state.PetOwners.Where(p => p.Value <= now).Select(p => p.Key).ToArray())
+                            {
+                                state.PetOwners.Remove(old);
+                                state.PetOwnersSeen.Remove(old);
+                            }
+                            state.PetOwners[chosen] = threat.Value;
+                            if (ownerSeen) state.PetOwnersSeen[chosen] = now;
+                        }
+                        CompanionRvrEngage.NotePetOwner(leader, chosen, playerDefensive);
+                    }
+                    break;
+                }
             }
             // #667: an attack order's target is the group's focus as the player's own attack is.
             GameLiving ordered = PlayerLedPullCoordinator.FindLeaderTarget(leader) ?? PlayerGroupOrders.AttackTarget(leader);
-            if (ordered != null) { Order(leader, ordered); focus = Enemy(leader, ordered) ? ordered : null; }
+            if (ordered != null) { Order(leader, ordered); focus = Enemy(leader, ordered) ? ordered : null; petOwner = false; }
             bool defensive = CompanionEngagementMode.DefensiveLeader(helper) != null;
             if (focus != null && !CompanionEngagementMode.Allows(helper, focus)) focus = null;
             bool groupPick = false;
@@ -163,6 +268,9 @@ namespace DOL.GS
                     focus = CompanionRvrEngage.Choose(leader, CompanionEngagementMode.PlayerDefensive(leader));
                     groupPick = focus != null;
                 }
+                // #664 step 3b: the pet's owner is the whole group's focus, as its own pick is.
+                else if (petOwner)
+                    groupPick = true;
             }
             else if (ownPick)
             {

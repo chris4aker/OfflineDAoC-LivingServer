@@ -59,6 +59,8 @@ namespace DOL.AI.Brain
             GameLiving[] members = group.GetMembersInTheGroup()
                 .Where(member => member?.IsAlive == true && member.CurrentRegion == bot.CurrentRegion)
                 .ToArray();
+            // #921: on a closed enemy keep door, the door is the fight and enemy keep guards are adds (KeepDoorGuardControl).
+            bool doorFight = KeepDoorGuardControl.InDoorFight(bot);
             HashSet<GameLiving> selectedTargets = new();
             HashSet<GameLiving> activeTargets = new();
             foreach (GameLiving member in members)
@@ -66,7 +68,8 @@ namespace DOL.AI.Brain
                 if (member.TargetObject is GameLiving target && target.IsAlive)
                 {
                     selectedTargets.Add(target);
-                    if ((member.IsAttacking || member.InCombat) && target is GameNPC)
+                    if ((member.IsAttacking || member.InCombat) && target is GameNPC ||
+                        doorFight && KeepDoorGuardControl.OnDoor(bot, member) != null)
                         activeTargets.Add(target);
                 }
                 if (member.ControlledBrain?.Body?.TargetObject is GameLiving petTarget && petTarget.IsAlive)
@@ -85,8 +88,8 @@ namespace DOL.AI.Brain
                 _pveAddControlRetryUntil.Remove(expired);
 
             List<GameNPC> adds = bot.GetNPCsInRadius(1800)
-                .Where(npc => npc?.IsAlive == true && npc.Realm == eRealm.None && !BotPvpCrowdControl.PlayerLike(npc) &&
-                    !IsUntargetable(npc) && CanDefendAgainst(npc) &&
+                .Where(npc => npc?.IsAlive == true && KeepDoorGuardControl.AddEligible(bot, npc, doorFight, now) &&
+                    !BotPvpCrowdControl.PlayerLike(npc) && !IsUntargetable(npc) && CanDefendAgainst(npc) &&
                     npc.TargetObject is GameLiving victim && members.Contains(victim) &&
                     !selectedTargets.Contains(npc) && npc != Body.TargetObject &&
                     !npc.IsMezzed && !npc.IsStunned && now >= _pveAddControlRetryUntil.GetValueOrDefault(npc))
@@ -123,8 +126,10 @@ namespace DOL.AI.Brain
                     if (spell.Radius > 0)
                     {
                         // An area mez must not reach a monster the group is killing; neither may wake or pull anything.
+                        // (#921: a keep door cannot be mezzed, so the door being hit does not count.)
                         if (isMez && activeTargets.Concat(selectedTargets).Any(target =>
-                                target is GameObject killTarget && add.IsWithinRadius(killTarget, spell.Radius + BotAoePolicy.SafetyMargin)))
+                                target is GameObject killTarget && !(doorFight && target is DOL.GS.Keeps.GameKeepDoor) &&
+                                add.IsWithinRadius(killTarget, spell.Radius + BotAoePolicy.SafetyMargin)))
                             continue;
                         if (EvaluateBlast(add, spell).Vetoed)
                             continue;

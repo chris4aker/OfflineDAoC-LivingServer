@@ -13,7 +13,8 @@ namespace DOL.UnitTests
     /// #603, owner's answers of 2026-12-01: 94A (Ice Wizards have a keep-defence and siege role; the open field stays mostly
     /// fire), 95A (about 1 Albion eight in 10 is the ice-bomb make-up: 2 Clerics, Sorcerer, Minstrel, Paladin, 3 Ice Wizards)
     /// and 96A (Albion's damage order puts the Wizard 5th, behind the Paladin); 97B (the ice-bomb eight may form with 2 Ice
-    /// Wizards and 1 Fire Wizard when a third Ice Wizard isn't free). Pure. Tests only.
+    /// Wizards and 1 Fire Wizard when a third Ice Wizard isn't free); 100A (the ice-bomb eight draws from the realm's free gamebots
+    /// and forms in about 1 Albion eight in 10). Pure. Tests only.
     /// </summary>
     [TestFixture]
     public class UT_IceWizards603
@@ -358,6 +359,183 @@ namespace DOL.UnitTests
         {
             RvrRoster roster = RvrRosterTemplates.Build(eRealm.Albion, Bot(-1, C.Cleric, "healer"), FullAlbionPool(), 7, 2);
             Assert.That(roster.Template, Is.EqualTo("eight-albion"));
+        }
+
+        // ---- 100A ------------------------------------------------------------------------------------------------------
+
+        [Test]
+        public void TheRollCarriesOverUntilAnAlbionEightFormsIt() => Assert.Multiple(() =>
+        {
+            Assert.That(RvrRosterTemplates.TriesIceBomb(eRealm.Albion, 0, 0.05), Is.True, "its own roll hit");
+            Assert.That(RvrRosterTemplates.TriesIceBomb(eRealm.Albion, 0, 0.5), Is.False, "no roll and nothing owed");
+            Assert.That(RvrRosterTemplates.TriesIceBomb(eRealm.Albion, 1, 0.5), Is.True, "the realm owes one");
+            Assert.That(RvrRosterTemplates.TriesIceBomb(eRealm.Midgard, 3, 0), Is.False, "Albion only");
+            Assert.That(RvrRosterTemplates.TriesIceBomb(eRealm.Hibernia, 3, 0), Is.False, "Albion only");
+            Assert.That(RvrRosterTemplates.IceBombOwedAfter(eRealm.Albion, 0, true, false), Is.EqualTo(1), "hit, not formed: owed");
+            Assert.That(RvrRosterTemplates.IceBombOwedAfter(eRealm.Albion, 0, true, true), Is.EqualTo(0), "hit and formed");
+            Assert.That(RvrRosterTemplates.IceBombOwedAfter(eRealm.Albion, 2, false, true), Is.EqualTo(1), "an owed one formed");
+            Assert.That(RvrRosterTemplates.IceBombOwedAfter(eRealm.Albion, 0, false, false), Is.EqualTo(0));
+            Assert.That(RvrRosterTemplates.IceBombOwedAfter(eRealm.Albion, RvrRosterTemplates.IceBombOwedCap, true, false),
+                Is.EqualTo(RvrRosterTemplates.IceBombOwedCap), "capped");
+            Assert.That(RvrRosterTemplates.IceBombOwedAfter(eRealm.Midgard, 2, true, false), Is.Zero, "Midgard never owes one");
+        });
+
+        private static RvrRealmDrawFacts FreeWizard(C cls = C.Wizard) =>
+            new(cls, SameRealm: true, Grouped: false, Claimed: false, SiegeRecruit: false, InCombat: false, LevelsCompatible: true,
+                TravelMinutes: 3, Scope: RvrScopeFacts.FreeGamebot);
+
+        [Test]
+        public void BusyBotsAreNotDrawnFromTheRealm()
+        {
+            RvrRealmDrawFacts free = FreeWizard();
+            Assert.Multiple(() =>
+            {
+                Assert.That(RvrRosterTemplates.MayDrawFromRealm(free), Is.True, "a free Wizard elsewhere in the realm");
+                Assert.That(RvrRosterTemplates.MayDrawFromRealm(free with { TravelMinutes = RvrRosterTemplates.IceBombRealmTravelMinutes }),
+                    Is.True, "at the travel budget");
+                Assert.That(RvrRosterTemplates.MayDrawFromRealm(free with { Scope = free.Scope with { OnRealmRaid = true } }), Is.False, "on a realm raid");
+                Assert.That(RvrRosterTemplates.MayDrawFromRealm(free with { Scope = free.Scope with { Duty = eDutyLeaseKind.RealmRaid } }), Is.False, "leased to a raid");
+                Assert.That(RvrRosterTemplates.MayDrawFromRealm(free with { Scope = free.Scope with { BattlegroundAssault = true } }), Is.False, "a battleground assault");
+                Assert.That(RvrRosterTemplates.MayDrawFromRealm(free with { Scope = free.Scope with { AtObjective = true } }), Is.False, "a keep defender or siege fighter at its keep");
+                Assert.That(RvrRosterTemplates.MayDrawFromRealm(free with { Scope = free.Scope with { SiegeOperator = true } }), Is.False, "a siege engine operator");
+                Assert.That(RvrRosterTemplates.MayDrawFromRealm(free with { Scope = free.Scope with { RelicCarrier = true } }), Is.False, "carrying a relic");
+                Assert.That(RvrRosterTemplates.MayDrawFromRealm(free with { Scope = free.Scope with { PlayerInGroup = true } }), Is.False, "with a player");
+                Assert.That(RvrRosterTemplates.MayDrawFromRealm(free with { Scope = free.Scope with { Companion = true } }), Is.False, "a companion");
+                Assert.That(RvrRosterTemplates.MayDrawFromRealm(free with { Scope = free.Scope with { AutonomousGamebot = false } }), Is.False, "not a gamebot");
+                Assert.That(RvrRosterTemplates.MayDrawFromRealm(free with { SiegeRecruit = true }), Is.False, "a siege recruit");
+                Assert.That(RvrRosterTemplates.MayDrawFromRealm(free with { Grouped = true }), Is.False, "already in a group");
+                Assert.That(RvrRosterTemplates.MayDrawFromRealm(free with { Claimed = true }), Is.False, "taken by another party this pass");
+                Assert.That(RvrRosterTemplates.MayDrawFromRealm(free with { InCombat = true }), Is.False, "in combat");
+                Assert.That(RvrRosterTemplates.MayDrawFromRealm(free with { LevelsCompatible = false }), Is.False, "level-incompatible");
+                Assert.That(RvrRosterTemplates.MayDrawFromRealm(free with { SameRealm = false }), Is.False, "another realm");
+                Assert.That(RvrRosterTemplates.MayDrawFromRealm(free with { TravelMinutes = 9999 }), Is.False, "too far or unreachable");
+                Assert.That(RvrRosterTemplates.MayDrawFromRealm(FreeWizard(C.Mercenary)), Is.False, "not one of the eight's classes");
+                Assert.That(RvrRosterTemplates.MayDrawFromRealm(FreeWizard(C.Sluaghbinder)), Is.False, "bots never play class 63");
+            });
+        }
+
+        [Test]
+        public void TheIceWizardsComeFromTheRealmWhenThePoolHasNone()
+        {
+            // The nearby pool has the five support slots and no Wizard; the realm has a far Fire Wizard before 3 Ice Wizards.
+            var pool = Pool((C.Armsman, null), (C.Sorcerer, "cc-mezzer"), (C.Minstrel, null), (C.Paladin, null), (C.Mercenary, null));
+            var realm = Pool((C.Wizard, Fire), (C.Wizard, Ice), (C.Cleric, "healer"), (C.Wizard, Ice), (C.Wizard, Ice));
+            RvrRoster roster = RvrRosterTemplates.BuildIceBombFromRealm(Bot(-1, C.Cleric, "healer"), pool, realm, 7);
+            Assert.That(roster, Is.Not.Null);
+            var joined = pool.Concat(realm).ToList();
+            Assert.Multiple(() =>
+            {
+                Assert.That(roster.Template, Is.EqualTo(RvrRosterTemplates.IceBombTemplate));
+                Assert.That(roster.Picked, Has.Length.EqualTo(7));
+                Assert.That(roster.Picked, Does.Contain(1).And.Contain(2).And.Contain(3), "the nearby support first");
+                Assert.That(roster.Picked, Does.Contain(pool.Count + 2), "the second Cleric from the realm");
+                Assert.That(roster.Picked.Count(i => joined[i].EraRole == Ice), Is.EqualTo(3), "3 Ice Wizards from the realm");
+                Assert.That(roster.Picked, Does.Not.Contain(pool.Count), "no Fire Wizard while a third Ice Wizard is free in the realm");
+                Assert.That(roster.Picked, Does.Not.Contain(0).And.Not.Contain(4), "the Armsman and the Mercenary have no slot");
+            });
+        }
+
+        [Test]
+        public void TheRealmFillsTwoIceAndAFireUnder97B()
+        {
+            var pool = FullAlbionPool().Where(c => c.Class != C.Wizard).ToList();
+            var realm = Pool((C.Wizard, Ice), (C.Wizard, Fire), (C.Wizard, Ice));
+            RvrRoster roster = RvrRosterTemplates.BuildIceBombFromRealm(Bot(-1, C.Cleric, "healer"), pool, realm, 7);
+            Assert.That(roster, Is.Not.Null);
+            var joined = pool.Concat(realm).ToList();
+            Assert.That(roster.Picked.Count(i => joined[i].EraRole == Ice), Is.EqualTo(2));
+            Assert.That(roster.Picked.Count(i => RvrKeepFightWizards.IsFireWizard(joined[i].Class, joined[i].EraBuildId)), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void TooFewInTheRealmFallsBackToTheStandardEightFromThePool()
+        {
+            var pool = Pool((C.Cleric, "healer"), (C.Sorcerer, "cc-mezzer"), (C.Minstrel, null), (C.Paladin, null), (C.Mercenary, null),
+                (C.Armsman, null), (C.Theurgist, null), (C.Cleric, "healer"));
+            var realm = Pool((C.Wizard, Ice), (C.Wizard, Fire), (C.Wizard, Fire));
+            Assert.Multiple(() =>
+            {
+                Assert.That(RvrRosterTemplates.BuildIceBombFromRealm(Bot(-1, C.Cleric, "healer"), pool, realm, 7), Is.Null,
+                    "1 Ice Wizard in the realm: no ice-bomb eight");
+                Assert.That(RvrRosterTemplates.BuildIceBombFromRealm(Bot(-1, C.Cleric, "healer"), pool, [], 7), Is.Null, "no realm-wide bots");
+                RvrRoster standard = RvrRosterTemplates.Build(eRealm.Albion, Bot(-1, C.Cleric, "healer"), pool, 7, 2);
+                Assert.That(standard.Template, Is.EqualTo("eight-albion"), "the standard eight");
+                Assert.That(standard.Picked.All(i => i < pool.Count), Is.True, "from the leader's pool alone");
+                Assert.That(RvrRosterTemplates.IceBombOwedAfter(eRealm.Albion, 0, true, false), Is.EqualTo(1), "the roll stays owed");
+            });
+        }
+
+        [Test]
+        public void TheCoordinatorPassesTheRealmsFreeBotsAndSettlesOnFormation()
+        {
+            // TryFormGroups needs live gamebots; the wiring is pinned in the source text.
+            string root = TestContext.CurrentContext.TestDirectory;
+            const string dir = "source/server/GameServer/bots/autonomous/";
+            for (int i = 0; i < 10 && root != null && !File.Exists(Path.Combine(root, dir + "AutonomousBotGroupCoordinator.cs")); i++)
+                root = Path.GetDirectoryName(root);
+            if (root == null)
+                Assert.Fail("the coordinator source was not found above the test folder.");
+            string Read(string file) => Regex.Replace(File.ReadAllText(Path.Combine(root, dir + file)), @"\s+", " ");
+            string coordinator = Read("AutonomousBotGroupCoordinator.cs"), tactics = Read("AutonomousBotGroupCoordinator.RvrTactics.cs");
+            Assert.Multiple(() =>
+            {
+                Assert.That(coordinator, Does.Contain("RvrTacticsRoster(leader, compatiblePool, compatible, rolledSize, available, claimed)"));
+                Assert.That(tactics, Does.Contain("RvrRosterTemplates.MayDrawFromRealm(facts)"));
+                Assert.That(tactics, Does.Contain("RvrTacticsScope.FactsOf(bot)"));
+                Assert.That(tactics, Does.Contain("RvrRosterTemplates.IceBombOwedAfter(leader.Realm,"));
+            });
+        }
+
+        /// <summary>
+        /// 100A: the realised rate with the shipped Albion class shares, Wizard build weights and off-meta share, when the realm
+        /// holds free Ice Wizards. Each formed eight draws its leader and a nearby pool from the shares; the realm-wide draw
+        /// (shares too) always holds at least 3 Ice Wizards. The nearby-only rate (#918) is written beside it.
+        /// </summary>
+        [TestCase(30, 150)]
+        [TestCase(50, 300)]
+        public void TheRealisedRateIsNearOneInTenWithRealmWideIceWizards(int poolSize, int realmSize)
+        {
+            var catalog = DAoCLivingServer.Shared.EraBuildCatalog.Default;
+            var random = new Random(100 + poolSize);
+            RvrRosterCandidate Draw(int index)
+            {
+                var share = catalog.DrawClass("Albion", random);
+                ulong seed = (ulong)random.NextInt64();
+                var build = catalog.IsOffMeta(seed) ? null : catalog.DrawBuild(share.ClassName, seed);
+                var cls = (C)share.ClassId;
+                return new(index, cls, 50, Curers.Contains(cls), build?.Role, build?.Id);
+            }
+            const int eights = 20_000;
+            int owed = 0, formed = 0, nearbyOnly = 0, leadersFit = 0;
+            for (int i = 0; i < eights; i++)
+            {
+                RvrRosterCandidate leader = Draw(-1);
+                var pool = Enumerable.Range(0, poolSize).Select(Draw).ToList();
+                var realm = Enumerable.Range(0, realmSize).Select(Draw).ToList();
+                while (realm.Count(c => c.EraRole == Ice && c.Class == C.Wizard) < 3)
+                    realm.Add(Bot(realm.Count, C.Wizard, Ice));
+                if (leader.Class is C.Cleric or C.Sorcerer or C.Minstrel or C.Paladin || RvrKeepFightWizards.IsIceWizard(leader.Class, leader.EraRole))
+                    leadersFit++;
+                double roll = random.NextDouble();
+                bool hit = RvrRosterTemplates.RollsIceBomb(eRealm.Albion, roll);
+                if (RvrRosterTemplates.Build(eRealm.Albion, leader, pool, 7, 2, iceBombRoll: roll).Template == RvrRosterTemplates.IceBombTemplate)
+                    nearbyOnly++;
+                bool iceBomb = RvrRosterTemplates.TriesIceBomb(eRealm.Albion, owed, hit ? 0 : 1) &&
+                    RvrRosterTemplates.BuildIceBombFromRealm(leader, pool, realm, 7) != null;
+                owed = RvrRosterTemplates.IceBombOwedAfter(eRealm.Albion, owed, hit, iceBomb);
+                if (iceBomb)
+                    formed++;
+                Assert.That(owed, Is.InRange(0, RvrRosterTemplates.IceBombOwedCap));
+            }
+            double rate = formed / (double)eights;
+            TestContext.Progress.WriteLine($"UT_IceWizards603 100A realised ice-bomb rate, pool {poolSize}, realm {realmSize}: " +
+                $"{formed}/{eights} ({100 * rate:F2}%); nearby pool only (#918) {nearbyOnly} ({100.0 * nearbyOnly / eights:F2}%); " +
+                $"leaders fitting a slot {100.0 * leadersFit / eights:F1}%");
+            Assert.Multiple(() =>
+            {
+                Assert.That(rate, Is.InRange(0.085, 0.115), "about 1 formed Albion eight in 10");
+                Assert.That(formed, Is.GreaterThan(nearbyOnly), "more than the nearby pool alone");
+            });
         }
 
         // ---- 96A -------------------------------------------------------------------------------------------------------

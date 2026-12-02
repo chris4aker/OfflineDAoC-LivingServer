@@ -19,7 +19,7 @@ namespace DOL.GS
     /// <para>
     /// Sizes are the period's comfortable raid at that boss (docs/RAID-SIZES.md), never under the realm raid's smallest
     /// full size (40): most of these were one- to three-group fights by 2003 (the evidence is in each row). Win-rate sizing
-    /// then moves each one 70-200% as for every raid.
+    /// then moves each one 100-200% as for every raid.
     /// </para>
     /// <para>
     /// The schedule: a realm's scheduled roll goes to one of these at <see cref="SharePercentSetting"/> percent (25 as
