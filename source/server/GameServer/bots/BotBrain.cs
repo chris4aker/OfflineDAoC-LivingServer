@@ -6056,6 +6056,9 @@ namespace DOL.AI.Brain
 
             AlreadyCheckedHeals = true;
 
+            // #667 step 3c: the player's rez order first (now, healers first, one rezzer per corpse).
+            if (TryGroupOrderRez())
+                return true;
             if (TryResurrectGroupMember())
                 return true;
             if (TryResurrectSiegeComrade())

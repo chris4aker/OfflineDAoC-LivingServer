@@ -35,6 +35,8 @@ namespace DOL.GS
             public int ControlTries;
             public long ControlCastAt;
             public bool WasHeld;
+            /// <summary>#667 step 3c: which rezzer raises which corpse.</summary>
+            public Dictionary<GameLiving, GameBot> RezClaims;
         }
 
         private static readonly ConditionalWeakTable<GamePlayer, State> States = new();
@@ -119,6 +121,16 @@ namespace DOL.GS
                     return via == "command" ? refused + " Nothing changes." : null;
                 }
             }
+            // #667 step 3c: nobody dead, or nobody can raise: one bot says so, and nothing changes.
+            if (order == GroupOrder.Rez)
+            {
+                string refused = DeadOf(player).Count == 0 ? NobodyDeadLine : Rezzers(obeying).Count == 0 ? NoRezzerLine : null;
+                if (refused != null)
+                {
+                    SayInGroup(obeying, refused);
+                    return via == "command" ? refused + " Nothing changes." : null;
+                }
+            }
             // #667 step 2c: a group without a bomber says so, and nothing changes.
             if (order == GroupOrder.Bomb && Bombers(obeying).Count == 0)
             {
@@ -158,6 +170,7 @@ namespace DOL.GS
                 state.ControlTries = 0;
                 state.ControlCastAt = 0;
                 state.WasHeld = false;
+                state.RezClaims = null;
             }
             switch (order)
             {
@@ -166,6 +179,10 @@ namespace DOL.GS
                     PlayerLedPullCoordinator.OrderAttack(player, target, obeying);
                     warn = Warns(order, AutonomousWorldBotController.IsBattleground(player),
                         CompanionRvrEngage.SizeUpAgainst(player, target).Call);
+                    break;
+                case GroupOrder.Rez:
+                    // 122A: warn when the enemy is within 1,500 (owner answer 5: obey, but say so).
+                    warn = RezWarns(EnemiesNear(player));
                     break;
                 case GroupOrder.Control:
                     // The caster takes the target (its CheckSpells casts the hold first, BotBrain.GroupOrderControl).
@@ -207,6 +224,7 @@ namespace DOL.GS
             GroupOrder.Attack => "They go for your target now, until it falls, you give another order or the fight ends.",
             GroupOrder.Assist => "They fight only your fight and switch when you switch, until your next order or the fight ends.",
             GroupOrder.Hold => "They only defend themselves and healers keep healing, until your next order or the fight ends; then your stance from before comes back (/hold holds until /aggressive or /defensive).",
+            GroupOrder.Rez => "Everyone who can rez raises your dead now, healers first, one rezzer per corpse, even in a fight. Until nobody is left to raise, a minute, or your next order.",
             GroupOrder.Control => "One of them holds your target (a mez, else a stun, else a root); while it is held the rest leave it alone. Until the hold ends, it falls, your next order or the fight ends.",
             GroupOrder.Focus => "They go for the healer they picked, until it falls, you give another order or the fight ends.",
             GroupOrder.Regroup => "They break off and come back to you, then defend you and the group; one that can't get back (rooted, or below half health) fights back.",
@@ -387,7 +405,8 @@ namespace DOL.GS
                                 state.Controller is not { IsAlive: true };
                         }
                         var facts = new GroupOrderFacts(state.SawFight, inFight, inFight ? 0 : now - state.LastFight,
-                            now - state.GivenAt, gone, order == GroupOrder.Regroup && AllBack(player), released, failed);
+                            now - state.GivenAt, gone, order == GroupOrder.Regroup && AllBack(player), released, failed,
+                            order == GroupOrder.Rez && DeadOf(player).Count == 0);
                         why = Ends(order, facts);
                     }
                 }
