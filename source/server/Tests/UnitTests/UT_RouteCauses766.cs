@@ -595,6 +595,7 @@ public class UT_RouteCauses766
         public readonly System.Collections.Generic.List<Vector3> Paths = new();
         public override bool IsAlive => true;
         public override short MaxSpeed => 200;
+        public override bool IsMoving => false;
         public override GameObject.eObjectState ObjectState { get => GameObject.eObjectState.Active; set { } }
         public override void PathTo(Vector3 position, short speed) => Paths.Add(position);
         public override int X { get; set; }
