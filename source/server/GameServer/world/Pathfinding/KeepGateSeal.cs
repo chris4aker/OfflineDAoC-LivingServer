@@ -93,13 +93,14 @@ namespace DOL.GS
 
         /// <summary>The gate's frame: t along the wall (towards (r.Y, -r.X)), s towards the keep's centre r; game units. The
         /// inside of each face is to the left of its polyline. 40 to a grid step of the re-review's grid.</summary>
-        private static readonly Vector2[] CaledonUpperFace = Face(
+        private static readonly Vector2[] CaledonUpperFace = FaceOut(
             (-9, -2.5f), (-6.5f, -2.5f), (-4.5f, 0.5f), (0.5f, 0.5f), (0.5f, 1.5f), (1.5f, 2.5f), (3.5f, 2.5f), (4.5f, 4.5f),
             (7.5f, 6.5f), (10.5f, 7.5f));
         private static readonly Vector2[] CaledonLowerFace = Face(
             (-9, -3.5f), (-7, -3.5f), (-6.5f, -2.5f), (-5, -1.5f), (0.5f, -1.5f), (1.5f, -0.5f), (2.5f, 0.5f), (3.5f, 1.5f),
             (3.5f, 4.5f), (7.5f, 5.5f), (10.5f, 6.5f));
 
+        private static Vector2[] FaceOut(params (float T, float S)[] grid) => grid.Select(p => new Vector2(p.T * 40, (p.S - 1) * 40)).ToArray();
         private static Vector2[] Face(params (float T, float S)[] grid) => grid.Select(p => new Vector2(p.T * 40, p.S * 40)).ToArray();
 
         /// <summary>Whether the door takes the face test.</summary>
