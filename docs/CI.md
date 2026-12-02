@@ -124,8 +124,10 @@ request code is checked out or run. So a `-s ours` merge, a merge that keeps the
 a hand-resolved conflict, a file slipped in or dropped, and an octopus are all refused, while an honest update where
 both sides touched one file (two pull requests' lines in `docs/OPEN-WORK.md`) is accepted. A git error counts as not
 clean. On an accepted update the refusals run again on the new file list (the guard list, `needs-owner`, `blocked`), so
-an update can't carry a pull request past them. They record the new head and keep auto-merge on for it. Any other new
-commit disables as before.
+an update can't carry a pull request past them. They record the new head and keep auto-merge on for it. merge-ready
+compares the new head with the reviewed head recorded before it, so merge-next's own record of that head, which can land
+before merge-ready's `synchronize` run reads the comments, doesn't make the head look unreviewed (#975, 2026-12-02). Any
+other new commit disables as before.
 
 **Green and up to date already when labeled** (review of #976). Without a merge queue GitHub won't turn auto-merge on
 for a pull request whose checks have all passed ("clean status"). merge-ready then merges it at once

@@ -328,20 +328,34 @@ ENABLED_RE = re.compile(r"<!-- merge-ready \(#969\) enabled-head=([0-9a-f]{40}) 
 BOT_LOGIN = "github-actions[bot]"
 
 
-def enabled_head(comments: list[dict], owners: list[str]) -> str | None:
-    """The head commit the latest trusted enable comment names (issue comments, oldest first), or None.
+def enabled_heads(comments: list[dict], owners: list[str]) -> list[str]:
+    """The head commits the trusted enable comments name, oldest first (issue comments, oldest first).
 
     Trusted: written by the workflow's own token (github-actions[bot]), or by an owner login with no app (the optional
     MERGE_READY_TOKEN); never an agent session's comment."""
-    found = None
+    found = []
     for c in comments:
         login = (c.get("user") or {}).get("login")
         if login != BOT_LOGIN and not (login in owners and c.get("performed_via_github_app") is None):
             continue
         m = ENABLED_RE.search(c.get("body") or "")
         if m:
-            found = m.group(1)
+            found.append(m.group(1))
     return found
+
+
+def enabled_head(comments: list[dict], owners: list[str]) -> str | None:
+    """The head commit the latest trusted enable comment names, or None."""
+    heads = enabled_heads(comments, owners)
+    return heads[-1] if heads else None
+
+
+def reviewed_before(heads: list[str], head: str) -> str | None:
+    """The reviewed head a new `head` is checked against on its synchronize: the latest record, or, when the latest
+    record already names `head` itself, the latest record before it (#975, 2026-12-02: merge-next records the head its
+    update-branch made before merge-ready's synchronize run for that head reads the comments). None: no record."""
+    earlier = [h for h in heads if h != head]
+    return earlier[-1] if earlier else None
 
 
 # The checks main's ruleset ("main: green checks") requires, as GitHub Actions names them (#975).
@@ -660,7 +674,10 @@ def run_event(event: dict, gh: GitHub, guard: Guard, sleep=time.sleep) -> int:
     if action == "synchronize" and LABEL in labels:
         # An update of the reviewed head with main (merge-next's update-branch, or the Update branch button, #975) keeps
         # the review: record the new head and keep auto-merge on for it. Any other new commit disables below.
-        recorded = enabled_head(gh.comments(number), guard.owners)
+        # The head to compare with is the reviewed one before this head: merge-next may have recorded this head already
+        # (its update-branch comment can land before this run reads the comments; #951 on 2026-12-02), and a head is not
+        # a merge of itself. The new head must still be git's own merge of that reviewed head and main.
+        recorded = reviewed_before(enabled_heads(gh.comments(number), guard.owners), head)
         why = accept(recorded, head) if recorded else "no recorded reviewed head"
         if why is None:
             # The update may bring files onto the guard list or a hard stop may have arrived meanwhile: the refusals

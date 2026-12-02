@@ -238,14 +238,18 @@ public static class RvrFightBoards
             if (Log.IsInfoEnabled && holder.TakeLogTurn(board))
                 Log.Info(DescribeBoard(asker, board, holder.Builds));
             // #604 step 1: the board's callable fight events, sampled per kind.
+            // #604 step 4 (108A): a battlegroup lead's events are the battlegroup's calls (channel=bg).
+            string battlegroup = RealmWarbandSupport.BattlegroupIdOfLead(asker.Group);
             if (board != null && !board.Voice.IsEmpty && Log.IsInfoEnabled)
             {
-                GameLiving leader = asker.Group?.LivingLeader ?? asker;
-                long groupId = leader is GameBot leaderBot ? leaderBot.DatabaseID : leader.ObjectID;
+                long groupId = RvrFightCalls.GroupIdOf(asker);
                 foreach (RvrVoiceEvent voice in board.Voice)
                     if (holder.TakeVoiceTurn(voice.Kind, board.BuiltAt, out int skipped))
-                        Log.Info(RvrFightVoice.Describe(groupId, board, voice, skipped));
+                        Log.Info(RvrFightVoice.Describe(groupId, board, voice, skipped, battlegroup != null ? "bg" : "group"));
             }
+            // #604 step 4 (108B): the lead's calls in its chat group, and the invite to a player near it.
+            if (board != null && battlegroup != null)
+                RvrBattlegroupChat.OnLeadBoard(asker, battlegroup, board);
             // #505: a board in contact keeps its group's fight open (logging only).
             if (board != null && board.InContact)
                 RvrFights.OnBoard(asker, board);
@@ -483,7 +487,7 @@ public static class RvrFightBoards
     }
 
     /// <summary>#604: the check spots of a region (none outside the old frontiers, or without the catalog).</summary>
-    private static IReadOnlyList<RvrFrontierPoi> SpotsOf(ushort region)
+    internal static IReadOnlyList<RvrFrontierPoi> SpotsOf(ushort region)
     {
         RvrFrontier frontier = RvrCheckSpots.Catalog?.Frontier(region);
         return frontier == null ? Array.Empty<RvrFrontierPoi>() : frontier.Spots;
@@ -532,6 +536,51 @@ public static class RvrFightBoards
     /// <summary>#529 step 3: whether a board lists its group's contacts: the switch is on and the group keeps contacts. Pure.</summary>
     public static bool UsesContacts(bool boardFromContacts, IReadOnlyList<long> owners) =>
         boardFromContacts && owners is { Count: > 0 };
+
+    /// <summary>
+    /// #604 step 2: a board for fight calls only, for a group the tactics leave alone (one that hosts the player): its living
+    /// members in the asker's region and their pets, and the enemies the one area search lists. It carries no plan but
+    /// <paramref name="plan"/>, no stored facts and no contacts, and is published nowhere: the holders and the tactics never
+    /// see it. Reads the game; callers call it at most once a second per group.
+    /// </summary>
+    public static RvrFightBoard CallBoard(GameLiving asker, long now, RvrFightPlan plan = null)
+    {
+        if (asker == null)
+            return null;
+        var members = new List<GameLiving>(8);
+        if (asker.Group != null)
+        {
+            foreach (GameLiving member in asker.Group.GetMembersInTheGroup())
+                if (member?.IsAlive == true && member.CurrentRegionID == asker.CurrentRegionID)
+                    members.Add(member);
+        }
+        else if (asker.IsAlive)
+            members.Add(asker);
+        var side = new HashSet<GameLiving>(members);
+        var sideTargets = new HashSet<GameLiving>();
+        var friendly = new List<RvrCombatant>(members.Count + 2);
+        foreach (GameLiving member in members)
+        {
+            friendly.Add(Snapshot(member, null, null));
+            if (member.TargetObject is GameLiving target)
+                sideTargets.Add(target);
+        }
+        foreach (GameLiving member in members)
+            if (member.ControlledBrain?.Body is GameLiving pet && pet.IsAlive && side.Add(pet))
+            {
+                friendly.Add(Snapshot(pet, null, null));
+                if (pet.TargetObject is GameLiving petTarget)
+                    sideTargets.Add(petTarget);
+            }
+        var hostile = new List<RvrCombatant>();
+        if (members.Count > 0)
+            foreach (GameLiving enemy in AreaEnemies(asker))
+                hostile.Add(Snapshot(enemy, side, sideTargets));
+        return RvrFightBoard.Build(now, asker.CurrentRegionID, asker.Realm, friendly, hostile) with
+        {
+            Plan = plan ?? RvrFightPlan.None, Profile = RvrTacticsProfile.Off,
+        };
+    }
 
     /// <summary>The area search (before 1.2.3 the board's list; now the switch-off path and the shadow's): every enemy within the scan radius.</summary>
     private static List<GameLiving> AreaEnemies(GameLiving asker)

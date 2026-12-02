@@ -1394,6 +1394,10 @@ namespace DOL.GS
                         raid.DragonFight != null ? raid.DragonFight.EngagedIds.Count(diedIds.Contains) : -1, -1,
                         dead ? 0 : raid.Boss?.HealthPercent ?? -1, -1, now);
                 }
+                // #644 RAID_RECOVERY: no next pull comes, so the last failed attempt's dead are no longer watched.
+                raid.Transit?.Attempts?.ForgetRecovery();
+                raid.DungeonRoute?.Attempts?.ForgetRecovery();
+                raid.DragonAttempts?.ForgetRecovery();
             }
             catch (Exception exception)
             {
@@ -2433,6 +2437,7 @@ namespace DOL.GS
                 raid.GateNamed += gate.NamedDefeatedCount;
                 raid.GateWipes += gate.WipesSoFar;
                 gate.CloseOpenAttempt("stopped", now);
+                gate.Attempts?.ForgetRecovery();
                 raid.Transit = null;
                 raid.NextGateCheck = now + (gate.Complete ? 0 : RealmRaidRouteGate.SetAsideMilliseconds);
                 main.Resumed(now);
@@ -2448,7 +2453,8 @@ namespace DOL.GS
                 !RealmRaidDungeonRoute.TryCreateGate(main, out RealmRaidDungeonRoute created, out string detail))
                 return main;
             raid.Transit = created;
-            created.Attempts = AttemptTracker(raid, "dungeon", 0);
+            // #852 follow-up (#644): a gate's attempts carry the period of the dungeon its boss stands in (Aidon: 48). Logging only.
+            created.Attempts = AttemptTracker(raid, "dungeon", RaidAttemptRows.GatePeriod(created.Region));
             Log.Warn($"REALM_EXPEDITION_ROUTE_GATE event={raid.Definition.Id} region={created.Region} into={main.Region} living={living} " +
                      $"past={past} {detail} reason=\"a living boss covers the walk to the way in and there is no way round; the raid " +
                      $"musters for it and fights it there before it goes on\"");

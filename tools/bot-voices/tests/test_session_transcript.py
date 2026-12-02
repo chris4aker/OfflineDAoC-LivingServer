@@ -108,5 +108,78 @@ class RatchetTests(unittest.TestCase):
         self.assertGreaterEqual(gate_calls, 17, "the 17 wire exits go through the gate")
 
 
+CHAT = """\
+12/01 20:00:00 | CHAT_SESSION build=1.2.3 commit=abc1234 rows=say,hear,held,burst,flag gate=pass-through
+12/01 20:00:05 | CHAT_SAY seq=2 t=5000 ch=group room="group:Sven" realm=Albion from="Sven" id=11 kind=gamebot src=other via=X.Y act=rvr_call line=rvr:Inc contract=some styled=? rule=pass heard="Chris" text="inc 4 mids mmg"
+12/01 20:00:09 | CHAT_SAY seq=3 t=9000 ch=group room="group:Sven" realm=Albion from="Bria" id=12 kind=gamebot src=other via=X.Y act=rvr_call line=rvr:Controlled contract=some styled=? rule=pass heard="Chris" text="im mezzed"
+12/01 20:00:20 | CHAT_SAY seq=4 t=20000 ch=faction room="Albion" realm=Albion from="Odo" id=13 kind=gamebot src=ambient via=X.Y act=? line=? contract=none styled=? rule=pass heard="Chris" text="8 hibs at crauchon road"
+12/01 20:00:40 | CHAT_SAY seq=5 t=40000 ch=group room="group:Sven" realm=Albion from="Sven" id=11 kind=gamebot src=other via=X.Y act=rvr_call line=rvr:Inc contract=some styled=? rule=pass heard="Chris" text="inc 9 hibs"
+12/01 20:00:50 | CHAT_SAY seq=6 t=50000 ch=faction room="Albion" realm=Albion from="Odo" id=13 kind=gamebot src=ambient via=X.Y act=? line=? contract=none styled=? rule=pass heard="Chris" text="anyone for a group?"
+"""
+
+SERVER = """\
+12/01 20:00:04 | INF | DOL.GS.RvrFightCalls | RVR_VOICE_EVENT group=11 realm=Albion region=1 kind=Inc channel=group subject=none subjectId=0 class=Unknown caller=none enemyRealm=Midgard count=4 control=None place=hw-mmg stance=Engage skipped=0 said=1 speakerId=11 saidCount=4
+12/01 20:00:09 | INF | DOL.GS.RvrFightCalls | RVR_VOICE_EVENT group=11 realm=Albion region=1 kind=Controlled channel=group subject=bot subjectId=12 class=Cleric caller=none enemyRealm=none count=0 control=Mezzed place=none stance=Engage skipped=0 said=1 speakerId=12 saidCount=0
+12/01 20:00:19 | INF | DOL.GS.RvrFightCalls | RVR_VOICE_EVENT group=13 realm=Albion region=200 kind=Inc channel=faction subject=none subjectId=0 class=Unknown caller=none enemyRealm=Hibernia count=7 control=None place=emain-crauchon-road stance=Engage skipped=0 said=1 speakerId=13 saidCount=8
+12/01 20:00:39 | INF | DOL.GS.RvrFightCalls | RVR_VOICE_EVENT group=11 realm=Albion region=1 kind=Inc channel=group subject=none subjectId=0 class=Unknown caller=none enemyRealm=Midgard count=3 control=None place=none stance=Engage skipped=0 said=1 speakerId=11 saidCount=9
+"""
+
+
+class RvrCallTests(unittest.TestCase):
+    """#604 step 5: RvR call lines against the RVR_VOICE_EVENT rows. Synthetic rows only."""
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.chat = self.dir / "session-chat.log"
+        self.chat.write_text(CHAT, encoding="utf-8")
+        self.server = self.dir / "server.log"
+        self.server.write_text(SERVER, encoding="utf-8")
+
+    def result(self):
+        rows = st.read_rows([self.chat, self.server], 2026)
+        voice = st.read_voice_rows([self.chat, self.server], 2026)
+        self.assertEqual(len(voice), 4, "server.log's layout is read")
+        return st.check_rvr_calls(st.sections(rows)[0]["rows"], voice)
+
+    def test_calls_backed_by_their_rows_match(self):
+        result = self.result()
+        self.assertEqual(result["calls"], 4, "small talk is no call")
+        self.assertEqual(result["matched"], 3)
+        self.assertEqual(result["unmatched"], [])
+
+    def test_a_call_whose_row_saw_another_realm_or_count_contradicts(self):
+        result = self.result()
+        self.assertEqual(len(result["contradicting"]), 1)
+        self.assertIn("inc 9 hibs", result["contradicting"][0])
+        self.assertIn("names Hibernia, the event saw Midgard", result["contradicting"][0])
+
+    def test_a_call_with_no_row_is_unmatched(self):
+        self.server.write_text(SERVER.splitlines()[0] + "\n", encoding="utf-8")
+        result = self.result_without_count_check()
+        self.assertEqual(len(result["unmatched"]), 3)
+
+    def result_without_count_check(self):
+        rows = st.read_rows([self.chat, self.server], 2026)
+        voice = st.read_voice_rows([self.server], 2026)
+        return st.check_rvr_calls(st.sections(rows)[0]["rows"], voice)
+
+    def test_the_fuzz_is_the_servers(self):
+        self.assertEqual(st.fuzz_range(10), (7, 13))
+        self.assertEqual(st.fuzz_range(1), (1, 1))
+        self.assertEqual(st.fuzz_range(14), (10, 18))
+        self.assertEqual(st.fuzz_range(0), (0, 0))
+
+    def test_a_count_out_of_the_fuzz_contradicts(self):
+        say = {"text": "inc 20 mids", "tag": "CHAT_SAY", "ch": "group"}
+        self.assertIsNotNone(st.contradiction(say, {"kind": "Inc", "enemyRealm": "Midgard", "count": "5"}))
+        self.assertIsNone(st.contradiction(say, {"kind": "Inc", "enemyRealm": "Midgard", "count": "18"}))
+
+    def test_the_cli_prints_the_check(self):
+        out = self.dir / "summary.json"
+        self.assertEqual(st.main([str(self.chat), str(self.server), "--rvr-calls", "--json", str(out), "--year", "2026"]), 0)
+        summary = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual(summary[0]["rvr_calls"]["matched"], 3)
+
+
 if __name__ == "__main__":
     unittest.main()

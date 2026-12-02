@@ -284,7 +284,7 @@ namespace DOL.UnitTests
             string code = Code("bots", "autonomous", "RvrFightBoards.cs");
             Assert.That(code, Does.Contain("Voice = RvrFightVoice.Events(previous, board, RvrFightVoice.DeadOn(previous), SpotsOf(board.RegionId))"));
             Assert.That(code, Does.Contain("holder.TakeVoiceTurn(voice.Kind, board.BuiltAt, out int skipped)"));
-            Assert.That(code, Does.Contain("Log.Info(RvrFightVoice.Describe(groupId, board, voice, skipped))"));
+            Assert.That(code, Does.Contain("Log.Info(RvrFightVoice.Describe(groupId, board, voice, skipped, battlegroup != null ? \"bg\" : \"group\"))"));
         }
     }
 }

@@ -89,6 +89,7 @@ FLAGS = {'in_group', 'solo', 'in_town', 'in_dungeon', 'in_rvr', 'at_camp', 'trav
          'player_leveling',    # tells: the player is under the level cap (lines about levelling; in-game check 2026-10-27)
          'bot_leads',          # bot-led groups: a gamebot leads the party the player is in (the player follows)
          'lead_call',          # bot-led groups: the leader's own calls (BotLedGroups.Announce passes it; no bot has it alone)
+         'bg_chat_lead',       # #604 step 4: a bot battlegroup lead's calls in its chat group (RvrBattlegroupChat passes it)
          # The talking update: what is true in the world right now (AutonomousChatNews and the RvR event layer).
          'df_ours',            # the bot's realm holds Darkness Falls
          'defending',          # one of the realm's keeps is under siege now ({keep} is that keep)
@@ -188,7 +189,9 @@ SLOTS = {'me', 'class', 'level', 'realm', 'zone', 'monster', 'npc', 'item', 'cou
          'when', 'terms',
          # 1.2 chat audit (TEXT-018): {enemy} is the people ("hibs"), {enemy_mod} the word before a noun ("hib stealther"),
          # {enemy_realm} the realm's name ("Hibernia")
-         'enemy_mod', 'enemy_realm'}
+         'enemy_mod', 'enemy_realm',
+         # #604: the check spot an RvR fight call names ("inc 3 mids mmg"; RvrFightVoice.PlaceWord)
+         'spot'}
 MEMORY_SLOTS = {'player', 'player_class', 'place'}
 MAX_RAW = 140
 

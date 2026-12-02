@@ -26,6 +26,7 @@ UT_SeptemberFourteenInstalledNavigation  # the September 14 incident probes (#68
 UT_SeptemberTenRouteProbe  # the September 10 route evidence (#687)
 UT_SiegeIncidentNavigation  # keep-approach incident checks (#687)
 UT_SiegeFiringPositions  # a connected ram position at the three realms' outer gates, from the world's keeps and doors (#704)
+UT_KeepPocket854  # the #854 rc.3 own-keep route-failure origins at Erasleigh and Sursbrooke stand on mesh pockets under a connected floor, the two unregistered doors there have no Door polygons, no door is in reach; per frontier keep a pocket survey in the log (#854)
 UT_KeepGateSeal924  # every keep's gates on the meshes from the world's keeps and doors: door polygons registered, paths past shut gates (leaks) and open-gate paths; the per-keep table is in the log (#924)
 UT_StarterDungeonInstalledMesh  # every eligible starter-dungeon spawn is audited and routes from the entrance and back (#704)
 UT_SeamCycle555  # the 11/23 seam cycle at 200:334880,417728 replayed on the set: the trip reaches the camp and never turns back (#555)
