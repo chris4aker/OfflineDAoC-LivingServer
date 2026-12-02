@@ -380,8 +380,8 @@ public static class AutonomousBotCombatCalls
             }
             if (own != null)
                 lock (state)
-                    if (Gate(state, self, own, now) && Say(bot, own, enemies))
-                        RvrFightCalls.NotePve(state.Rvr, now);
+                    if (Gate(state, self, own, now))
+                        Say(bot, own, enemies);
         }
         catch (Exception exception)
         {
