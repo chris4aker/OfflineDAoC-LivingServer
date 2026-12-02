@@ -59,7 +59,7 @@ namespace DOL.GS
             if (bot == null) return false;
             // #667 step 2c (121A; owner, 2026-12-01: protection gives way for the planned bombs): the order's first bomb and
             // the 53A plan bomb hit every enemy in reach, mezzed or not, as a player's own attack does.
-            if (_bombLiftScope != null && ReferenceEquals(_bombLiftScope, attacker)) return false;
+            
             if (CompanionPvpEngagement.Focused(attacker, target) || CompanionPvpEngagement.Defending(attacker, target)) return false;
             // A real player's explicit attack remains authoritative.
             if (bot.Owner is GamePlayer player && player.IsAttacking && player.TargetObject == target) return false;
