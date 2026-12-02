@@ -443,10 +443,26 @@ namespace DOL.GS.Tests
                 var (main, _) = MainAndOther(r);
                 GameBot other = new[] { r.Tank, r.OtherTank, r.NoHealerTank }.First(t => t != main && t.IsWithinRadius(r.Healers[1], RaidProtect.Reach));
                 // The main tank stands past Protect's reach of the healer (still within the hold radius of the boss).
-                main.X = X + 1_400;
-                main.Y = Y;
+                Assert.That(main.MoveTo(PveRegion, X + 1_400, Y, 0, 0), Is.True, "moved");
+                r.World.Tick();
                 Assert.That(RaidTanking.PickOf(r.Boss).Main, Is.SameAs(main), "still his main tank");
                 Assert.That(main.IsWithinRadius(r.Healers[1], RaidProtect.Reach), Is.False);
+                Assert.That(RaidProtect.MainFor(other, r.Boss, r.Healers[1]), Is.EqualTo(RaidProtect.MainTank.None));
+                Peel(r, other);
+                Assert.That(ProtectedBy(other, Everyone(r)), Is.SameAs(r.Healers[1]), "an in-reach tank protects him instead");
+            }
+        }
+
+        [Test]
+        public void WithAMainTankThatHasNoProtectAnotherTankProtectsTheHealerTheBossIsOn()
+        {
+            Raid r = Make<GameNPC>("a raid boss");
+            using (r.World)
+            {
+                r.Boss.TargetObject = r.Healers[1];
+                var (main, _) = MainAndOther(r);
+                GameBot other = new[] { r.Tank, r.OtherTank, r.NoHealerTank }.First(t => t != main && t.IsWithinRadius(r.Healers[1], RaidProtect.Reach));
+                Assert.That(main.RemoveAbility(Abilities.Protect), Is.True, "his main tank has no Protect");
                 Assert.That(RaidProtect.MainFor(other, r.Boss, r.Healers[1]), Is.EqualTo(RaidProtect.MainTank.None));
                 Peel(r, other);
                 Assert.That(ProtectedBy(other, Everyone(r)), Is.SameAs(r.Healers[1]), "an in-reach tank protects him instead");
