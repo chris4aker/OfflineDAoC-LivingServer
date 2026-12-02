@@ -177,5 +177,31 @@ namespace DOL.UnitTests
                 before = after;
             }
         }
+
+        [Test]
+        public void EveryRehearsalScenarioTenTimes()
+        {
+            var fixture = new UT_RvrFightRehearsal();
+            var tests = typeof(UT_RvrFightRehearsal).GetMethods()
+                .Where(m => m.GetCustomAttributes(typeof(TestAttribute), false).Length > 0).OrderBy(m => m.Name, StringComparer.Ordinal).ToList();
+            var failures = new List<string>();
+            for (int round = 0; round < 10; round++)
+                foreach (var test in tests)
+                {
+                    try
+                    {
+                        test.Invoke(fixture, null);
+                        TestContext.Progress.WriteLine($"round {round} {test.Name}: pass");
+                    }
+                    catch (System.Reflection.TargetInvocationException e)
+                    {
+                        string message = e.InnerException?.Message ?? e.Message;
+                        failures.Add($"round {round} {test.Name}: {(message.Length > 600 ? message[..600] : message)}");
+                        TestContext.Progress.WriteLine($"round {round} {test.Name}: FAIL");
+                    }
+                }
+            TestContext.Out.WriteLine(string.Join("\n", failures));
+            Assert.That(failures, Is.Empty, $"{tests.Count} tests x 10 rounds");
+        }
     }
 }

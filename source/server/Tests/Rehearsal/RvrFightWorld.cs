@@ -92,6 +92,7 @@ namespace DOL.GS.Tests.Rehearsal
         private readonly ErrorCapture _errors;
         private readonly FreshServiceStores _stores;
         private readonly PinnedStatics _statics;
+        private readonly FreshBotMemory _memory;
         private long _nextBotId;
 
         public int Seed { get; }
@@ -169,6 +170,7 @@ namespace DOL.GS.Tests.Rehearsal
             // tests left there would otherwise change the order the bots think in, and a seed would not repeat)
             _stores = new FreshServiceStores();
             _statics = new PinnedStatics();
+            _memory = new FreshBotMemory();
             _previousNav = PathfindingProvider.Instance;
             PathfindingProvider.SetPathfindingMgr(Nav = new FlatNavmesh(seed));
             _random = Util.SeededScope(seed);
@@ -428,6 +430,7 @@ namespace DOL.GS.Tests.Rehearsal
             }
             _stores.Dispose();
             _statics.Dispose();
+            _memory.Dispose();
             for (int i = _undo.Count - 1; i >= 0; i--)
                 _undo[i]();
             foreach (ushort id in _addedRegions)
@@ -598,6 +601,75 @@ namespace DOL.GS.Tests.Rehearsal
                 if (IntentsField?.GetValue(null) is IDictionary intents)
                     foreach (DictionaryEntry entry in _intents)
                         intents[entry.Key] = entry.Value;
+            }
+        }
+
+        /// <summary>
+        /// #973: what the server remembers per gamebot across fights, keyed by the bot's id or its person. A world gives its
+        /// bots the same ids on every run of a seed (<c>_nextBotId</c>), so what an earlier world's bots learned or left (their
+        /// skill rows in the people store, their skill and mistake caches, a group wait, a service decision, a death note)
+        /// was read by the next run's bots as their own: their skill grew from run to run, and a seed's fight parted from
+        /// its own repeat after enough earlier runs in the process (the bomb cases and other harness tests run seed 520
+        /// first). Each world gets an empty people store and empty tables; what was there comes back when it ends.
+        /// </summary>
+        internal sealed class FreshBotMemory : IDisposable
+        {
+            /// <summary>Process-wide tables keyed by a gamebot's id or person ("type.field"); a missing one throws, so a
+            /// rename can't quietly bring the leak back.</summary>
+            internal static readonly string[] SetAside =
+            [
+                "DOL.GS.BotSkill.Bots",
+                "DOL.GS.BotSkillHands.Bots",
+                "DOL.GS.AutonomousObjectiveAssignments.GroupWaits",
+                "DOL.GS.AutonomousBotEconomy.ServiceDecisions",
+                "DOL.GS.AutonomousBotVoices.DiedAt",
+                "DOL.GS.AutonomousBotVoices.Deaths",
+                "DOL.GS.AutonomousLivingServer.AskedAtDeath",
+            ];
+
+            private readonly BotPeopleStore _previousStore;
+            private readonly List<(IDictionary Table, List<DictionaryEntry> Entries)> _saved = new();
+
+            public FreshBotMemory()
+            {
+                List<IDictionary> tables = Tables();
+                // a store with no database: the fight's lessons stay in memory and go with the world
+                _previousStore = BotPeopleStore.UseForTests(new BotPeopleStore(() => null));
+                foreach (IDictionary table in tables)
+                {
+                    var entries = new List<DictionaryEntry>();
+                    foreach (DictionaryEntry entry in table)
+                        entries.Add(entry);
+                    table.Clear();
+                    _saved.Add((table, entries));
+                }
+            }
+
+            /// <summary>The tables of <see cref="SetAside"/>, found by name.</summary>
+            internal static List<IDictionary> Tables()
+            {
+                Assembly assembly = typeof(GameServer).Assembly;
+                var tables = new List<IDictionary>();
+                foreach (string name in SetAside)
+                {
+                    int dot = name.LastIndexOf('.');
+                    FieldInfo field = assembly.GetType(name[..dot])?.GetField(name[(dot + 1)..], BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+                    if (field?.GetValue(null) is not IDictionary table)
+                        throw new InvalidOperationException($"#973: the rehearsal sets aside {name}, which is not a static dictionary any more");
+                    tables.Add(table);
+                }
+                return tables;
+            }
+
+            public void Dispose()
+            {
+                BotPeopleStore.UseForTests(_previousStore);
+                foreach (var (table, entries) in _saved)
+                {
+                    table.Clear();
+                    foreach (DictionaryEntry entry in entries)
+                        table[entry.Key] = entry.Value;
+                }
             }
         }
 

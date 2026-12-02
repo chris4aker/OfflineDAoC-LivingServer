@@ -13,7 +13,8 @@ namespace DOL.UnitTests
     /// harness itself: the fight boards were built from live GameLivings, the services threw nothing, and the fights repeat
     /// by seed. Scenarios 1 and 2 run twice on one seed with the shipped settings (perception and movement habits on; the
     /// fight path draws from BotRandom, seeded by the world, since #605 step 1) and assert the same row; where the two runs
-    /// part, the message names the first line of the fight's trace that differs. Scenario 3 (its rolls all the
+    /// part, the message names the first line of the fight's trace that differs. Each world starts without what earlier worlds'
+    /// bots learned (#973), so a seed repeats however many fights ran before it in the process. Scenario 3 (its rolls all the
     /// rehearsal's) repeats by seed too. Tests only.
     /// </summary>
     [TestFixture, NonParallelizable, Category("Rehearsal")]
@@ -345,6 +346,21 @@ namespace DOL.UnitTests
                 Assert.That(result.FewerId, Does.StartWith("bgrp-albion-"), "26 free: no zerg, the two near eights make a battlegroup");
                 Assert.That(result.Errors, Is.Zero, "no service threw");
             });
+        }
+
+        [Test]
+        public void EachWorldStartsWithoutWhatEarlierBotsLearned()
+        {
+            // #973: a world's bots get the same ids on every run of a seed, so what earlier worlds' bots learned (the people
+            // store's skill rows, the skill caches, the waits keyed by bot id) must not reach the next world's bots
+            BotPeopleStore outside = BotPeopleStore.Current;
+            using (new RvrFightWorld(Seed))
+            {
+                Assert.That(BotPeopleStore.Current, Is.Not.SameAs(outside), "the world has its own people store");
+                Assert.That(BotPeopleStore.Current.Counts(), Is.All.Zero, "with no rows");
+                Assert.That(RvrFightWorld.FreshBotMemory.Tables().Select(t => t.Count), Is.All.Zero, "and empty per-bot tables");
+            }
+            Assert.That(BotPeopleStore.Current, Is.SameAs(outside), "the server's store comes back when the world ends");
         }
 
         [Test]
