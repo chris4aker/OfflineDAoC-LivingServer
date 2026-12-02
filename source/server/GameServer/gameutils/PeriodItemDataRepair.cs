@@ -257,7 +257,7 @@ namespace DOL.GS
 			switch (field)
 			{
 				case Field.Color: c.Color = value; break;
-				case Field.Condition: c.Condition = value; break;
+				case Field.Condition: c.Condition = value; c.Charges = 0; break;
 				case Field.Durability: c.Durability = value; break;
 				case Field.Charges: c.Charges = value; break;
 				default: throw new ArgumentOutOfRangeException(nameof(field));
