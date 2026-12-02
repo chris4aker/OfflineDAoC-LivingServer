@@ -260,10 +260,13 @@ build-and-test.
   2. `git push origin tmp/<pr>-<what>`, then `python3 tools/ci/targeted_tests.py --ref tmp/<pr>-<what> --filter ...
      --expect fail` (exit 0: a test failed, so the break is caught; 1: every test passed, so it isn't; 2: no test
      result, e.g. the break doesn't compile or the filter matched nothing);
-  3. `git push origin --delete tmp/<pr>-<what>`.
+  3. leave the branch: the agents' workspaces can't delete branches, and the daily `tmp-branch-cleanup` workflow
+     (#964) deletes every `tmp/` branch whose newest commit is more than a day old (`git push origin --delete` still
+     works where you have the rights).
 
   Several breaks can run at once, one branch and one run each. A push to a `tmp/` branch starts no build-and-test
-  (`branches-ignore`), and a `tmp/` branch left behind is an ordinary leftover for `branch-cleanup`.
+  (`branches-ignore`). `tmp-branch-cleanup` keeps a `tmp/` branch while an open pull request uses it, and never tags
+  anything; a manual run is a dry run unless `apply` is ticked.
 - It doesn't apply `.github/ci-excluded-tests.txt`: a filter on one of those classes (they need installed game files)
   fails or is skipped here as it would on any machine without them.
 - The workflow file must be on `main` to be started; a change to it is tested by starting it from its own branch with
