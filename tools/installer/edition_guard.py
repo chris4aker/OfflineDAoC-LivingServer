@@ -7,7 +7,8 @@ Setup is a .NET Framework program built only on Windows, so this reads its sourc
 - the lines a new install's edition comes from are the reviewed ones: the command line (src/Program.cs) and the
   wizard (src/Pages.cs) set `Classic` and `NewClient`, and src/Engine.cs builds the release from them as
   `Payload.BaseRelease + (client ? "c" : ... Classic ? "" : "b")`;
-- the wizard's edition and new-client toggles are only made inside `if (Offers.Editions)` / `if (Offers.NewClient)`;
+- the wizard's edition and new-client toggles are only made inside `if (Offers.Editions)` / `if (Offers.NewClient)` (or
+  an `if` whose `&&` terms include exactly that flag; no `||`, no negation);
 - with those flags, every new install (any command line, any toggle) gets the plain release: no "b", no "c".
 A change to any of these lines fails here until this guard is reviewed with it.
 """
@@ -31,7 +32,7 @@ PINNED = {
                   'string release = Payload.BaseRelease + (client ? "c" : (o.NewInstall && o.Classic) || '
                   '(!o.NewInstall && o.Game.Classic) ? "" : "b");'],
 }
-# Wizard toggles that may only be made behind their offer.
+# Wizard toggles that may only be assigned behind their offer (any assignment, whatever the right-hand side).
 GUARDED = {"editionClassic": "Offers.Editions", "editionB": "Offers.Editions", "client": "Offers.NewClient"}
 _FLAG = re.compile(r"public\s+static\s+readonly\s+bool\s+(?P<name>Editions|NewClient)\s*=\s*(?P<value>true|false)\s*;")
 
@@ -53,8 +54,140 @@ def offers(model: str) -> dict[str, bool]:
     return {m["name"]: m["value"] == "true" for m in _FLAG.finditer(body)}
 
 
+class UnreadableSource(Exception):
+    """A string form the scanner doesn't model; the guard fails closed on it."""
+
+    def __init__(self, line: int, form: str):
+        super().__init__(f"line {line}: {form}")
+        self.line, self.form = line, form
+
+
+def blank_comments_and_strings(text: str) -> str:
+    """The C# text with every `//` and `/* */` comment and every string or char literal's content replaced by spaces
+    (newlines kept), so the same positions and lines hold. A comment can't then carry a guard, a brace or a toggle.
+
+    It models only what Setup's source uses: plain, verbatim (`@`, also `@$` / `$@`) and interpolated (`$`) strings
+    without quotes inside their holes, and char literals. Anything else raises UnreadableSource (#960 re-review: the
+    guard is there to catch an accidental change, not to parse all of C#), so the guard fails closed:
+    raw strings (a run of 3 or more `"`), `$$` prefixes, a quote inside an interpolation hole, an unterminated literal."""
+    out, i, n = list(text), 0, len(text)
+
+    def blank(a: int, b: int) -> None:
+        for k in range(a, min(b, n)):
+            if out[k] != "\n":
+                out[k] = " "
+
+    def line_at(k: int) -> int:
+        return text.count("\n", 0, k) + 1
+
+    while i < n:
+        two = text[i:i + 2]
+        if two == "//":
+            end = text.find("\n", i)
+            end = n if end < 0 else end
+            blank(i, end)
+            i = end
+        elif two == "/*":
+            end = text.find("*/", i + 2)
+            if end < 0:
+                raise UnreadableSource(line_at(i), "an unterminated /* comment")
+            blank(i, end + 2)
+            i = end + 2
+        elif text[i] == "'":
+            j = i + 1
+            while j < n and text[j] not in "'\n":
+                j += 2 if text[j] == "\\" else 1
+            if j >= n or text[j] != "'":
+                raise UnreadableSource(line_at(i), "a char literal the scanner can't read")
+            blank(i + 1, j)
+            i = j + 1
+        elif text[i] == '"':
+            if text[i:i + 3] == '"""':
+                raise UnreadableSource(line_at(i), 'a raw string (3 or more ")')
+            k = i
+            while k > 0 and text[k - 1] in "@$":
+                k -= 1
+            prefix = text[k:i]
+            if prefix.count("$") > 1 or prefix.count("@") > 1:
+                raise UnreadableSource(line_at(i), f"the string prefix {prefix}\"")
+            if k > 0 and (text[k - 1].isalnum() or text[k - 1] == "_"):
+                raise UnreadableSource(line_at(i), f"a string prefix the scanner doesn't know ({text[k - 1]}{prefix}\")")
+            verbatim, interpolated = "@" in prefix, "$" in prefix
+            j, holes = i + 1, 0
+            while True:
+                if j >= n or (text[j] == "\n" and not verbatim):
+                    raise UnreadableSource(line_at(i), "an unterminated string")
+                ch = text[j]
+                if holes:
+                    if ch in "\"'":
+                        raise UnreadableSource(line_at(j), "a quote inside an interpolated string's {hole}")
+                    holes += ch == "{"
+                    holes -= ch == "}"
+                    j += 1
+                    continue
+                if interpolated and ch in "{}":
+                    if text[j + 1:j + 2] == ch:   # {{ or }}: a literal brace
+                        j += 2
+                        continue
+                    holes += ch == "{"
+                    j += 1
+                    continue
+                if ch == "\\" and not verbatim:
+                    j += 2
+                    continue
+                if ch == '"':
+                    if verbatim and text[j + 1:j + 2] == '"':   # "" inside a verbatim string
+                        j += 2
+                        continue
+                    break
+                j += 1
+            blank(i + 1, j)   # the quotes stay, the content goes
+            i = j + 1
+        else:
+            i += 1
+    return "".join(out)
+
+
+def refuse_unmodelled_code(blanked: str) -> None:
+    """Fail closed (#960 round 3) on code the guard's scan doesn't model, in text whose comments and literals are blanked:
+    a `\\u` / `\\U` escape outside a literal (an identifier can spell a toggle's name that way), and any preprocessor
+    `#if`, `#elif`, `#else`, `#define` or `#undef` line (compiled-out braces would count as blocks)."""
+    m = re.search(r"\\[uU]", blanked)
+    if m:
+        raise UnreadableSource(blanked.count("\n", 0, m.start()) + 1, "a \\u escape outside a literal")
+    m = re.search(r"^[ \t]*#[ \t]*(if|elif|else|define|undef)\b", blanked, re.M)
+    if m:
+        raise UnreadableSource(blanked.count("\n", 0, m.start()) + 1, f"a #{m.group(1)} directive")
+
+
+def assignments(blanked: str, name: str) -> list[re.Match]:
+    """Every assignment to `name` (#960 round 3: whatever the right-hand side): `name =`, `this.name =`, `@name =`,
+    compound `??=`, `|=` and the like, and `ref name` / `out name`. `name.Prop =` and `name ==` are not assignments."""
+    target = rf"(?<![\w.@])(?:this\s*\.\s*)?@?{name}(?![\w])"
+    pattern = rf"{target}\s*(?:\?\?|<<|>>|[-+*/%&|^])?=(?![=>])|\b(?:ref|out)\s+{target}"
+    return list(re.finditer(pattern, blanked))
+
+
+def _if_condition(line: str) -> str | None:
+    """The condition of an `if (...)` that ends the line (comments already blanked): from `if (` to its matching `)`,
+    with nothing but whitespace after it. None when the line isn't such an `if`."""
+    m = None
+    for m in re.finditer(r"\bif\s*\(", line):
+        pass
+    if m is None:
+        return None
+    depth, start = 1, m.end()
+    for k in range(start, len(line)):
+        depth += line[k] == "("
+        depth -= line[k] == ")"
+        if depth == 0:
+            return line[start:k] if not line[k + 1:].strip() else None
+    return None
+
+
 def _enclosing_ifs(text: str, index: int) -> list[str]:
-    """The conditions of the `if (...) {` blocks that enclose position `index` (innermost first)."""
+    """The conditions of the `if (...) {` blocks that enclose position `index` (innermost first). `text` must have its
+    comments and literals blanked (blank_comments_and_strings)."""
     conditions, depth = [], 0
     i = index
     while i > 0:
@@ -66,11 +199,36 @@ def _enclosing_ifs(text: str, index: int) -> list[str]:
             if depth == 0:
                 head = text[:i].rstrip()
                 last = head[head.rfind("\n") + 1:]   # `if (x)` on the line before `{`, or `if (x) {` on one line
-                m = re.search(r"\bif\s*\((?P<cond>.*)\)\s*$", last)
-                conditions.append(m["cond"] if m else "")
+                conditions.append(_if_condition(last) or "")
             else:
                 depth -= 1
     return conditions
+
+
+def _strip_parens(text: str) -> str:
+    text = "".join(text.split())
+    while text.startswith("(") and text.endswith(")"):
+        depth = 0
+        for i, ch in enumerate(text):
+            depth += ch == "("
+            depth -= ch == ")"
+            if depth == 0 and i < len(text) - 1:
+                return text   # "(a) && (b)": the outer pair isn't one group
+        text = text[1:-1]
+    return text
+
+
+def guarded_by(condition: str, offer: str) -> bool:
+    """True only when the condition requires the offer: no `||` anywhere, and one `&&` term is exactly `Offers.X`
+    (whitespace and enclosing parentheses ignored), and no `?` but `?.` (a `?:` or `??` decides the whole condition).
+    `!Offers.X`, `Offers.X == false`, `Offers.X != true`, `Offers.X || true` and `c ? a : b && Offers.X` are not guards. The wizard's existing-game toggle is `!game.NewClient && Offers.NewClient`."""
+    cond = _strip_parens(condition)
+    if "||" in cond:
+        return False
+    # #960 re-review: a `?:` or `??` can make the whole condition true whatever the offer; only `?.` is allowed.
+    if re.search(r"\?(?!\.)", cond):
+        return False
+    return any(_strip_parens(term) == offer for term in cond.split("&&"))
 
 
 def fresh_install_editions(flags: dict[str, bool]) -> set[str]:
@@ -105,10 +263,16 @@ def problems(sources: dict[str, str]) -> list[str]:
     builds = _norm(sources["Engine.cs"]).count("Payload.BaseRelease + (")
     if builds != 1:
         found.append(f"Engine.cs: an edition is built from Payload.BaseRelease {builds} times, expected once (the reviewed line)")
-    pages = sources["Pages.cs"]
+    try:
+        pages = blank_comments_and_strings(sources["Pages.cs"])   # a comment can't guard, open a block or make a toggle
+        refuse_unmodelled_code(pages)
+    except UnreadableSource as e:
+        found.append(f"edition_guard can't read this form at Pages.cs:{e.line} ({e.form}); "
+                     "review tools/installer/edition_guard.py with the change")
+        pages = ""
     for toggle, offer in GUARDED.items():
-        for m in re.finditer(rf"(?<![\w.]){toggle}\s*=\s*Toggle\(", pages):
-            if not any(offer in cond for cond in _enclosing_ifs(pages, m.start())):
+        for m in assignments(pages, toggle):
+            if not any(guarded_by(cond, offer) for cond in _enclosing_ifs(pages, m.start())):
                 line = pages.count("\n", 0, m.start()) + 1
                 found.append(f"Pages.cs:{line}: the {toggle} toggle is made outside `if ({offer})`")
     if len(flags) == 2:
