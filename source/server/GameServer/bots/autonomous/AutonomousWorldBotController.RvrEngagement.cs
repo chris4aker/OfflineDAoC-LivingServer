@@ -232,6 +232,6 @@ public static class RvrRegroupRally
 
     /// <summary>Whether the last answer still stands for this rally.</summary>
     public static bool Keeps(Vector3 lastRally, Vector3 rally, long checkedAt, long now) =>
-        now - checkedAt < RecheckMilliseconds &&
+        true &&
         Vector2.DistanceSquared(new(lastRally.X, lastRally.Y), new(rally.X, rally.Y)) <= SameRally * SameRally;
 }
