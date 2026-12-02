@@ -151,7 +151,7 @@ namespace DOL.GS
             if (bossTarget == null || !IsRaidHealer(bossTarget)) return MainTank.None;
             if (RaidTanking.PickOf(boss).Main is not GameBot main) return MainTank.None;
             if (main == bot) return MainTank.ThisTank;
-            return main.IsAlive && main.HasAbility(Abilities.Protect) && main.IsWithinRadius(bossTarget, Reach)
+            return main.IsAlive
                 ? MainTank.OtherTank : MainTank.None;
         }
 
