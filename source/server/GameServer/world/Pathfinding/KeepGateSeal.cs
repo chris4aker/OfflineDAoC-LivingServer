@@ -100,7 +100,7 @@ namespace DOL.GS
             (-9, -3.5f), (-7, -3.5f), (-6.5f, -2.5f), (-5, -1.5f), (0.5f, -1.5f), (1.5f, -0.5f), (2.5f, 0.5f), (3.5f, 1.5f),
             // Re-review 3: east of the gate the low floor's wall runs at s 2.5 from t 3.5 to 5.5 (inside floors at 32578,39059,
             // 32589,39027 and 32557,39016; outside ones at s 2 from t 4), then out to the old line.
-            (3.5f, 2.5f), (5.5f, 2.5f), (5.5f, 4.5f), (7.5f, 5.5f), (10.5f, 6.5f));
+            (3.5f, 1.5f), (5.5f, 1.5f), (5.5f, 4.5f), (7.5f, 5.5f), (10.5f, 6.5f));
 
         private static Vector2[] Face(params (float T, float S)[] grid) => grid.Select(p => new Vector2(p.T * 40, p.S * 40)).ToArray();
 
