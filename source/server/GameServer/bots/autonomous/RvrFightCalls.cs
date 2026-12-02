@@ -215,7 +215,7 @@ public static class RvrFightCalls
     {
         eCharacterClass.Unknown => null,
         // PR #980 review: the spoken name, never the code name ("mauleralb", "albionrogue").
-        eCharacterClass.MaulerAlb or eCharacterClass.MaulerMid or eCharacterClass.MaulerHib => "mauler",
+
         eCharacterClass.AlbionRogue or eCharacterClass.MidgardRogue => "rogue",
         _ => characterClass.ToString().ToLowerInvariant(),
     };
