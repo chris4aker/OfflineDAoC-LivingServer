@@ -183,7 +183,7 @@ public static class AutonomousFrontierTransport
                 !AutonomousRealmBoundary.Allows(realm, zone.ZoneRegion.ID, zone.ID) ||
                 !AutonomousZoneItinerary.HasCompleteCorridor(nav, zone, center, floor.Value)) continue;
             point = floor.Value;
-            attemptUsed = attempt;
+            attemptUsed = Math.Max(0, firstAttempt);
             return true;
         }
         return false;
