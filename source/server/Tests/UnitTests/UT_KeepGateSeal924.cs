@@ -402,7 +402,7 @@ public class UT_KeepGateSeal924
                 Vector2 head = KeepGateSeal.ThroughAxis(gate.Heading);
                 if (Vector2.Dot(head, radial) < 0) head = -head;
                 float ringR = Vector2.Distance(g, gate.KeepCentre);
-                SetDoors(nav, doors, _ => true);
+                SetDoors(nav, doors, d => d.Outer || d.Postern);
                 for (int ix = -10; ix <= 10; ix++)
                 for (int iy = -10; iy <= 10; iy++)
                 {
