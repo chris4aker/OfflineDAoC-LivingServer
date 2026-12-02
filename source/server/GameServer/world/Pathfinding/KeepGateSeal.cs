@@ -155,8 +155,7 @@ namespace DOL.GS
             Vector2 pb = new(Vector2.Dot(new Vector2(b.X, b.Y) - d2, t), Vector2.Dot(new Vector2(b.X, b.Y) - d2, r));
             if (FaceSide(pa, a.Z - door.Z) == 1 && FaceSide(pb, b.Z - door.Z) == -1)
                 return true;
-            return CrossesFaceInward(CaledonUpperFace, pa, pb, a.Z - door.Z, b.Z - door.Z, upper: true) ||
-                   CrossesFaceInward(CaledonLowerFace, pa, pb, a.Z - door.Z, b.Z - door.Z, upper: false);
+            return false;
         }
 
         /// <summary>1 outside the face of the point's floor, -1 inside, 0 not judged (too high or low, or past the face's
