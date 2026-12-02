@@ -430,6 +430,12 @@ namespace DOL.GS.Tests
                 Assert.That(ProtectedBy(r.OtherTank, Everyone(r)), Is.SameAs(r.Healers[1]), "the main tank never ends it");
                 GameLiving chose = ProtectedBy(main, Everyone(r));
                 Assert.That(chose, Is.Not.Null.And.Not.SameAs(r.Healers[1]), "the main tank protects the next healer");
+
+                // Take itself, called on him anyway, ends nothing it doesn't own and puts nothing on.
+                RaidProtect.Take(main, r.Healers[1]);
+                r.World.Tick();
+                Assert.That(ProtectedBy(r.OtherTank, Everyone(r)), Is.SameAs(r.Healers[1]), "Take never ends it");
+                Assert.That(ProtectedBy(main, [r.Healers[1]]), Is.Null, "nor puts the main tank's beside it");
             }
         }
 
