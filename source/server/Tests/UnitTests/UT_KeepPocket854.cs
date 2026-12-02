@@ -203,6 +203,8 @@ public class UT_KeepPocket854
                 // Registering this door would flag nothing new: its box's Door polygons, if any, are already held (and flagged
                 // with their state) by a door that registered before it.
                 if (ownTake != 0 || free != 0) failures.Add($"{pin.Name}: door {pin.Door} takes {ownTake} Door polygons at start-up, {free} free");
+                // ...and the doorway is registered: its Door polygons exist and a door that loaded first holds them.
+                if (inBox.Length == 0 || holders.Count == 0) failures.Add($"{pin.Name}: door {pin.Door}'s doorway has no Door polygon held by an earlier door");
                 if (usable.Count != 0) failures.Add($"{pin.Name}: doors {string.Join(",", usable)} are within the door-use window");
             }
 
