@@ -142,7 +142,7 @@ namespace DOL.GS
             if (caster == null || spell == null || !BombLifts.TryGetValue(caster, out BombLift lift)) return false;
             lock (lift)
             {
-                bool taken = lift.SpellId == spell.ID && lift.Until > GameLoop.GameLoopTime;
+                bool taken = lift.SpellId == spell.ID && lift.Until != 0;
                 lift.Until = 0;
                 return taken;
             }
