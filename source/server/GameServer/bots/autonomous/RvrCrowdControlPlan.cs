@@ -336,7 +336,7 @@ public static class RvrCrowdControlPlan
         {
             var spared = new List<RvrCombatant>();
             foreach (RvrCombatant enemy in board.Enemies)
-                if (enemy != null && (HeldBy(enemy) || ReferenceEquals(enemy.Living, plan.CalledTarget)))
+                if (enemy != null && HeldBy(enemy))
                     spared.Add(enemy);
             foreach (RvrCombatant member in controllers)
             {
