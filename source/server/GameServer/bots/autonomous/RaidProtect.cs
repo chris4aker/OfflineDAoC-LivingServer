@@ -19,18 +19,24 @@ namespace DOL.GS
     /// </para>
     /// The pick (<see cref="Pick{T}"/>), among the raid's healers in Protect's reach: the healer the boss is on first, else the
     /// healer nearest the boss, skipping a healer another tank already protects (one Protect per target), so a second tank
-    /// covers the next healer. <b>The whole raid, not only the tank's party</b> (Q131 = B): in the game Protect is a group
-    /// ability (ProtectAbilityHandler refuses anyone outside the player's group); the owner chose to let bot tanks go further.
-    /// The healers are the attempt's autonomous gamebots outside a player's group: a real player, a companion and a player's
-    /// group are never protected by this rule.
+    /// covers the next healer. The boss's <b>main tank</b> (step 2's <see cref="RaidTanking.PickOf"/>) takes the healer he is
+    /// on when it is in reach, even from another tank, so that healer's threat goes to the tank holding him; the other tanks
+    /// leave that healer to it.
+    /// <para>
+    /// <b>The whole raid</b> (Q131 = B; the owner, 2026-12-01: any healer in the raid, players and bots in a player's group
+    /// included): in the game Protect is a group ability (ProtectAbilityHandler refuses anyone outside the player's group); the
+    /// owner chose to let bot tanks go further. Every healer of the attempt counts: gamebots, companions, bots in a player's
+    /// group and real players, not a tank (a paladin is a tank).
+    /// </para>
     /// <para>
     /// <b>Tactics win:</b> when the boss's tactic doesn't let this tank hold him (<see cref="EpicEncounterTactics.TacticLetsHold"/>:
     /// a tank sent to another monster, stood off him or forbidden to hit him), Protect would pull him onto it, so the tank puts
     /// none on and ends its own (<see cref="Kind.Withhold"/>). Bosses with their own taunt rule (<see cref="RaidTanking.OwnRule(GameNPC)"/>)
     /// keep today's peel. Guard and Intercept are unchanged (Guard stays in-party, 256 reach).
     /// </para>
-    /// <b>Autonomous gamebots in autonomous raids only:</b> companions, a gamebot in a player's group and real players keep
-    /// today's peel. No boss, hit point, damage, aggro or threat rule changes: only which healer the tank protects.
+    /// <b>The tanks are autonomous gamebots outside a player's group</b> (step 2's <see cref="RaidTanking.MayTank"/>):
+    /// companions, a gamebot tank in a player's group and real players keep today's peel. No boss, hit point, damage, aggro or
+    /// threat rule changes: only which healer the tank protects.
     /// </summary>
     public static class RaidProtect
     {
@@ -47,22 +53,38 @@ namespace DOL.GS
             Withhold,
         }
 
-        public readonly record struct Choice(Kind Kind, GameLiving Target);
+        /// <summary>Where the boss's main tank stands for this tank's pick.</summary>
+        public enum MainTank
+        {
+            /// <summary>No main tank in reach of the healer the boss is on (or none picked): the plain pick.</summary>
+            None,
+            /// <summary>This tank is his main tank: it takes the healer he is on, even from another tank.</summary>
+            ThisTank,
+            /// <summary>Another tank is his main tank and in reach of the healer he is on: that healer is left to it.</summary>
+            OtherTank,
+        }
+
+        /// <summary>The raid choice. <see cref="Take"/>: the main tank takes <see cref="Target"/> from the tank protecting him.</summary>
+        public readonly record struct Choice(Kind Kind, GameLiving Target, bool Take = false);
 
         /// <summary>One healer the tank might protect: its distance to the boss and to the tank, and whether another tank's
-        /// Protect is on it already.</summary>
+        /// Protect is on it already (<see cref="ProtectedByOther"/>).</summary>
         public readonly record struct Candidate<T>(T Healer, float ToBoss, float ToTank, bool ProtectedByOther);
 
         // ---- pure rules --------------------------------------------------------------------------------------------------
 
         /// <summary>
-        /// The healer to protect (pure): among the healers in reach that no other tank protects, the one the boss is on, else
-        /// the one nearest the boss. Null when none.
+        /// The healer to protect (pure), among the healers in reach. The main tank takes the one the boss is on, protected or
+        /// not; another tank leaves him to an in-reach main tank. Then, among the healers no other tank protects: the one the
+        /// boss is on, else the one nearest the boss. Null when none.
         /// </summary>
-        public static T Pick<T>(T bossTarget, IEnumerable<Candidate<T>> healers) where T : class
+        public static T Pick<T>(T bossTarget, IEnumerable<Candidate<T>> healers, MainTank main = MainTank.None) where T : class
         {
-            Candidate<T>[] free = (healers ?? []).Where(c => c.Healer != null && !c.ProtectedByOther && c.ToTank <= Reach).ToArray();
-            if (bossTarget != null && free.Any(c => ReferenceEquals(c.Healer, bossTarget))) return bossTarget;
+            Candidate<T>[] inReach = (healers ?? []).Where(c => c.Healer != null && c.ToTank <= Reach).ToArray();
+            bool onTarget(Candidate<T> c) => bossTarget != null && ReferenceEquals(c.Healer, bossTarget);
+            if (main == MainTank.ThisTank && inReach.Any(onTarget)) return bossTarget;
+            Candidate<T>[] free = inReach.Where(c => !c.ProtectedByOther && !(main == MainTank.OtherTank && onTarget(c))).ToArray();
+            if (free.Any(onTarget)) return bossTarget;
             return free.OrderBy(c => c.ToBoss).Select(c => c.Healer).FirstOrDefault();
         }
 
@@ -71,9 +93,19 @@ namespace DOL.GS
         public static Kind Decide(bool raidFight, bool tacticLetsHold, bool picked) =>
             !raidFight ? Kind.None : !tacticLetsHold ? Kind.Withhold : picked ? Kind.Protect : Kind.None;
 
-        /// <summary>A raider this rule may protect (pure): an autonomous gamebot healer outside a player's group, not a tank.</summary>
-        public static bool MayProtect(bool autonomousWorldBot, bool playerLedGroup, bool healingClass, bool tankRole) =>
-            autonomousWorldBot && !playerLedGroup && healingClass && !tankRole;
+        /// <summary>A raider this rule may protect (pure, Q131 = B): any healer of the raid that isn't a tank, whoever runs it.</summary>
+        public static bool MayProtect(bool healingClass, bool tankRole) => healingClass && !tankRole;
+
+        /// <summary>
+        /// The healer counts as another tank's (pure): another tank's Protect is on him, and ours isn't, or ours is too (two
+        /// tanks put it on in the same tick) and the other tank keeps it. Of two Protects on one healer the one from the tank
+        /// with the lowest id stays, so exactly one tank keeps him and the other moves on.
+        /// </summary>
+        public static bool TakenByOther(bool ours, IEnumerable<int> otherTankIds, int ourId)
+        {
+            int[] others = (otherTankIds ?? []).ToArray();
+            return others.Length > 0 && (!ours || others.Min() < ourId);
+        }
 
         // ---- the tank's peel ---------------------------------------------------------------------------------------------
 
@@ -96,17 +128,37 @@ namespace DOL.GS
             return boss;
         }
 
-        /// <summary>The healers of <paramref name="attempt"/> this tank may protect (<see cref="MayProtect"/>), alive and in
-        /// its region, in any party of the raid (Q131 = B).</summary>
-        public static IEnumerable<GameLiving> RaidHealers(GameBot tank, RaidAttempt attempt) =>
-            (attempt?.Raiders ?? []).OfType<GameBot>().Where(h =>
-                h != tank && h.IsAlive && h.CurrentRegionID == tank.CurrentRegionID && h.CharacterClass != null &&
-                MayProtect(h.IsAutonomousWorldBot, h.IsPlayerLedGroup, BotPartyRoles.IsHealingClass((eCharacterClass)h.CharacterClass.ID),
-                    BotPartyRoles.For((eCharacterClass)h.CharacterClass.ID) == BotPartyRole.Tank));
+        /// <summary>A raider's class (a gamebot of any kind or a real player), or null.</summary>
+        public static eCharacterClass? ClassOf(GameLiving living) => living switch
+        {
+            GameBot { CharacterClass: not null } bot => (eCharacterClass)bot.CharacterClass.ID,
+            GamePlayer { CharacterClass: not null } player => (eCharacterClass)player.CharacterClass.ID,
+            _ => null,
+        };
+
+        /// <summary>A healer the rule may protect (<see cref="MayProtect"/>): gamebots, companions and real players alike.</summary>
+        public static bool IsRaidHealer(GameLiving living) =>
+            ClassOf(living) is eCharacterClass c && MayProtect(BotPartyRoles.IsHealingClass(c), BotPartyRoles.For(c) == BotPartyRole.Tank);
+
+        /// <summary>The healers among <paramref name="raiders"/> this tank may protect, alive and in its reach (reach first, so
+        /// the effect lists of the healers out of reach are never read), in any party of the raid (Q131 = B).</summary>
+        public static IEnumerable<GameLiving> RaidHealers(GameLiving tank, IEnumerable<GameLiving> raiders) =>
+            (raiders ?? []).Where(h => h != null && h != tank && h.IsAlive && tank.IsWithinRadius(h, Reach) && IsRaidHealer(h));
+
+        /// <summary>Where the boss's main tank stands for <paramref name="bot"/>'s pick (<see cref="MainTank"/>).</summary>
+        public static MainTank MainFor(GameBot bot, GameNPC boss, GameLiving bossTarget)
+        {
+            if (bossTarget == null || !IsRaidHealer(bossTarget)) return MainTank.None;
+            if (RaidTanking.PickOf(boss).Main is not GameBot main) return MainTank.None;
+            if (main == bot) return MainTank.ThisTank;
+            return main.IsAlive && main.HasAbility(Abilities.Protect) && main.IsWithinRadius(bossTarget, Reach)
+                ? MainTank.OtherTank : MainTank.None;
+        }
 
         /// <summary>
         /// BotBrain.PeelSquishies, for a tank with Protect: the raid choice among the raid's healers. <see cref="Kind.None"/>
-        /// leaves today's peel. Never throws.
+        /// leaves today's peel. A tank whose Protect shares its healer with another tank's and loses (<see cref="TakenByOther"/>)
+        /// ends its own first, so it moves on. Never throws.
         /// </summary>
         public static Choice ChooseFor(GameBot bot, long now)
         {
@@ -114,9 +166,13 @@ namespace DOL.GS
             {
                 if (FightBoss(bot, out RaidAttempt attempt) is not { } boss || RaidTanking.OwnRule(boss)) return default;
                 if (!EpicEncounterTactics.TacticLetsHold(bot, boss, now)) return new Choice(Kind.Withhold, null);
-                GameLiving pick = Pick(boss.TargetObject as GameLiving, RaidHealers(bot, attempt).Select(h =>
-                    new Candidate<GameLiving>(h, boss.GetDistanceTo(h), bot.GetDistanceTo(h), ProtectedByOther(bot, h))));
-                return Decide(true, true, pick != null) == Kind.Protect ? new Choice(Kind.Protect, pick) : default;
+                EndOwnIfShared(bot);
+                var bossTarget = boss.TargetObject as GameLiving;
+                MainTank main = MainFor(bot, boss, bossTarget);
+                GameLiving pick = Pick(bossTarget, RaidHealers(bot, attempt.Raiders).Select(h =>
+                    new Candidate<GameLiving>(h, boss.GetDistanceTo(h), bot.GetDistanceTo(h), ProtectedByOther(bot, h))), main);
+                if (Decide(true, true, pick != null) != Kind.Protect) return default;
+                return new Choice(Kind.Protect, pick, main == MainTank.ThisTank && pick == bossTarget && ProtectedByOther(bot, pick));
             }
             catch
             {
@@ -125,11 +181,47 @@ namespace DOL.GS
             }
         }
 
-        /// <summary>Another tank's Protect is on <paramref name="healer"/> (one Protect per target).</summary>
+        /// <summary>The Protects on <paramref name="healer"/> (his side of each pair), not counting one already ending: an ended
+        /// effect leaves the list only at the effect service's next tick.</summary>
+        private static IEnumerable<ProtectECSGameEffect> ProtectsOn(GameLiving healer) =>
+            healer?.effectListComponent?.GetAbilityEffects(eEffect.Protect).OfType<ProtectECSGameEffect>()
+                .Where(p => p.Target == healer && !p.IsEnding).ToArray() ?? [];
+
+        /// <summary>The healer counts as another tank's (<see cref="TakenByOther"/>): another tank's Protect is on him, and ours
+        /// isn't or the other tank keeps it.</summary>
         public static bool ProtectedByOther(GameLiving tank, GameLiving healer)
         {
-            ProtectAbilityHandler.CheckExistingEffectsOnTarget(tank, healer, false, out bool ours, out ProtectECSGameEffect other);
-            return other != null && !ours;
+            ProtectECSGameEffect[] on = ProtectsOn(healer).ToArray();
+            return TakenByOther(on.Any(p => p.Source == tank), on.Where(p => p.Source != null && p.Source != tank).Select(p => (int)p.Source.ObjectID),
+                tank.ObjectID);
+        }
+
+        /// <summary>This tank's Protect shares its healer with another tank's, and the other keeps him: ours ends.</summary>
+        private static void EndOwnIfShared(GameLiving tank)
+        {
+            GameLiving[] healers = tank.effectListComponent.GetAbilityEffects(eEffect.Protect).OfType<ProtectECSGameEffect>()
+                .Where(p => p.Source == tank && p.Target != null && p.Target != tank).Select(p => p.Target).Distinct().ToArray();
+            foreach (GameLiving healer in healers)
+                if (ProtectedByOther(tank, healer))
+                    // His side of our pair: it shows as ending at once, and its stop ends ours.
+                    foreach (ProtectECSGameEffect protect in ProtectsOn(healer))
+                        if (protect.Source == tank)
+                            protect.End();
+        }
+
+        /// <summary>The main tank takes <paramref name="healer"/>: every other tank's Protect on him ends (its pair too), and
+        /// the main tank's goes on. Puts it on directly: the ended ones stay in his list until the next tick, which would make
+        /// the usual check refuse it.</summary>
+        public static void Take(GameLiving tank, GameLiving healer)
+        {
+            bool ours = false;
+            foreach (ProtectECSGameEffect protect in ProtectsOn(healer))
+                if (protect.Source != tank)
+                    protect.End();
+                else
+                    ours = true;
+            if (!ours)
+                ProtectAbilityHandler.CancelOurEffectThenAddOnTarget(tank, healer);
         }
 
         /// <summary>Ends this tank's own Protect, wherever it is (the tactic bars it from holding the boss). True when one ended.</summary>

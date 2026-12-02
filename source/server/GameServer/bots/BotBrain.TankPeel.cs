@@ -42,8 +42,8 @@ namespace DOL.AI.Brain
         private void PeelSquishies(GameBot bot, bool guard, bool protect, bool intercept, Func<GameLiving, bool> beingHit)
         {
             // #828 step 3 (Q131 = B): in an autonomous raid fight, Protect goes on the raid healer the boss is on, else the
-            // raid healer nearest him, in any party of the raid; none when the boss's tactic bars this tank from holding him
-            // (RaidProtect). Otherwise today's choice below. Decided before the party check: a raid tank whose own party has
+            // raid healer nearest him, in any party of the raid (the main tank takes the one he is on); none when the boss's
+            // tactic bars this tank from holding him (RaidProtect). Otherwise today's choice below. Decided before the party check: a raid tank whose own party has
             // no healer still covers the raid's.
             RaidProtect.Kind raidProtect = RaidProtect.Kind.None;
             if (protect)
@@ -52,6 +52,8 @@ namespace DOL.AI.Brain
                 raidProtect = raid.Kind;
                 if (raid.Kind == RaidProtect.Kind.Withhold)
                     RaidProtect.EndOwn(bot);
+                else if (raid.Kind == RaidProtect.Kind.Protect && raid.Take)
+                    RaidProtect.Take(bot, raid.Target);
                 else if (raid.Kind == RaidProtect.Kind.Protect)
                     Apply(eEffect.Protect, raid.Target);
             }

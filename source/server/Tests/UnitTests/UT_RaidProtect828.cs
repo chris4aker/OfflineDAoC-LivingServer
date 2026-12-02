@@ -73,13 +73,34 @@ namespace DOL.GS.Tests
         }
 
         [Test]
-        public void OnlyAutonomousGamebotHealersOutsideAPlayersGroupAreProtected()
+        public void AnyHealerOfTheRaidMayBeProtectedButNotATank()
         {
-            Assert.That(RaidProtect.MayProtect(true, false, true, false), Is.True, "a raid gamebot healer");
-            Assert.That(RaidProtect.MayProtect(false, false, true, false), Is.False, "a companion");
-            Assert.That(RaidProtect.MayProtect(true, true, true, false), Is.False, "a gamebot in a player's group");
-            Assert.That(RaidProtect.MayProtect(true, false, false, false), Is.False, "not a healer");
-            Assert.That(RaidProtect.MayProtect(true, false, true, true), Is.False, "a healing tank (a paladin) is a tank");
+            Assert.That(RaidProtect.MayProtect(true, false), Is.True, "any healer: a gamebot, a companion, a player's bot, a player (Q131 = B)");
+            Assert.That(RaidProtect.MayProtect(false, false), Is.False, "not a healer");
+            Assert.That(RaidProtect.MayProtect(true, true), Is.False, "a healing tank (a paladin) is a tank");
+        }
+
+        [Test]
+        public void OfTwoProtectsOnOneHealerOnlyTheLowestTanksStays()
+        {
+            Assert.That(RaidProtect.TakenByOther(false, [], 5), Is.False, "nobody protects him");
+            Assert.That(RaidProtect.TakenByOther(true, [], 5), Is.False, "only ours");
+            Assert.That(RaidProtect.TakenByOther(false, [9], 5), Is.True, "another tank's");
+            Assert.That(RaidProtect.TakenByOther(true, [9], 5), Is.False, "both on him: ours stays (the lower id)");
+            Assert.That(RaidProtect.TakenByOther(true, [3], 5), Is.True, "both on him: the other stays, ours moves on");
+        }
+
+        [Test]
+        public void TheMainTankTakesTheHealerTheBossIsOnAndTheOthersLeaveHimToIt()
+        {
+            GameLiving a = Living(), b = Living();
+            var protectedA = new[] { C(a, 10, other: true), C(b, 300) };
+            Assert.That(RaidProtect.Pick(a, protectedA, RaidProtect.MainTank.ThisTank), Is.SameAs(a), "the main tank takes him from another tank");
+            Assert.That(RaidProtect.Pick(a, new[] { C(a, 10, RaidProtect.Reach + 1), C(b, 300) }, RaidProtect.MainTank.ThisTank), Is.SameAs(b),
+                "out of the main tank's reach: the plain pick");
+            Assert.That(RaidProtect.Pick(a, new[] { C(a, 10), C(b, 300) }, RaidProtect.MainTank.OtherTank), Is.SameAs(b),
+                "another tank leaves him to the main tank");
+            Assert.That(RaidProtect.Pick(a, new[] { C(a, 10), C(b, 300) }), Is.SameAs(a), "no main tank in reach: the plain pick");
         }
 
         // ---- the harness: the real brain's peel ----------------------------------------------------------------------------
@@ -95,6 +116,34 @@ namespace DOL.GS.Tests
             public GameBot OtherHealer;
             public Group[] Parties;
         }
+
+        /// <summary>A real player's healer as far as the raid Protect choice reads him (no client: never sent a packet).</summary>
+        private sealed class PlayerHealer : GamePlayer
+        {
+            private PlayerHealer() : base(null, null) { }
+            public ICharacterClass Class;
+            public int PositionX, PositionY;
+            public override ICharacterClass CharacterClass => Class;
+            public override bool IsAlive => true;
+            public override int X => PositionX;
+            public override int Y => PositionY;
+            public override int Z => 0;
+            public override ushort CurrentRegionID { get => PveRegion; set { } }
+        }
+
+        private static PlayerHealer NewPlayerHealer(GameBot cleric, int x, int y)
+        {
+            var player = (PlayerHealer)RuntimeHelpers.GetUninitializedObject(typeof(PlayerHealer));
+            player.Class = cleric.CharacterClass;
+            player.PositionX = x;
+            player.PositionY = y;
+            return player;
+        }
+
+        /// <summary>Puts <paramref name="bot"/> in a player's group as far as the bot-type rules read it (GameBot.IsPlayerLedGroup).</summary>
+        private static void InPlayersGroup(GameBot bot) =>
+            typeof(GameBot).GetProperty(nameof(GameBot.PlayerGroupLeader)).SetValue(bot,
+                (GamePlayer)RuntimeHelpers.GetUninitializedObject(typeof(GamePlayer)));
 
         private sealed class SpindlerBroodmother : GameNPC { }
         private sealed class SBAdds : GameNPC { }
@@ -113,7 +162,8 @@ namespace DOL.GS.Tests
         /// boss, the second near him; the second party's cleric is nearest him of all; the third party is a tank and a wizard,
         /// no healer. <paramref name="raid"/> false: no raid attempt (an ordinary group fight).
         /// </summary>
-        private static Raid Make<TBoss>(string bossName, bool raid = true, System.Action<Raid, Region> before = null)
+        private static Raid Make<TBoss>(string bossName, bool raid = true, System.Action<Raid, Region> before = null,
+            System.Func<Raid, GameLiving[]> extraRaiders = null)
             where TBoss : GameNPC, new()
         {
             var world = new RvrFightWorld(8283, RvrFightRehearsal.Repeatable);
@@ -145,7 +195,7 @@ namespace DOL.GS.Tests
             world.Tick();
             if (raid)
             {
-                GameLiving[] raiders = [r.Tank, r.OtherTank, r.NoHealerTank, .. r.Healers, r.OtherHealer, wizard];
+                GameLiving[] raiders = [r.Tank, r.OtherTank, r.NoHealerTank, .. r.Healers, r.OtherHealer, wizard, .. (extraRaiders?.Invoke(r) ?? [])];
                 new RaidAttemptTracker("test-828-3", "dungeon", 0).Begin(r.Boss, PveRegion, raiders, raiders, world.Now, -1);
             }
             return r;
@@ -233,6 +283,120 @@ namespace DOL.GS.Tests
                 r.Boss.TargetObject = r.OtherHealer;
                 Peel(r, r.NoHealerTank);
                 Assert.That(ProtectedBy(r.NoHealerTank, Everyone(r)), Is.SameAs(r.OtherHealer));
+            }
+        }
+
+        [Test]
+        public void AGamebotTankInAPlayersGroupKeepsTodaysPeel()
+        {
+            Raid r = Make<GameNPC>("a raid boss");
+            using (r.World)
+            {
+                InPlayersGroup(r.Tank);
+                Assert.That(r.Tank.IsPlayerLedGroup, Is.True);
+                Assert.That(RaidAttempt.Of(r.Tank)?.Boss, Is.SameAs(r.Boss), "it is in the boss's live attempt");
+                r.Boss.TargetObject = r.OtherHealer;
+                Peel(r, r.Tank);
+                Assert.That(ProtectedBy(r.Tank, Everyone(r)), Is.SameAs(r.Healers[0]), "today's choice: its party's first healer");
+            }
+        }
+
+        [Test]
+        public void AGamebotHealerInAPlayersGroupIsProtectedByARaidTank()
+        {
+            Raid r = Make<GameNPC>("a raid boss");
+            using (r.World)
+            {
+                InPlayersGroup(r.OtherHealer);
+                Assert.That(r.OtherHealer.IsPlayerLedGroup, Is.True);
+                r.Boss.TargetObject = r.OtherHealer;
+                Peel(r, r.Tank);
+                Assert.That(ProtectedBy(r.Tank, Everyone(r)), Is.SameAs(r.OtherHealer), "Q131 = B: a player's group's healer too");
+            }
+        }
+
+        [Test]
+        public void ARealPlayersHealerIsTheRaidTanksChoice()
+        {
+            PlayerHealer player = null;
+            Raid r = Make<GameNPC>("a raid boss", extraRaiders: raid => [player = NewPlayerHealer(raid.Healers[0], X - 50, Y + 50)]);
+            using (r.World)
+            {
+                Assert.That(RaidAttempt.Of(player)?.Boss, Is.SameAs(r.Boss), "the player is in the attempt");
+                r.Boss.TargetObject = player;
+                // A real player can't be put in the stand-in world (no client), so the choice MaintainTankPeel applies is read.
+                RaidProtect.Choice choice = RaidProtect.ChooseFor(r.Tank, r.World.Now);
+                Assert.That(choice.Kind, Is.EqualTo(RaidProtect.Kind.Protect));
+                Assert.That(choice.Target, Is.SameAs(player), "Q131 = B: a real player's healer the boss is on");
+                Assert.That(RaidProtect.RaidHealers(r.Tank, [player]), Is.EquivalentTo(new GameLiving[] { player }));
+            }
+        }
+
+        [Test]
+        public void TwoProtectsPutOnOneHealerInOneTickEndWithOne()
+        {
+            Raid r = Make<GameNPC>("a raid boss");
+            using (r.World)
+            {
+                r.Boss.TargetObject = r.OtherHealer;
+                // The race: both tanks' peels fell on the same tick, and each saw him free.
+                SkillHandler.ProtectAbilityHandler.CancelOurEffectThenAddOnTarget(r.Tank, r.OtherHealer);
+                SkillHandler.ProtectAbilityHandler.CancelOurEffectThenAddOnTarget(r.OtherTank, r.OtherHealer);
+                r.World.Tick();
+                Assert.That(ProtectedBy(r.Tank, Everyone(r)), Is.SameAs(r.OtherHealer), "the duplicate is there");
+                Assert.That(ProtectedBy(r.OtherTank, Everyone(r)), Is.SameAs(r.OtherHealer));
+                GameBot keeper = r.Tank.ObjectID < r.OtherTank.ObjectID ? r.Tank : r.OtherTank;
+                GameBot mover = keeper == r.Tank ? r.OtherTank : r.Tank;
+                Peel(r, mover);
+                Peel(r, keeper);
+                Assert.That(ProtectedBy(keeper, Everyone(r)), Is.SameAs(r.OtherHealer), "one tank keeps him");
+                GameLiving moved = ProtectedBy(mover, Everyone(r));
+                Assert.That(moved, Is.Not.Null.And.Not.SameAs(r.OtherHealer), "the other moves on to the next healer");
+                Assert.That(r.OtherHealer.effectListComponent.GetAbilityEffects(eEffect.Protect).OfType<ProtectECSGameEffect>()
+                    .Count(p => p.Target == r.OtherHealer), Is.EqualTo(1), "one Protect left on him");
+            }
+        }
+
+        /// <summary>The boss's main tank and another tank, from step 2's picks (RaidTanking.Think, as AttackMostWanted runs it).</summary>
+        private static (GameBot Main, GameBot Other) MainAndOther(Raid r)
+        {
+            foreach (GameBot tank in new[] { r.Tank, r.OtherTank, r.NoHealerTank })
+                RaidTanking.Think(tank, r.World.Now);
+            var main = RaidTanking.PickOf(r.Boss).Main as GameBot;
+            Assert.That(main, Is.Not.Null, "he has a main tank");
+            return (main, new[] { r.Tank, r.OtherTank, r.NoHealerTank }.First(t => t != main));
+        }
+
+        [Test]
+        public void TheMainTankTakesTheHealerTheBossIsOnFromAnotherTank()
+        {
+            Raid r = Make<GameNPC>("a raid boss");
+            using (r.World)
+            {
+                r.Boss.TargetObject = r.Healers[1];
+                var (main, other) = MainAndOther(r);
+                SkillHandler.ProtectAbilityHandler.CancelOurEffectThenAddOnTarget(other, r.Healers[1]);
+                r.World.Tick();
+                Assert.That(ProtectedBy(other, Everyone(r)), Is.SameAs(r.Healers[1]), "another tank had him");
+                Peel(r, main);
+                Assert.That(ProtectedBy(main, Everyone(r)), Is.SameAs(r.Healers[1]), "the main tank takes him: his threat goes to the holder");
+                Assert.That(ProtectedBy(other, Everyone(r)), Is.Null, "the other tank's Protect on him ended");
+            }
+        }
+
+        [Test]
+        public void AnotherTankLeavesTheHealerTheBossIsOnToTheMainTank()
+        {
+            Raid r = Make<GameNPC>("a raid boss");
+            using (r.World)
+            {
+                r.Boss.TargetObject = r.Healers[1];
+                var (main, other) = MainAndOther(r);
+                Peel(r, other);
+                GameLiving chose = ProtectedBy(other, Everyone(r));
+                Assert.That(chose, Is.Not.Null.And.Not.SameAs(r.Healers[1]), "left to the main tank");
+                Peel(r, main);
+                Assert.That(ProtectedBy(main, Everyone(r)), Is.SameAs(r.Healers[1]));
             }
         }
 
