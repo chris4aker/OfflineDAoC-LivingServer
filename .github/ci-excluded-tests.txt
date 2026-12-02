@@ -27,6 +27,7 @@ UT_InstalledKeepRoutes  # read-only installed keep navigation: needs the world d
 UT_InstalledPorterWaiting  # read-only installed teleporter mesh check: needs the world database beside the navmeshes (../data or OFFLINE_DAOC_DB_PATH); runs in the navmesh job from the set's clean world (.github/navmesh-tests.txt), [Explicit] (#619, #684, #687)
 UT_KeepDoorNavmeshProbe  # needs the world database beside the navmeshes (../data) and a door list from a captured startup log, [Explicit] (#619, #684)
 UT_KeepGateSeal924  # read-only installed keep gate seal probe: needs the world database beside the navmeshes (../data or OFFLINE_DAOC_DB_PATH); runs in the navmesh job from the set's clean world (.github/navmesh-tests.txt), [Explicit] (#619, #684, #924)
+UT_KeepPocket854  # read-only installed keep pocket probe: needs the world database beside the navmeshes (../data or OFFLINE_DAOC_DB_PATH); runs in the navmesh job from the set's clean world (.github/navmesh-tests.txt), [Explicit] (#854)
 UT_LongRunNavigationProbe  # long-run navigation probe: needs the world database beside the navmeshes (OFFLINE_DAOC_DB_PATH); runs in the navmesh job (.github/navmesh-tests.txt), asserting the bot's route, [Explicit] (#619, #684, #704)
 UT_NavGapProbe  # navmesh gap analysis tool: needs the world database beside the navmeshes (../data or OFFLINE_DAOC_DB_PATH), [Explicit] (#619, #684)
 UT_PathProbe  # navmesh probe tool: needs its input (OFFLINE_DAOC_PATHS) and asserts nothing, [Explicit] (#619, #684)
