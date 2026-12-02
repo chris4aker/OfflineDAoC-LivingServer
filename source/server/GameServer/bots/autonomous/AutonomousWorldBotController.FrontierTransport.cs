@@ -203,7 +203,7 @@ public sealed partial class AutonomousWorldBotController
             AutonomousFrontierTransport.TryWaitingPoint(bot, _frontierPorter, _frontierNextSpotAttempt, out var waiting, out int used))
         {
             _frontierWaitingPoint = waiting;
-            _frontierNextSpotAttempt = used + 1;
+            _frontierNextSpotAttempt = used;
             return;
         }
         if (AutonomousFrontierTransport.TryPorterFloor(PathfindingProvider.Instance, _frontierPorter.CurrentZone,
