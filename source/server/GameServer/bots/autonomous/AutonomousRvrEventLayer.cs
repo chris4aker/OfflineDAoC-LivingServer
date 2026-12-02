@@ -116,6 +116,8 @@ public static partial class AutonomousRvrEventLayer
         public readonly Dictionary<long, long> StaleLeaders = new();
         // Last tick each marcher actually took a march turn (its group's own rendezvous can hold it instead).
         public readonly Dictionary<long, long> MarchTurns = new();
+        // #766: each marcher's own keep route failing as of its last march turn; a new leader is taken from the others.
+        public readonly Dictionary<long, bool> MarchRouteFailing = new();
         public readonly Dictionary<long, (string Force, eRealm Realm, long Tick, GameBot Bot, Vector3 Position, ushort Region)> Present = new();
         public readonly Dictionary<string, int[]> Slots = new(StringComparer.Ordinal);
         public readonly Dictionary<long, (string Force, long ProgressTick, double BestDistance, Vector3 Position, ushort Region)> Travel = new();
@@ -1254,6 +1256,11 @@ public static partial class AutonomousRvrEventLayer
             // units behind the head of Dun Dagda's column became leader, the front walked back to it, and the siege opened
             // with 62 of 170 at the keep. The leader is now the marcher with most of the army around it (the main body),
             // then the one nearest the target.
+            // #766: a marcher whose own keep route is failing leads only when every candidate's is (review of #970: a route
+            // that failed for the leader often failed for the marcher next to him too).
+            GameBot[] routed = candidates.Where(bot => !RouteFailing(active, bot)).ToArray();
+            if (routed.Length > 0)
+                candidates = routed;
             GameBot[] turning = candidates
                 .Where(bot => active.MarchTurns.TryGetValue(bot.DatabaseID, out long turn) && now - turn < MarchLeaderSilenceMilliseconds)
                 .ToArray();
@@ -1292,13 +1299,50 @@ public static partial class AutonomousRvrEventLayer
     public const long MarchLeaderSilenceMilliseconds = 30_000;
     public const long MarchLeaderStaleMilliseconds = 10 * 60_000;
 
+    /// <summary>
+    /// #766: the march leader can't lead: its own keep route just failed where it stands. It steps down at once (into
+    /// <c>StaleLeaders</c> for <see cref="MarchLeaderStaleMilliseconds"/>), and the next <see cref="MarchLeader"/> call picks
+    /// another marcher. A leader reports a leading turn every turn, so only silence replaced one before: rc.3 (1226c04e6f56),
+    /// rvr-keep-56, Captainsnore's route failed at 600379,350293 ("No connected exterior route") and the column of 23
+    /// kept pathing to him: 860 route recoveries in 14 minutes, all aimed at his spot. True when it stepped down.
+    /// </summary>
+    public static bool StepDownMarchLeader(string targetId, GameBot bot, string reason)
+    {
+        using (AiProfile.Lock(Sync, AiSystem.LockRvrEvents))
+        {
+            if (bot == null || !Events.TryGetValue(targetId, out var active) || active.MarchLeader != bot)
+                return false;
+            // Only for a marcher who can walk on: when every other marcher's route fails too, stepping down would only run
+            // through the whole column one leader at a time (review of #970).
+            long now = GameLoop.GameLoopTime;
+            if (!active.Mustered.Values.Any(entry => entry.Bot != bot && IsLiveArmyMember(active, entry.Bot) &&
+                    !(active.StaleLeaders.TryGetValue(entry.Bot.DatabaseID, out long until) && until > now) &&
+                    !RouteFailing(active, entry.Bot)))
+                return false;
+            active.StaleLeaders[bot.DatabaseID] = GameLoop.GameLoopTime + MarchLeaderStaleMilliseconds;
+            active.MarchLeader = null;
+            var log = DOL.Logging.LoggerManager.Create(typeof(AutonomousRvrEventLayer));
+            if (log.IsInfoEnabled) log.Info($"RVR_MARCH_LEADER_REPLACED target={targetId} leader={bot.Name} " +
+                $"reason=\"{reason}\" at={bot.X},{bot.Y},{bot.Z}");
+            return true;
+        }
+    }
+
+    private static bool RouteFailing(ActiveEvent active, GameBot bot) =>
+        bot != null && active.MarchRouteFailing.TryGetValue(bot.DatabaseID, out bool failing) && failing;
+
+    /// <summary>#766: whether a march leader steps down: its keep route has no plan and its last plan failed. Pure.</summary>
+    public static bool LeaderStepsDown(bool hasRoute, int failedPlans) => !hasRoute && failedPlans > 0;
+
     /// <summary>A marcher took a march turn; for the leader that is a leading turn (walking, regrouping or holding).</summary>
-    public static void ReportMarchLeading(string targetId, GameBot bot)
+    public static void ReportMarchLeading(string targetId, GameBot bot, bool? routeFailing = null)
     {
         using (AiProfile.Lock(Sync, AiSystem.LockRvrEvents))
             if (Events.TryGetValue(targetId, out var active) && bot != null)
             {
                 active.MarchTurns[bot.DatabaseID] = GameLoop.GameLoopTime;
+                if (routeFailing is bool failing)
+                    active.MarchRouteFailing[bot.DatabaseID] = failing;
                 if (active.MarchLeader == bot) active.MarchLeaderHeartbeatTick = GameLoop.GameLoopTime;
             }
     }
