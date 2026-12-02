@@ -225,7 +225,7 @@ public static class RvrFightCalls
     /// player). A group the player leads has the player as its main assist, so no bot calls a target there. Pure.
     /// </summary>
     public static bool BotCallsTarget(bool leaderIsGamebot, bool leaderAutonomous, bool leaderAlive) =>
-        leaderIsGamebot && leaderAutonomous && leaderAlive;
+        leaderAutonomous && leaderAlive || !leaderIsGamebot;
 
     /// <summary>The distance within which a battlegroup lead stands at its rally point ("regroup on me" is true then).</summary>
     public const int AtRallyRadius = 500;
