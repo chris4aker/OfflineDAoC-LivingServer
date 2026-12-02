@@ -33,11 +33,11 @@ namespace DOL.UnitTests
             RvrForceRehearsal.ZergVsBattlegroupResult again = RvrForceRehearsal.ZergVsBattlegroup(Seed);
             var d2 = Util.DiagDraws.ToList(); Util.DiagOn = false;
             int k = 0; while (k < d1.Count && k < d2.Count && d1[k] == d2[k]) k++;
-            TestContext.Progress.WriteLine($"DIAG draws first={d1.Count} again={d2.Count} part at {k}");
+            TestContext.Out.WriteLine($"DIAG draws first={d1.Count} again={d2.Count} part at {k}");
             for (int j = System.Math.Max(0, k - 3); j < k + 6; j++)
             {
-                if (j < d1.Count) TestContext.Progress.WriteLine($"DIAG1 {j}: {d1[j]}");
-                if (j < d2.Count) TestContext.Progress.WriteLine($"DIAG2 {j}: {d2[j]}");
+                if (j < d1.Count) TestContext.Out.WriteLine($"DIAG1 {j}: {d1[j]}");
+                if (j < d2.Count) TestContext.Out.WriteLine($"DIAG2 {j}: {d2[j]}");
             }
             string parted = RvrFightRecorder.FirstDifference(first.Trace, again.Trace);
             TestContext.Out.WriteLine(again.Row == first.Row ? "  repeat (same seed): same row" : "  repeat (same seed): differs:\n" + again.Row);
