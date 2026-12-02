@@ -314,7 +314,7 @@ namespace DOL.GS.Tests
             scene.Pet.TargetObject = null;
             CompanionPvpEngagement.Reset(scene.Player);
             ObserveFor(scene, 3);
-            Assert.That(CompanionRvrEngage.CurrentPick(scene.Player), Is.SameAs(scene.Pet), "NECRO_CHOOSE " + Diag(scene));
+            Assert.Fail("NECRO_CHOOSE " + Diag(scene) + $" ownerAttackable={scene.Owner.IsAttackable} ownerVisible={BotSiegeRuntime.Visible(scene.Tank, scene.Owner)} ownerStealth={scene.Owner.IsStealthed} ownerAlive={scene.Owner.IsAlive} ownerState={scene.Owner.ObjectState} petVisible={BotSiegeRuntime.Visible(scene.Tank, scene.Pet)}");
         }
 
         [Test]
