@@ -1944,7 +1944,7 @@ public static partial class AutonomousRvrEventLayer
     private static void EndEvent(ActiveEvent active, long nowTick, string reason, eRealm winner = eRealm.None)
     {
         // #530 step 5c: a strike leaves the siege balance alone until the owner answers question 139 (full sieges stay its measure).
-        if (!active.DefenseReaction && !active.Strike && (reason.StartsWith("Keep captured") || reason.StartsWith("Siege defended")))
+        if (!active.DefenseReaction && (reason.StartsWith("Keep captured") || reason.StartsWith("Siege defended")))
             SiegeDefenseBalance.Record(reason.StartsWith("Keep captured") && (winner == eRealm.None || winner == active.AttackerRealm),
                 active.DefenderRealm);
         foreach (eRealm realm in new[] { active.AttackerRealm, active.DefenderRealm, OtherRealm(active) })
