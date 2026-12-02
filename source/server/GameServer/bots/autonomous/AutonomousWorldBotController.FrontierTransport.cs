@@ -213,7 +213,7 @@ public sealed partial class AutonomousWorldBotController
     {
         if (_frontierPorter == null || !_frontierSpots.Spot.HasValue) return false;
         Vector3 here = new(bot.X, bot.Y, bot.Z), spot = _frontierSpots.Spot.Value;
-        bool atSpot = Vector3.Distance(here, spot) <= 40 || IsRouteDestinationReached(here, spot);
+        bool atSpot = Vector3.Distance(here, spot) <= 40;
         if (!_frontierSpots.GiveUpIfOutside(bot.IsWithinRadius(_frontierPorter, AutonomousFrontierTransport.BoardingRadius),
                 bot.IsWithinRadius(_frontierPorter, AutonomousFrontierTransport.WaitingApproachRadius), atSpot,
                 GameLoop.GameLoopTime, FrontierRing(bot), FrontierFloor(bot)))
