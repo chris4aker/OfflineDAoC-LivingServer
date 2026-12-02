@@ -116,7 +116,7 @@ namespace DOL.GS
         public static GameNPC FightBoss(GameBot bot, out RaidAttempt attempt)
         {
             attempt = null;
-            if (bot == null || !RaidAttemptRows.AnyLive || !RaidTanking.MayTank(bot.IsAutonomousWorldBot, bot.IsPlayerLedGroup, true) ||
+            if (bot == null || !RaidAttemptRows.AnyLive || !RaidTanking.MayTank(bot.IsAutonomousWorldBot, false, true) ||
                 !bot.IsAlive)
                 return null;
             if (RaidAttempt.Of(bot) is not { Closed: false } live || live.Boss is not { } boss || !boss.IsAlive ||
