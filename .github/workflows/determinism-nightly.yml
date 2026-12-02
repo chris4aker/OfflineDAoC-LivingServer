@@ -1,9 +1,9 @@
 # The nightly repeat check (#969; owner, 2026-12-01: "merge queue, label-driven, guard rails, nightly repeat check").
-# The merge queue trusts one green run per group. The seeded fight and rehearsal tests must give the same result every
+# The merge line (#975) trusts one green run per pull request. The seeded fight and rehearsal tests must give the same result every
 # time, or a group can pass or fail by luck. Each night this builds main once (as targeted-tests.yml does) and runs those
 # tests three times in the same job, each run to its own trx; tools/ci/nightly_repeat.py fails when any run fails, a test's
 # outcome differs between runs, or a run executed nothing. A failure opens the issue "Nightly: seeded tests differ" (or
-# comments on the open one) with the run link and the tests. It gates nothing. docs/CI.md, "Merge queue".
+# comments on the open one) with the run link and the tests. It gates nothing. docs/CI.md, "Merging: next in line".
 name: determinism-nightly
 
 on:
@@ -108,7 +108,7 @@ jobs:
             echo
             if [ -s TestResults/summary.md ]; then cat TestResults/summary.md; else echo "No summary: the build or the test runs failed before the comparison; see the run."; fi
             echo
-            echo "Filter: \`$SEEDED_FILTER\`. Seeded tests must give the same result on every run; see docs/CI.md, \"Merge queue\" (#969)."
+            echo "Filter: \`$SEEDED_FILTER\`. Seeded tests must give the same result on every run; see docs/CI.md, \"Merging: next in line\" (#969)."
           } > body.md
           repo="$GITHUB_REPOSITORY"
           # No pipe into head: under pipefail a closed pipe (SIGPIPE) would fail the step (review of #971).

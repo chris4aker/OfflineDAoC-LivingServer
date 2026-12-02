@@ -129,6 +129,8 @@
   "epic_tuscar_twin_heal": "True",
   "exchange_tax_percent": "0",
   "hired_companions": "True",
+  "keep_gate_seal": "True",
+  "keep_gate_seal_off": "",
   "launcher_level50_kit": "True",
   "living_atmosphere_lines": "True",
   "mana_regen_amount_halved_below_50_percent": "False",
