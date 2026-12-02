@@ -382,7 +382,15 @@ def no_custom_class_database(source: Path, target: Path) -> dict:
     assert con.execute("SELECT Value FROM ServerProperty WHERE `Key`='enable_sluaghbinder'").fetchone()[0] == "False"
     assert removed_mobs == len(SLUAGH_MOBS), removed_mobs
     con.close()
-    return {"removed_mobs": removed_mobs, "removed_class_specializations": removed_specs}
+    # #848 (owner decision 2A): the normal edition's world, checked as a whole (one switch row, False; no spawns; no
+    # class-63 characters or gamebots). The server's own default for the switch stays True, so this row must ship.
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent))   # python -I leaves the script's folder off the path
+    import check_release_edition
+    edition_problems = check_release_edition.check_world(target)
+    if edition_problems:
+        raise SystemExit("The 0.37 edition world is not the normal edition: " + "; ".join(edition_problems))
+    return {"removed_mobs": removed_mobs, "removed_class_specializations": removed_specs, "edition_check": "ok"}
 
 
 def set_auto_account_creation(config: Path):
