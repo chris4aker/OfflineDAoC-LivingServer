@@ -391,7 +391,6 @@ public sealed partial class AutonomousWorldBotController
         bool fallBack = TryStartSightFallBack(bot, centre, now);
         if (!fallBack)
         {
-            _sightHoldUntil = now + RvrSightSizeUp.WaitMilliseconds;
             _sightHoldStarted = now;
             _sightHoldQuiet = true;
             _sightBackOffPoint = null;
