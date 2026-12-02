@@ -156,7 +156,7 @@ public static class RvrCrowdControlPlan
     /// is mezzed again once its immunity has run out"): the mez holds it fully, the root only stops its feet.
     /// </summary>
     public static bool RequeuesForMez(in RvrAssignment job, bool held, in RvrEnemyFacts enemy) =>
-        !held && job.ChainFrom != RvrControlKind.None && job.Kind == RvrControlKind.Root && !enemy.MezImmune;
+        !held && job.Kind == RvrControlKind.Root && !enemy.MezImmune;
 
     /// <summary>
     /// Pure (#603 step 2): the hold a free subject with no job has come out of, read from the server's immunity: mez
