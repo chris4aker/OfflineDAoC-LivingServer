@@ -117,7 +117,9 @@ namespace DOL.AI.Brain
             if (board == null)
                 return false;
             RvrBombPlan.Pile pile = RvrBombPlan.Choose(board.Enemies, new Vector2(Body.X, Body.Y), spell.Radius);
-            if (pile.Centre?.Living is not GameLiving centre)
+            // #600 step 2 (review of #983): a battleground wave's gatherer or rally holder walks to a pile only if its hold
+            // lets it fight the pile's centre (RvrHoldAllows), as the plan's call, crowd control and opener do
+            if (pile.Centre?.Living is not GameLiving centre || !RvrHoldAllows(centre))
                 return false;
             Vector2 at = new(centre.X, centre.Y);
             RvrBombAction action = RvrBombPlan.Decide(RvrBombers(board), pile.Mezzed, pile.Free,
@@ -141,7 +143,8 @@ namespace DOL.AI.Brain
         private bool ContinueRvrBomb(long now)
         {
             Spell spell = _rvrBombSpell;
-            if (_rvrBombCentre is not { IsAlive: true } centre || !PointBlankReady(spell) || !RvrTacticsActive())
+            if (_rvrBombCentre is not { IsAlive: true } centre || !PointBlankReady(spell) || !RvrTacticsActive() ||
+                !RvrHoldAllows(centre))
             {
                 EndRvrBomb(5_000);
                 return false;

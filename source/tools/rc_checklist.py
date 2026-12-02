@@ -350,6 +350,41 @@ class Repeat:
         return None
 
 
+class SumShare:
+    """A share of summed fields over a row's lines (#977): sum(num fields) / sum(den fields), in percent, from hourly
+    tallies such as ECON_COMMISSION outcome=hour expired= / (delivered= + expired=). A line share can't measure this when
+    one event writes two lines (a commission made and then lapsed writes outcome=made and outcome=expired). FAILs at or
+    above max_pct once the denominator reaches min_total; less is NOT SEEN."""
+
+    def __init__(self, spec: dict):
+        self.matcher = Matcher({k: v for k, v in spec.items() if k in ("tag", "where", "contains")})
+        self.tag, self.num, self.den = spec["tag"], list(spec["num"]), list(spec["den"])
+        self.bar, self.min_total = float(spec["max_pct"]), float(spec.get("min_total", 1))
+        self.label = f"{self.matcher.label} sum({'+'.join(self.num)}) / sum({'+'.join(self.den)})"
+        self.lines = 0
+        self.top = self.bottom = 0.0
+
+    def feed(self, run, start, t, message, fields):
+        if not self.matcher.test(message, fields):
+            return
+        self.lines += 1
+        self.top += sum(pcl.num(fields.get(f), 0.0) for f in self.num)
+        self.bottom += sum(pcl.num(fields.get(f), 0.0) for f in self.den)
+
+    def result(self) -> dict:
+        pct = round(100 * self.top / self.bottom, 1) if self.bottom else None
+        return {"row": self.label, "lines": self.lines, "num": round(self.top, 2), "den": round(self.bottom, 2), "pct": pct,
+                "bar": self.bar, "min_total": self.min_total}
+
+    def verdict(self):
+        r = self.result()
+        if self.bottom < self.min_total:
+            return NOT_SEEN, f"{self.label}: a total of {self.bottom:g}; the line needs {self.min_total:g}"
+        if r["pct"] >= self.bar:
+            return FAIL, f"{self.label}: {r['pct']:g}% ({self.top:g} of {self.bottom:g}), bar {self.bar:g}%"
+        return None
+
+
 class Check:
     def __init__(self, issue: dict, spec: dict):
         self.issue, self.spec = issue, spec
@@ -361,6 +396,7 @@ class Check:
         self.growth = [Growth(g) for g in spec.get("growth", [])]
         self.shares = [Share(s) for s in spec.get("share", [])]
         self.repeats = [Repeat(r) for r in spec.get("repeat", [])]
+        self.sums = [SumShare(x) for x in spec.get("sum_share", [])]
 
     def matchers(self):
         for group in self.rows:
@@ -376,6 +412,7 @@ class Check:
         """What reads lines on its own (by tag): the growth lines and the repeat counts."""
         yield from self.growth
         yield from self.repeats
+        yield from self.sums
 
     def tags(self) -> set:
         tags = {m.tag for m in self.matchers()} | {m.of.tag for m in self.matchers() if m.of is not None}
@@ -389,7 +426,7 @@ class Check:
         # A rate is projected from the run's length, so it is judged only once the run is as long as the line needs;
         # a short run is NOT SEEN (the rate is still shown). A never row FAILs at any length.
         over = [(m, bar) for m, bar in self.rates if hours > 0 and not short and m.count / hours >= bar]
-        verdicts = [v for v in (x.verdict() for x in [*self.growth, *self.shares, *self.repeats]) if v is not None]
+        verdicts = [v for v in (x.verdict() for x in [*self.growth, *self.shares, *self.repeats, *self.sums]) if v is not None]
         failed = [why_ for s, why_ in verdicts if s == FAIL and not short]
         unseen = [why_ for s, why_ in verdicts if s == NOT_SEEN or (s == FAIL and short)]
         if bad or over or failed:
@@ -399,7 +436,8 @@ class Check:
             why += failed
         missing = [g for g in self.rows if not any(m.count >= 1 for m in g)]
         if status != FAIL:
-            if not (self.rows or self.near or self.never or self.rates or self.growth or self.shares or self.repeats):
+            if not (self.rows or self.near or self.never or self.rates or self.growth or self.shares or self.repeats
+                    or self.sums):
                 status = IN_GAME
             elif missing or short or unseen:
                 status = NOT_SEEN
@@ -420,6 +458,7 @@ class Check:
             "growth": [g.result() for g in self.growth],
             "share": [s.result() for s in self.shares],
             "repeat": [r.result() for r in self.repeats],
+            "sum_share": [x.result() for x in self.sums],
             "also": self.spec.get("also"), "in_game": self.spec.get("in_game", []),
         }
 
@@ -585,6 +624,10 @@ def print_report(data, blocks, unjudged, out=None, brief=False):
                           f"needs {r['min_rows']} lines)\n")
                         if r["line"]:
                             w(f"        first {r['first']}: {r['line']}\n")
+                for r in c.get("sum_share", []):
+                    pct = "-" if r["pct"] is None else f"{r['pct']:g}%"
+                    w(f"      sum share: {r['row']}: {r['num']:g} of {r['den']:g} ({pct}, bar {r['bar']:g}%, needs a total of "
+                      f"{r['min_total']:g}; {r['lines']} lines)\n")
                 if c["also"]:
                     w(f"      also check: {c['also']}\n")
                 for item in c["in_game"]:

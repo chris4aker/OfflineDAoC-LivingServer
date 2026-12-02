@@ -1501,6 +1501,8 @@ namespace DOL.AI.Brain
         {
             // A move or a keep-door pass (MoveTo stops and restarts the brain) left the FSM with no state: resume one.
             ResumeStateAfterRestart();
+            // #667 step 3d: the player's sprint order (on while moving, off when it ends).
+            GroupOrderSprintTick();
             // A No Lifer's buffbot (Living Server 1.2) runs its own short turn and nothing else: follow or park, buff its main.
             if (NoLiferBuffBots.Think(this)) return;
             if (BotGroupRelease.TryUnstick(BotBody)) return; // Fork: first, whatever below would keep a released bot from its player
@@ -4673,6 +4675,8 @@ namespace DOL.AI.Brain
             {
                 // #667 step 2c: the player's PBAoE order first (walk in on his target, hold for the other bombers, bomb).
                 if (TryGroupOrderBomb()) return true;
+                // #667 step 3b: the caster of the player's control order casts its hold first.
+                if (TryGroupOrderControl()) return true;
                 // df-bosses L2: from where the target takes no damage, no attack spell: the caller walks in to range
                 if (BeyondTargetDamageRange()) return false;
                 if (TryPvpCrowdControl()) return true;
@@ -6054,6 +6058,9 @@ namespace DOL.AI.Brain
 
             AlreadyCheckedHeals = true;
 
+            // #667 step 3c: the player's rez order first (now, healers first, one rezzer per corpse).
+            if (TryGroupOrderRez())
+                return true;
             if (TryResurrectGroupMember())
                 return true;
             if (TryResurrectSiegeComrade())
