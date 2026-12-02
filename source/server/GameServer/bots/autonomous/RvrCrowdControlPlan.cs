@@ -164,7 +164,7 @@ public static class RvrCrowdControlPlan
     /// immune, none (a mezzer takes it as usual).
     /// </summary>
     public static RvrControlKind LooseAfter(in RvrEnemyFacts enemy) =>
-        !enemy.MezImmune ? RvrControlKind.None : enemy.StunImmune ? RvrControlKind.Stun : RvrControlKind.Mez;
+        !enemy.MezImmune ? RvrControlKind.None : enemy.StunImmune ? RvrControlKind.Mez : RvrControlKind.Stun;
 
     /// <summary>#603 step 2: a broken area mez counts as a pile for an area stun when this many chain subjects stand in its radius.</summary>
     public const int PileMinimum = 2;
