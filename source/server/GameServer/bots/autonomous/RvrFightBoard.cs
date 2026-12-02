@@ -135,6 +135,9 @@ public sealed record RvrFightBoard
     public RvrStrength Enemy { get; init; } = RvrStrength.None;
     /// <summary>The centre of the members (pets not counted).</summary>
     public Vector3 FriendlyCentroid { get; init; }
+    /// <summary>#766: where the members stand together: the spot of the member with the most others within
+    /// <see cref="MainBodyRadius"/> (<see cref="MainBodySpot"/>). The regroup rally when no retreat point is set.</summary>
+    public Vector3 FriendlyMainBody { get; init; }
     /// <summary>The centre of the enemy heads (pets not counted); null with no enemy in view.</summary>
     public Vector3? EnemyCentroid { get; init; }
     /// <summary>Two other realms are fighting each other in view.</summary>
@@ -204,10 +207,52 @@ public sealed record RvrFightBoard
             Friendly = RvrStrength.Of(friendly),
             Enemy = RvrStrength.Of(hostile),
             FriendlyCentroid = Centroid(friendly) ?? default,
+            FriendlyMainBody = MainBodySpot(friendly) ?? Centroid(friendly) ?? default,
             EnemyCentroid = Centroid(hostile),
             ThirdPartyFight = SeesThirdPartyFight(realm, hostile),
         };
     }
+
+    /// <summary>#766: members this close to each other stand together (as the march's main body,
+    /// AutonomousRvrEventLayer.MainBodyRadius).</summary>
+    public const int MainBodyRadius = 1_500;
+
+    /// <summary>
+    /// #766: the spot of the head (pets not counted) with the most other heads within <see cref="MainBodyRadius"/>, ties to
+    /// the one nearest the mean; null when the side has none. A member stands on walkable ground, so this is a place the
+    /// group can meet. The mean (<see cref="Centroid"/>) is not: rc.3 (1226c04e6f56) regrouped toward the mean of members
+    /// spread over hills or released to the portal keep, a ridge or mountain top more than 512 above or below every floor
+    /// there for 1,979 of 2,004 region-200 regroup-only rallies its route recoveries aimed at. Pure.
+    /// </summary>
+    public static Vector3? MainBodySpot(ImmutableArray<RvrCombatant> side)
+    {
+        Vector3? mean = Centroid(side);
+        if (mean is not Vector3 centre)
+            return null;
+        RvrCombatant best = null;
+        int bestNear = -1;
+        float bestToCentre = float.MaxValue;
+        foreach (RvrCombatant head in side)
+        {
+            if (head == null || head.IsPet)
+                continue;
+            int near = 0;
+            foreach (RvrCombatant other in side)
+                if (other != null && !other.IsPet && !ReferenceEquals(other, head) &&
+                    Flat(other.X - head.X, other.Y - head.Y) <= MainBodyRadius)
+                    near++;
+            float toCentre = Flat(head.X - centre.X, head.Y - centre.Y);
+            if (near > bestNear || near == bestNear && toCentre < bestToCentre)
+            {
+                best = head;
+                bestNear = near;
+                bestToCentre = toCentre;
+            }
+        }
+        return best == null ? null : new Vector3(best.X, best.Y, best.Z);
+    }
+
+    private static float Flat(float dx, float dy) => MathF.Sqrt(dx * dx + dy * dy);
 
     /// <summary>The centre of a side's heads (pets not counted); null when it has none. Pure.</summary>
     public static Vector3? Centroid(ImmutableArray<RvrCombatant> side)
