@@ -646,7 +646,11 @@ namespace DOL.GS.Tests
         {
             foreach (string topic in new[] { "pull", "add", "low_hp", "oom", "wipe", "kill", "rest", "mez", "root", "stun", "heal_big", "rez", "taunt" })
                 Assert.That(Corpus.Lines.Count(l => l.Kind == "combat" && l.Topic == topic), Is.GreaterThanOrEqualTo(6), topic);
-            Assert.That(Corpus.Lines.Where(l => l.Kind == "combat").Select(l => l.Needs), Has.All.Contains("in_player_group"));
+            // #604 step 4: a battlegroup lead's calls are heard by a player in its chat group (bg_chat_lead), not in his group.
+            Assert.That(Corpus.Lines.Where(l => l.Kind == "combat" && !l.Needs.Contains("bg_chat_lead")).Select(l => l.Needs),
+                Has.All.Contains("in_player_group"));
+            Assert.That(Corpus.Lines.Where(l => l.Kind == "combat" && l.Needs.Contains("bg_chat_lead")).Select(l => l.Topic),
+                Has.All.StartsWith("bg_"));
             Assert.That(Corpus.Lines.Where(l => l.Kind == "combat" && l.Topic == "rez").Select(l => l.Needs), Has.All.Contains("can_rez"));
         }
 

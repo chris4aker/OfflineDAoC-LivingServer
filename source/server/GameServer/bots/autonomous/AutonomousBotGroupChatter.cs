@@ -418,7 +418,9 @@ public static class AutonomousBotGroupChatter
 
     /// <summary>A bot's line in /group. The talking update: remembered in the group's thread (with what it invites, and the
     /// player it answered), so "why?", "ty" and answers to its questions follow on as in /faction.</summary>
-    internal static void Send(GameBot bot, string text, string invites = "", string to = null, bool remember = true)
+    /// <summary>Sends a group line through the say gate; true when a player saw it (#604: false when the gate held it or nobody heard).</summary>
+    internal static bool Send(GameBot bot, string text, string invites = "", string to = null, bool remember = true, string act = null,
+        string lineId = null)
     {
         // 1.1.3, after RC6: the time-of-day pass every bot line takes (AutonomousBotVoiceCorpus.ForNow).
         text = AutonomousBotVoiceCorpus.ForNow(text);
@@ -426,7 +428,7 @@ public static class AutonomousBotGroupChatter
         if (bot.Group != null && AutonomousLivingServer.GroupHasPlayer(bot.Group) && !CompanionChat165.IsFormal(bot))
         {
             // Issue #475: out through the say gate (a pass-through).
-            BotSayGate.Say(new BotSayGate.Utterance("group", bot.Name, bot.Realm, text) { Body = bot }, said =>
+            string shown = BotSayGate.Say(new BotSayGate.Utterance("group", bot.Name, bot.Realm, text) { Body = bot, Act = act, LineId = lineId }, said =>
             {
                 bot.Group.SendMessageToGroupMembers(bot, said, eChatType.CT_Group, eChatLoc.CL_ChatWindow);
                 return said;
@@ -443,6 +445,8 @@ public static class AutonomousBotGroupChatter
                 foreach (GamePlayer reader in bot.Group.GetPlayersInTheGroup())
                     ChatConversations.Live.NoteBot(reader.Name, bot.DatabaseID, bot.Name, key, text, now);
             }
+            return shown != null;
         }
+        return false;
     }
 }

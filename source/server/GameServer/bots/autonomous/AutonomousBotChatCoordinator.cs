@@ -478,6 +478,9 @@ public static partial class AutonomousBotChatCoordinator
                 if (!BroadcastFaction(starter.Name, starter.Realm, text))
                     return false;
                 Note(AutonomousChatThreads.Faction(starter.Realm), starter, text, null);
+                // #604 step 3: a field inc's own RVR_VOICE_EVENT row (channel=faction), for the transcript check.
+                if (said.FieldInc != null)
+                    RvrFightCalls.LogFieldInc(starter, said.FieldInc);
                 // 1.1.3: a group or camp asked for in /faction may be asked after later tonight (AutonomousChatRecall).
                 if (AutonomousChatRecall.AskedOf(said.Kind) is { } asked)
                     AutonomousChatRecall.Of(starter.Realm).Add(new AutonomousChatRecall.Note(asked, starter.DatabaseID, starter.Name, said.Idea, GameLoop.GameLoopTime));

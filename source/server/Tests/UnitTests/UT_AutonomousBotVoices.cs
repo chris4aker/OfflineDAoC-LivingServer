@@ -24,6 +24,8 @@ namespace DOL.GS.Tests
 
         // Slots only the Living Server event that says the line fills (grats, firsts, alarms, nemesis).
         private static readonly string[] EventSlots = ["target", "what", "size", "classes", "killer", "killer_class",
+            // #604: the check spot an RvR fight call names (RvrFightCalls.Slots)
+            "spot",
             // Beggars (AutonomousBeggars): a gift or sale, the beggar's purse, and the merchant by its corner
             "coin", "hoard", "npc",
             // Deeds, storylines and gold spammers (AutonomousPlayerDeeds, AutonomousBotStorylines, AutonomousGoldSpammers)
