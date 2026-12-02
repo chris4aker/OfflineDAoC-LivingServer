@@ -90,6 +90,8 @@ namespace DOL.AI.Brain
         private long _rvrLastInterruptLogAt = long.MinValue / 2;
         private GameLiving _rvrCcSubject;
         private int _rvrCcCasts;
+        /// <summary>#603 step 2: the start of the crowd-control job last logged (a chain on the same subject is a new job).</summary>
+        private long _rvrCcJobSince;
         /// <summary>#861: the clock of the rate-limited recast rows only; assign, open and opener rows are always written.</summary>
         private long _rvrLastCcRecastLogAt = long.MinValue / 2;
 
@@ -257,17 +259,24 @@ namespace DOL.AI.Brain
             RvrAssignment? job = RvrFightPlan.JobFor(plan.CrowdControl, Body);
             GameLiving subject = job?.Subject;
             RvrSkillTier tier = RvrTier(plan);
-            if (!ReferenceEquals(subject, _rvrCcSubject))
+            long jobSince = job?.Since ?? 0;
+            if (!ReferenceEquals(subject, _rvrCcSubject) || subject != null && jobSince != _rvrCcJobSince)
             {
                 _rvrCcSubject = subject;
+                _rvrCcJobSince = jobSince;
                 _rvrCcCasts = 0;
-                // #861: the kind the planner gave this job (it was always logged as None)
+                // #861: the kind the planner gave this job (it was always logged as None); #603 step 2: a chained job
+                // (its subject's hold ended and the chain moved on) logs action=chain with the kind it follows
                 if (subject != null)
-                    LogRvrCrowdControl(subject, job.Value.Kind, "assign", plan.CalledTarget, tier, now);
+                {
+                    RvrControlKind from = job.Value.ChainFrom;
+                    LogRvrCrowdControl(subject, job.Value.Kind, RvrCrowdControlPlan.AssignAction(from), plan.CalledTarget, tier, now,
+                        from, job.Value.Pile);
+                }
             }
             if (subject == null)
                 return false;
-            if (!TryPlannedCrowdControl(subject, plan.CalledTarget, out RvrControlKind kind))
+            if (!TryPlannedCrowdControl(subject, plan.CalledTarget, out RvrControlKind kind, job.Value.Pile))
                 return false;
             LogRvrCrowdControl(subject, kind, ++_rvrCcCasts == 1 ? "open" : "recast", plan.CalledTarget, tier, now);
             return true;
@@ -403,7 +412,7 @@ namespace DOL.AI.Brain
         }
 
         private void LogRvrCrowdControl(GameLiving subject, RvrControlKind kind, string action, GameLiving killTarget,
-            RvrSkillTier tier, long now)
+            RvrSkillTier tier, long now, RvrControlKind from = RvrControlKind.None, bool pile = false)
         {
             // #505: the fight's first crowd control (logging only); #861: a cast, not an assignment
             if (RvrCrowdControlPlan.StampsFirstCrowdControl(action))
@@ -414,7 +423,15 @@ namespace DOL.AI.Brain
                 _rvrLastCcRecastLogAt = now;
             log.Info($"RVR_CC_ASSIGN group={RvrGroupLogId()} member=\"{Body.Name}\" subject=\"{subject.Name}\" " +
                      $"subjectClass={(subject as GameBot)?.CharacterClass?.Name ?? (subject as GamePlayer)?.CharacterClass?.Name ?? "pet"} " +
-                     $"kind={kind} action={action} killTarget=\"{killTarget?.Name}\" tier={tier} fight={RvrFights.IdOf(Body)}");
+                     $"kind={kind} action={action} killTarget=\"{killTarget?.Name}\" tier={tier} fight={RvrFights.IdOf(Body)}" +
+                     (action is "chain" or "requeue" ? $" from={from} to={kind} pile={(pile ? 1 : 0)} mezImmuneS={MezImmuneSeconds(subject, now)}" : ""));
+        }
+
+        /// <summary>#603 step 2: whole seconds left on the subject's player-rule mez immunity (0: none, or the monster rule).</summary>
+        private static long MezImmuneSeconds(GameLiving subject, long now)
+        {
+            long until = RvrCrowdControlPlan.MezImmuneUntil(subject);
+            return until <= now ? 0 : (until - now + 999) / 1000;
         }
 
         private void LogRvrInterrupt(GameLiving subject, string action, RvrSkillTier tier, long now)

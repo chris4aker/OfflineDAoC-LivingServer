@@ -25,6 +25,11 @@ public readonly record struct RvrEnemyFacts
     public bool MezImmune { get; init; }
     public bool StunImmune { get; init; }
     public bool RootImmune { get; init; }
+    /// <summary>
+    /// #603 step 2: when the server's player-rule mez immunity on it ends (game-loop tick; 0: none, or the monster rule,
+    /// which has no fixed end). Logged on a chain row; the planner itself reads <see cref="MezImmune"/>.
+    /// </summary>
+    public long MezImmuneUntil { get; init; }
 
     public bool Rising => BigSpell || JustResurrected;
     public bool CannotBeCalled => Unreachable || OnWall;
@@ -39,6 +44,10 @@ public readonly record struct RvrMemberFacts
     public bool AoeMez { get; init; }
     public bool CanRoot { get; init; }
     public bool CanStun { get; init; }
+    /// <summary>#603 step 2: has an area stun (the Midgard Healer's), the chain's tool for a broken area mez.</summary>
+    public bool AoeStun { get; init; }
+    /// <summary>#603 step 2: the radius of its widest area stun (0: none).</summary>
+    public int AoeStunRadius { get; init; }
     /// <summary>
     /// #861: how far its longest mez, stun or root reaches (effective range; a self-centred area spell its radius).
     /// 0: unknown, any distance (the planner then ignores reach).
@@ -228,6 +237,7 @@ public static class RvrFieldReader
                     MezImmune = !enemy.IsPet && RvrCrowdControlPlan.MezImmune(living, mezDuration, boardCaster),
                     StunImmune = !enemy.IsPet && RvrCrowdControlPlan.StunImmune(living, stunDuration, boardCaster),
                     RootImmune = !enemy.IsPet && RvrCrowdControlPlan.RootImmune(living),
+                    MezImmuneUntil = enemy.IsPet ? 0 : RvrCrowdControlPlan.MezImmuneUntil(living),
                 };
             }
             catch (InvalidOperationException)
@@ -281,7 +291,12 @@ public static class RvrFieldReader
 
     /// <summary>What one member can do in a fight (crowd control and interrupt tools), from its sorted spell lists. Pure.</summary>
     public readonly record struct ControlToolset(bool CanMez, bool AoeMez, bool CanRoot, bool CanStun, bool InstantSpell,
-        bool FastSpell, int ControlRange, int MezDuration, int StunDuration);
+        bool FastSpell, int ControlRange, int MezDuration, int StunDuration)
+    {
+        /// <summary>#603 step 2: the radius of its widest area stun (0: none).</summary>
+        public int AoeStunRadius { get; init; }
+        public bool AoeStun => AoeStunRadius > 0;
+    }
 
     /// <summary>
     /// #861: a member's control tools from GameBot.SortSpells' lists, the same lists TryPlannedCrowdControl casts from
@@ -293,7 +308,7 @@ public static class RvrFieldReader
         IReadOnlyList<Spell> harmful, int level, Func<Spell, int> rangeOf)
     {
         bool canMez = false, aoeMez = false, canRoot = false, canStun = false, instant = false, fast = false;
-        int range = 0, mezDuration = 0, stunDuration = 0;
+        int range = 0, mezDuration = 0, stunDuration = 0, aoeStunRadius = 0;
         int Reach(Spell spell) => spell.Target == eSpellTarget.SELF || spell.Range <= 0
             ? spell.Radius
             : rangeOf?.Invoke(spell) ?? spell.Range;
@@ -322,6 +337,7 @@ public static class RvrFieldReader
                 {
                     canStun = true;
                     stunDuration = Math.Max(stunDuration, spell.Duration);
+                    aoeStunRadius = Math.Max(aoeStunRadius, spell.Radius);
                     range = Math.Max(range, Reach(spell));
                 }
                 else if (spell.IsInstantCast)
@@ -329,7 +345,10 @@ public static class RvrFieldReader
                 else if (spell.CastTime <= RvrInterruptPlan.FastCastMilliseconds)
                     fast = true;
             }
-        return new ControlToolset(canMez, aoeMez, canRoot, canStun, instant, fast, range, mezDuration, stunDuration);
+        return new ControlToolset(canMez, aoeMez, canRoot, canStun, instant, fast, range, mezDuration, stunDuration)
+        {
+            AoeStunRadius = aoeStunRadius,
+        };
     }
 
     private static RvrMemberFacts ReadMember(GameLiving living, ref int mezDuration, ref int stunDuration)
@@ -360,6 +379,8 @@ public static class RvrFieldReader
             AoeMez = tools.AoeMez,
             CanRoot = tools.CanRoot,
             CanStun = tools.CanStun,
+            AoeStun = tools.AoeStun,
+            AoeStunRadius = tools.AoeStunRadius,
             ControlRange = tools.ControlRange,
             Ranged = BotRangedCombat.IsDedicatedArcher(characterClass) && bot.Inventory?.GetItem(eInventorySlot.DistanceWeapon) != null,
             InstantSpell = tools.InstantSpell,

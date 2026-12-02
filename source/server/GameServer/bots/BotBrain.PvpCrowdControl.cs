@@ -120,8 +120,9 @@ namespace DOL.AI.Brain
         /// the kill target is not cast. A subject already held is left as it is; a free one (a resisted or broken mez)
         /// is cast at again. Native levels, power, timers, range, sight and interruption decide as in TryPvpCrowdControl.
         /// Stun styles (slams) cannot be chosen on demand by the class AI, so only stun spells are used here.
+        /// #603 step 2: on a pile (<paramref name="pile"/>, the centre of a broken area mez) an area stun is tried first.
         /// </summary>
-        private bool TryPlannedCrowdControl(GameLiving subject, GameLiving killTarget, out RvrControlKind kind)
+        private bool TryPlannedCrowdControl(GameLiving subject, GameLiving killTarget, out RvrControlKind kind, bool pile = false)
         {
             kind = RvrControlKind.None;
             if (BotBody == null || subject == null || ReferenceEquals(subject, killTarget) || Body.IsCasting ||
@@ -136,7 +137,8 @@ namespace DOL.AI.Brain
                     if (spell.SpellType == eSpellType.Mesmerize)
                         spells.Add((spell, RvrControlKind.Mez));
             foreach (Spell spell in (Body.InstantHarmfulSpells ?? new()).Concat(Body.HarmfulSpells ?? new())
-                         .Where(s => s.SpellType == eSpellType.Stun).OrderBy(s => s.CastTime).ThenByDescending(s => s.Level))
+                         .Where(s => s.SpellType == eSpellType.Stun)
+                         .OrderByDescending(s => RvrCrowdControlPlan.StunOrder(pile, s.Radius)).ThenBy(s => s.CastTime).ThenByDescending(s => s.Level))
                 spells.Add((spell, RvrControlKind.Stun));
             if (BotBody.CrowdControlSpells != null)
                 foreach (Spell spell in BotBody.CrowdControlSpells.Where(s => s.SpellType != eSpellType.Mesmerize).OrderByDescending(s => s.Level))
