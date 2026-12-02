@@ -134,7 +134,14 @@ namespace DOL.GS.Tests
                     F.ProveWalk = null;
                     PlayerGroupOrders.KiteKeeps = null;
                 }
-                if (first == null) { first = trace; continue; }
+                if (first == null)
+                {
+                    first = trace;
+                    for (int k = 0; k < trace.Count; k++)
+                        if (k < 4 || k % 15 == 0 || k == trace.Count - 1)
+                            report.AppendLine($"   0[{k}] {trace[k]}");
+                    continue;
+                }
                 int at = Enumerable.Range(0, Math.Min(first.Count, trace.Count)).FirstOrDefault(k => first[k] != trace[k], -1);
                 if (at < 0 && first.Count == trace.Count) continue;
                 diverged++;
