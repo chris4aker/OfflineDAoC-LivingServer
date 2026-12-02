@@ -1825,7 +1825,8 @@ namespace DOL.GS
         /// <summary>
         /// The boss's tactic lets <paramref name="bot"/> hold him now (<see cref="LetsHold"/>): a dungeon rule's must-not-hit,
         /// and what the tactic would tell it if it fought him. Every other boss lets every tank hold him. Called by the raid
-        /// tank rule's pick (RaidTanking, at most once a second per boss), never for a bot that isn't an autonomous tank.
+        /// tank rule's pick (RaidTanking, at most once a second per boss) and by the raid Protect rule (RaidProtect.ChooseFor,
+        /// #828 step 3: at most once a second per raid tank with Protect), never for a bot that isn't an autonomous tank.
         /// </summary>
         public static bool TacticLetsHold(GameBot bot, GameNPC boss, long now)
         {
