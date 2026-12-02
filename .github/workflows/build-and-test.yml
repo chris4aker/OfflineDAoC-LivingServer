@@ -8,8 +8,15 @@ on:
   # Every push, main included, so main is tested again after each merge.
   push:
     # tmp/ branches carry reviewers' deliberate breaks for targeted-tests (#961); they never run the full CI.
-    branches-ignore: ['tmp/**']
+    # gh-readonly-queue/ branches are the merge queue's own (#969): their merge_group run below is their CI, so a push run
+    # there would only run everything twice on the same commit.
+    branches-ignore: ['tmp/**', 'gh-readonly-queue/**']
   pull_request:
+  # The merge queue (#969): each queued pull request is tested merged onto main and the pull requests ahead of it, and
+  # main's ruleset waits for the same six required checks on that commit. Every required job runs here under the same
+  # name; candidate-install (not required) runs after the merge, on main's push run. docs/CI.md, "Merge queue".
+  merge_group:
+    types: [checks_requested]
   workflow_dispatch:
 
 permissions:
@@ -37,12 +44,16 @@ jobs:
   encounter-catalog:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read   # the merge-group guard looks up the bot/generated-files pull request's head (#969)
     steps:
       - uses: actions/checkout@v4
         with:
           # The generated-file guard (#817) needs history: on a pull request run, its merge commit and main before it;
-          # on a push run, the whole history, so origin/main and the merge base with it are there.
-          fetch-depth: ${{ github.event_name == 'push' && '0' || '2' }}
+          # on a push run, the whole history, so origin/main and the merge base with it are there; on a merge-group run
+          # (#969), the whole history too, so the group's base, each merge commit and each pull request's branch are there.
+          fetch-depth: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && '0' || '2' }}
       - name: Check the epic encounter catalog is up to date
         run: |
           python3 source/tools/epic_encounter_catalog.py --check
@@ -65,6 +76,24 @@ jobs:
       - name: The branch doesn't commit the files main generates
         if: github.event_name == 'push' && github.ref_name != 'main' && github.ref_name != 'bot/generated-files'
         run: python3 tools/grafana/generated_guard.py --base origin/main --strict
+      # #969: a merge group is main's tip (merge_group.base_sha) plus one merge commit per queued pull request. Each pull
+      # request in it is checked on its own (its merge commit's second parent against the first), so the bot exception
+      # can't hide another pull request's copy of the files. The exception holds only for the open bot/generated-files
+      # pull request of this repository, by its exact head commit, and that one may change nothing but the two files
+      # (stricter than its pull request run). A commit that isn't a two-parent merge gets no exception; --strict fails if
+      # git can't read the group or the group is empty. The lookup failing fails the step.
+      - name: No pull request in the merge group commits the files main generates
+        if: github.event_name == 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        run: |
+          set -euo pipefail
+          exempt=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:bot/generated-files" \
+            --jq ".[] | select(.head.repo.full_name == \"$GITHUB_REPOSITORY\") | .head.sha")
+          args=()
+          for sha in $exempt; do args+=(--exempt-head "$sha"); done
+          python3 tools/grafana/generated_guard.py --merge-group "$BASE_SHA" "${args[@]}" --strict
       - name: Check the Grafana kit
         run: |
           python3 tools/grafana/kit.py --check
@@ -412,7 +441,8 @@ jobs:
       package_artifact: ${{ needs.server.outputs.artifact }}
 
   # The frozen update contract (update-contract.yml, #685): the newest released launcher and Setup take this commit's
-  # package as their update. About 5 runner minutes, no game download, so on every push and pull request.
+  # package as their update. About 5 runner minutes, no game download, so on every push and pull request, and on every
+  # merge-group run (#969: its job is a required check, so the queue waits for it under the same name).
   update-contract:
     needs: server
     permissions:
