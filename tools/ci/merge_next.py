@@ -156,7 +156,7 @@ def line(api: Api, guard: mr.Guard, log: Log, sleep=time.sleep) -> list[dict]:
     return out
 
 
-def work_on(api: Api, pr: dict, main: str, token_kind: str, log: Log, now: dt.datetime, owners: list[str],
+def work_on(api: Api, pr: dict, main: str, token_kind: str, log: Log, now: dt.datetime, guard: mr.Guard,
             sleep=time.sleep) -> str:
     """One step for the head of the line: "waiting" (it stays at the head) or "out" (look at the next one)."""
     n, head = pr["number"], pr["head"]["sha"]
@@ -167,7 +167,7 @@ def work_on(api: Api, pr: dict, main: str, token_kind: str, log: Log, now: dt.da
 
     # The head must be the reviewed one (merge-ready's backstop, so a lost synchronize run can't merge an unreviewed
     # commit through the line).
-    recorded = mr.enabled_head(api.comments(n), owners)  # merge-ready's trusted records only
+    recorded = mr.enabled_head(api.comments(n), guard.owners)  # merge-ready's trusted records only
     if recorded != head:
         why = mr.clean_update(api.history, recorded, head, main) if recorded else "no merge-ready record of the reviewed head"
         if why is not None:
@@ -217,7 +217,7 @@ def work_on(api: Api, pr: dict, main: str, token_kind: str, log: Log, now: dt.da
     if state == "green" and pr.get("auto_merge") is None:
         # Green and up to date, auto-merge off ("clean status"): merge it now, for exactly this head.
         try:
-            outcome = api.merge_now(pr["node_id"], head)
+            outcome = api.merge_now(pr["node_id"], head, n, guard, sleep)
         except RuntimeError as e:
             take_out(api, pr, f"It is up to date and green, but merging it failed: {e}", log)
             return "out"
@@ -279,7 +279,7 @@ def run(api: Api, guard: mr.Guard, token_kind: str, now: dt.datetime | None = No
     log(f"line: {', '.join('#' + str(p['number']) for p in queue) or 'empty'}")
     for pr in queue:
         try:
-            if work_on(api, pr, main, token_kind, log, now, guard.owners, sleep) == "waiting":
+            if work_on(api, pr, main, token_kind, log, now, guard, sleep) == "waiting":
                 break
         except RuntimeError as e:
             print(f"::error::#{pr['number']}: {e}")

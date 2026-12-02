@@ -588,7 +588,7 @@ class GitHub:
         out = self._gh("--paginate", "--slurp", f"repos/{self.repo}/commits/{sha}/check-runs?per_page=100")
         return [c for page in json.loads(out) for c in page.get("check_runs", [])]
 
-    def merge_now(self, node_id: str, head: str) -> str:
+    def merge_now(self, node_id: str, head: str, number: int, guard: "Guard", sleep=time.sleep) -> str:
         """Merge now, for exactly `head` (#975, review of #976): without a merge queue GitHub won't turn auto-merge on for a
         pull request whose checks already passed ("clean status"). Only after a fresh look: `head` is still the head and
         every required check is green on it. The ruleset's own rules (up to date, the checks) still apply to the merge;
@@ -596,6 +596,17 @@ class GitHub:
         st = self.state(node_id)
         if st.get("headRefOid") != head:
             raise RuntimeError(f"the head moved to {(st.get('headRefOid') or '')[:12]}; not merging {head[:12]}")
+        # The refusals again, read fresh (review of #976): a needs-owner or blocked label, a guarded path or anything else
+        # that arrived since the event or the line was read wins over the merge.
+        pr = self.get(f"repos/{self.repo}/pulls/{number}")
+        labels = {lb["name"] for lb in pr.get("labels", [])}
+        if LABEL not in labels:
+            raise RuntimeError(f"`{LABEL}` is no longer on it")
+        files = self.files(number, int(pr.get("changed_files") or 0))
+        override_ok = OVERRIDE in labels and owner_override(self, number, guard.owners, sleep)
+        refused = refusals(pr, labels, guard_hits(guard, files or []), override_ok, files is not None)
+        if refused:
+            raise RuntimeError("refused now: " + "; ".join(r.split("\n")[0] for r in refused))
         state, which = required_state(self.check_runs(head))
         if state != "green":
             names = ", ".join(f"`{c['name']}`" for c in which)
@@ -707,7 +718,7 @@ def run_event(event: dict, gh: GitHub, guard: Guard, sleep=time.sleep) -> int:
             if outcome == NO_QUEUE_CLEAN:
                 # Green and up to date already: auto-merge can't be turned on, so merge now (the refusals above passed).
                 try:
-                    outcome = gh.merge_now(pr["node_id"], head)
+                    outcome = gh.merge_now(pr["node_id"], head, number, guard, sleep)
                 except RuntimeError as e:
                     outcome = (f"its checks had passed, but merging now didn't work ({e}); merge-next takes it from "
                                "here (an update with main, then auto-merge)")

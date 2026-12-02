@@ -129,7 +129,8 @@ commit disables as before.
 
 **Green and up to date already when labeled** (review of #976). Without a merge queue GitHub won't turn auto-merge on
 for a pull request whose checks have all passed ("clean status"). merge-ready then merges it at once
-(`mergePullRequest`, merge commit, `expectedHeadOid` the reviewed head), after the same refusals and a fresh check that
+(`mergePullRequest`, merge commit, `expectedHeadOid` the reviewed head), after the refusals read again right before the
+merge (the labels, `needs-owner`, `blocked`, the file list against the guard list) and a fresh check that
 the head hasn't moved and every required check is green on it. If that merge is refused (main moved on in between), the
 pull request stays in line with its enable record and auto-merge off: merge-next updates it and turns auto-merge on, or
 merges it the same way when it is still up to date and green.

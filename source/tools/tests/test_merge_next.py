@@ -79,7 +79,7 @@ class Fake(mn.Api):
 
     merge_error = None
 
-    def merge_now(self, node_id, head):
+    def merge_now(self, node_id, head, number=None, guard=None, sleep=None):
         self.calls.append(f"merge {node_id} {head[:4]}")
         if self.merge_error:
             raise RuntimeError(self.merge_error)
@@ -390,6 +390,24 @@ class CleanStatus(unittest.TestCase):
         self.assertIn("update #1 aaaa", api.calls)
         self.assertIn("enable PR1 eeee", api.calls)
         self.assertFalse([c for c in api.calls if c.startswith("merge ")])
+
+    def test_no_merge_while_checks_are_running(self):
+        # Review of #976: a survivor called merge_now on pending checks (and took the pull request out).
+        api = Fake([pr(1, sha("a"), auto=False)])
+        pending = green(sha("a"))
+        pending[0] = dict(pending[0], status="in_progress", conclusion=None)
+        api.checks[sha("a")] = pending
+        run(api)
+        self.assertFalse([c for c in api.calls if c.startswith(("merge ", "remove", "disable"))], api.calls)
+
+    def test_auto_merge_off_without_a_record_is_not_in_line(self):
+        # Review of #976: the record gate in line(). merge-ready hasn't processed it (or refused it): leave it alone,
+        # don't merge it and don't pull its label.
+        api = Fake([pr(1, sha("a"), auto=False)])
+        api.comments_[1] = []
+        api.checks[sha("a")] = green(sha("a"))
+        run(api)
+        self.assertEqual([c for c in api.calls if not c.startswith("comment")], [], api.calls)
 
     def test_a_failed_merge_takes_it_out(self):
         api = Fake([pr(1, sha("a"), auto=False)])

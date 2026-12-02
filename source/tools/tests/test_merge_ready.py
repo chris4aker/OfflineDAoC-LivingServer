@@ -490,6 +490,7 @@ class RunEvent(unittest.TestCase):
         gh = FakeGitHub(CODE, enable_error="Pull request is in clean status", state={"isMergeQueueEnabled": False})
         gh.check_runs = lambda s: [{"id": i, "name": n, "status": "completed", "conclusion": "success"}
                                    for i, n in enumerate(mr.REQUIRED)]
+        gh.get = lambda path: payload([mr.LABEL])
         self.assertEqual(self.run_event(gh, "labeled", payload([mr.LABEL]), mr.LABEL), 0)
         self.assertIn("mergePullRequest", gh.calls)
         self.assertEqual(gh.variables["mergePullRequest"]["head"], FULL_HEAD)
@@ -503,16 +504,48 @@ class RunEvent(unittest.TestCase):
             with self.subTest(runs=len(runs)):
                 gh = FakeGitHub(CODE, enable_error="Pull request is in clean status", state={"isMergeQueueEnabled": False})
                 gh.check_runs = lambda s, runs=runs: runs
+                gh.get = lambda path: payload([mr.LABEL])
                 self.assertEqual(self.run_event(gh, "labeled", payload([mr.LABEL]), mr.LABEL), 0)
                 self.assertNotIn("mergePullRequest", gh.calls)
                 self.assertNotIn(f"remove {mr.LABEL}", gh.calls)  # merge-next takes it from here
+
+    def merge_now_gh(self, labels=(mr.LABEL,), files=CODE):
+        gh = FakeGitHub(files, state={"headRefOid": FULL_HEAD})
+        gh.check_runs = lambda s: [{"id": i, "name": n, "status": "completed", "conclusion": "success"}
+                                   for i, n in enumerate(mr.REQUIRED)]
+        fresh = payload(list(labels), files=len(files))
+        gh.get = lambda path: fresh
+        return gh
+
+    def test_merge_now_rereads_the_refusals_right_before_merging(self):
+        # Review of #976: a needs-owner (or blocked, or a guarded path) that arrived after the event wins over the merge.
+        cases = (((mr.LABEL, "needs-owner"), CODE), ((mr.LABEL, "blocked"), CODE),
+                 ((mr.LABEL,), [f("tools/bot-voices/say_gate_ratchet.json")]), ((), CODE))
+        for labels, files in cases:
+            with self.subTest(labels=labels, files=files[0]["filename"]):
+                gh = self.merge_now_gh(labels, files)
+                with self.assertRaises(RuntimeError):
+                    gh.merge_now("PR_x", FULL_HEAD, 7, GUARD, sleep=lambda s: None)
+                self.assertNotIn("mergePullRequest", gh.calls)
+        gh = self.merge_now_gh()
+        gh.merge_now("PR_x", FULL_HEAD, 7, GUARD, sleep=lambda s: None)
+        self.assertIn("mergePullRequest", gh.calls)
+
+    def test_a_needs_owner_added_after_the_label_event_stops_the_direct_merge(self):
+        gh = FakeGitHub(CODE, enable_error="Pull request is in clean status", state={"isMergeQueueEnabled": False})
+        gh.check_runs = lambda s: [{"id": i, "name": n, "status": "completed", "conclusion": "success"}
+                                   for i, n in enumerate(mr.REQUIRED)]
+        gh.get = lambda path: payload([mr.LABEL, "needs-owner"])  # read fresh inside merge_now
+        self.assertEqual(self.run_event(gh, "labeled", payload([mr.LABEL]), mr.LABEL), 0)
+        self.assertNotIn("mergePullRequest", gh.calls)
 
     def test_merge_now_refuses_a_moved_head(self):
         gh = FakeGitHub(CODE, state={"headRefOid": NEW_HEAD})
         gh.check_runs = lambda s: [{"id": i, "name": n, "status": "completed", "conclusion": "success"}
                                    for i, n in enumerate(mr.REQUIRED)]
+        gh.get = lambda path: payload([mr.LABEL])
         with self.assertRaises(RuntimeError):
-            gh.merge_now("PR_x", FULL_HEAD)
+            gh.merge_now("PR_x", FULL_HEAD, 7, GUARD, sleep=lambda s: None)
         self.assertNotIn("mergePullRequest", gh.calls)
 
     def test_race_a_push_before_the_labeled_run_enables_nothing(self):
