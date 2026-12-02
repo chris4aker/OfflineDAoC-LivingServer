@@ -101,6 +101,8 @@ namespace DOL.GS.Tests
             Assert.That(RaidProtect.Pick(a, new[] { C(a, 10), C(b, 300) }, RaidProtect.MainTank.OtherTank), Is.SameAs(b),
                 "another tank leaves him to the main tank");
             Assert.That(RaidProtect.Pick(a, new[] { C(a, 10), C(b, 300) }), Is.SameAs(a), "no main tank in reach: the plain pick");
+            Assert.That(RaidProtect.Pick(a, new[] { new RaidProtect.Candidate<GameLiving>(a, 10, 300, true, true), C(b, 300) },
+                RaidProtect.MainTank.ThisTank), Is.SameAs(b), "a player's or a player-group tank's Protect is never taken: the next healer");
         }
 
         // ---- the harness: the real brain's peel ----------------------------------------------------------------------------
@@ -407,6 +409,47 @@ namespace DOL.GS.Tests
                 Assert.That(chose, Is.Not.Null.And.Not.SameAs(r.Healers[1]), "left to the main tank");
                 Peel(r, main);
                 Assert.That(ProtectedBy(main, Everyone(r)), Is.SameAs(r.Healers[1]));
+            }
+        }
+
+        [Test]
+        public void TheMainTankLeavesAPlayersGroupTanksProtectOn()
+        {
+            Raid r = Make<GameNPC>("a raid boss");
+            using (r.World)
+            {
+                r.Boss.TargetObject = r.Healers[1];
+                InPlayersGroup(r.OtherTank);
+                Assert.That(RaidProtect.IsRaidTanks(r.OtherTank), Is.False, "a gamebot tank in a player's group");
+                var (main, _) = MainAndOther(r);
+                Assert.That(main, Is.Not.SameAs(r.OtherTank), "never the raid's main tank");
+                SkillHandler.ProtectAbilityHandler.CancelOurEffectThenAddOnTarget(r.OtherTank, r.Healers[1]);
+                r.World.Tick();
+                Assert.That(ProtectedBy(r.OtherTank, Everyone(r)), Is.SameAs(r.Healers[1]), "its Protect is on the healer the boss is on");
+                Peel(r, main);
+                Assert.That(ProtectedBy(r.OtherTank, Everyone(r)), Is.SameAs(r.Healers[1]), "the main tank never ends it");
+                GameLiving chose = ProtectedBy(main, Everyone(r));
+                Assert.That(chose, Is.Not.Null.And.Not.SameAs(r.Healers[1]), "the main tank protects the next healer");
+            }
+        }
+
+        [Test]
+        public void WithTheMainTankOutOfReachAnotherTankProtectsTheHealerTheBossIsOn()
+        {
+            Raid r = Make<GameNPC>("a raid boss");
+            using (r.World)
+            {
+                r.Boss.TargetObject = r.Healers[1];
+                var (main, _) = MainAndOther(r);
+                GameBot other = new[] { r.Tank, r.OtherTank, r.NoHealerTank }.First(t => t != main && t.IsWithinRadius(r.Healers[1], RaidProtect.Reach));
+                // The main tank stands past Protect's reach of the healer (still within the hold radius of the boss).
+                main.X = X + 1_400;
+                main.Y = Y;
+                Assert.That(RaidTanking.PickOf(r.Boss).Main, Is.SameAs(main), "still his main tank");
+                Assert.That(main.IsWithinRadius(r.Healers[1], RaidProtect.Reach), Is.False);
+                Assert.That(RaidProtect.MainFor(other, r.Boss, r.Healers[1]), Is.EqualTo(RaidProtect.MainTank.None));
+                Peel(r, other);
+                Assert.That(ProtectedBy(other, Everyone(r)), Is.SameAs(r.Healers[1]), "an in-reach tank protects him instead");
             }
         }
 
