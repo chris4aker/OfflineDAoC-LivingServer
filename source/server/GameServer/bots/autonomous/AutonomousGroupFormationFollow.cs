@@ -148,9 +148,9 @@ namespace DOL.GS
                     if (now >= state.NextLegTick)
                     {
                         state.NextLegTick = now + BotStickLine.LegMilliseconds;
-                        if (now >= state.LostUntil && BotStickLine.LoseStick(Random.Shared.NextDouble()))
+                        if (now >= state.LostUntil && BotStickLine.LoseStick(BotRandom.NextDouble()))
                         {
-                            long lost = BotStickLine.LostMilliseconds(Random.Shared.NextDouble());
+                            long lost = BotStickLine.LostMilliseconds(BotRandom.NextDouble());
                             state.LostUntil = now + lost;
                             state.LostAim = new(state.Ahead.X, state.Ahead.Y, state.Ahead.Z);
                             BotMovementHabitsRuntime.Count(BotMovementHabitsRuntime.Counter.StickLost);
