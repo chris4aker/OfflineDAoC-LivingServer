@@ -41,7 +41,8 @@ public sealed partial class AutonomousWorldBotController
     /// </summary>
     private bool RvrTacticsTravelHold(BotBrain brain, GameBot bot)
     {
-        if (brain?.RvrTacticsActive() != true || !(Properties.RVR_BOT_REGROUP || Properties.RVR_BOT_SIZE_UP))
+        // #600 step 2: the open field only; a battleground wave owns its own travel.
+        if (brain?.RvrTacticsFieldActive() != true || !(Properties.RVR_BOT_REGROUP || Properties.RVR_BOT_SIZE_UP))
             return false;
         return RvrStanceTravelHold(brain, bot);
     }
@@ -55,8 +56,9 @@ public sealed partial class AutonomousWorldBotController
     /// </summary>
     private CampDestination RvrTacticsRoamDestination(GameBot bot, CampDestination chosen)
     {
+        // #600 step 2: the open field only (a battleground wave's destination is the event layer's).
         if (!(Properties.RVR_ROAM_LANES || Properties.RVR_ROAMING_PARTIES || Properties.RVR_ROAM_CHECKS) ||
-            !BotBrain.RvrTacticsApplyTo(bot))
+            BotBrain.RvrTacticsProfileOf(bot) != RvrTacticsProfile.Field)
             return null;
         return RvrRoamersDestination(bot, chosen, _rvrPlanView ?? new(_rvrIntent, _rvrSharedEvent));
     }
@@ -399,7 +401,7 @@ public sealed partial class AutonomousWorldBotController
         if (_rvrDestination == null || !IsRvrRoamDestination(_rvrDestination.Id))
             return false;
         RvrCheckSpotCatalog catalog = RvrCheckSpots.Catalog;
-        if (_rvrSharedEvent || catalog == null || !Properties.RVR_ROAM_CHECKS || brain?.RvrTacticsActive() != true ||
+        if (_rvrSharedEvent || catalog == null || !Properties.RVR_ROAM_CHECKS || brain?.RvrTacticsFieldActive() != true ||
             !RvrRoamBoxes.TryGetValue(RvrFightBoards.KeyOf(bot), out RvrRoamBox box))
         {
             _rvrDestination = null; // the walk is over (switched off, out of scope): the RvR turn plans again

@@ -588,6 +588,138 @@ namespace DOL.GS.Tests.Rehearsal
         }
 
         // ---------------------------------------------------------------------------------------------------------
+        // Scenario 8 (#600 step 2): a battleground wave's eight meets an eight, with the battleground profile on or off
+
+        public sealed record BattlegroundProfileResult(string Row, IReadOnlyList<string> Detail, int Errors, string AlbionProfile,
+            int AlbionPlanSeconds, int AlbionCallSeconds, int AlbionCrowdControlSeconds, int AlbionMezzesLanded, int AlbionAlive,
+            int MidgardAlive);
+
+        /// <summary>
+        /// Eight Albion solos (level 35, Caledonia's bracket, the battleground goal) at their realm's muster form their muster
+        /// party (AutonomousBotGroupCoordinator.FormMusterParties, as scenario 4), and their realm's wave is gathering there
+        /// (the wave record AutonomousBattlegroundWave keeps, set as its gather turn sets it): the battleground profile
+        /// (#600) by the scope's own facts. A Midgard eight stands 2,600 east, and the two meet in the open of a Caledonia
+        /// stand-in as scenario 1's eights do. No central keep stands in this world, so no controller gather hold or storm
+        /// runs: the profile alone is compared. With <paramref name="profileOn"/> (rvr_bot_battleground_tactics, the shipped
+        /// default) the Albion party fights by its plan; off, by the rules before #600 step 2 (no plan). Once a second the
+        /// row samples the party's published plan: seconds with a plan, with a call and with crowd-control jobs. The outcome
+        /// is reported, not judged.
+        /// </summary>
+        public static BattlegroundProfileResult BattlegroundWaveFight(int seed, bool profileOn, double seconds = FightSeconds,
+            int gap = 2_600, IReadOnlyDictionary<string, object> settings = null)
+        {
+            var chosen = new Dictionary<string, object>();
+            if (settings != null)
+                foreach (KeyValuePair<string, object> setting in settings)
+                    chosen[setting.Key] = setting.Value;
+            chosen["rvr_bot_battleground_tactics"] = profileOn;
+            using var world = new RvrFightWorld(seed, chosen);
+            AutonomousBotGroupCoordinator.ResetBattlegroundBattlegroups();
+            var parties = new List<Group>();
+            const int sx = 30_000, sy = 30_000;
+            try
+            {
+                Region region = world.AddRegion(BattlegroundRegion, BattlegroundZone, "Caledonia flat stand-in (rehearsal)");
+                string objective = AutonomousRvrEventLayer.BattlegroundObjectiveId(250_001);
+                string tour = DateTime.UtcNow.AddMinutes(40).ToString("O");
+                var albion = new List<GameBot>();
+                for (int i = 0; i < 8; i++)
+                {
+                    eCharacterClass c = AlbionPool[i];
+                    GameBot bot = world.NewBot(eRealm.Albion, c, 35, $"W{i + 1:00}{c}", "Battleground");
+                    bot.PersistentRecord.ObjectiveExpiresUtc = tour;
+                    RvrRole role = RvrRoles.For(c);
+                    world.Place(bot, region, sx - (role is RvrRole.Tank or RvrRole.Melee ? 0 : 250), sy - 300 + i * 85, 0, 3072);
+                    albion.Add(bot);
+                }
+                List<GameBot> midgard = Eight(world, region, eRealm.Midgard, sx + gap, sy, 1024, 35, "M", out _);
+                AutonomousBotGroupCoordinator.FormMusterParties(objective, eRealm.Albion, new System.Numerics.Vector3(sx, sy, 0), albion,
+                    world.Now, DateTime.UtcNow);
+                parties.AddRange(albion.Select(bot => bot.Group).Where(group => group != null).Distinct());
+                GatheringWave(BattlegroundRegion, eRealm.Albion, new System.Numerics.Vector3(sx, sy, 0), world.Now);
+                string profile = RvrTacticsScope.ProfileOf(albion[0]).ToString();
+                var scan = new RvrFightScan(seed);
+                scan.Add(albion);
+                scan.Add(midgard);
+                int planSeconds = 0, callSeconds = 0, ccSeconds = 0;
+                long nextSample = 0;
+                var planLines = new List<string>();
+                world.Run(seconds, w =>
+                {
+                    scan.Tick(w.Now);
+                    if (w.Now < nextSample)
+                        return;
+                    nextSample = w.Now + 1_000;
+                    RvrFightPlan plan = PlanOf(albion);
+                    if (plan == null)
+                        return;
+                    planSeconds++;
+                    if (plan.CalledTarget != null)
+                        callSeconds++;
+                    if (!plan.CrowdControl.IsEmpty)
+                        ccSeconds++;
+                    if (planLines.Count < 12)
+                    {
+                        RvrFightBoard board = RvrFightBoards.Peek(albion.First(b => b.IsAlive));
+                        planLines.Add($"plan {S(w.Now)} stance={plan.Stance} called={Short(plan.CalledTarget)} cc={plan.CrowdControl.Length} " +
+                                      $"board_enemies={board?.Enemies.Length ?? -1} noticed={RvrAssist.Noticed(board).Count} " +
+                                      $"callable={RvrAssist.Candidates(board, RvrFieldReader.Of(board)).Count} heads={RvrAssist.Heads(board).Count} " +
+                                      $"grouped={albion.Count(m => m.Group != null && m.Group == albion[0].Group)}");
+                    }
+                });
+                RvrFightRecorder r = world.Recorder;
+                int mezzes = r.Mezzes.Count(m => m.Landed == true && albion.Contains(m.Caster as GameBot));
+                int albionAlive = albion.Count(b => b.IsAlive), midgardAlive = midgard.Count(b => b.IsAlive);
+                int albionHits = r.Hits.Where(h => albion.Contains(h.Attacker as GameBot)).Sum(h => h.Amount);
+                string share = albionHits == 0 ? "-"
+                    : $"{100.0 * r.Hits.Where(h => albion.Contains(h.Attacker as GameBot) && h.OnCalledTarget).Sum(h => h.Amount) / albionHits:0}%";
+                string row = $"RVR_REHEARSAL bg_profile seed={seed} profile={(profileOn ? "on" : "off")} sides=Alb8(wave) vs Mid8 " +
+                             $"alb_profile={profile} plan={planSeconds}s call={callSeconds}s cc_jobs={ccSeconds}s mez_landed={mezzes} " +
+                             $"called_share={share} first_pick={OpeningText(Opening(scan, albion))} " +
+                             $"standing=Alb:{albionAlive}/{albion.Count} Mid:{midgardAlive}/{midgard.Count} after={seconds:0}s";
+                var detail = new List<string>
+                {
+                    $"albion party: {string.Join("+", parties.Select(group => group.MemberCount))} " +
+                    $"({string.Join(",", albion.Select(b => ClassOf(b)))})",
+                };
+                detail.AddRange(planLines);
+                detail.AddRange(scan.Picks.Where(p => albion.Contains(p.Bot)).Take(12)
+                    .Select(p => $"pick {S(p.At)} {p.Bot.Name} -> {Short(p.Target)} rule={p.Rule}"));
+                detail.AddRange(r.Deaths.Select(d => $"death {S(d.At)} {d.Victim.Name} ({RvrRoles.For(ClassOf(d.Victim))}) by {d.Killer?.Name}"));
+                detail.AddRange(world.Errors.Take(10).Select(e => "error: " + e));
+                return new BattlegroundProfileResult(row, detail, world.ServiceErrors, profile, planSeconds, callSeconds, ccSeconds,
+                    mezzes, albionAlive, midgardAlive);
+            }
+            finally
+            {
+                ForgetWave(BattlegroundRegion, eRealm.Albion);
+                foreach (Group group in parties)
+                {
+                    RvrFightBoards.Forget(group);
+                    group.DisbandGroup();
+                }
+                AutonomousBotGroupCoordinator.ResetBattlegroundBattlegroups();
+            }
+        }
+
+        private static readonly System.Reflection.FieldInfo WavesField = typeof(AutonomousBattlegroundWave).GetField("Waves",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+
+        /// <summary>The realm's wave record, gathering at <paramref name="staging"/> (as AutonomousBattlegroundWave.ShouldGather sets it).</summary>
+        private static void GatheringWave(ushort region, eRealm realm, System.Numerics.Vector3 staging, long now)
+        {
+            Type waveType = typeof(AutonomousBattlegroundWave).GetNestedType("Wave", System.Reflection.BindingFlags.NonPublic);
+            object wave = Activator.CreateInstance(waveType, nonPublic: true);
+            waveType.GetField("Staging").SetValue(wave, (System.Numerics.Vector3?)staging);
+            waveType.GetField("GatherSince").SetValue(wave, now);
+            var waves = (System.Collections.IDictionary)WavesField.GetValue(null);
+            waves[(region, realm)] = wave;
+        }
+
+        private static void ForgetWave(ushort region, eRealm realm) =>
+            ((System.Collections.IDictionary)WavesField.GetValue(null)).Remove((region, realm));
+
+        // ---------------------------------------------------------------------------------------------------------
         // Scenario 5 (#599 step 1): two Albion eights link into a battlegroup and meet a Midgard eight (16v8)
 
         public sealed record BattlegroupResult(string Row, IReadOnlyList<string> Detail, int Errors, string BattlegroupId,

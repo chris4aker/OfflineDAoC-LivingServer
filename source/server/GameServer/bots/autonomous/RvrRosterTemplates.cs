@@ -384,7 +384,7 @@ public static class RvrRosterTemplates
 
     /// <summary>
     /// #603, 100A: whether the ice-bomb eight may draw this gamebot from elsewhere in the realm. Only a free bot: the
-    /// leader's realm, an autonomous gamebot the open-field tactics may act on (<see cref="RvrTacticsScope"/>: not on a
+    /// leader's realm, an autonomous gamebot in the open-field profile (<see cref="RvrTacticsScope.AllowsField(in RvrScopeFacts)"/>: not on a
     /// realm raid or a battleground assault, not a keep defender or siege fighter at its keep, not a siege engine operator,
     /// not carrying a relic, not leased to a player or any other duty), in no group, not taken by another party this pass,
     /// not a siege recruit, not in combat, level-compatible, of one of the eight's classes and within
@@ -393,7 +393,7 @@ public static class RvrRosterTemplates
     public static bool MayDrawFromRealm(in RvrRealmDrawFacts facts) =>
         facts.SameRealm && !facts.Grouped && !facts.Claimed && !facts.SiegeRecruit && !facts.InCombat && facts.LevelsCompatible &&
         facts.Class != eCharacterClass.Sluaghbinder && IsIceBombClass(facts.Class) &&
-        facts.TravelMinutes <= IceBombRealmTravelMinutes && RvrTacticsScope.Allows(facts.Scope);
+        facts.TravelMinutes <= IceBombRealmTravelMinutes && RvrTacticsScope.AllowsField(facts.Scope);
 
     /// <summary>
     /// #603, 100A: the ice-bomb eight for <paramref name="leader"/> from the leader's own pool and, after it, the realm's free
