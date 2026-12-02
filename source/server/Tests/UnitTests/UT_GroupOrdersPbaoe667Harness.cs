@@ -209,17 +209,17 @@ namespace DOL.GS.Tests
         }
 
         [Test]
-        public void MixedPileTheOrderedBombHitsTheSleeperAndTheBombersNextCastDoesNot()
+        public void MixedPileTheOrderedFirstBombHitsTheSleeperAndTheOrdersLaterBombsDoNot()
         {
             // Owner, 2026-12-01 (#667): for the order's first bomb the bots' protection of mezzed enemies gives way, so the
-            // bomb hits the sleeper beside the free ones. That lift belongs to that one cast: the same bomber's next bomb
-            // in the same pile spares the sleeper again while its pile-mates are free.
+            // bomb hits the sleeper beside the free ones. The order's later bombs (it keeps burning there) take no lift:
+            // they spare the sleeper again while its pile-mates are free.
             using Scene scene = Make();
             GameBot sleeper = scene.Pile[1];
             int start = sleeper.Health;
             PlayerGroupOrders.Give(scene.Player, GroupOrder.Bomb, "command", out bool given);
             Assert.That(given, Is.True);
-            // Tick by tick until both first bombs have landed (not longer: the group's attack would finish the free ones).
+            // Tick by tick until both first bombs have landed.
             var bombed = scene.Bombers.ToDictionary(bot => bot, _ => false);
             int lowest = start;
             for (int tick = 0; tick < 15 * RvrFightWorld.TicksPerSecond; tick++)
@@ -235,29 +235,29 @@ namespace DOL.GS.Tests
             Assert.That(bombed.Values.All(b => b), Is.True, "precondition: both bombers bombed");
             Assert.That(lowest, Is.LessThan(start), "the ordered first bomb hit the mezzed one beside the free ones");
 
-            // The same bomber casts the same bomb again, as any blast (no order step, no plan).
-            GameBot bomber = scene.Bombers[0];
-            bomber.Brain?.Stop();
-            scene.World.Run(1, _ => sleeper.IsMezzed = sleeper.IsAlive); // the order's step is out of it now
-            GameBot free = scene.Pile[2].IsAlive ? scene.Pile[2] : scene.Pile[0];
-            Assert.That(free.IsAlive, Is.True, "precondition: a free one of the pile is still up");
-            bomber.TargetObject = free;
-            bomber.Mana = bomber.MaxMana;
-            Spell bomb = bomber.Spells.First(spell => spell.ID == RvrFightKits.BombId);
-            MethodInfo cast = typeof(BotBrain).GetMethod("CastPointBlank", Hidden);
-            Assert.That((bool)cast.Invoke(bomber.Brain, new object[] { bomb, 2 }), Is.True, "precondition: the next bomb was cast");
-            int sleeperBefore = sleeper.Health, freeBefore = free.Health;
-            int sleeperLowest = sleeperBefore, freeLowest = freeBefore;
-            scene.World.Run(5, _ =>
+            // The order runs on: the free ones are kept up (so the order and the pile last) and the bombers in power.
+            int afterFirst = sleeper.Health, sleeperLowest = afterFirst, laterBombs = 0;
+            var casting = scene.Bombers.ToDictionary(bot => bot, _ => false);
+            scene.World.Run(12, _ =>
             {
                 sleeper.IsMezzed = sleeper.IsAlive;
+                foreach (GameBot free in new[] { scene.Pile[0], scene.Pile[2] })
+                    if (free.IsAlive) free.Health = free.MaxHealth;
+                foreach (GameBot bot in scene.Bombers)
+                {
+                    bot.Mana = bot.MaxMana;
+                    bool now = CastingBomb(bot);
+                    if (now && !casting[bot])
+                        laterBombs++;
+                    casting[bot] = now;
+                }
                 sleeperLowest = Math.Min(sleeperLowest, sleeper.Health);
-                freeLowest = Math.Min(freeLowest, free.Health);
             });
             Assert.Multiple(() =>
             {
-                Assert.That(freeLowest, Is.LessThan(freeBefore), "precondition: the next bomb landed on the free one");
-                Assert.That(sleeperLowest, Is.GreaterThanOrEqualTo(sleeperBefore), "the next bomb spared the sleeper: the lift was the first cast's");
+                Assert.That(PlayerGroupOrders.Current(scene.Player), Is.EqualTo(GroupOrder.Bomb), "precondition: the order still runs");
+                Assert.That(laterBombs, Is.GreaterThan(0), "precondition: the order bombed the pile again");
+                Assert.That(sleeperLowest, Is.GreaterThanOrEqualTo(afterFirst), "the order's later bombs spared the sleeper");
             });
         }
 
@@ -290,6 +290,70 @@ namespace DOL.GS.Tests
                 Assert.That(freeLowest, Is.LessThan(freeStart), "precondition: the bomb landed on the free ones");
                 Assert.That(sleeperLowest, Is.EqualTo(sleeperStart), "the ordinary blast spared the mezzed one");
             });
+        }
+
+        [Test]
+        public void MixedPileThePlanBombHitsTheSleepers()
+        {
+            // 53A's plan bomb (TryRvrBomb), owner 2026-12-01 (#667, 2A): two open-field gamebot bombers of one group, no
+            // player, against a pile of three with two asleep and one free. The plan's bomb hits the sleepers too.
+            var world = new RvrFightWorld(6677);
+            try
+            {
+                Region region = world.AddRegion(Thidranki, Thidranki, "#667 step 2c plan bomb (rehearsal)");
+                var bombers = new List<GameBot>();
+                for (int i = 0; i < 2; i++)
+                {
+                    GameBot bot = world.NewBot(eRealm.Albion, eCharacterClass.Wizard, 22, $"Planner{i}", "RvR");
+                    Assert.That(world.Place(bot, region, X - 400, Y + 60 * i), Is.True);
+                    RvrFightKits.AddBomb(bot);
+                    bombers.Add(bot);
+                }
+                world.Form(bombers.Cast<GameLiving>().ToList());
+                var pile = new List<GameBot>();
+                eCharacterClass[] classes = [eCharacterClass.Warrior, eCharacterClass.Healer, eCharacterClass.Runemaster];
+                for (int j = 0; j < classes.Length; j++)
+                {
+                    GameBot enemy = world.NewBot(eRealm.Midgard, classes[j], 22, $"Heap{j}", "RvR");
+                    Assert.That(world.Place(enemy, region, X + 40 * j, Y + 50 * (j - 1)), Is.True);
+                    pile.Add(enemy);
+                }
+                world.Tick();
+                foreach (GameBot enemy in pile)
+                    enemy.Brain?.Stop();
+                GameBot[] sleepers = [pile[1], pile[2]];
+                var start = sleepers.ToDictionary(s => s, s => s.Health);
+                var lowest = sleepers.ToDictionary(s => s, s => s.Health);
+                int bombs = 0;
+                var casting = bombers.ToDictionary(bot => bot, _ => false);
+                var states = new HashSet<RvrBombAction>();
+                world.Run(20, _ =>
+                {
+                    foreach (GameBot sleeper in sleepers)
+                    {
+                        sleeper.IsMezzed = sleeper.IsAlive;
+                        lowest[sleeper] = Math.Min(lowest[sleeper], sleeper.Health);
+                    }
+                    foreach (GameBot bot in bombers)
+                    {
+                        if (bot.Brain is BotBrain brain) states.Add(brain.RvrBombState);
+                        bool now = CastingBomb(bot);
+                        if (now && !casting[bot]) bombs++;
+                        casting[bot] = now;
+                    }
+                });
+                string picture = $"bombs={bombs} states={string.Join(",", states)} tactics={string.Join(",", bombers.Select(b => (b.Brain as BotBrain)?.RvrTacticsActive()))}";
+                Assert.That(bombs, Is.GreaterThan(0), "precondition: the plan bombed the pile\n" + picture);
+                Assert.Multiple(() =>
+                {
+                    foreach (GameBot sleeper in sleepers)
+                        Assert.That(lowest[sleeper], Is.LessThan(start[sleeper]), $"{sleeper.Name}: the plan's bomb hit the sleeper\n" + picture);
+                });
+            }
+            finally
+            {
+                world.Dispose();
+            }
         }
 
         [Test]
