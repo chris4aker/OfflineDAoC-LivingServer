@@ -194,7 +194,6 @@ namespace DOL.GS.Tests.Rehearsal
                 // tests left there would otherwise change the order the bots think in, and a seed would not repeat)
                 _stores = new FreshServiceStores();
                 _statics = new PinnedStatics();
-                StartGoalAllocatorClock();
                 _memory = new FreshBotMemory();
                 _previousNav = PathfindingProvider.Instance;
                 _navReplaced = true;
