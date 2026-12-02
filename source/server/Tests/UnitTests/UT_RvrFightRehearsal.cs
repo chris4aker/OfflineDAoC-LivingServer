@@ -428,6 +428,41 @@ namespace DOL.UnitTests
         }
 
         [Test]
+        public void TheFirstWorldInAProcessDrawsAsTheNextOne()
+        {
+            // #605 (PR #982, seen on PR #990's scenario 8 run alone): the goal allocator's one-minute clock is process-wide. A
+            // fresh process holds it at 0, so the first world ran the allocator's pass on its first tick (a shuffle drawn from
+            // BotRandom) and every later world, its clock restarted, found the pass not due: the first world's bot stream parted
+            // from the next one's at tick one. Here the clock is put back as a fresh process has it before the first world;
+            // the second world finds it as a world that ran the pass leaves it. Each world now starts the clock itself
+            // (RvrFightWorld.StartGoalAllocatorClock), so the same seed must give the same trace.
+            const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+            System.Reflection.FieldInfo clockField = typeof(AutonomousObjectiveAssignments).GetField("_nextRebalanceTick", hidden);
+            System.Reflection.FieldInfo epochField = typeof(AutonomousObjectiveAssignments).GetField("_epoch", hidden);
+            Assert.That(clockField, Is.Not.Null, "the allocator's clock (renamed? update the rehearsal's pinned statics too)");
+            Assert.That(epochField, Is.Not.Null, "the allocator's epoch");
+            object clockBefore = clockField!.GetValue(null), epochBefore = epochField!.GetValue(null);
+            try
+            {
+                clockField.SetValue(null, 0L);
+                epochField.SetValue(null, 0L);
+                RvrFightRehearsal.OpenFieldResult first = RvrFightRehearsal.OpenField(Seed, seconds: 3);
+                clockField.SetValue(null, RvrFightWorld.Start + 60_033L); // as a world that ran its pass on its first tick leaves it
+                epochField.SetValue(null, 1L);
+                RvrFightRehearsal.OpenFieldResult again = RvrFightRehearsal.OpenField(Seed, seconds: 3);
+                string parted = RvrFightRecorder.FirstDifference(first.Trace, again.Trace);
+                TestContext.Out.WriteLine("  first world vs next: " + (parted ?? $"same trace ({first.Trace.Count} lines)"));
+                Assert.That(first.Trace, Is.Not.Empty, "the fight was traced");
+                Assert.That(parted, Is.Null, "the first world in a process draws as the next one");
+            }
+            finally
+            {
+                clockField.SetValue(null, clockBefore);
+                epochField.SetValue(null, epochBefore);
+            }
+        }
+
+        [Test]
         public void NoServiceThrewCountsAGoalThatThrew()
         {
             // #605 (review of #967): the storm's StartKeepManager NullReferenceException (#966) was caught and logged by the
