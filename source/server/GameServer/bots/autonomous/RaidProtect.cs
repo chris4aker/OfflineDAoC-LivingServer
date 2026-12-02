@@ -205,7 +205,7 @@ namespace DOL.GS
             GameLiving[] healers = tank.effectListComponent.GetAbilityEffects(eEffect.Protect).OfType<ProtectECSGameEffect>()
                 .Where(p => p.Source == tank && p.Target != null && p.Target != tank).Select(p => p.Target).Distinct().ToArray();
             foreach (GameLiving healer in healers)
-                if (healer != keep && ProtectedByOther(tank, healer))
+                if (ProtectedByOther(tank, healer))
                     // His side of our pair: it shows as ending at once, and its stop ends ours.
                     foreach (ProtectECSGameEffect protect in ProtectsOn(healer))
                         if (protect.Source == tank)
