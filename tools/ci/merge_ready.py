@@ -280,18 +280,48 @@ def decide(action: str, pr: dict, label: str | None, guard: Guard, files: list[d
     return plan
 
 
-def override_added_by_owner(events: list[dict], owners: list[str]) -> bool:
-    """The latest `labeled` event for owner-approved-merge (issue events, oldest first) was by an owner, by hand.
+CLEARED_MARKER = "<!-- merge-ready (#969) override-cleared -->"
+
+
+def current_override_event(events: list[dict], cleared_at: str | None = None) -> dict | None:
+    """The `labeled` event that put the current owner-approved-merge on (issue events, oldest first): the latest one
+    after the last `unlabeled` event for it, and after `cleared_at` (the newest comment that records the workflow
+    clearing it). None when no such event is listed (the events API can lag behind the label)."""
+    current = None
+    for e in events:
+        if (e.get("label") or {}).get("name") != OVERRIDE:
+            continue
+        if e.get("event") == "unlabeled":
+            current = None
+        elif e.get("event") == "labeled":
+            current = e
+    if current is not None and cleared_at and (current.get("created_at") or "") <= cleared_at:
+        return None
+    return current
+
+
+def override_added_by_owner(events: list[dict], owners: list[str], cleared_at: str | None = None) -> bool | None:
+    """Whether the owner-approved-merge on the pull request now was added by an owner, by hand: True, False, or None
+    when the event that added it isn't listed yet (read again; owner_override fails closed after that).
 
     Every agent session authenticates as the owner's login too, but its events carry performed_via_github_app (the
-    review of #971: slug "claude"); only an event with no app counts."""
-    last = None
-    for e in events:
-        if e.get("event") == "labeled" and (e.get("label") or {}).get("name") == OVERRIDE:
-            last = e
-    if last is None:
-        return False
-    return (last.get("actor") or {}).get("login") in owners and last.get("performed_via_github_app") is None
+    review of #971: slug "claude"); only an event with no app counts. An older owner event before the label was last
+    removed never counts (the re-review of #971: a lagging events list must not let it stand in for an agent's)."""
+    e = current_override_event(events, cleared_at)
+    if e is None:
+        return None
+    return (e.get("actor") or {}).get("login") in owners and e.get("performed_via_github_app") is None
+
+
+def last_cleared(comments: list[dict]) -> str | None:
+    """When the workflow last recorded clearing owner-approved-merge (the newest comment with CLEARED_MARKER). Anyone's
+    marker counts: it can only take an override away, never grant one."""
+    found = None
+    for c in comments:
+        if CLEARED_MARKER in (c.get("body") or ""):
+            at = c.get("created_at") or ""
+            found = at if found is None or at > found else found
+    return found
 
 
 ENABLED_RE = re.compile(r"<!-- merge-ready \(#969\) enabled-head=([0-9a-f]{40}) -->")
@@ -386,8 +416,10 @@ class GitHub:
                     raise
         self.write(f"remove label {name}", go)
 
-    def comment(self, number: int, text: str, enabled_for: str | None = None):
+    def comment(self, number: int, text: str, enabled_for: str | None = None, cleared: bool = False):
         marker = f"<!-- merge-ready (#969) enabled-head={enabled_for} -->" if enabled_for else MARKER
+        if cleared:
+            marker += "\n" + CLEARED_MARKER
         self.write("comment:\n" + text, lambda: self._gh("-X", "POST", f"repos/{self.repo}/issues/{number}/comments",
                                                           body={"body": f"{marker}\n{text}"}))
 
@@ -444,17 +476,18 @@ class GitHub:
         return ", ".join(done) or "nothing was on"
 
 
-def owner_override(gh: GitHub, number: int, action: str, label: str | None, owners: list[str], sleep=time.sleep) -> bool:
-    """override_added_by_owner from the issue events. Right after the label is added the events API can lag: when this
-    event added the override and no labeled event for it is listed yet, read again a few times."""
-    events = gh.events(number)
-    for _ in range(5):
-        if not (action == "labeled" and label == OVERRIDE) or any(
-                e.get("event") == "labeled" and (e.get("label") or {}).get("name") == OVERRIDE for e in events):
-            break
-        sleep(3)
-        events = gh.events(number)
-    return override_added_by_owner(events, owners)
+def owner_override(gh: GitHub, number: int, owners: list[str], sleep=time.sleep, tries: int = 6) -> bool:
+    """Whether the owner-approved-merge on the pull request counts, on every run that sees it. The events API can lag
+    behind the label: while the event that put it on isn't listed, read again (bounded), then fail closed."""
+    cleared_at = last_cleared(gh.comments(number))
+    for attempt in range(tries):
+        verdict = override_added_by_owner(gh.events(number), owners, cleared_at)
+        if verdict is not None:
+            return verdict
+        if attempt < tries - 1:
+            sleep(5)
+    print(f"::warning::no labeled event for {OVERRIDE} after its last removal is listed yet: not counted (fail closed)")
+    return False
 
 
 def run_event(event: dict, gh: GitHub, guard: Guard, sleep=time.sleep) -> int:
@@ -474,7 +507,7 @@ def run_event(event: dict, gh: GitHub, guard: Guard, sleep=time.sleep) -> int:
         files = gh.files(number, int(pr.get("changed_files") or 0))
         moved = head_moved(head, gh.state(pr["node_id"]), enabled_head(gh.comments(number), guard.owners))
     if OVERRIDE in labels:
-        override_by_owner = owner_override(gh, number, action, label, guard.owners, sleep)
+        override_by_owner = owner_override(gh, number, guard.owners, sleep)
     plan = decide(action, pr, label, guard, files, override_by_owner, moved)
     print(f"PR #{number} {action}{' ' + label if label else ''} by {sender}, head {head[:12]}: {plan.summary}")
 
@@ -511,8 +544,13 @@ def run_event(event: dict, gh: GitHub, guard: Guard, sleep=time.sleep) -> int:
     text = plan.comment
     if plan.enable and outcome:
         text = (text + "\n\n" if text else "") + f"`{LABEL}`: {outcome} (head `{head[:12]}`)."
+    cleared = OVERRIDE in plan.remove_labels
+    if cleared and not text:
+        text = f"`{OVERRIDE}` removed."
     if text:
-        gh.comment(number, text, enabled_for=head if plan.enable else None)
+        # A removed override is recorded (CLEARED_MARKER), so an older owner event can't count for a later label even
+        # while the events API lags.
+        gh.comment(number, text, enabled_for=head if plan.enable else None, cleared=cleared)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as fh:

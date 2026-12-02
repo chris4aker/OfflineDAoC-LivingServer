@@ -104,13 +104,18 @@ checks every glob names a file):
   `LivingServerSetup.csproj` (which update files Setup compiles) and `tools/installer/build.py`, `ForkBuildInfo.cs`
   (`BuildName` and `BaseRelease`, item 6), `Get-OfflineDAoC.ps1`, `publish_release.py`, `update_contract.py` and
   `test-update-contract.ps1`;
-- raid and boss period sizes: `RaidPeriodSizes.cs`, `UT_RaidPeriodSizes.cs`, `docs/RAID-SIZES.md` and
+- raid and boss period sizes: `RaidPeriodSizes.cs`, `UT_RaidPeriodSizes.cs`, `UT_RaidSizePins.cs`, `docs/RAID-SIZES.md` and
   `RealmRaidRecruitmentPolicy.cs` (the required and recruited size: `MinimumScaledBots`, `MinimumRaidBots`, `ScaledShare`,
   `RequiredBots`, the win target), whole; and, by changed line: any server line that builds a raid definition (`new(` or
   `new AnyType(` with an id, a name and an `eRealm`, the shape of every definition, which no other server code has), any
   `new...("<prefix>-<id>"` line of `AutonomousRealmRaid.cs` or `RealmRaidOpenWorld.cs` (a definition split over lines),
   any server line naming `SuggestedBots`, and `"suggestedBots"` in the encounter catalog (which `encounter-catalog`
-  forces to follow the definitions). Why not the raid files whole: they change in most raid-logic pull requests, and
+  forces to follow the definitions), and a spread line (`..`) of `AutonomousRealmRaid.cs`'s definitions. The line rules
+  depend on how a definition is written; the backstop doesn't: `UT_RaidSizePins.cs` (guarded whole) pins every
+  `AutonomousRealmRaid.Definitions` id to its `SuggestedBots` and the number of raids (38), so a new raid or a changed
+  size, however it is written, fails that test until the pull request changes a guarded file
+  (`source/tools/tests/test_merge_ready.py` checks the pins against the encounter catalog without dotnet). Why not the
+  raid files whole: they change in most raid-logic pull requests, and
   `RealmRaidMuster.cs`'s 51 rally points look like definitions by id alone;
 - the ratchets: the say-gate ratchet and its baseline, the bench and evening ratchets, the lore repetition caps,
   `tools/release/brand-allowlist.json` (`check_brand.py`'s allowlist), and a test added to
@@ -125,7 +130,11 @@ diff), the whole file counts.
 **`owner-approved-merge`.** Only the owner adds it, **by hand** (the guard file's `owners`). Agent sessions authenticate
 as the owner's login too, so the login alone proves nothing: the workflow reads the label's latest `labeled` event from
 the issue events (never the webhook's sender) and counts it only when its actor is an owner **and** it has no
-`performed_via_github_app` (an agent session's events carry the `claude` app). Otherwise the label is removed. Agents
+`performed_via_github_app` (an agent session's events carry the `claude` app). Only the event that put the label on
+counts: the latest `labeled` event after the label's last `unlabeled` event, and after the workflow's last recorded
+clearing (each time it removes the label its comment carries `override-cleared`). The events API can lag: while the
+label is on but no such event is listed, every run reads again (6 tries, 5 seconds apart) and then fails closed. An
+older owner event never stands in for a newer one. Otherwise the label is removed. Agents
 never add it. It lets `merge-ready` proceed on a pull request that touches the guard list. It never overrides
 `needs-owner` or `blocked`.
 
@@ -140,6 +149,13 @@ head (`enabled-head=<sha>`, trusted only from the workflow's own token); every l
 live head with the event's head and with the recorded one, and takes the pull request out (auto-merge off, out of the
 queue, labels removed) when either differs, so a lost `synchronize` run is caught by the next event. A failed disable
 fails the job (red run, `::error`, a comment asking for it by hand).
+
+*Known limit:* the `enabled-head` record is a `github-actions[bot]` comment, and a same-repository branch's own
+`pull_request` workflow can post a comment as `github-actions[bot]` too (it may ask for `issues: write`), so it could
+forge a record naming its new head. That defeats only the backstop, and only after a lost `synchronize` run (which now
+always runs, never cancelled, and fails loudly). Every place a workflow token can write is open to the same forgery, and
+GitHub records no push time that would tell a reviewed head from a later one, so there is no clean fix from inside
+Actions; the main defences are `expectedHeadOid` and the `synchronize` run.
 
 **When a group fails.** The queue removes the failing pull request and builds the group again without it; the others
 keep their place. The pull request's page says it left the queue, and the failing run is the `merge_group` run of
@@ -361,7 +377,7 @@ Each checker CI runs has a test that plants a defect and sees it fail, and sees 
 | `tools/release/check_versions.py` | `tools/release/tests/test_check_versions.py` |
 | `tools/grafana/kit.py --check` | `tools/grafana/tests/test_kit.py` (stale catalog and hand-edited Alloy config with `--generated`; without it a branch's lagging copies are only a note and `--write` leaves them alone (#817); stale or stray dashboard, unknown policy row, a dashboard row or field that doesn't exist or is dropped) |
 | `tools/grafana/generated_guard.py` | `tools/grafana/tests/test_generated_guard.py` (a branch that commits either generated file fails; code-only branches, main's own regeneration and the branch merging main pass; the merge commit CI checks out, `--base HEAD^1`; `--strict` fails on a range git can't read; build-and-test.yml keeps both guard steps; #969: `--merge-group` fails a group pull request that commits either file, passes the bot pull request only when it changes nothing else, gives a non-merge commit no exemption, and fails an empty or unreadable group) |
-| `tools/ci/merge_ready.py` | `source/tools/tests/test_merge_ready.py` (each refusal; the override and who may add it, an agent-added override refused; the head races (a push before the enable, between the check and the enable, a lost synchronize run); a failed disable failing the job; the real file-list completeness check; a new commit, an unlabel and a draft turning it off; a guarded path, a rename out of one, a gate line, a raid definition line; every glob names a file; the workflow never checks out the pull request) |
+| `tools/ci/merge_ready.py` | `source/tools/tests/test_merge_ready.py` (each refusal; the override and who may add it, an agent-added override refused, an older owner event never standing in for a lagging newer one; the head races (a push before the enable, between the check and the enable, a lost synchronize run); a failed disable failing the job; the real file-list completeness check; a new commit, an unlabel and a draft turning it off; a guarded path, a rename out of one, a gate line, a raid definition line; every glob names a file; the workflow never checks out the pull request) |
 | `tools/ci/nightly_repeat.py` | `source/tools/tests/test_nightly_repeat.py` (a failure in one run, a flip, a missing test, a missing file, an empty run; every filter class exists) |
 | `tools/release/check_brand.py` (and `--internal`) | `tools/release/tests/test_check_brand.py` (planted launcher string, doc line and script message; planted namespace and workflow path) |
 | `tools/fork-build/test-install-scripts.ps1`, `tools/wayback-fetch/tests/run-tests.ps1` | they are tests themselves; each exits 1 on a failed check |

@@ -45,9 +45,13 @@ HEAD = "abcdef0123456789"
 NEW_HEAD = "1234567890abcdef1234567890abcdef12345678"
 
 
-def label_event(name, who=None, app=None):
-    return {"event": "labeled", "label": {"name": name}, "actor": {"login": who or OWNER},
-            "performed_via_github_app": {"slug": app} if app else None}
+def label_event(name, who=None, app=None, at="2026-12-01T10:00:00Z", kind="labeled"):
+    return {"event": kind, "label": {"name": name}, "actor": {"login": who or OWNER},
+            "performed_via_github_app": {"slug": app} if app else None, "created_at": at}
+
+
+def unlabel_event(name, at="2026-12-01T11:00:00Z", who="github-actions[bot]"):
+    return label_event(name, who, at=at, kind="unlabeled")
 
 
 class Decisions(unittest.TestCase):
@@ -163,11 +167,35 @@ class Decisions(unittest.TestCase):
         self.assertTrue(plan.disable)
         self.assertIn(mr.LABEL, plan.remove_labels)
 
-    def test_override_added_by_owner_reads_the_latest_labeled_event(self):
+    def test_override_added_by_owner_reads_the_event_that_put_the_label_on(self):
         self.assertTrue(mr.override_added_by_owner([label_event(mr.OVERRIDE, "x"), label_event(mr.OVERRIDE)], GUARD.owners))
         self.assertFalse(mr.override_added_by_owner([label_event(mr.OVERRIDE), label_event(mr.OVERRIDE, "x")], GUARD.owners))
-        self.assertFalse(mr.override_added_by_owner([], GUARD.owners))
-        self.assertFalse(mr.override_added_by_owner([label_event(mr.LABEL)], GUARD.owners))
+        # Nothing listed: unknown (read again, then fail closed), never the owner's.
+        self.assertIsNone(mr.override_added_by_owner([], GUARD.owners))
+        self.assertIsNone(mr.override_added_by_owner([label_event(mr.LABEL)], GUARD.owners))
+
+    def test_an_owner_event_before_the_last_removal_never_counts(self):
+        # Re-review of #971: owner labeled, a synchronize run unlabeled it, an agent relabels, and the agent's labeled
+        # event isn't listed yet. The old owner event must not stand in for it.
+        events = [label_event(mr.OVERRIDE, at="2026-12-01T10:00:00Z"), unlabel_event(mr.OVERRIDE, at="2026-12-01T11:00:00Z")]
+        self.assertIsNone(mr.override_added_by_owner(events, GUARD.owners))
+        events.append(label_event(mr.OVERRIDE, OWNER, app="claude", at="2026-12-01T12:00:00Z"))
+        self.assertFalse(mr.override_added_by_owner(events, GUARD.owners))
+        # The owner adding it again by hand after the removal counts.
+        events.append(unlabel_event(mr.OVERRIDE, at="2026-12-01T12:01:00Z"))
+        events.append(label_event(mr.OVERRIDE, at="2026-12-01T13:00:00Z"))
+        self.assertTrue(mr.override_added_by_owner(events, GUARD.owners))
+
+    def test_a_recorded_clearing_outranks_a_lagging_unlabeled_event(self):
+        # Even if the unlabeled event lags too, the workflow's clearing comment is newer than the old owner event.
+        events = [label_event(mr.OVERRIDE, at="2026-12-01T10:00:00Z")]
+        self.assertIsNone(mr.override_added_by_owner(events, GUARD.owners, cleared_at="2026-12-01T11:00:00Z"))
+        self.assertTrue(mr.override_added_by_owner([label_event(mr.OVERRIDE, at="2026-12-01T12:00:00Z")], GUARD.owners,
+                                                   cleared_at="2026-12-01T11:00:00Z"))
+        anyone = {"user": {"login": "x"}, "body": f"x {mr.CLEARED_MARKER}", "created_at": "2026-12-01T11:00:00Z"}
+        older = {"user": {"login": "y"}, "body": mr.CLEARED_MARKER, "created_at": "2026-12-01T09:00:00Z"}
+        self.assertEqual(mr.last_cleared([anyone, older]), "2026-12-01T11:00:00Z")
+        self.assertIsNone(mr.last_cleared([{"body": "nothing"}]))
 
     def test_an_override_added_through_an_app_by_the_owners_login_does_not_count(self):
         # Review of #971: every agent session authenticates as the owner's login; its events carry the app.
@@ -288,6 +316,32 @@ class GuardList(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertFalse(mr.guard_hits(GUARD, [f(path, patch)]))
 
+    def test_the_pin_file_is_guarded_and_matches_the_encounter_catalog(self):
+        # Re-review of #971: a new raid or a changed size, however its definition is written, must change a guarded file.
+        pins = REPO / "source/server/Tests/UnitTests/UT_RaidSizePins.cs"
+        self.assertTrue(mr.guard_hits(GUARD, [f(str(pins.relative_to(REPO)))]))
+        import re as _re
+        text = pins.read_text(encoding="utf-8")
+        pinned = {i: int(n) for i, n in _re.findall(r'\["([\w-]+)"\] = (\d+),', text)}
+        count = int(_re.search(r"RaidCount = (\d+);", text).group(1))
+        catalog = json.loads((REPO / "docs/encounters/epic-encounters.json").read_text(encoding="utf-8"))
+
+        def walk(o):
+            if isinstance(o, dict):
+                if "suggestedBots" in o and "id" in o:
+                    yield o["id"], o["suggestedBots"]
+                for v in o.values():
+                    yield from walk(v)
+            elif isinstance(o, list):
+                for v in o:
+                    yield from walk(v)
+        self.assertEqual(pinned, dict(walk(catalog)))
+        self.assertEqual(count, len(pinned))
+
+    def test_a_spread_line_of_the_definitions_is_guarded(self):
+        path = "source/server/GameServer/bots/autonomous/AutonomousRealmRaid.cs"
+        self.assertTrue(mr.guard_hits(GUARD, [f(path, "@@ -620 +620 @@\n+            ..RealmRaidFrontier.Overrides,")]))
+
     def test_the_definition_shape_matches_every_definition_in_the_repo(self):
         import re as _re
         shape = next(r for r in GUARD.content if "realm, the shape" in r.why)
@@ -333,6 +387,7 @@ class FakeGitHub(mr.GitHub):
         self.calls = []
         self.variables = {}
         self.comment_markers = []
+        self.cleared = []
 
     def paged(self, path):
         if "/files" in path:
@@ -358,9 +413,10 @@ class FakeGitHub(mr.GitHub):
     def remove_label(self, number, name):
         self.calls.append(f"remove {name}")
 
-    def comment(self, number, text, enabled_for=None):
+    def comment(self, number, text, enabled_for=None, cleared=False):
         self.calls.append("comment")
         self.comment_markers.append(enabled_for)
+        self.cleared.append(cleared)
 
 
 FULL_HEAD = HEAD + "0" * 24
@@ -462,6 +518,28 @@ class RunEvent(unittest.TestCase):
         gh.events = lambda n: next(reads)
         self.run_event(gh, "labeled", payload([mr.LABEL, mr.OVERRIDE], files=1), mr.OVERRIDE, sender=OWNER)
         self.assertIn("enablePullRequestAutoMerge", gh.calls)
+
+    def test_reviewers_sequence_old_owner_event_unlabeled_agent_relabels_events_lag(self):
+        # Re-review of #971, end to end: the agent adds both labels in one call; in the runs they start, the agent's
+        # labeled event isn't listed. Every run (here the merge-ready one, not the override's own) reads again and then
+        # fails closed: nothing is enabled and the override is removed (and the removal recorded).
+        files = [f("docs/RAID-SIZES.md")]
+        lagging = [label_event(mr.OVERRIDE, at="2026-12-01T10:00:00Z"), unlabel_event(mr.OVERRIDE, at="2026-12-01T11:00:00Z")]
+        reads = []
+        gh = FakeGitHub(files, lagging)
+        gh.events = lambda n: reads.append(1) or lagging
+        rc = self.run_event(gh, "labeled", payload([mr.LABEL, mr.OVERRIDE], files=1), mr.LABEL, sender=OWNER)
+        self.assertEqual(rc, 0)
+        self.assertGreater(len(reads), 1, "read again while the event that put the label on isn't listed")
+        self.assertNotIn("enablePullRequestAutoMerge", gh.calls)
+        self.assertIn(f"remove {mr.OVERRIDE}", gh.calls)
+        self.assertIn(f"remove {mr.LABEL}", gh.calls)
+        self.assertIn(True, gh.cleared)
+
+    def test_a_removed_override_is_recorded_on_synchronize(self):
+        gh = FakeGitHub(CODE, [label_event(mr.OVERRIDE)])
+        self.run_event(gh, "synchronize", payload([mr.LABEL, mr.OVERRIDE], auto=True))
+        self.assertIn(True, gh.cleared)
 
 
 class FilesCompleteness(unittest.TestCase):

@@ -105,6 +105,11 @@
       "why": "pins the raise rule and its evidence"
     },
     {
+      "glob": "source/server/Tests/UnitTests/UT_RaidSizePins.cs",
+      "group": "raid sizes",
+      "why": "pins every raid id to its SuggestedBots and the number of raids, so a new raid or a changed size touches a guarded file however it is written"
+    },
+    {
       "glob": "docs/RAID-SIZES.md",
       "group": "raid sizes",
       "why": "the rule for raising a period size"
@@ -196,6 +201,13 @@
       "regex": "\\bnew\\s*(?:[A-Z]\\w*\\s*)?\\(\\s*\"[a-z]+-[\\w-]+\"",
       "group": "raid sizes",
       "why": "a raid definition line: new(...) or new AnyType(...) with a raid-style id (any prefix), carrying its SuggestedBots"
+    },
+    {
+      "glob": "source/server/GameServer/bots/autonomous/AutonomousRealmRaid.cs",
+      "lines": "changed",
+      "regex": "^\\s*\\.\\.",
+      "group": "raid sizes",
+      "why": "a spread line of the raid definitions (it wires a whole list of raids in)"
     },
     {
       "glob": "source/server/GameServer/**/*.cs",
