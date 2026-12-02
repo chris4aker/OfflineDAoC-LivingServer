@@ -10,7 +10,7 @@ rows marked **ships**, and removes the fields listed under *Dropped* (they could
 bot's, a guild's or an account's name, or free text). How a field is judged: `tools/grafana/privacy.py`;
 the reviewed exceptions: `tools/grafana/row-policy.json`.
 
-- Rows in code: **815**; pending (#625, not on main yet): **0**; shipped by the pipeline: **782**.
+- Rows in code: **816**; pending (#625, not on main yet): **0**; shipped by the pipeline: **783**.
 - *Frequency* is filled where the code or the policy states it; `-` means per event, not stated.
 - *Written in* names the files (search them for the marker); *Meaning* is the comment above the first writing site,
   cut to its first sentence.
@@ -387,6 +387,7 @@ the reviewed exceptions: `tools/grafana/row-policy.json`.
 | `ECON_TEMPLATE_BUY` | server.log | **ships** | `bots/autonomous/gear/BotGearPipeline.cs` | `bot`, `copper`, `crafted`, `creator`, `equipped`, `id`, `item`, `level`, `quality`, `realm`, `scoreAfter`, `scoreBefore`, `seller`, `slot`, `template` | `bot`, `seller` | - | - |
 | `ECON_UNDRESS_GUARD` | server.log | **ships** | `bots/autonomous/gear/BotGearPipeline.cs` | `blocked`, `blocked_since_start`, `checked`, `event` | - | - | - |
 | `ECON_WEAR` | server.log | **ships** | `craft/economy/sinks/SinkSeams.cs` | `below88`, `conditionLost`, `realm`, `repairCopper`, `repaired`, `toCrafters`, `wearRolls` | - | - | - |
+| `EDITION_SWITCH_DEFAULTED` | server.log | **ships** | `serverproperty/ServerProperties.cs` | `key`, `value` | - | at most one per start, and only on the first start of a world without the enable_sluaghbinder row (the server then saves the row) (#848) | #848 (owner decision 2A): |
 | `EFFECT_STALE_COPY_RETIRED` | server.log | **ships** | `ECS-Components/EffectListComponent.cs` | `caster`, `owner`, `spell` | `caster`, `owner` | - | - |
 | `EPIC_BLAST_CALL` | server.log | **ships** | `bots/autonomous/EpicEncounterTactics.RaidCalls.cs` | `boss`, `caller`, `exposed`, `familiarity`, `health`, `late`, `lead`, `parties`, `planned`, `plannedCaller`, `raid`, `seed`, `threshold` | `caller` | - | - |
 | `EPIC_BLAST_LANDED` | server.log | **ships** | `bots/autonomous/EpicEncounterTactics.RaidCalls.cs` | `afterCross`, `boss`, `castMs`, `center`, `died`, `exposedAtCall`, `exposedDied`, `exposedShare`, `familiarity`, `holdingPartyDied`, `holdingPartyWithin`, `late`, `lead`, `realLead`, `share`, `source`, `threshold`, `within` | `center` | - | - |
