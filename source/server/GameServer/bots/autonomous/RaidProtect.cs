@@ -100,7 +100,7 @@ namespace DOL.GS
         /// its region, in any party of the raid (Q131 = B).</summary>
         public static IEnumerable<GameLiving> RaidHealers(GameBot tank, RaidAttempt attempt) =>
             (attempt?.Raiders ?? []).OfType<GameBot>().Where(h =>
-                h != tank && h.IsAlive && h.CurrentRegionID == tank.CurrentRegionID && h.CharacterClass != null &&
+                h != tank && tank.Group != null && tank.Group.IsInTheGroup(h) && h.IsAlive && h.CurrentRegionID == tank.CurrentRegionID && h.CharacterClass != null &&
                 MayProtect(h.IsAutonomousWorldBot, h.IsPlayerLedGroup, BotPartyRoles.IsHealingClass((eCharacterClass)h.CharacterClass.ID),
                     BotPartyRoles.For((eCharacterClass)h.CharacterClass.ID) == BotPartyRole.Tank));
 
