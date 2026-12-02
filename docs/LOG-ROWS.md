@@ -10,7 +10,7 @@ rows marked **ships**, and removes the fields listed under *Dropped* (they could
 bot's, a guild's or an account's name, or free text). How a field is judged: `tools/grafana/privacy.py`;
 the reviewed exceptions: `tools/grafana/row-policy.json`.
 
-- Rows in code: **814**; pending (#625, not on main yet): **0**; shipped by the pipeline: **781**.
+- Rows in code: **815**; pending (#625, not on main yet): **0**; shipped by the pipeline: **782**.
 - *Frequency* is filled where the code or the policy states it; `-` means per event, not stated.
 - *Written in* names the files (search them for the marker); *Meaning* is the comment above the first writing site,
   cut to its first sentence.
@@ -597,6 +597,7 @@ the reviewed exceptions: `tools/grafana/row-policy.json`.
 | `REALM_EXPEDITION_TRAIL_GATE_PASSED` | server.log | **ships** | `bots/autonomous/RealmRaidDungeonRoute.cs` | `at`, `cap`, `from`, `kills`, `level`, `reason`, `region`, `target` | `from`, `target` | - | Killed on the trail TrailGateRekillCap times with no other named down since: |
 | `REALM_EXPEDITION_WIPE` | server.log | **ships** | `bots/autonomous/RealmRaidDungeonRoute.cs` | `addsHealth`, `addsLowest`, `at`, `attempt`, `engaged`, `failures`, `fallen`, `fought`, `health`, `how`, `killer`, `level`, `lowest`, `of`, `raidTarget`, `region`, `target` | `fought`, `killer`, `raidTarget`, `target` | - | - |
 | `REALM_LEVEL_SPREAD` | server.log | **ships** | `bots/autonomous/LivingLog.cs` | `band`, `baseline`, `bots`, `gained`, `gone`, `hour`, `levelled`, `new`, `realm`, `rerolled` | - | - | ---- Row 6: REALM_LEVEL_SPREAD ---------------------------------------------------------------------------------- Row 6 (#544): |
+| `REALM_RAID_AUTOSIZE` | server.log | **ships** | `bots/autonomous/RealmRaidRecruitmentPolicy.cs` | `attempts6`, `bound`, `event`, `moved`, `new`, `old`, `outcome`, `range`, `reason`, `winRate6`, `won6` | - | one per automatic realm raid's end (a few a day per realm): the raid row's auto-size before and after, including results that leave it where it was (#858) | - |
 | `REALM_RAID_CALLED` | server.log | **ships** | `bots/autonomous/AutonomousRealmRaid.Call.cs` | `after`, `event`, `forced`, `opened`, `realm`, `reason` | - | - | - |
 | `REALM_RAID_CALL_CANCELLED` | server.log | **ships** | `bots/autonomous/AutonomousRealmRaid.Call.cs` | `event`, `realm`, `reason` | - | - | - |
 | `REALM_RAID_DRAGON_ATTEMPT_HELD` | server.log | **ships** | `bots/autonomous/RealmRaidDragonFight.cs` | `atBoss`, `dragon`, `engaged`, `fallen`, `health`, `lowest`, `reason` | - | - | - |
@@ -638,7 +639,7 @@ the reviewed exceptions: `tools/grafana/row-policy.json`.
 | `REALM_RAID_SCHEDULE_FAILED` | server.log | **ships** | `bots/autonomous/AutonomousRealmRaid.cs` | `event`, `online`, `realm`, `reason` | - | - | - |
 | `REALM_RAID_SCHEDULE_SKIPPED` | server.log | **ships** | `bots/autonomous/AutonomousRealmRaid.cs` | `online`, `realm`, `reason` | - | - | - |
 | `REALM_RAID_SHORT_START` | server.log | **ships** | `bots/autonomous/AutonomousRealmRaid.cs` | `event`, `minutes`, `present`, `recruited`, `required` | - | - | - |
-| `REALM_RAID_SIZED` | server.log | **ships** | `bots/autonomous/RealmRaidRecruitmentPolicy.cs` | `event`, `full`, `loss`, `lost`, `range`, `realm`, `recruitCap`, `required`, `rules`, `size`, `specialForcesFromStart`, `specialForcesOnWipe`, `start`, `target`, `why`, `win`, `won` | - | - | - |
+| `REALM_RAID_SIZED` | server.log | **ships** | `bots/autonomous/RealmRaidRecruitmentPolicy.cs` | `event`, `full`, `loss`, `lost`, `range`, `realm`, `recruitCap`, `required`, `rules`, `size`, `sizing`, `specialForcesFromStart`, `specialForcesOnWipe`, `start`, `why`, `win`, `winSpecialForces`, `won` | - | - | - |
 | `REALM_RAID_SPECIAL_FORCES_ARRIVED` | server.log | **ships** | `bots/autonomous/AutonomousEpicSpecialForces.cs` | `asked`, `event`, `history`, `members`, `realm`, `reason` | - | - | - |
 | `REALM_RAID_SPECIAL_FORCES_FAILED` | server.log | **ships** | `bots/autonomous/AutonomousEpicSpecialForces.cs` | `event`, `party`, `reason`, `refusal` | - | - | - |
 | `REALM_RAID_SPECIAL_FORCES_LEFT` | server.log | **ships** | `bots/autonomous/AutonomousEpicSpecialForces.cs` | `event`, `members`, `reason` | - | - | - |
