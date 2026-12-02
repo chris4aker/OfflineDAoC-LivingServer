@@ -28,7 +28,7 @@ namespace DOL.GS;
 /// 2003-2004 guide's group count times 8, or the players it names), never above the realm's 300
 /// (<see cref="RealmRaidRecruitmentPolicy.MaximumBots"/>), and the control wins under a third of its attempts
 /// (<see cref="ControlMaxWinShare"/>). Win-rate sizing then works from the raised size as for every raid (125% start,
-/// 70-200%). The bosses and their flood guards are never touched.</para>
+/// 100-200%, #858). The bosses and their flood guards are never touched.</para>
 /// <para>The Herald's records say what their size is a percentage of ("Raid size: 125% of 80."), so a world that ran a
 /// build with the withdrawn raises carries on in bots at the period size (<see cref="Rebase"/>).</para>
 /// </summary>
