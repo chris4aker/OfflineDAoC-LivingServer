@@ -228,7 +228,8 @@ checks with "Require branches to be up to date before merging" on (strict). No m
 
 **`MERGE_READY_TOKEN` (optional).** merge-ready and merge-next use this secret instead of the workflow's own token when it
 is set: a fine-grained token of the owner's for this repository (Contents, Pull requests, Issues and Actions: read and
-write; Checks: read). With it, merge-next's update-branch pushes start the pull request's own `pull_request` run and
+write; Commit statuses: read is optional). Fine-grained tokens have no Checks permission (only GitHub Apps get
+one); the repository is public, so check runs are readable without it. With it, merge-next's update-branch pushes start the pull request's own `pull_request` run and
 auto-merge's merges start main's push runs (merge-next then only fills gaps; it waits five minutes for a fresh commit's
 own run before dispatching), and `publish-release` finds a push run on main's tip. Without it everything still runs, on
 dispatched runs. Records it writes are trusted as the owner's login with no app.
