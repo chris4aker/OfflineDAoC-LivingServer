@@ -725,7 +725,7 @@ public static class RvrPositioning
 
     /// <summary>The stand-off distance a backline member keeps from the nearest enemy melee fighter (inside a caster's
     /// 1,500 range), give or take the tier's spread (<see cref="KiteStandOffSpread"/>).</summary>
-    public const float KiteStandOff = 1_200f;
+    public const float KiteStandOff = 500f;
     /// <summary>A kite leg is at least this long and at most <see cref="KiteStepLength"/>; an overrun is longer.</summary>
     public const float KiteMinStep = 150f;
     public const float KiteStepLength = 300f;
