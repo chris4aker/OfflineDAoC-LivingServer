@@ -178,7 +178,7 @@ public static partial class RaidAttemptRows
     /// at most <see cref="LowPulseCapMilliseconds"/>. 0 otherwise.
     /// </summary>
     public static long LowHeldAdd(bool sameHolder, bool raider, bool alive, int healthPercent, long sinceLastPulse) =>
-        sameHolder && raider && alive && healthPercent >= 0 && healthPercent < LowHealthPercent && sinceLastPulse > 0
+        sameHolder && raider && alive && healthPercent >= 0 && healthPercent <= LowHealthPercent && sinceLastPulse > 0
             ? Math.Min(sinceLastPulse, LowPulseCapMilliseconds)
             : 0;
 
