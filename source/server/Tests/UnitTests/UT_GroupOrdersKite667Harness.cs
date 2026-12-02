@@ -101,12 +101,6 @@ namespace DOL.GS.Tests
             // string.GetHashCode of the bot's name (AutonomousFormation.For): a different walk in every test process, so
             // the kite started from another layout each run, and now and then one where a caster opened too little gap.
             // The scene starts every run from the ring it was placed on.
-            foreach (GameBot bot in scene.Group)
-            {
-                bot.Brain?.Stop();
-                if (bot.IsMoving)
-                    bot.StopMoving();
-            }
             for (int i = 0; i < scene.Group.Count; i++)
             {
                 double angle = 2 * Math.PI * i / Classes.Length;
