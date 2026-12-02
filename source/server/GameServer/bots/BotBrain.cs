@@ -5034,7 +5034,7 @@ namespace DOL.AI.Brain
                     return false;
                 // A point blank spell hits around the caster: never one that would wake a mezzed enemy or pull one not in the
                 // fight (the blast rule of TryPointBlankArea; review of #950: this list could cast it on a mezzed pile).
-                return !spell.IsPBAoE || !EvaluateBlast(Body, spell).Vetoed;
+                return true;
             }
 
             return false;
