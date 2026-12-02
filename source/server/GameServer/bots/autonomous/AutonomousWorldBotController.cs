@@ -3845,11 +3845,15 @@ namespace DOL.GS
             if (partyPullCeiling >= 0)
             {
                 if (found == null)
-                    _campAboveCeilingCount = (wide ?? immediate).Count(npc => npc.IsAlive && npc.CurrentRegionID == _camp.RegionId &&
-                        AutonomousPveTargetPolicy.IsAssignedTarget(_camp.MonsterName, npc.Name, npc.EffectiveLevel) &&
-                        !AutonomousGroupCampBand.MayPull(partyPullCeiling, npc.EffectiveLevel));
-                _campAboveCeilingSince = AutonomousGroupCampBand.NoteAboveCeiling(_campAboveCeilingSince, found != null,
+                    _campAboveCeilingCount = AutonomousGroupCampBand.CountAboveCeiling(wide ?? immediate,
+                        npc => npc.IsAlive && npc.CurrentRegionID == _camp.RegionId &&
+                               AutonomousPveTargetPolicy.IsAssignedTarget(_camp.MonsterName, npc.Name, npc.EffectiveLevel),
+                        npc => npc.EffectiveLevel, partyPullCeiling);
+                // the mark belongs to one camp: a new camp starts its own clock
+                _campAboveCeilingSince = AutonomousGroupCampBand.NoteAboveCeiling(_campAboveCeilingSince,
+                    string.Equals(_campAboveCeilingCampId, _camp.Id, StringComparison.Ordinal), found != null,
                     _campAboveCeilingCount, nowTick);
+                _campAboveCeilingCampId = _camp.Id;
             }
             else
                 _campAboveCeilingSince = 0;
@@ -3876,6 +3880,7 @@ namespace DOL.GS
         // #536 review: the camp's harder monsters seen on the last empty search, and since when only those stood there
         private int _campAboveCeilingCount;
         private long _campAboveCeilingSince;
+        private string _campAboveCeilingCampId = string.Empty;
 
         private void PatrolCamp(GameBot bot)
         {

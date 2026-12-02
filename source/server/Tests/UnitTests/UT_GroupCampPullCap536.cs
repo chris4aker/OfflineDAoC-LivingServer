@@ -103,13 +103,15 @@ namespace DOL.UnitTests
         public void APartyAmongOnlyHarderMonstersLeavesTheCampAfterThreeMinutes()
         {
             long t = 100_000;
-            long since = AutonomousGroupCampBand.NoteAboveCeiling(0, false, 3, t);
+            long since = AutonomousGroupCampBand.NoteAboveCeiling(0, true, false, 3, t);
             Assert.Multiple(() =>
             {
                 Assert.That(since, Is.EqualTo(t), "harder monsters and nothing to pull: the clock starts");
-                Assert.That(AutonomousGroupCampBand.NoteAboveCeiling(since, false, 2, t + 60_000), Is.EqualTo(t), "and keeps running");
-                Assert.That(AutonomousGroupCampBand.NoteAboveCeiling(since, true, 0, t + 60_000), Is.Zero, "a pullable one: cleared");
-                Assert.That(AutonomousGroupCampBand.NoteAboveCeiling(since, false, 0, t + 60_000), Is.Zero,
+                Assert.That(AutonomousGroupCampBand.NoteAboveCeiling(since, true, false, 2, t + 60_000), Is.EqualTo(t), "and keeps running");
+                Assert.That(AutonomousGroupCampBand.NoteAboveCeiling(since, false, false, 2, t + 60_000), Is.EqualTo(t + 60_000),
+                    "another camp: its own clock starts now, not the old camp's");
+                Assert.That(AutonomousGroupCampBand.NoteAboveCeiling(since, true, true, 0, t + 60_000), Is.Zero, "a pullable one: cleared");
+                Assert.That(AutonomousGroupCampBand.NoteAboveCeiling(since, true, false, 0, t + 60_000), Is.Zero,
                     "nothing alive at all: an ordinary respawn wait, held as before");
                 Assert.That(AutonomousGroupCampBand.LeavesCampAboveCeiling(since, t + AutonomousGroupCampBand.AboveCeilingLeaveMilliseconds - 1), Is.False);
                 Assert.That(AutonomousGroupCampBand.LeavesCampAboveCeiling(since, t + AutonomousGroupCampBand.AboveCeilingLeaveMilliseconds), Is.True);
@@ -157,7 +159,10 @@ namespace DOL.UnitTests
                 Assert.That(find, Does.Contain("int partyPullCeiling = PartyPullCeiling(bot);"));
                 Assert.That(filter, Is.GreaterThan(0), "the pull filter in FindAmong");
                 Assert.That(find.IndexOf(".OrderForPull(", StringComparison.Ordinal), Is.GreaterThan(filter), "before the pull order");
-                Assert.That(find, Does.Contain("_campAboveCeilingSince = AutonomousGroupCampBand.NoteAboveCeiling(_campAboveCeilingSince, found != null, _campAboveCeilingCount, nowTick);"));
+                Assert.That(find, Does.Contain("_campAboveCeilingSince = AutonomousGroupCampBand.NoteAboveCeiling(_campAboveCeilingSince, string.Equals(_campAboveCeilingCampId, _camp.Id, StringComparison.Ordinal), found != null, _campAboveCeilingCount, nowTick); _campAboveCeilingCampId = _camp.Id;"),
+                    "the clock belongs to one camp");
+                Assert.That(find, Does.Contain("_campAboveCeilingCount = AutonomousGroupCampBand.CountAboveCeiling(wide ?? immediate, npc => npc.IsAlive && npc.CurrentRegionID == _camp.RegionId && AutonomousPveTargetPolicy.IsAssignedTarget(_camp.MonsterName, npc.Name, npc.EffectiveLevel), npc => npc.EffectiveLevel, partyPullCeiling);"),
+                    "the harder monsters of the camp's name, alive, counted against the ceiling");
                 Assert.That(ceiling, Does.Contain("AutonomousGroupCampBand.PartyCeiling(bot.Group.GetMembersInTheGroup().Select(member => member.EffectiveLevel).ToArray(), directive.ObjectiveKind == eAutonomousObjectiveKind.GroupPve, directive.WipePenalty)"),
                     "every member's level, the lowest taken inside PartyCeiling");
                 Assert.That(controller, Does.Contain("legal = AutonomousGroupCampBand.PreferWithinCeiling(legal,"), "the planning preference");
@@ -182,6 +187,41 @@ namespace DOL.UnitTests
                     "no shared route quarantine for a camp left for its level");
                 Assert.That(controller, Does.Contain("ReportCampTemporarilyEmpty( bot, GameLoop.GameLoopTime - _emptyCampSinceTick, _campAboveCeilingCount);"),
                     "aboveCeiling= on AUTONOMOUS_GROUP_CAMP_WAIT");
+            });
+        }
+
+        [Test]
+        public void TheCountIsTheCampsLiveMonstersAboveTheCeiling()
+        {
+            var nearby = new[]
+            {
+                (Name: "krigsman", Level: 13, Alive: true),
+                (Name: "krigsman", Level: 16, Alive: true),
+                (Name: "krigsman", Level: 19, Alive: true),
+                (Name: "krigsman", Level: 19, Alive: false),
+                (Name: "wolf", Level: 30, Alive: true),
+            };
+            Assert.Multiple(() =>
+            {
+                Assert.That(AutonomousGroupCampBand.CountAboveCeiling(nearby, npc => npc.Alive && npc.Name == "krigsman", npc => npc.Level, 14),
+                    Is.EqualTo(2), "16 and the live 19; not the pullable 13, the dead one or another name");
+                Assert.That(AutonomousGroupCampBand.CountAboveCeiling(nearby, npc => npc.Alive && npc.Name == "krigsman", npc => npc.Level, -1),
+                    Is.Zero, "no ceiling: nothing is above it");
+                Assert.That(AutonomousGroupCampBand.CountAboveCeiling<(string, int, bool)>(null, _ => true, _ => 0, 14), Is.Zero);
+            });
+        }
+
+        [Test]
+        public void TheCoordinatorQuarantinesARouteOnlyWhenAskedTo()
+        {
+            string coordinator = Source("source/server/GameServer/bots/autonomous/AutonomousBotGroupCoordinator.cs");
+            Assert.Multiple(() =>
+            {
+                Assert.That(coordinator, Does.Contain("public static void RejectUnreachableCamp(GameBot bot, string campId, string reason = \"\", bool quarantineRoute = true)"));
+                Assert.That(coordinator, Does.Contain("if (quarantineRoute && AutonomousCampRouteQuarantine.ReportFailure(campId, bot.DatabaseID))"),
+                    "a camp left for its level is not benched for every group as unroutable");
+                Assert.That(Regex.Matches(coordinator, @"AutonomousCampRouteQuarantine\.ReportFailure\(").Count, Is.EqualTo(1),
+                    "no second, unguarded report");
             });
         }
     }

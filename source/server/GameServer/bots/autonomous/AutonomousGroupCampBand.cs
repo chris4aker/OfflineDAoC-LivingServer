@@ -84,10 +84,23 @@ namespace DOL.GS
 
         /// <summary>
         /// The new "only harder monsters here since" mark after a camp-target search: cleared when the party found a target
-        /// it may pull or saw no harder one, else kept (or started now). Pure.
+        /// it may pull or saw no harder one, else kept, or started now when the mark was for another camp. Pure.
         /// </summary>
-        public static long NoteAboveCeiling(long since, bool foundPullable, int aboveCeiling, long now) =>
-            foundPullable || aboveCeiling <= 0 ? 0 : since > 0 ? since : now;
+        public static long NoteAboveCeiling(long since, bool sameCamp, bool foundPullable, int aboveCeiling, long now) =>
+            foundPullable || aboveCeiling <= 0 ? 0 : since > 0 && sameCamp ? since : now;
+
+        /// <summary>
+        /// How many of <paramref name="nearby"/> are live monsters of the party's camp that it may not pull (above
+        /// <paramref name="ceiling"/>): the count behind <see cref="NoteAboveCeiling"/>. Pure over the caller's accessors.
+        /// </summary>
+        public static int CountAboveCeiling<T>(IEnumerable<T> nearby, Func<T, bool> isLiveCampMonster, Func<T, int> level, int ceiling)
+        {
+            int count = 0;
+            foreach (T npc in nearby ?? Array.Empty<T>())
+                if (isLiveCampMonster(npc) && !MayPull(ceiling, level(npc)))
+                    count++;
+            return count;
+        }
 
         /// <summary>Whether the party has stood <see cref="AboveCeilingLeaveMilliseconds"/> at a camp of only harder monsters. Pure.</summary>
         public static bool LeavesCampAboveCeiling(long since, long now) =>
