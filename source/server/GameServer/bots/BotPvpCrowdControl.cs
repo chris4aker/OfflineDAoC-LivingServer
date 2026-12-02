@@ -160,7 +160,7 @@ namespace DOL.GS
                 _previous = _bombLiftScope;
                 _bombLiftScope = caster;
             }
-            public void Dispose() => _bombLiftScope = _previous;
+            public void Dispose() { }
         }
 
         public static bool Reserve(GameBot caster, GameLiving target, int duration, Spell spell = null)
