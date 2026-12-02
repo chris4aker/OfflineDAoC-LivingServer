@@ -37,6 +37,11 @@ namespace DOL.UnitTests
             "PlayerGroupOrders.World.cs",
             // #973: the 1-in-50 lost /stick of a follower travelling in group formation
             "autonomous/AutonomousGroupFormationFollow.cs",
+            // #605 (shipped-settings drops): once every rehearsal world has its stand-in keep manager, the gamebots' goal turns
+            // run instead of throwing (StartKeepManager), and the frontier goal's objective pick, the camp and patrol picks,
+            // the breather, the matchmaking pause and the objective assignment draws decide what the eights do
+            "autonomous/AutonomousWorldBotController.cs",
+            "autonomous/AutonomousObjectiveAssignments.cs",
         ];
 
         private static double[] Draw(int count) =>
