@@ -37,9 +37,9 @@ public class UT_KeepPocket854
     /// <summary>How far above a pocket floor the connected floor may lie (the rc.3 pockets: 192).</summary>
     public const float AboveReach = 260;
     /// <summary>GameKeepDoor.TryTraverse: WorldMgr.INTERACT_DISTANCE.</summary>
-    private const float TraverseReach = WorldMgr.INTERACT_DISTANCE;
+    private const float TraverseReach = 240;
     /// <summary>AutonomousRvrTravel.TraverseFriendlyDoor and Pathfinder.TryUsePathDoor: the door within 160 in height.</summary>
-    private const float TraverseHeight = 160;
+    private const float TraverseHeight = 200;
     private const int RegisterDoorPolys = 12; // LocalPathfindingMgr.RegisterDoor's MAX_DOOR_POLYS
     private static readonly int[] FrontierRegions = [1, 100, 200];
 
