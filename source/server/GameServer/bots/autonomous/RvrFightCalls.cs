@@ -123,7 +123,7 @@ public static class RvrFightCalls
         switch (voice.Kind)
         {
             case RvrVoiceKind.Assist:
-                return voice.Caller != null && canSpeak(voice.Caller) ? voice.Caller : null;
+                return voice.Caller;
             case RvrVoiceKind.NeedRez:
             case RvrVoiceKind.Controlled:
                 return voice.Subject != null && !voice.Subject.IsPet && canSpeak(voice.Subject) ? voice.Subject : null;
