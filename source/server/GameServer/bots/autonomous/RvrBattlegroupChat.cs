@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using DOL.GS.PacketHandler;
 using DOL.Language;
 using DOL.Logging;
 using VC = DOL.GS.AutonomousBotVoiceCorpus;
@@ -77,7 +78,7 @@ public static class RvrBattlegroupChat
             {
                 if (!Entries.TryGetValue(battlegroupId, out Entry entry))
                     Entries[battlegroupId] = entry = new Entry();
-                listeners = entry.Chat == null ? [] : entry.Chat.Members.Keys.OfType<GamePlayer>().ToArray();
+                listeners = entry.Chat == null ? Array.Empty<GamePlayer>() : entry.Chat.Members.Keys.OfType<GamePlayer>().ToArray();
                 if (InviteDue(now, entry.LastInvite))
                 {
                     invite = Nearby(lead);
@@ -176,9 +177,9 @@ public static class RvrBattlegroupChat
     /// From RealmWarbandSupport.Pulse (every ten seconds): a battlegroup that is no longer led closes its chat group (each
     /// player gets the stock "You leave the chat group.").
     /// </summary>
-    internal static void Sweep(IEnumerable<string> liveBattlegroups)
+    public static void Sweep(IEnumerable<string> liveBattlegroups)
     {
-        var live = new HashSet<string>(liveBattlegroups ?? [], StringComparer.Ordinal);
+        var live = new HashSet<string>(liveBattlegroups ?? Array.Empty<string>(), StringComparer.Ordinal);
         List<ChatGroup> closing = null;
         lock (Sync)
         {
