@@ -194,6 +194,7 @@ namespace DOL.GS.Tests.Rehearsal
                 // tests left there would otherwise change the order the bots think in, and a seed would not repeat)
                 _stores = new FreshServiceStores();
                 _statics = new PinnedStatics();
+                StartGoalAllocatorClock();
                 _memory = new FreshBotMemory();
                 _previousNav = PathfindingProvider.Instance;
                 _navReplaced = true;
@@ -209,6 +210,25 @@ namespace DOL.GS.Tests.Rehearsal
                 Dispose();
                 throw;
             }
+        }
+
+        /// <summary>
+        /// #605 (PR #982): the goal allocator's one-minute clock (AutonomousObjectiveAssignments.ReconcileIfDue) is
+        /// process-wide. A fresh process holds it at 0, so the first world in a process ran the allocator's pass on its first
+        /// tick, whose Fisher-Yates shuffle draws from BotRandom since #982, and every later world found it a minute past the
+        /// last world's start and skipped it: the first world's bot stream parted from the next one's at tick one (PR #990's
+        /// scenario 8, run on its own). Each world now starts as if the pass had just run: the bots keep the goals their
+        /// scenario gave them for the first minute, as in every world but a process's first before, and the pass falls due
+        /// at the same tick in every world. Set after the pinned statics and before the seed opens; it draws nothing.
+        /// </summary>
+        private static void StartGoalAllocatorClock()
+        {
+            FieldInfo clock = typeof(AutonomousObjectiveAssignments).GetField("_nextRebalanceTick", HiddenStatic);
+            object interval = typeof(AutonomousObjectiveAssignments).GetField("RebalanceIntervalMilliseconds", HiddenStatic)
+                ?.GetRawConstantValue();
+            if (clock == null || interval is not long minute)
+                throw new InvalidOperationException("#605: the goal allocator's clock or interval was renamed; update the rehearsal");
+            clock.SetValue(null, Start + minute);
         }
 
         /// <summary>
@@ -572,7 +592,8 @@ namespace DOL.GS.Tests.Rehearsal
         private sealed class PinnedStatics : IDisposable
         {
             /// <summary>The pulse clocks and serials a fight was seen to move (a diagnosis run on PR #946 listed every static a
-            /// fight changed); each is "type.field".</summary>
+            /// fight changed); each is "type.field". #605 (PR #982): the goal allocator's epoch too; its clock is set by
+            /// <see cref="StartGoalAllocatorClock"/>.</summary>
             private static readonly string[] Pinned =
             [
                 "DOL.AI.Brain.BotBrain._relicCarriersUntil",
@@ -594,6 +615,7 @@ namespace DOL.GS.Tests.Rehearsal
                 "DOL.GS.AutonomousLivingServer._nextMemoryScan",
                 "DOL.GS.AutonomousLivingServer._nextPulse",
                 "DOL.GS.AutonomousLivingServer._nextRealmScan",
+                "DOL.GS.AutonomousObjectiveAssignments._epoch",
                 "DOL.GS.AutonomousRealmRaid._nextForcedRecruitment",
                 "DOL.GS.AutonomousRealmRaid._nextPlayerInvitePulse",
                 "DOL.GS.AutonomousRealmRaid._nextPulse",
