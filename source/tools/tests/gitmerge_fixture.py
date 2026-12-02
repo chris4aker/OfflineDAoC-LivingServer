@@ -60,6 +60,22 @@ class MergeRepo:
         build(self)
         return self.rev("HEAD")
 
+    def hand_resolved(self):
+        """A reviewed head and a main that conflict, and the author's merge resolved by hand: (reviewed, main, head)."""
+        self.git("checkout", "-q", "main")
+        self.write(conflict="main says two\n")
+        self.git("commit", "-qam", "main conflict")
+        main2 = self.rev("HEAD")
+        self.git("checkout", "-q", "--detach", self.reviewed)
+        self.write(conflict="pr says three\n")
+        self.git("commit", "-qam", "pr conflict")
+        reviewed2 = self.rev("HEAD")
+        self.git("merge", "-q", "--no-edit", main2, ok=True)
+        self.write(conflict="resolved by hand\n")
+        self.git("add", ".")
+        self.git("commit", "-qm", "resolved")
+        return reviewed2, main2, self.rev("HEAD")
+
     def check(self, head, base=None, main=None):
         return mr.clean_update(self.history, base or self.reviewed, head, main or self.main)
 
