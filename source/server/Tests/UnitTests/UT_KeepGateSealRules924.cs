@@ -117,6 +117,9 @@ namespace DOL.UnitTests
             Assert.That(Caledon(new(32768, 39315, 3785), new(32768, 39337, 3721)), Is.True, "down from the gate's outer apron to the floor under it");
             Assert.That(KeepGateSeal.WalkCrossesDoor([new(32768, 39315, 3785), new(32768, 39337, 3721)], CaledonGate, 2665), Is.False,
                 "the door's own line misses that one");
+            // A long step from past the face's end along the wall (not judged as a point) still crosses the face inward.
+            Assert.That(KeepGateSeal.FaceSide(new(455, -265), -61), Is.Zero);
+            Assert.That(Caledon(new(32150, 39300, 3722), new(32768, 39105, 3721)), Is.True, "across the face from past its end");
         }
 
         [Test]
