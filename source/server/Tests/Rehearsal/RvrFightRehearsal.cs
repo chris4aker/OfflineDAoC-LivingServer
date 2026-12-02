@@ -639,7 +639,13 @@ namespace DOL.GS.Tests.Rehearsal
                     if (!plan.CrowdControl.IsEmpty)
                         ccSeconds++;
                     if (planLines.Count < 12)
-                        planLines.Add($"plan {S(w.Now)} stance={plan.Stance} called={Short(plan.CalledTarget)} cc={plan.CrowdControl.Length}");
+                    {
+                        RvrFightBoard board = RvrFightBoards.Peek(albion.First(b => b.IsAlive));
+                        planLines.Add($"plan {S(w.Now)} stance={plan.Stance} called={Short(plan.CalledTarget)} cc={plan.CrowdControl.Length} " +
+                                      $"board_enemies={board?.Enemies.Length ?? -1} noticed={RvrAssist.Noticed(board).Count} " +
+                                      $"callable={RvrAssist.Candidates(board, RvrFieldReader.Of(board)).Count} heads={RvrAssist.Heads(board).Count} " +
+                                      $"from_contacts={board?.FromContacts}");
+                    }
                 });
                 RvrFightRecorder r = world.Recorder;
                 int mezzes = r.Mezzes.Count(m => m.Landed == true && albion.Contains(m.Caster as GameBot));

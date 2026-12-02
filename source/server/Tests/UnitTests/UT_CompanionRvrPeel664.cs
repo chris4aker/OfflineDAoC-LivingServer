@@ -117,8 +117,10 @@ namespace DOL.GS.Tests
         {
             // Risk on #664 (planning, step 3): the player's group gets the pure peel rules, not the whole field-tactics set.
             string tactics = System.IO.File.ReadAllText(Source("bots", "BotBrain.RvrTactics.cs"));
-            Assert.That(tactics, Does.Contain("Properties.RVR_BOT_FIELD_TACTICS && bot?.IsAutonomousWorldBot == true && !bot.IsPlayerLedGroup &&"));
-            Assert.That(tactics, Does.Contain("!bot.IsTemporaryGroupHelper && !bot.IsHiredCompanion && AutonomousWorldBotController.IsBattleground(bot) &&"));
+            // #600 step 2: the gate is RvrTacticsProfileOf now (it serves the battleground profile too); it still turns away
+            // the player's group, helpers and hired companions before any profile is read.
+            Assert.That(tactics, Does.Contain("if (!Properties.RVR_BOT_FIELD_TACTICS || bot?.IsAutonomousWorldBot != true || bot.IsPlayerLedGroup ||"));
+            Assert.That(tactics, Does.Contain("bot.IsTemporaryGroupHelper || bot.IsHiredCompanion || !AutonomousWorldBotController.IsBattleground(bot))"));
         }
 
         private static string Source(params string[] parts)

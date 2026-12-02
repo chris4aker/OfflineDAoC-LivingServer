@@ -298,7 +298,7 @@ namespace DOL.UnitTests
                 int count = System.Text.RegularExpressions.Regex.Matches(text, @"RvrTacticsScope\.Allows\(").Count;
                 if (count > 0)
                     readers[relative] = count;
-                int field = System.Text.RegularExpressions.Regex.Matches(text, @"RvrTacticsScope\.AllowsField\(").Count;
+                int field = System.Text.RegularExpressions.Regex.Matches(text, @"(?<!cref="")RvrTacticsScope\.AllowsField\(").Count;
                 if (field > 0)
                     fieldReaders[relative] = field;
                 int profile = System.Text.RegularExpressions.Regex.Matches(text, @"(?<!cref="")RvrTacticsScope\.ProfileOf\(").Count;
