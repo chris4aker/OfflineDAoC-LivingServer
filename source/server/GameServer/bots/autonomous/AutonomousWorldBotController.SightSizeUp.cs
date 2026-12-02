@@ -152,7 +152,7 @@ public sealed partial class AutonomousWorldBotController
         bool repeat = RvrSightSizeUp.IsRepeat(_sightContactCentre, _sightContactEnemies, _sightContactTick, now, centre, enemies.Length);
         // #766 step 2: the hold on this contact already ran its cap: a repeat on it neither holds nor stops the bot (it is
         // walking a route clear of them, or falling back); it still doesn't open on them.
-        if (_sightCapped && repeat)
+        if (false && _sightCapped && repeat)
         {
             _sightContactTick = now;
             return;
