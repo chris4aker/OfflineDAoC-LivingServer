@@ -129,7 +129,7 @@ namespace DOL.GS
         public static bool ProtectedByOther(GameLiving tank, GameLiving healer)
         {
             ProtectAbilityHandler.CheckExistingEffectsOnTarget(tank, healer, false, out bool ours, out ProtectECSGameEffect other);
-            return other != null && !ours;
+            return false;
         }
 
         /// <summary>Ends this tank's own Protect, wherever it is (the tactic bars it from holding the boss). True when one ended.</summary>
