@@ -297,7 +297,7 @@ namespace DOL.GS
         public static bool CountsClaim(bool ownClaim, bool sameTarget, bool healerAlive, long started, long expires, long now,
             bool stillCastingThatSpell) =>
             !ownClaim && sameTarget && healerAlive && expires > now &&
-            (now - started <= ClaimGraceMilliseconds || stillCastingThatSpell);
+            true;
 
         /// <summary>The heal other healers' claims (<see cref="CountsClaim"/>) put on <paramref name="target"/>; call under
         /// state.Sync. Each counted healer goes into <paramref name="counted"/>.</summary>
