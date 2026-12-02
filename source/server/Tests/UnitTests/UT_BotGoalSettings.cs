@@ -34,12 +34,15 @@ public class UT_BotGoalSettings
         Apply(new(solo, group, rvr));
         foreach (int level in new[] { 20, 49, 50 })
         {
+            // #857: at a battleground bracket level (20 here) the RvR share is played in the battleground.
+            bool bracket = BattlegroundBrackets.LevelHasBracket(level);
+            int expected = kind == 2 && bracket ? 3 : kind;
             for (int seed = 0; seed < 300; seed++)
-                Assert.That((int)AutonomousBotGoalPolicy.Choose(level, new Random(seed)), Is.EqualTo(kind));
+                Assert.That((int)AutonomousBotGoalPolicy.Choose(level, new Random(seed)), Is.EqualTo(expected));
             foreach (eAutonomousObjectiveKind previous in Enum.GetValues<eAutonomousObjectiveKind>())
-                Assert.That((int)AutonomousBotGoalPolicy.EnsureAllowed(level, previous), Is.EqualTo(kind));
+                Assert.That((int)AutonomousBotGoalPolicy.EnsureAllowed(level, previous), Is.EqualTo(expected));
             var record = new OfflineWorldBotRecord { Level = level, ObjectiveRvrEligibleUtc = AutonomousObjectiveAssignments.PveCompletionRequired };
-            Assert.That(AutonomousObjectiveAssignments.IsRvrEligible(record, DateTime.UtcNow), Is.EqualTo(rvr > 0));
+            Assert.That(AutonomousObjectiveAssignments.IsRvrEligible(record, DateTime.UtcNow), Is.EqualTo(rvr > 0 && !bracket));
         }
         foreach (bool fifty in new[] { false, true })
         {
@@ -163,8 +166,9 @@ public class UT_BotGoalSettings
         TestContext.Out.WriteLine($"level {level}: solo {shares[0]:F1} group {shares[1]:F1} rvr {shares[2]:F1} bg {shares[3]:F1}");
         Assert.That(shares[0], Is.EqualTo(30).Within(2), "solo");
         Assert.That(shares[1], Is.EqualTo(30).Within(2), "group");
-        Assert.That(shares[2], Is.EqualTo(15).Within(2), "RvR");
-        Assert.That(shares[3], Is.EqualTo(25).Within(2), "battleground");
+        // #857: the RvR 15 of a bracket level is played in its battleground (25 + 15), never the frontier.
+        Assert.That(shares[2], Is.Zero, "RvR");
+        Assert.That(shares[3], Is.EqualTo(40).Within(2), "battleground");
     }
 
     [Test]
@@ -174,10 +178,14 @@ public class UT_BotGoalSettings
         double[] low = Shares(random => AutonomousObjectiveAssignments.TaskBreakGoal(() => AutonomousBotGoalPolicy.Choose(17, random)));
         Assert.That(low[0], Is.EqualTo(55).Within(2)); Assert.That(low[1], Is.EqualTo(35).Within(2));
         Assert.That(low[2], Is.Zero); Assert.That(low[3], Is.EqualTo(10).Within(2));
-        // 36-49: no bracket, the battleground share goes to the others in their ratio (30/30/15 of 75).
+        // 36-49: no bracket, the battleground share goes to the others in their ratio. #857 (owner, 2026-12-01): at 36-44 the
+        // RvR 15 is PvE (38/37/0 of 75); 45-49 keep it (30/30/15 of 75).
         double[] high = Shares(random => AutonomousObjectiveAssignments.TaskBreakGoal(() => AutonomousBotGoalPolicy.Choose(40, random)));
-        Assert.That(high[0], Is.EqualTo(40).Within(2)); Assert.That(high[1], Is.EqualTo(40).Within(2));
-        Assert.That(high[2], Is.EqualTo(20).Within(2)); Assert.That(high[3], Is.Zero);
+        Assert.That(high[0], Is.EqualTo(50.7).Within(2)); Assert.That(high[1], Is.EqualTo(49.3).Within(2));
+        Assert.That(high[2], Is.Zero); Assert.That(high[3], Is.Zero);
+        double[] upper = Shares(random => AutonomousObjectiveAssignments.TaskBreakGoal(() => AutonomousBotGoalPolicy.Choose(47, random)));
+        Assert.That(upper[0], Is.EqualTo(40).Within(2)); Assert.That(upper[1], Is.EqualTo(40).Within(2));
+        Assert.That(upper[2], Is.EqualTo(20).Within(2)); Assert.That(upper[3], Is.Zero);
     }
 
     [Test]
@@ -186,7 +194,9 @@ public class UT_BotGoalSettings
         AutonomousBotGoalPolicy.Initialize(_directory);
         double[] shares = Shares(random => AutonomousObjectiveAssignments.TaskBreakGoal(() => AutonomousBotGoalPolicy.Choose(22, random, excludeBattlegrounds: true)));
         Assert.That(shares[3], Is.Zero);
-        Assert.That(shares[2], Is.EqualTo(20).Within(2), "RvR 15 of 75");
+        // #857: at 22 the RvR share is the battleground's, so with the battleground shut it is solo or group, never the frontier.
+        Assert.That(shares[2], Is.Zero, "no RvR at a bracket level");
+        Assert.That(shares[0], Is.EqualTo(50).Within(2), "solo 30 of 60");
     }
 
     [Test]
@@ -219,7 +229,7 @@ public class UT_BotGoalSettings
         double[] shares = Shares(random => AutonomousObjectiveAssignments.RvrPoolGoal(target, full, _ => false,
             () => { drawn++; return AutonomousBotGoalPolicy.Choose(level, random); }, random));
         Assert.That(drawn, Is.EqualTo(10_000), "every over-quota bot takes the draw");
-        var expected = BotGoalSettings.Defaults.ForLevel(level);
+        var expected = AutonomousBotGoalPolicy.WeightsForLevel(level); // #857: a bracket level's RvR share is its battleground's
         bool bracket = BattlegroundBrackets.LevelHasBracket(level);
         double scale = bracket ? 1 : 100d / (100 - expected.Battlegrounds);
         TestContext.Out.WriteLine($"level {level}: solo {shares[0]:F1} group {shares[1]:F1} rvr {shares[2]:F1} bg {shares[3]:F1}");
@@ -237,19 +247,21 @@ public class UT_BotGoalSettings
 
     // #669 follow-up (owner, 2026-11-26: remove the rule). A world without bot-goals.json behaves like one with saved
     // defaults: a bot just off an RvR tour is in the pass's RvR pool and draws the default shares at its next task break.
-    [TestCase(22)] [TestCase(35)] [TestCase(49)]
+    [TestCase(22)] [TestCase(35)] [TestCase(40)] [TestCase(49)]
     public void NoFile_BotJustOffRvrFollowsTheDefaultSharesAndIsInTheRvrPool(int level)
     {
         AutonomousBotGoalPolicy.Initialize(_directory);
         Assert.That(AutonomousBotGoalPolicy.IsConfigured, Is.False);
         // What BeginPveIntermission / BeginSoloAfterGroupTask leave on a bot just off RvR now: no marker.
         var record = new OfflineWorldBotRecord { Level = level, ObjectiveKind = "SoloPve", ObjectiveRvrEligibleUtc = string.Empty };
-        Assert.That(AutonomousObjectiveAssignments.IsRvrEligible(record, DateTime.UtcNow), Is.True, "in the pass's RvR pool");
+        // #857: below 45 never in the RvR pool: the RvR share is the battleground's at 22 and 35, PvE at 40.
+        Assert.That(AutonomousObjectiveAssignments.IsRvrEligible(record, DateTime.UtcNow),
+            Is.EqualTo(level >= AutonomousBotGoalPolicy.FrontierRvrMinimumLevel), "in the pass's RvR pool");
         // Its next task break: the shares, not SoloPve (the draw is the only input; there is no just-off-RvR input any more).
         double[] shares = Shares(random =>
             AutonomousObjectiveAssignments.TaskBreakGoal(() => AutonomousBotGoalPolicy.Choose(level, random)));
         TestContext.Out.WriteLine($"level {level}: solo {shares[0]:F1} group {shares[1]:F1} rvr {shares[2]:F1} bg {shares[3]:F1}");
-        var expected = BotGoalSettings.Defaults.ForLevel(level);
+        var expected = AutonomousBotGoalPolicy.WeightsForLevel(level); // #857: a bracket level's RvR share is its battleground's
         bool bracket = BattlegroundBrackets.LevelHasBracket(level);
         double scale = bracket ? 1 : 100d / (100 - expected.Battlegrounds);
         Assert.That(shares[0], Is.EqualTo(expected.SoloPve * scale).Within(2), "solo");
@@ -258,7 +270,7 @@ public class UT_BotGoalSettings
         Assert.That(shares[3], Is.EqualTo(bracket ? expected.Battlegrounds : 0).Within(2), "battleground");
     }
 
-    [TestCase(22)] [TestCase(49)] [TestCase(50)]
+    [TestCase(22)] [TestCase(40)] [TestCase(49)] [TestCase(50)]
     public void NoFile_SavedMarkerFromAnEarlierBuildIsIgnoredAndCleared(int level)
     {
         AutonomousBotGoalPolicy.Initialize(_directory);
@@ -266,8 +278,9 @@ public class UT_BotGoalSettings
         var record = new OfflineWorldBotRecord { Level = level, ObjectiveKind = "SoloPve", ObjectiveAssignmentId = "old-solo",
             ObjectiveExpiresUtc = DateTime.UtcNow.AddHours(1).ToString("O"), Experience = 777, X = 12,
             ObjectiveRvrEligibleUtc = AutonomousObjectiveAssignments.PveCompletionRequired };
-        // Ignored while it is still there ...
-        Assert.That(AutonomousObjectiveAssignments.IsRvrEligible(record, DateTime.UtcNow), Is.True);
+        // Ignored while it is still there (#857: below 45 never RvR-eligible) ...
+        bool frontier = level >= AutonomousBotGoalPolicy.FrontierRvrMinimumLevel;
+        Assert.That(AutonomousObjectiveAssignments.IsRvrEligible(record, DateTime.UtcNow), Is.EqualTo(frontier));
         // ... and cleared when the bot loads (GameBot's constructor calls ReconcileSavedAssignment), keeping its task.
         Assert.That(AutonomousBotGoalPolicy.ReconcileSavedAssignment(record), Is.True);
         Assert.Multiple(() =>
@@ -282,7 +295,7 @@ public class UT_BotGoalSettings
         Assert.That(AutonomousBotGoalPolicy.ReconcileSavedAssignment(record), Is.False, "once");
         // An old time-based value is ignored too.
         var timed = new OfflineWorldBotRecord { Level = level, ObjectiveRvrEligibleUtc = DateTime.UtcNow.AddHours(2).ToString("O") };
-        Assert.That(AutonomousObjectiveAssignments.IsRvrEligible(timed, DateTime.UtcNow), Is.True);
+        Assert.That(AutonomousObjectiveAssignments.IsRvrEligible(timed, DateTime.UtcNow), Is.EqualTo(frontier));
     }
 
     // #669 (owner, 2026-11-26): a world without bot-goals.json behaves exactly like one with a saved defaults file, at
@@ -353,7 +366,8 @@ public class UT_BotGoalSettings
         for (int level = 1; level <= 50; level++)
         {
             Assert.That(withFile[level - 1], Is.EqualTo(withoutFile[level - 1]), $"level {level}");
-            Assert.That(withFile[level - 1].Split(':')[1][0] == 'E', Is.EqualTo(BotGoalSettings.Defaults.ForLevel(level).RvR > 0), $"level {level}");
+            Assert.That(withFile[level - 1].Split(':')[1][0] == 'E', Is.EqualTo(BotGoalSettings.Defaults.ForLevel(level).RvR > 0 &&
+                level >= AutonomousBotGoalPolicy.FrontierRvrMinimumLevel), $"level {level}"); // #857: frontier RvR at 45-50 only
         }
         // The fingerprint is not trivially constant: the draws vary, and the over-quota pass case reaches RvR and
         // battleground goals, which ChoosePveObjective never gave there.
@@ -396,16 +410,16 @@ public class UT_BotGoalSettings
     {
         Apply(new(0, 0, 100));
         Assert.That(AutonomousBotGoalPolicy.Source, Is.EqualTo("file"));
-        foreach (int level in new[] { 22, 50 })
+        foreach (int level in new[] { 22, 45, 50 })
             Assert.That(AutonomousObjectiveAssignments.TaskBreakGoal(() => AutonomousBotGoalPolicy.Choose(level, new Random(1))),
-                Is.EqualTo(eAutonomousObjectiveKind.RvR));
+                Is.EqualTo(level == 22 ? eAutonomousObjectiveKind.Battleground : eAutonomousObjectiveKind.RvR)); // #857
     }
 
     [Test]
     public void WithAFile_RvrEligibilityAndMarkerClearingAreUnchanged()
     {
         Apply(new(100, 0, 0));
-        var record = new OfflineWorldBotRecord { Level = 30, ObjectiveKind = "SoloPve", ObjectiveAssignmentId = "keep",
+        var record = new OfflineWorldBotRecord { Level = 45, ObjectiveKind = "SoloPve", ObjectiveAssignmentId = "keep",
             ObjectiveRvrEligibleUtc = AutonomousObjectiveAssignments.PveCompletionRequired };
         Assert.That(AutonomousObjectiveAssignments.IsRvrEligible(record, DateTime.UtcNow), Is.False, "RvR share 0");
         Assert.That(AutonomousBotGoalPolicy.ReconcileSavedAssignment(record), Is.True);
@@ -413,6 +427,10 @@ public class UT_BotGoalSettings
         Assert.That(record.ObjectiveAssignmentId, Is.EqualTo("keep"));
         Apply(new(0, 0, 100));
         Assert.That(AutonomousObjectiveAssignments.IsRvrEligible(record, DateTime.UtcNow), Is.True, "RvR share 100");
+        record.Level = 30;
+        Assert.That(AutonomousObjectiveAssignments.IsRvrEligible(record, DateTime.UtcNow), Is.False, "#857: a bracket level never");
+        record.Level = 40;
+        Assert.That(AutonomousObjectiveAssignments.IsRvrEligible(record, DateTime.UtcNow), Is.False, "#857: 36-44 never");
     }
 
     [Test]
