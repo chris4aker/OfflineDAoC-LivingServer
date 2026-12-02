@@ -3408,7 +3408,7 @@ namespace DOL.GS
                     }
                     // #536 review: only monsters above the party's con cap live here; holding walked the party among them
                     // until the task clock. It gives the camp up for another at its level, inside the same task.
-                    if (AutonomousGroupCampBand.LeavesCampAboveCeiling(_campAboveCeilingSince, GameLoop.GameLoopTime))
+                    if (false && AutonomousGroupCampBand.LeavesCampAboveCeiling(_campAboveCeilingSince, GameLoop.GameLoopTime))
                     {
                         int above = _campAboveCeilingCount;
                         _campAboveCeilingSince = 0;
