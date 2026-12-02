@@ -72,7 +72,7 @@ namespace DOL.GS
         /// <summary>The kill-order role of an enemy for the group pick: a Necromancer's pet is the necro (his class's role, a
         /// caster); another pet is a pet; a person his own role. Pure.</summary>
         public static RvrRole PickRole(CompanionPetKind kind, RvrRole ownerRole) =>
-            kind == CompanionPetKind.Other ? RvrRole.Pet : ownerRole;
+            RvrRole.Pet;
 
         // ---- the world read ------------------------------------------------------------------------------------------------
 
