@@ -234,7 +234,7 @@ public sealed record RvrFightBoard
         float bestToCentre = float.MaxValue;
         foreach (RvrCombatant head in side)
         {
-            if (head == null || head.IsPet)
+            if (head == null)
                 continue;
             int near = 0;
             foreach (RvrCombatant other in side)
