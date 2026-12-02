@@ -19,8 +19,10 @@ namespace DOL.UnitTests;
 /// (<c>AutonomousZoneItinerary.HasCompleteCorridor</c>, the planner's check) to the outside of its keep's outer gate, while
 /// the floor straight above it (within <see cref="AboveReach"/>) has one. No door is registered here, so every Door
 /// polygon stays walkable: the most open state the mesh can be in, every gate open;</item>
-/// <item>the two doors have no Door polygon in <c>LocalPathfindingMgr.RegisterDoor</c>'s box, so registering them flags
-/// nothing (registration only switches existing Door polygons between Door and BlockingDoor; it never joins mesh);</item>
+/// <item>the two doors take no Door polygon at start-up: the ones in <c>LocalPathfindingMgr.RegisterDoor</c>'s box are
+/// already held by the twin door beside each (Erasleigh 04p, Sursbrooke 04p) that loads first, so registering them would
+/// flag nothing new (registration only switches existing Door polygons between Door and BlockingDoor; it never joins
+/// mesh);</item>
 /// <item>no door of the keep is within the door-use window of the pocket floor (<c>GameKeepDoor.TryTraverse</c>: 192;
 /// <c>AutonomousRvrTravel.TraverseFriendlyDoor</c> and <c>Pathfinder.TryUsePathDoor</c>: 160 in height), so a bot there
 /// has no way off;</item>
@@ -50,7 +52,7 @@ public class UT_KeepPocket854
     ];
 
     private sealed record KeepRow(int Id, string Name, int Region, Vector3 Center);
-    private sealed record DoorRow(int Id, Vector3 At, ushort Heading, bool Postern, int Region);
+    private sealed record DoorRow(int Id, Vector3 At, ushort Heading, bool Postern, int Region, long Order);
     private sealed record ZoneRow(int Id, string Name, int Region, int X, int Y, int W, int H);
 
     [Test]
@@ -109,14 +111,14 @@ public class UT_KeepPocket854
             var doorRows = new List<DoorRow>();
             using (var q = db.CreateCommand())
             {
-                q.CommandText = "select InternalID,X,Y,Z,Heading,IsPostern from Door";
+                q.CommandText = "select InternalID,X,Y,Z,Heading,IsPostern,rowid from Door order by rowid";
                 using var r = q.ExecuteReader();
                 while (r.Read())
                 {
                     int id = r.GetInt32(0);
                     var zone = zoneRows.FirstOrDefault(z => z.Id == id / 1000000);
                     if (zone == null) continue;
-                    doorRows.Add(new(id, new(r.GetInt32(1), r.GetInt32(2), r.GetInt32(3)), (ushort)r.GetInt32(4), r.GetInt32(5) != 0, zone.Region));
+                    doorRows.Add(new(id, new(r.GetInt32(1), r.GetInt32(2), r.GetInt32(3)), (ushort)r.GetInt32(4), r.GetInt32(5) != 0, zone.Region, r.GetInt64(6)));
                 }
             }
             // A door belongs to the nearest keep of its region within 2500 (as UT_KeepGateSeal924).
@@ -174,20 +176,33 @@ public class UT_KeepPocket854
                 bool pocketOut = AutonomousZoneItinerary.HasCompleteCorridor(nav, zone, floor.Value, anchor);
                 var above = Floors(zone, floor.Value.X, floor.Value.Y, floor.Value.Z + 24, floor.Value.Z + AboveReach)
                     .Where(f => AutonomousZoneItinerary.HasCompleteCorridor(nav, zone, f, anchor)).ToList();
-                var registered = (ulong[])nearest.Invoke(null, [zone, doorRows.Single(d => d.Id == pin.Door).At,
-                    new[] { EDtPolyFlags.Door, (EDtPolyFlags)0 }, RegisterDoorPolys]);
+                // Registration as at start-up: the doors register in load order (Door rowid), each shut, and a polygon an
+                // earlier door took (then BlockingDoor) is not found by a later door's search.
+                ulong[] Box(DoorRow d) => (ulong[])nearest.Invoke(null, [zone, d.At, new[] { EDtPolyFlags.Door, (EDtPolyFlags)0 }, 64]);
+                var taken = new Dictionary<ulong, int>();
+                foreach (var d in doorsOf[keep.Id].OrderBy(d => d.Order))
+                    foreach (ulong poly in Box(d).Where(p => !taken.ContainsKey(p)).Take(RegisterDoorPolys))
+                        taken[poly] = d.Id;
+                var pinDoor = doorsOf[keep.Id].Single(d => d.Id == pin.Door);
+                var inBox = Box(pinDoor);
+                int ownTake = inBox.Count(p => taken.TryGetValue(p, out int holder) && holder == pin.Door);
+                var holders = inBox.Where(taken.ContainsKey).Select(p => taken[p]).Where(h => h != pin.Door).Distinct().ToList();
+                int free = inBox.Count(p => !taken.ContainsKey(p));
                 var usable = doorsOf[keep.Id].Where(d => Vector3.Distance(d.At, floor.Value) <= TraverseReach &&
                     Math.Abs(d.At.Z - floor.Value.Z) <= TraverseHeight).Select(d => d.Id).ToList();
                 var nearestDoor = doorsOf[keep.Id].OrderBy(d => Vector3.Distance(d.At, floor.Value)).First();
                 string row = $"PIN {pin.Name}: floor {floor.Value.X:0},{floor.Value.Y:0},{floor.Value.Z:0.0}; corridor out {(pocketOut ? "yes" : "no")}; " +
                     $"connected floor above {(above.Count > 0 ? $"{above[0].Z:0.0} (+{above[0].Z - floor.Value.Z:0})" : "none")}; " +
-                    $"door {pin.Door} Door polygons in RegisterDoor's box {registered.Length}; " +
+                    $"door {pin.Door}: Door polygons in RegisterDoor's box {inBox.Length}, its own at start-up {ownTake}, held by earlier doors " +
+                    $"{(holders.Count > 0 ? string.Join(",", holders) : "none")}, free {free}; " +
                     $"nearest door {nearestDoor.Id} ({Vector2.Distance(new(nearestDoor.At.X, nearestDoor.At.Y), new(floor.Value.X, floor.Value.Y)):0} flat, " +
                     $"dz {nearestDoor.At.Z - floor.Value.Z:0}); usable doors {usable.Count}";
                 rows.Add(row);
                 if (pocketOut) failures.Add($"{pin.Name}: the floor has a corridor out of the keep (not a pocket)");
                 if (above.Count == 0) failures.Add($"{pin.Name}: no connected floor within {AboveReach} above");
-                if (registered.Length != 0) failures.Add($"{pin.Name}: door {pin.Door} has {registered.Length} Door polygons to register");
+                // Registering this door would flag nothing new: its box's Door polygons, if any, are already held (and flagged
+                // with their state) by a door that registered before it.
+                if (ownTake != 0 || free != 0) failures.Add($"{pin.Name}: door {pin.Door} takes {ownTake} Door polygons at start-up, {free} free");
                 if (usable.Count != 0) failures.Add($"{pin.Name}: doors {string.Join(",", usable)} are within the door-use window");
             }
 
@@ -230,7 +245,7 @@ public class UT_KeepPocket854
                          (samples.Count > 0 ? $" (e.g. {string.Join("; ", samples)})" : ""));
             }
             rows.Add($"SURVEY: {surveyed} frontier keeps surveyed, {withPockets} with a pocket floor under a connected floor");
-            foreach (string row in rows) TestContext.Progress.WriteLine(row);
+            foreach (string row in rows) { TestContext.Progress.WriteLine(row); TestContext.WriteLine(row); }
             string summary = Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY");
             if (!string.IsNullOrEmpty(summary))
                 File.AppendAllLines(summary, new[] { "### UT_KeepPocket854 (#854)", "```" }.Concat(rows).Append("```"));
