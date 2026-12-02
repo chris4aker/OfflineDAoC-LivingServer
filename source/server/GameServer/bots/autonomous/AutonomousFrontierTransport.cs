@@ -175,14 +175,29 @@ public static class AutonomousFrontierTransport
         point = default;
         attemptUsed = -1;
         if (zone == null || !nav.IsAvailable || !nav.HasNavmesh(zone)) return false;
-        for (int attempt = Math.Max(0, firstAttempt); attempt < Math.Max(0, firstAttempt) + 8; attempt++)
+        return FirstFittingAttempt(firstAttempt, attempt =>
         {
-            Vector3 desired = center + WaitingOffset(botId, attempt);
-            Vector3? floor = nav.GetClosestPoint(zone, desired, 32, 32, 96, nav.DefaultFilters);
-            if (!floor.HasValue || !WaitingSpotFits(center, floor.Value) ||
-                !AutonomousRealmBoundary.Allows(realm, zone.ZoneRegion.ID, zone.ID) ||
-                !AutonomousZoneItinerary.HasCompleteCorridor(nav, zone, center, floor.Value)) continue;
-            point = floor.Value;
+            Vector3? floor = nav.GetClosestPoint(zone, center + WaitingOffset(botId, attempt), 32, 32, 96, nav.DefaultFilters);
+            return floor.HasValue && WaitingSpotFits(center, floor.Value) &&
+                   AutonomousRealmBoundary.Allows(realm, zone.ZoneRegion.ID, zone.ID) &&
+                   AutonomousZoneItinerary.HasCompleteCorridor(nav, zone, center, floor.Value) ? floor : null;
+        }, out point, out attemptUsed);
+    }
+
+    /// <summary>
+    /// The ring search's attempt loop (#418 review): eight attempts from <paramref name="firstAttempt"/> (at least 0), the
+    /// first whose <paramref name="candidate"/> gives a spot wins, and <paramref name="attemptUsed"/> is <b>that</b> attempt,
+    /// not the first asked, so the next search (from attemptUsed + 1) never hands the same spot back. Pure.
+    /// </summary>
+    public static bool FirstFittingAttempt(int firstAttempt, Func<int, Vector3?> candidate, out Vector3 point, out int attemptUsed)
+    {
+        point = default;
+        attemptUsed = -1;
+        int first = Math.Max(0, firstAttempt);
+        for (int attempt = first; attempt < first + 8; attempt++)
+        {
+            if (candidate(attempt) is not Vector3 spot) continue;
+            point = spot;
             attemptUsed = attempt;
             return true;
         }

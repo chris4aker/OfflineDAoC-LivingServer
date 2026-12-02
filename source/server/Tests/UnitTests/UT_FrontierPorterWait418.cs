@@ -323,9 +323,39 @@ namespace DOL.GS.Tests
                 Assert.That(controller, Does.Contain("if (!_frontierSpots.GiveUpIfOutside(bot.IsWithinRadius(_frontierPorter, AutonomousFrontierTransport.BoardingRadius), bot.IsWithinRadius(_frontierPorter, AutonomousFrontierTransport.WaitingApproachRadius), atSpot,"),
                     "inside = the boarding circle, near = the approach radius");
                 Assert.That(controller, Does.Contain("_frontierSpots.Find(FrontierRing(bot), FrontierFloor(bot));"));
+                Assert.That(controller, Does.Contain("bool atSpot = Vector3.Distance(here, spot) <= 40 || IsRouteDestinationReached(here, spot);"),
+                    "a bot the walk stopped up to ~107 off its spot is at it (the rc.3 case): it gives the spot up at once");
                 Assert.That(controller, Does.Contain("AutonomousFrontierTransport.TryPorterFloor(PathfindingProvider.Instance, porter.CurrentZone, new(porter.X, porter.Y, porter.Z), bot.Realm, bot.DatabaseID, out point)"),
                     "the floor spot is per bot");
             });
+        }
+
+        [Test]
+        public void TheRingReportsTheAttemptThatGaveTheSpot()
+        {
+            var asked = new List<int>();
+            Vector3? Candidate(int attempt) { asked.Add(attempt); return attempt >= 6 ? new Vector3(attempt, 0, 0) : null; }
+            Assert.Multiple(() =>
+            {
+                Assert.That(AutonomousFrontierTransport.FirstFittingAttempt(4, Candidate, out Vector3 point, out int used), Is.True);
+                Assert.That(used, Is.EqualTo(6), "attempts 4 and 5 were refused: the spot came from 6");
+                Assert.That(point, Is.EqualTo(new Vector3(6, 0, 0)));
+                Assert.That(asked, Is.EqualTo(new[] { 4, 5, 6 }));
+                Assert.That(AutonomousFrontierTransport.FirstFittingAttempt(-3, Candidate, out _, out int fromZero), Is.True);
+                Assert.That(fromZero, Is.EqualTo(6));
+                Assert.That(AutonomousFrontierTransport.FirstFittingAttempt(0, _ => null, out _, out int none), Is.False);
+                Assert.That(none, Is.EqualTo(-1));
+                Assert.That(AutonomousFrontierTransport.FirstFittingAttempt(0, a => a == 8 ? Vector3.One : null, out _, out _), Is.False,
+                    "eight attempts only");
+            });
+        }
+
+        [Test]
+        public void TheRealRingSearchUsesTheAttemptLoop()
+        {
+            string transport = Source("source/server/GameServer/bots/autonomous/AutonomousFrontierTransport.cs");
+            Assert.That(transport, Does.Contain("return FirstFittingAttempt(firstAttempt, attempt => { Vector3? floor = nav.GetClosestPoint(zone, center + WaitingOffset(botId, attempt), 32, 32, 96, nav.DefaultFilters);"));
+            Assert.That(transport, Does.Contain("}, out point, out attemptUsed);"));
         }
     }
 }
