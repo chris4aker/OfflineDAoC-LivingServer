@@ -37,8 +37,17 @@ def f(name, patch="@@ -1 +1 @@\n-a\n+b", prev=None):
 CODE = [f("source/server/GameServer/bots/autonomous/AutonomousBotBrain.cs"), f("docs/CI.md")]
 
 
-def decide(action, p, label=None, sender="reviewer", files=CODE, owner_override=False):
-    return mr.decide(action, p, label, sender, GUARD, files, owner_override)
+def decide(action, p, label=None, files=CODE, owner_override=False, moved=None):
+    return mr.decide(action, p, label, GUARD, files, owner_override, moved)
+
+
+HEAD = "abcdef0123456789"
+NEW_HEAD = "1234567890abcdef1234567890abcdef12345678"
+
+
+def label_event(name, who=None, app=None):
+    return {"event": "labeled", "label": {"name": name}, "actor": {"login": who or OWNER},
+            "performed_via_github_app": {"slug": app} if app else None}
 
 
 class Decisions(unittest.TestCase):
@@ -63,8 +72,7 @@ class Decisions(unittest.TestCase):
         self.assertIn(mr.LABEL, plan.remove_labels)
 
     def test_the_owner_override_never_overrides_needs_owner(self):
-        plan = decide("labeled", pr([mr.LABEL, mr.OVERRIDE, "needs-owner"]), mr.OVERRIDE, sender=OWNER,
-                      owner_override=True)
+        plan = decide("labeled", pr([mr.LABEL, mr.OVERRIDE, "needs-owner"]), mr.OVERRIDE, owner_override=True)
         self.assertFalse(plan.enable)
         self.assertIn(mr.LABEL, plan.remove_labels)
 
@@ -94,20 +102,18 @@ class Decisions(unittest.TestCase):
         self.assertTrue(plan.enable)
         self.assertIn("update-contract.yml", plan.comment)
 
-    def test_the_override_from_anyone_else_is_removed_and_does_not_count(self):
+    def test_an_override_not_added_by_the_owner_by_hand_is_removed_and_does_not_count(self):
         files = [f(".github/workflows/update-contract.yml")]
-        plan = decide("labeled", pr([mr.LABEL, mr.OVERRIDE]), mr.OVERRIDE, sender="someone-else", files=files,
-                      owner_override=False)
-        self.assertFalse(plan.enable)
-        self.assertIn(mr.OVERRIDE, plan.remove_labels)
-        self.assertIn(mr.LABEL, plan.remove_labels)
-        # And one left over from earlier (its last labeled event not by the owner) is removed too.
-        plan = decide("labeled", pr([mr.LABEL, mr.OVERRIDE]), mr.LABEL, files=files, owner_override=False)
-        self.assertFalse(plan.enable)
-        self.assertIn(mr.OVERRIDE, plan.remove_labels)
+        for action, label in (("labeled", mr.OVERRIDE), ("labeled", mr.LABEL)):
+            with self.subTest(action=action, label=label):
+                plan = decide(action, pr([mr.LABEL, mr.OVERRIDE]), label, files=files, owner_override=False)
+                self.assertFalse(plan.enable)
+                self.assertIn(mr.OVERRIDE, plan.remove_labels)
+                self.assertIn(mr.LABEL, plan.remove_labels)
+                self.assertIn("not through an app", plan.comment)
 
     def test_the_override_alone_enables_nothing(self):
-        plan = decide("labeled", pr([mr.OVERRIDE]), mr.OVERRIDE, sender=OWNER, owner_override=True)
+        plan = decide("labeled", pr([mr.OVERRIDE]), mr.OVERRIDE, owner_override=True)
         self.assertFalse(plan.enable)
         self.assertFalse(plan.disable)
 
@@ -123,12 +129,22 @@ class Decisions(unittest.TestCase):
         self.assertEqual(sorted(plan.remove_labels), sorted([mr.LABEL, mr.OVERRIDE]))
         self.assertIn("abcdef012345", plan.comment)
 
-    def test_a_new_commit_without_the_label_but_with_auto_merge_still_disables(self):
+    def test_a_new_commit_always_disables_even_when_the_payload_shows_nothing_on(self):
         plan = decide("synchronize", pr([], auto=True))
         self.assertTrue(plan.disable)
+        self.assertIsNotNone(plan.comment)
+        # The payload's auto_merge can be stale (enabled after the push): disable anyway, quietly.
         plan = decide("synchronize", pr([]))
-        self.assertFalse(plan.disable)
+        self.assertTrue(plan.disable)
         self.assertIsNone(plan.comment)
+
+    def test_a_moved_head_disables_and_removes_the_labels_instead_of_enabling(self):
+        plan = decide("labeled", pr([mr.LABEL, mr.OVERRIDE], auto=True), mr.LABEL, owner_override=True,
+                      moved="The head is now `123456789012`")
+        self.assertFalse(plan.enable)
+        self.assertTrue(plan.disable)
+        self.assertEqual(sorted(plan.remove_labels), sorted([mr.LABEL, mr.OVERRIDE]))
+        self.assertIn("reviewing the current head", plan.comment)
 
     def test_removing_the_label_disables(self):
         plan = decide("unlabeled", pr([], auto=True), mr.LABEL)
@@ -148,10 +164,38 @@ class Decisions(unittest.TestCase):
         self.assertIn(mr.LABEL, plan.remove_labels)
 
     def test_override_added_by_owner_reads_the_latest_labeled_event(self):
-        ev = lambda who: {"event": "labeled", "label": {"name": mr.OVERRIDE}, "actor": {"login": who}}  # noqa: E731
-        self.assertTrue(mr.override_added_by_owner([ev("x"), ev(OWNER)], GUARD.owners))
-        self.assertFalse(mr.override_added_by_owner([ev(OWNER), ev("x")], GUARD.owners))
+        self.assertTrue(mr.override_added_by_owner([label_event(mr.OVERRIDE, "x"), label_event(mr.OVERRIDE)], GUARD.owners))
+        self.assertFalse(mr.override_added_by_owner([label_event(mr.OVERRIDE), label_event(mr.OVERRIDE, "x")], GUARD.owners))
         self.assertFalse(mr.override_added_by_owner([], GUARD.owners))
+        self.assertFalse(mr.override_added_by_owner([label_event(mr.LABEL)], GUARD.owners))
+
+    def test_an_override_added_through_an_app_by_the_owners_login_does_not_count(self):
+        # Review of #971: every agent session authenticates as the owner's login; its events carry the app.
+        self.assertFalse(mr.override_added_by_owner([label_event(mr.OVERRIDE, OWNER, app="claude")], GUARD.owners))
+        self.assertFalse(mr.override_added_by_owner([label_event(mr.OVERRIDE), label_event(mr.OVERRIDE, OWNER, "claude")],
+                                                    GUARD.owners))
+        self.assertTrue(mr.override_added_by_owner([label_event(mr.OVERRIDE, OWNER, "claude"), label_event(mr.OVERRIDE)],
+                                                   GUARD.owners))
+
+    def test_head_moved(self):
+        st = lambda head, auto=False: {"headRefOid": head, "autoMergeRequest": {"x": 1} if auto else None,  # noqa: E731
+                                       "isInMergeQueue": False}
+        full = HEAD + "0" * 24
+        self.assertIsNone(mr.head_moved(full, st(full), None))
+        self.assertIn("newer than this event", mr.head_moved(full, st(NEW_HEAD), None))
+        self.assertIsNone(mr.head_moved(full, st(full, auto=True), full))
+        self.assertIn("was turned on for", mr.head_moved(full, st(full, auto=True), NEW_HEAD))
+        self.assertIn("no merge-ready enable comment", mr.head_moved(full, st(full, auto=True), None))
+
+    def test_enabled_head_trusts_only_the_workflows_comments(self):
+        body = f"<!-- merge-ready (#969) enabled-head={NEW_HEAD} -->\nx"
+        bot = {"user": {"login": mr.BOT_LOGIN}, "performed_via_github_app": None, "body": body}
+        agent = {"user": {"login": OWNER}, "performed_via_github_app": {"slug": "claude"}, "body": body}
+        owner_token = {"user": {"login": OWNER}, "performed_via_github_app": None, "body": body}
+        stranger = {"user": {"login": "x"}, "performed_via_github_app": None, "body": body}
+        self.assertEqual(mr.enabled_head([bot], GUARD.owners), NEW_HEAD)
+        self.assertEqual(mr.enabled_head([owner_token], GUARD.owners), NEW_HEAD)
+        self.assertIsNone(mr.enabled_head([agent, stranger], GUARD.owners))
 
 
 class GuardList(unittest.TestCase):
@@ -204,16 +248,56 @@ class GuardList(unittest.TestCase):
         self.assertTrue(mr.guard_hits(GUARD, [f(path, "@@ -1 +1,2 @@\n+UT_Foo  # why (#1)")]))
         self.assertFalse(mr.guard_hits(GUARD, [f(path, "@@ -1,2 +1 @@\n-UT_Foo  # why (#1)")]))
 
-    def test_gate_lines_of_build_and_test_are_guarded_and_comments_are_not(self):
-        path = ".github/workflows/build-and-test.yml"
-        for line in ("+  merge_group:", "+          python source/tools/ci_test_results.py trx x --min-executed 10",
-                     "+    continue-on-error: true", "+  launcher-tests:", "+        if: github.event_name == 'push'",
-                     "+          python x.py || true", "-  server:"):
-            with self.subTest(line=line):
-                self.assertTrue(mr.guard_hits(GUARD, [f(path, "@@ -1 +1 @@\n" + line)]))
-        for line in ("+          # a comment about the bench", "+          classes=\"UT_A UT_B\""):
-            with self.subTest(line=line):
-                self.assertFalse(mr.guard_hits(GUARD, [f(path, "@@ -1 +1 @@\n" + line)]))
+    def test_every_workflow_is_guarded_whole(self):
+        # Review of #971: a run: edit or the package step (BUILD-INFO.txt, contract item 6) slipped past line rules.
+        for path in (".github/workflows/build-and-test.yml", ".github/workflows/generated-files.yml",
+                     ".github/workflows/a-new-one.yml", ".github/workflows/determinism-nightly.yml"):
+            with self.subTest(path=path):
+                self.assertTrue(mr.guard_hits(GUARD, [f(path, "@@ -1 +1 @@\n+          # just a comment")]))
+
+    def test_the_other_update_contract_inputs_are_guarded(self):
+        for path in ("source/server/GameServer/gameutils/ForkBuildInfo.cs", "tools/installer/src/LivingServerSetup.csproj",
+                     "source/tools/DAoCLivingServer.Launcher/DAoCLivingServer.Launcher.csproj", "tools/installer/build.py",
+                     "tools/release/brand-allowlist.json",
+                     "source/server/GameServer/bots/autonomous/RealmRaidRecruitmentPolicy.cs"):
+            with self.subTest(path=path):
+                self.assertTrue(mr.guard_hits(GUARD, [f(path)]))
+
+    def test_any_raid_definition_shape_is_guarded_wherever_it_is(self):
+        typed = '@@ -1 +1 @@\n+            new RaidDungeon("dungeon-x", "X", eRealm.Albion, 1, "Boss", 200,'
+        other_prefix = '@@ -1 +1 @@\n+            new("keep-raid-x", "X", eRealm.Midgard, 1, "Boss", 64,'
+        multiline = '@@ -1 +1 @@\n+            new OpenWorldRaid("strange-id", "Name",'
+        new_file = "source/server/GameServer/bots/autonomous/RealmRaidSeaside.cs"
+        for path, patch in ((new_file, typed), (new_file, other_prefix),
+                            ("source/server/GameServer/bots/autonomous/RealmRaidOpenWorld.cs", multiline),
+                            ("source/server/GameServer/bots/autonomous/AutonomousRealmRaid.cs", other_prefix)):
+            with self.subTest(path=path, patch=patch):
+                self.assertTrue(mr.guard_hits(GUARD, [f(path, patch)]))
+
+    def test_raid_logic_and_muster_points_are_not_flagged(self):
+        # The safer choice: definitions by their shape (id, name, realm), and raid-style ids only in the two definition
+        # files, so the 51 rally points of RealmRaidMuster.cs and the camps of the controller don't send every raid PR
+        # to the owner.
+        for path, patch in (
+                ("source/server/GameServer/bots/autonomous/RealmRaidMuster.cs",
+                 '@@ -66 +66 @@\n+        new("dragon-albion", "Yarley\'s farm", 1, 6, 43, 77, new(370140,680047,5531)),'),
+                ("source/server/GameServer/bots/autonomous/AutonomousWorldBotController.cs",
+                 '@@ -1 +1 @@\n+            _camp = new("group-matchmaking-egress", "group rendezvous", capital.Name,'),
+                ("source/server/GameServer/bots/autonomous/AutonomousRealmRaid.cs",
+                 "@@ -900 +900 @@\n+            var leader = PickLeader(realm);")):
+            with self.subTest(path=path):
+                self.assertFalse(mr.guard_hits(GUARD, [f(path, patch)]))
+
+    def test_the_definition_shape_matches_every_definition_in_the_repo(self):
+        import re as _re
+        shape = next(r for r in GUARD.content if "realm, the shape" in r.why)
+        for name in ("AutonomousRealmRaid.cs", "RealmRaidOpenWorld.cs"):
+            text = (REPO / "source/server/GameServer/bots/autonomous" / name).read_text(encoding="utf-8")
+            ids = _re.findall(r'new\w*\s*\(\s*"((?:dungeon|dragon|epic|summoners|darkness|openworld)-[\w-]+)"', text)
+            lines = [ln for ln in text.splitlines() if any(f'"{i}"' in ln for i in ids)]
+            with self.subTest(name=name):
+                self.assertTrue(ids)
+                self.assertTrue(all(shape.line_re.search(ln) for ln in lines if _re.search(r'\bnew\w*\s*\(\s*"', ln)))
 
     def test_ordinary_code_and_docs_are_not_guarded(self):
         self.assertFalse(mr.guard_hits(GUARD, CODE))
@@ -238,23 +322,33 @@ class GuardList(unittest.TestCase):
 
 
 class FakeGitHub(mr.GitHub):
-    def __init__(self, files, events=(), state=None, enable_error=None):
+    def __init__(self, files, events=(), state=None, enable_error=None, comments=(), fail=()):
         super().__init__("o/r")
-        self._files, self._events = files, list(events)
-        self._state = state or {"isMergeQueueEnabled": True, "isInMergeQueue": False, "autoMergeRequest": None,
-                                "mergeQueueEntry": None}
+        self._files, self._events, self._comments = files, list(events), list(comments)
+        self._state = {"headRefOid": FULL_HEAD, "isMergeQueueEnabled": True, "isInMergeQueue": False,
+                       "autoMergeRequest": None, "mergeQueueEntry": None}
+        self._state.update(state or {})
         self.enable_error = enable_error
+        self.fail = set(fail)
         self.calls = []
+        self.variables = {}
+        self.comment_markers = []
 
-    def files(self, number, expected):
-        return self._files if len(self._files) >= expected else None
-
-    def events(self, number):
-        return self._events
+    def paged(self, path):
+        if "/files" in path:
+            return self._files
+        if "/events" in path:
+            return self._events
+        if "/comments" in path:
+            return self._comments
+        raise AssertionError(path)
 
     def graphql(self, query, **variables):
         name = query.split("{", 2)[1].split("(")[0].strip()
         self.calls.append(name)
+        self.variables[name] = variables
+        if name in self.fail:
+            raise RuntimeError(f"{name} failed")
         if name == "node":
             return {"node": self._state}
         if name == "enablePullRequestAutoMerge" and self.enable_error:
@@ -264,8 +358,18 @@ class FakeGitHub(mr.GitHub):
     def remove_label(self, number, name):
         self.calls.append(f"remove {name}")
 
-    def comment(self, number, text):
+    def comment(self, number, text, enabled_for=None):
         self.calls.append("comment")
+        self.comment_markers.append(enabled_for)
+
+
+FULL_HEAD = HEAD + "0" * 24
+
+
+def payload(labels, auto=False, files=2, head=FULL_HEAD):
+    p = pr(labels, auto=auto, files=files)
+    p["head"] = {"sha": head}
+    return p
 
 
 class RunEvent(unittest.TestCase):
@@ -273,38 +377,123 @@ class RunEvent(unittest.TestCase):
         return {"action": action, "pull_request": p, "label": {"name": label} if label else None,
                 "sender": {"login": sender}, "repository": {"full_name": "o/r"}}
 
-    def test_enable_with_the_queue_uses_the_queues_method(self):
-        gh = FakeGitHub(CODE)
-        self.assertEqual(mr.run_event(self.event("labeled", pr([mr.LABEL], files=2), mr.LABEL), gh, GUARD), 0)
-        self.assertIn("enablePullRequestAutoMerge", gh.calls)
+    def run_event(self, gh, *args, **kw):
+        return mr.run_event(self.event(*args, **kw), gh, GUARD, sleep=lambda s: None)
 
-    def test_checks_already_green_go_straight_into_the_queue(self):
+    def test_enable_names_the_head_the_event_saw_and_records_it(self):
+        gh = FakeGitHub(CODE)
+        self.assertEqual(self.run_event(gh, "labeled", payload([mr.LABEL]), mr.LABEL), 0)
+        self.assertIn("enablePullRequestAutoMerge", gh.calls)
+        self.assertEqual(gh.variables["enablePullRequestAutoMerge"]["head"], FULL_HEAD)
+        self.assertEqual(gh.comment_markers[-1], FULL_HEAD)
+
+    def test_checks_already_green_go_straight_into_the_queue_for_that_head(self):
         gh = FakeGitHub(CODE, enable_error="Pull request is in clean status")
-        mr.run_event(self.event("labeled", pr([mr.LABEL], files=2), mr.LABEL), gh, GUARD)
+        self.run_event(gh, "labeled", payload([mr.LABEL]), mr.LABEL)
         self.assertIn("enqueuePullRequest", gh.calls)
+        self.assertEqual(gh.variables["enqueuePullRequest"]["head"], FULL_HEAD)
+
+    def test_race_a_push_before_the_labeled_run_enables_nothing(self):
+        # The label was added on FULL_HEAD; a push moved the head before this run reached GitHub. The synchronize run
+        # found nothing to disable; this run must not enable for the new head.
+        gh = FakeGitHub(CODE, state={"headRefOid": NEW_HEAD})
+        self.assertEqual(self.run_event(gh, "labeled", payload([mr.LABEL]), mr.LABEL), 0)
+        self.assertNotIn("enablePullRequestAutoMerge", gh.calls)
+        self.assertIn(f"remove {mr.LABEL}", gh.calls)
+
+    def test_race_the_head_moves_between_the_check_and_the_enable(self):
+        gh = FakeGitHub(CODE)
+        states = iter([{"headRefOid": FULL_HEAD}, {"headRefOid": NEW_HEAD}])
+        orig = gh.state
+        gh.state = lambda node: {**orig(node), **next(states)}
+        self.assertEqual(self.run_event(gh, "labeled", payload([mr.LABEL]), mr.LABEL), 1)
+        self.assertNotIn("enablePullRequestAutoMerge", gh.calls)
+
+    def test_race_a_lost_synchronize_run_is_caught_by_the_next_run(self):
+        # Auto-merge was enabled for FULL_HEAD, the push's synchronize run was lost, then a label edit arrives whose
+        # payload already shows the new head: the enable comment says FULL_HEAD, so it is taken out.
+        comments = [{"user": {"login": mr.BOT_LOGIN}, "performed_via_github_app": None,
+                     "body": f"<!-- merge-ready (#969) enabled-head={FULL_HEAD} -->\nok"}]
+        gh = FakeGitHub(CODE, comments=comments, state={"headRefOid": NEW_HEAD, "autoMergeRequest": {"enabledAt": "x"},
+                                                        "isInMergeQueue": True, "mergeQueueEntry": {"id": "Q"}})
+        self.run_event(gh, "labeled", payload([mr.LABEL, "documentation"], auto=True, head=NEW_HEAD), "documentation")
+        self.assertIn("dequeuePullRequest", gh.calls)
+        self.assertIn("disablePullRequestAutoMerge", gh.calls)
+        self.assertIn(f"remove {mr.LABEL}", gh.calls)
+        self.assertNotIn("enablePullRequestAutoMerge", gh.calls)
 
     def test_disable_leaves_the_queue_and_turns_auto_merge_off(self):
-        gh = FakeGitHub(CODE, state={"isMergeQueueEnabled": True, "isInMergeQueue": True,
-                                     "autoMergeRequest": {"enabledAt": "x"}, "mergeQueueEntry": {"id": "Q"}})
-        mr.run_event(self.event("synchronize", pr([mr.LABEL], auto=True, files=2)), gh, GUARD)
+        gh = FakeGitHub(CODE, state={"isInMergeQueue": True, "autoMergeRequest": {"enabledAt": "x"},
+                                     "mergeQueueEntry": {"id": "Q"}})
+        self.assertEqual(self.run_event(gh, "synchronize", payload([mr.LABEL], auto=True)), 0)
         self.assertIn("dequeuePullRequest", gh.calls)
         self.assertIn("disablePullRequestAutoMerge", gh.calls)
         self.assertIn(f"remove {mr.LABEL}", gh.calls)
 
+    def test_a_failed_disable_fails_the_job(self):
+        for failing in ("node", "dequeuePullRequest", "disablePullRequestAutoMerge"):
+            with self.subTest(failing=failing):
+                gh = FakeGitHub(CODE, fail={failing}, state={"isInMergeQueue": True, "autoMergeRequest": {"enabledAt": "x"},
+                                                             "mergeQueueEntry": {"id": "Q"}})
+                self.assertEqual(self.run_event(gh, "synchronize", payload([mr.LABEL], auto=True)), 1)
+
     def test_an_enable_failure_comments_and_fails_the_run(self):
         gh = FakeGitHub(CODE, enable_error="Auto merge is not allowed for this repository")
-        self.assertEqual(mr.run_event(self.event("labeled", pr([mr.LABEL], files=2), mr.LABEL), gh, GUARD), 1)
+        self.assertEqual(self.run_event(gh, "labeled", payload([mr.LABEL]), mr.LABEL), 1)
         self.assertIn("comment", gh.calls)
 
-    def test_the_owner_override_is_read_from_the_label_events(self):
+    def test_the_owner_override_is_read_from_the_label_events_not_the_sender(self):
         files = [f(".github/workflows/update-contract.yml")]
-        ev = [{"event": "labeled", "label": {"name": mr.OVERRIDE}, "actor": {"login": OWNER}}]
-        gh = FakeGitHub(files, ev)
-        mr.run_event(self.event("labeled", pr([mr.LABEL, mr.OVERRIDE], files=1), mr.LABEL), gh, GUARD)
+        p = payload([mr.LABEL, mr.OVERRIDE], files=1)
+        gh = FakeGitHub(files, [label_event(mr.OVERRIDE)])
+        self.run_event(gh, "labeled", p, mr.LABEL)
         self.assertIn("enablePullRequestAutoMerge", gh.calls)
-        gh = FakeGitHub(files, [{"event": "labeled", "label": {"name": mr.OVERRIDE}, "actor": {"login": "x"}}])
-        mr.run_event(self.event("labeled", pr([mr.LABEL, mr.OVERRIDE], files=1), mr.LABEL), gh, GUARD)
+        # An agent session: the owner's login through the claude app, and the webhook sender is the owner's login too.
+        gh = FakeGitHub(files, [label_event(mr.OVERRIDE, OWNER, app="claude")])
+        self.run_event(gh, "labeled", p, mr.OVERRIDE, sender=OWNER)
         self.assertNotIn("enablePullRequestAutoMerge", gh.calls)
+        self.assertIn(f"remove {mr.OVERRIDE}", gh.calls)
+        self.assertIn(f"remove {mr.LABEL}", gh.calls)
+
+    def test_the_override_waits_for_its_labeled_event_to_show(self):
+        files = [f(".github/workflows/update-contract.yml")]
+        gh = FakeGitHub(files)
+        reads = iter([[], [], [label_event(mr.OVERRIDE)]])
+        gh.events = lambda n: next(reads)
+        self.run_event(gh, "labeled", payload([mr.LABEL, mr.OVERRIDE], files=1), mr.OVERRIDE, sender=OWNER)
+        self.assertIn("enablePullRequestAutoMerge", gh.calls)
+
+
+class FilesCompleteness(unittest.TestCase):
+    """The real GitHub.files (review of #971: a mutation returning a partial list survived when only a fake was tested)."""
+
+    class Paged(mr.GitHub):
+        def __init__(self, files):
+            super().__init__("o/r")
+            self._files = files
+
+        def paged(self, path):
+            assert "/pulls/7/files" in path, path
+            return self._files
+
+    def test_a_partial_list_is_none(self):
+        self.assertIsNone(self.Paged([f("a"), f("b")]).files(7, 3))
+
+    def test_a_whole_list_is_returned(self):
+        files = [f("a"), f("b"), f("c")]
+        self.assertEqual(self.Paged(files).files(7, 3), files)
+
+    def test_an_unknown_count_is_none(self):
+        self.assertIsNone(self.Paged([f("a")]).files(7, 0))
+
+    def test_run_event_refuses_on_a_partial_list(self):
+        gh = FakeGitHub(CODE)
+        gh.files = mr.GitHub.files.__get__(gh)
+        rc = mr.run_event({"action": "labeled", "pull_request": payload([mr.LABEL], files=3), "label": {"name": mr.LABEL},
+                           "sender": {"login": "r"}}, gh, GUARD, sleep=lambda s: None)
+        self.assertEqual(rc, 0)
+        self.assertNotIn("enablePullRequestAutoMerge", gh.calls)
+        self.assertIn(f"remove {mr.LABEL}", gh.calls)
 
 
 class Workflow(unittest.TestCase):
@@ -318,6 +507,11 @@ class Workflow(unittest.TestCase):
         for bad in ("github.event.pull_request.head.sha", "github.event.pull_request.head.ref", "github.head_ref",
                     "refs/pull/"):
             self.assertNotIn(bad, self.text)
+
+    def test_a_pending_run_is_never_cancelled_by_a_newer_one(self):
+        # Review of #971: one group per PR drops pending runs, so the group is per run.
+        self.assertIn("group: merge-ready-${{ github.event.pull_request.number }}-${{ github.run_id }}", self.text)
+        self.assertIn("cancel-in-progress: false", self.text)
 
     def test_it_listens_for_every_event_the_decisions_handle(self):
         for t in ("labeled", "unlabeled", "synchronize", "converted_to_draft"):

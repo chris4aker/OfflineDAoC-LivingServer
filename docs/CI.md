@@ -99,29 +99,47 @@ the pull requests ahead of it, and merges only what passed there.
 **The guard list** (`.github/merge-ready-guard.json`, read from main, never from the pull request; `source/tools/tests/test_merge_ready.py`
 checks every glob names a file):
 - the frozen update contract ([RELEASE-TRAIN.md](RELEASE-TRAIN.md)): the launcher's `Updates/` folder (with
-  `apply-update.ps1`), the `UpdateContract` harness, `INSTALL.cmd`, `ROLLBACK.cmd` and the install, rollback and common
-  scripts, Setup's `Model.cs`, `Program.cs` and `PackageUpdate.cs`, `Get-OfflineDAoC.ps1`, `publish_release.py`,
-  `update_contract.py`, `test-update-contract.ps1`, and the `update-contract`, `publish-release`, `release` and
-  `installer` workflows;
-- raid and boss period sizes: `RaidPeriodSizes.cs`, `UT_RaidPeriodSizes.cs`, `docs/RAID-SIZES.md`; and, by changed
-  line, a raid definition line of `AutonomousRealmRaid.cs` or `RealmRaidOpenWorld.cs`, any server line naming
-  `SuggestedBots`, the size defaults of `RealmRaidRecruitmentPolicy.cs`, and `"suggestedBots"` in the encounter catalog;
-- the ratchets: the say-gate ratchet and its baseline, the bench and evening ratchets, the lore repetition caps, and a
-  test added to `.github/ci-excluded-tests.txt` (taking one off is fine);
-- the CI gates: `generated_guard.py`, `ci_test_results.py`, and the gate lines of `build-and-test.yml` (triggers, job
-  names, `if:` conditions, test floors, `continue-on-error`, `|| true`, permissions, the called workflow);
-- the merge machinery: the guard list, `merge-ready.yml`, `tools/ci/merge_ready.py`, `CODEOWNERS`.
+  `apply-update.ps1`) and its `.csproj` (which embeds it), the `UpdateContract` harness, `INSTALL.cmd`, `ROLLBACK.cmd`
+  and the install, rollback and common scripts, Setup's `Model.cs`, `Program.cs`, `PackageUpdate.cs`,
+  `LivingServerSetup.csproj` (which update files Setup compiles) and `tools/installer/build.py`, `ForkBuildInfo.cs`
+  (`BuildName` and `BaseRelease`, item 6), `Get-OfflineDAoC.ps1`, `publish_release.py`, `update_contract.py` and
+  `test-update-contract.ps1`;
+- raid and boss period sizes: `RaidPeriodSizes.cs`, `UT_RaidPeriodSizes.cs`, `docs/RAID-SIZES.md` and
+  `RealmRaidRecruitmentPolicy.cs` (the required and recruited size: `MinimumScaledBots`, `MinimumRaidBots`, `ScaledShare`,
+  `RequiredBots`, the win target), whole; and, by changed line: any server line that builds a raid definition (`new(` or
+  `new AnyType(` with an id, a name and an `eRealm`, the shape of every definition, which no other server code has), any
+  `new...("<prefix>-<id>"` line of `AutonomousRealmRaid.cs` or `RealmRaidOpenWorld.cs` (a definition split over lines),
+  any server line naming `SuggestedBots`, and `"suggestedBots"` in the encounter catalog (which `encounter-catalog`
+  forces to follow the definitions). Why not the raid files whole: they change in most raid-logic pull requests, and
+  `RealmRaidMuster.cs`'s 51 rally points look like definitions by id alone;
+- the ratchets: the say-gate ratchet and its baseline, the bench and evening ratchets, the lore repetition caps,
+  `tools/release/brand-allowlist.json` (`check_brand.py`'s allowlist), and a test added to
+  `.github/ci-excluded-tests.txt` (taking one off is fine);
+- the CI gates: every workflow (`.github/workflows/**`: the required checks, the package step's `BUILD-INFO.txt`, what
+  runs with write tokens, the release workflows), `generated_guard.py` and `ci_test_results.py`;
+- the merge machinery: the guard list, `tools/ci/merge_ready.py`, `CODEOWNERS`.
 
 A content rule ("by changed line") reads GitHub's diff of the file; when GitHub sends none (a very large or binary
 diff), the whole file counts.
 
-**`owner-approved-merge`.** Only the owner adds it, by hand (the guard file's `owners`; the workflow removes it when
-anyone else adds it, and checks the label's last `labeled` event). It lets `merge-ready` proceed on a pull request that
-touches the guard list. It never overrides `needs-owner` or `blocked`.
+**`owner-approved-merge`.** Only the owner adds it, **by hand** (the guard file's `owners`). Agent sessions authenticate
+as the owner's login too, so the login alone proves nothing: the workflow reads the label's latest `labeled` event from
+the issue events (never the webhook's sender) and counts it only when its actor is an owner **and** it has no
+`performed_via_github_app` (an agent session's events carry the `claude` app). Otherwise the label is removed. Agents
+never add it. It lets `merge-ready` proceed on a pull request that touches the guard list. It never overrides
+`needs-owner` or `blocked`.
 
 **Taking a pull request out.** Remove `merge-ready` (auto-merge goes off and it leaves the queue), or convert it to a
 draft. A new commit after the label does the same and also removes both labels: the new commit needs a fresh review
 (and the owner's `owner-approved-merge` again if it needs one).
+
+**Only the reviewed commit merges** (review of #971). Each run is its own concurrency group, so no pending run (a
+`synchronize` above all) is ever cancelled by a newer one. Enabling auto-merge, or adding to the queue, names the head
+commit the event saw (`expectedHeadOid`): GitHub refuses once a push has moved the head. The enable comment records that
+head (`enabled-head=<sha>`, trusted only from the workflow's own token); every later run with `merge-ready` compares the
+live head with the event's head and with the recorded one, and takes the pull request out (auto-merge off, out of the
+queue, labels removed) when either differs, so a lost `synchronize` run is caught by the next event. A failed disable
+fails the job (red run, `::error`, a comment asking for it by hand).
 
 **When a group fails.** The queue removes the failing pull request and builds the group again without it; the others
 keep their place. The pull request's page says it left the queue, and the failing run is the `merge_group` run of
@@ -343,7 +361,7 @@ Each checker CI runs has a test that plants a defect and sees it fail, and sees 
 | `tools/release/check_versions.py` | `tools/release/tests/test_check_versions.py` |
 | `tools/grafana/kit.py --check` | `tools/grafana/tests/test_kit.py` (stale catalog and hand-edited Alloy config with `--generated`; without it a branch's lagging copies are only a note and `--write` leaves them alone (#817); stale or stray dashboard, unknown policy row, a dashboard row or field that doesn't exist or is dropped) |
 | `tools/grafana/generated_guard.py` | `tools/grafana/tests/test_generated_guard.py` (a branch that commits either generated file fails; code-only branches, main's own regeneration and the branch merging main pass; the merge commit CI checks out, `--base HEAD^1`; `--strict` fails on a range git can't read; build-and-test.yml keeps both guard steps; #969: `--merge-group` fails a group pull request that commits either file, passes the bot pull request only when it changes nothing else, gives a non-merge commit no exemption, and fails an empty or unreadable group) |
-| `tools/ci/merge_ready.py` | `source/tools/tests/test_merge_ready.py` (each refusal; the override and who may add it; a new commit, an unlabel and a draft turning it off; a guarded path, a rename out of one, a gate line, a raid definition line; every glob names a file; the workflow never checks out the pull request) |
+| `tools/ci/merge_ready.py` | `source/tools/tests/test_merge_ready.py` (each refusal; the override and who may add it, an agent-added override refused; the head races (a push before the enable, between the check and the enable, a lost synchronize run); a failed disable failing the job; the real file-list completeness check; a new commit, an unlabel and a draft turning it off; a guarded path, a rename out of one, a gate line, a raid definition line; every glob names a file; the workflow never checks out the pull request) |
 | `tools/ci/nightly_repeat.py` | `source/tools/tests/test_nightly_repeat.py` (a failure in one run, a flip, a missing test, a missing file, an empty run; every filter class exists) |
 | `tools/release/check_brand.py` (and `--internal`) | `tools/release/tests/test_check_brand.py` (planted launcher string, doc line and script message; planted namespace and workflow path) |
 | `tools/fork-build/test-install-scripts.ps1`, `tools/wayback-fetch/tests/run-tests.ps1` | they are tests themselves; each exits 1 on a failed check |

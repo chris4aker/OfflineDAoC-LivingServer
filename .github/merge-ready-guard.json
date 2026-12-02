@@ -1,53 +1,222 @@
 {
-  "_about": "Paths a merge-ready pull request may not touch without the owner (#969). tools/ci/merge_ready.py reads this file from main (the base), never from the pull request. 'paths': any change to a matching file (or a file renamed from one) is guarded. 'content': only changed lines of a matching file that match 'regex' are guarded; 'lines' is 'added', 'removed' or 'changed' (both). A content-guarded file whose patch GitHub doesn't send (too large, binary) is guarded whole. Globs: ** any folders, * any name part, ? one character. The label owner-approved-merge, added by one of 'owners', overrides this list, never needs-owner or blocked. docs/CI.md, 'Merge queue'.",
-  "owners": ["chris4aker"],
+  "_about": "Paths a merge-ready pull request may not touch without the owner (#969). tools/ci/merge_ready.py reads this file from main (the base), never from the pull request. 'paths': any change to a matching file (or a file renamed from one) is guarded. 'content': only changed lines of a matching file that match 'regex' are guarded; 'lines' is 'added', 'removed' or 'changed' (both). A content-guarded file whose patch GitHub doesn't send (too large, binary) is guarded whole. Globs: ** any folders, * any name part, ? one character. The label owner-approved-merge, added by one of 'owners' by hand (not through an app such as an agent session), overrides this list, never needs-owner or blocked. docs/CI.md, 'Merge queue'.",
+  "owners": [
+    "chris4aker"
+  ],
   "paths": [
-    {"glob": "source/tools/DAoCLivingServer.Launcher/Updates/**", "group": "update contract", "why": "the launcher's update code: repository path, API and download URLs, asset names, digests, channels, apply-update.ps1 (docs/RELEASE-TRAIN.md, items 1-10)"},
-    {"glob": "source/tools/DAoCLivingServer.UpdateContract/**", "group": "update contract", "why": "the update-contract harness that runs the released launcher's own update code"},
-    {"glob": "tools/fork-build/INSTALL.cmd", "group": "update contract", "why": "INSTALL.cmd's interface (item 11)"},
-    {"glob": "tools/fork-build/ROLLBACK.cmd", "group": "update contract", "why": "package contents (item 6)"},
-    {"glob": "tools/fork-build/install-server-build.ps1", "group": "update contract", "why": "INSTALL.cmd's installer script (items 6 and 11)"},
-    {"glob": "tools/fork-build/rollback-server-build.ps1", "group": "update contract", "why": "package contents (item 6)"},
-    {"glob": "tools/fork-build/fork-build-common.ps1", "group": "update contract", "why": "package contents (item 6)"},
-    {"glob": "tools/installer/src/Model.cs", "group": "update contract", "why": "Setup's base-files URLs (item 12)"},
-    {"glob": "tools/installer/src/Program.cs", "group": "update contract", "why": "Setup's project URL and --info (items 1 and 7)"},
-    {"glob": "tools/installer/src/PackageUpdate.cs", "group": "update contract", "why": "Setup's package check (item 6)"},
-    {"glob": "Get-OfflineDAoC.ps1", "group": "update contract", "why": "the base-files downloader (item 12)"},
-    {"glob": "tools/release/publish_release.py", "group": "update contract", "why": "asset names, digests and Latest (items 1, 4, 5, 7)"},
-    {"glob": "tools/release/update_contract.py", "group": "update contract", "why": "the update-contract check's candidate release"},
-    {"glob": "tools/release/test-update-contract.ps1", "group": "update contract", "why": "the update-contract check"},
-    {"glob": ".github/workflows/update-contract.yml", "group": "update contract", "why": "the update-contract required check"},
-    {"glob": ".github/workflows/publish-release.yml", "group": "update contract", "why": "publishes what players download"},
-    {"glob": ".github/workflows/release.yml", "group": "update contract", "why": "attaches Setup to a release"},
-    {"glob": ".github/workflows/installer.yml", "group": "update contract", "why": "builds and tests Setup"},
-
-    {"glob": "source/server/GameServer/bots/autonomous/RaidPeriodSizes.cs", "group": "raid sizes", "why": "period size raises (AGENTS.md, 'Raid sizes')"},
-    {"glob": "source/server/Tests/UnitTests/UT_RaidPeriodSizes.cs", "group": "raid sizes", "why": "pins the raise rule and its evidence"},
-    {"glob": "docs/RAID-SIZES.md", "group": "raid sizes", "why": "the rule for raising a period size"},
-
-    {"glob": "tools/bot-voices/say_gate_ratchet.json", "group": "ratchets", "why": "the say-gate ratchet's baseline"},
-    {"glob": "tools/bot-voices/say_gate_ratchet.py", "group": "ratchets", "why": "the say-gate ratchet"},
-    {"glob": "tools/bot-voices/eval/bench_ratchet.json", "group": "ratchets", "why": "the chat question bench ratchet"},
-    {"glob": "tools/bot-voices/eval/evening_ratchet.json", "group": "ratchets", "why": "the evening transcripts ratchet"},
-    {"glob": "tools/lore/repetition_caps.json", "group": "ratchets", "why": "the lore repetition ratchet"},
-
-    {"glob": "tools/grafana/generated_guard.py", "group": "CI gates", "why": "the generated-file guard, including the merge-group exception"},
-    {"glob": "source/tools/ci_test_results.py", "group": "CI gates", "why": "decides whether the server and launcher test results pass"},
-
-    {"glob": ".github/merge-ready-guard.json", "group": "merge machinery", "why": "this guard list"},
-    {"glob": ".github/workflows/merge-ready.yml", "group": "merge machinery", "why": "the merge-ready workflow"},
-    {"glob": "tools/ci/merge_ready.py", "group": "merge machinery", "why": "the merge-ready decisions"},
-    {"glob": ".github/CODEOWNERS", "group": "merge machinery", "why": "code owners"}
+    {
+      "glob": "source/tools/DAoCLivingServer.Launcher/Updates/**",
+      "group": "update contract",
+      "why": "the launcher's update code: repository path, API and download URLs, asset names, digests, channels, apply-update.ps1 (docs/RELEASE-TRAIN.md, items 1-10)"
+    },
+    {
+      "glob": "source/tools/DAoCLivingServer.UpdateContract/**",
+      "group": "update contract",
+      "why": "the update-contract harness that runs the released launcher's own update code"
+    },
+    {
+      "glob": "tools/fork-build/INSTALL.cmd",
+      "group": "update contract",
+      "why": "INSTALL.cmd's interface (item 11)"
+    },
+    {
+      "glob": "tools/fork-build/ROLLBACK.cmd",
+      "group": "update contract",
+      "why": "package contents (item 6)"
+    },
+    {
+      "glob": "tools/fork-build/install-server-build.ps1",
+      "group": "update contract",
+      "why": "INSTALL.cmd's installer script (items 6 and 11)"
+    },
+    {
+      "glob": "tools/fork-build/rollback-server-build.ps1",
+      "group": "update contract",
+      "why": "package contents (item 6)"
+    },
+    {
+      "glob": "tools/fork-build/fork-build-common.ps1",
+      "group": "update contract",
+      "why": "package contents (item 6)"
+    },
+    {
+      "glob": "tools/installer/src/Model.cs",
+      "group": "update contract",
+      "why": "Setup's base-files URLs (item 12)"
+    },
+    {
+      "glob": "tools/installer/src/Program.cs",
+      "group": "update contract",
+      "why": "Setup's project URL and --info (items 1 and 7)"
+    },
+    {
+      "glob": "tools/installer/src/PackageUpdate.cs",
+      "group": "update contract",
+      "why": "Setup's package check (item 6)"
+    },
+    {
+      "glob": "Get-OfflineDAoC.ps1",
+      "group": "update contract",
+      "why": "the base-files downloader (item 12)"
+    },
+    {
+      "glob": "tools/release/publish_release.py",
+      "group": "update contract",
+      "why": "asset names, digests and Latest (items 1, 4, 5, 7)"
+    },
+    {
+      "glob": "tools/release/update_contract.py",
+      "group": "update contract",
+      "why": "the update-contract check's candidate release"
+    },
+    {
+      "glob": "tools/release/test-update-contract.ps1",
+      "group": "update contract",
+      "why": "the update-contract check"
+    },
+    {
+      "glob": "source/server/GameServer/gameutils/ForkBuildInfo.cs",
+      "group": "update contract",
+      "why": "BuildName and BaseRelease, written into BUILD-INFO.txt (item 6) and the release version"
+    },
+    {
+      "glob": "tools/installer/src/LivingServerSetup.csproj",
+      "group": "update contract",
+      "why": "decides which launcher update files Setup compiles (items 1-8)"
+    },
+    {
+      "glob": "source/tools/DAoCLivingServer.Launcher/DAoCLivingServer.Launcher.csproj",
+      "group": "update contract",
+      "why": "embeds Updates/apply-update.ps1 (item 10)"
+    },
+    {
+      "glob": "tools/installer/build.py",
+      "group": "update contract",
+      "why": "builds Setup"
+    },
+    {
+      "glob": "source/server/GameServer/bots/autonomous/RaidPeriodSizes.cs",
+      "group": "raid sizes",
+      "why": "period size raises (AGENTS.md, 'Raid sizes')"
+    },
+    {
+      "glob": "source/server/Tests/UnitTests/UT_RaidPeriodSizes.cs",
+      "group": "raid sizes",
+      "why": "pins the raise rule and its evidence"
+    },
+    {
+      "glob": "docs/RAID-SIZES.md",
+      "group": "raid sizes",
+      "why": "the rule for raising a period size"
+    },
+    {
+      "glob": "source/server/GameServer/bots/autonomous/RealmRaidRecruitmentPolicy.cs",
+      "group": "raid sizes",
+      "why": "the required and recruited raid size (MinimumScaledBots, MinimumRaidBots, ScaledShare, RequiredBots, RecruitCap, the win target)"
+    },
+    {
+      "glob": "tools/bot-voices/say_gate_ratchet.json",
+      "group": "ratchets",
+      "why": "the say-gate ratchet's baseline"
+    },
+    {
+      "glob": "tools/bot-voices/say_gate_ratchet.py",
+      "group": "ratchets",
+      "why": "the say-gate ratchet"
+    },
+    {
+      "glob": "tools/bot-voices/eval/bench_ratchet.json",
+      "group": "ratchets",
+      "why": "the chat question bench ratchet"
+    },
+    {
+      "glob": "tools/bot-voices/eval/evening_ratchet.json",
+      "group": "ratchets",
+      "why": "the evening transcripts ratchet"
+    },
+    {
+      "glob": "tools/lore/repetition_caps.json",
+      "group": "ratchets",
+      "why": "the lore repetition ratchet"
+    },
+    {
+      "glob": "tools/release/brand-allowlist.json",
+      "group": "ratchets",
+      "why": "check_brand.py's allowlist of old names"
+    },
+    {
+      "glob": ".github/workflows/**",
+      "group": "CI gates",
+      "why": "every workflow: the required checks (build-and-test, update-contract), what runs with write tokens (pull_request_target, push to main) and the release workflows"
+    },
+    {
+      "glob": "tools/grafana/generated_guard.py",
+      "group": "CI gates",
+      "why": "the generated-file guard, including the merge-group exception"
+    },
+    {
+      "glob": "source/tools/ci_test_results.py",
+      "group": "CI gates",
+      "why": "decides whether the server and launcher test results pass"
+    },
+    {
+      "glob": ".github/merge-ready-guard.json",
+      "group": "merge machinery",
+      "why": "this guard list"
+    },
+    {
+      "glob": "tools/ci/merge_ready.py",
+      "group": "merge machinery",
+      "why": "the merge-ready decisions"
+    },
+    {
+      "glob": ".github/CODEOWNERS",
+      "group": "merge machinery",
+      "why": "code owners"
+    }
   ],
   "content": [
-    {"glob": "source/server/GameServer/bots/autonomous/AutonomousRealmRaid.cs", "lines": "changed", "regex": "new\\(\"(?:dungeon|dragon|epic|summoners|darkness|openworld)-", "group": "raid sizes", "why": "a raid definition line (its SuggestedBots, the period size)"},
-    {"glob": "source/server/GameServer/bots/autonomous/RealmRaidOpenWorld.cs", "lines": "changed", "regex": "new\\(\"(?:dungeon|dragon|epic|summoners|darkness|openworld)-", "group": "raid sizes", "why": "an open-world raid definition line (its SuggestedBots)"},
-    {"glob": "source/server/GameServer/**/*.cs", "lines": "changed", "regex": "\\bSuggestedBots\\b", "group": "raid sizes", "why": "a line naming SuggestedBots, the period size"},
-    {"glob": "source/server/GameServer/bots/autonomous/RealmRaidRecruitmentPolicy.cs", "lines": "changed", "regex": "\\b(?:MinimumBotsSetting|TargetWinPercentSetting|MaximumBots|AutonomousMinimumPresent)\\s*=", "group": "raid sizes", "why": "a raid size or win-target default"},
-    {"glob": "docs/encounters/epic-encounters.json", "lines": "changed", "regex": "\"suggestedBots\"", "group": "raid sizes", "why": "a period size in the encounter catalog (read from the raid definitions)"},
-
-    {"glob": ".github/ci-excluded-tests.txt", "lines": "added", "regex": "^\\s*[A-Za-z_]", "group": "ratchets", "why": "a test class or test taken out of CI"},
-
-    {"glob": ".github/workflows/build-and-test.yml", "lines": "changed", "regex": "--min-executed|continue-on-error|\\|\\|\\s*true|^\\s*if:|^\\s{0,2}[A-Za-z_][\\w-]*:\\s*(?:#.*)?$|^\\s{4}name:|merge_group|branches(?:-ignore)?:|generated_guard|ci-excluded-tests|uses: \\./\\.github/workflows/|^\\s*permissions:|: (?:read|write)\\s*(?:#.*)?$", "group": "CI gates", "why": "a gate line of the required checks: a trigger, a job (its name is a required check), a condition, a test floor, an ignored failure, a permission or the called update-contract workflow"}
+    {
+      "glob": "source/server/GameServer/**/*.cs",
+      "lines": "changed",
+      "regex": "\\bnew\\s*(?:[A-Z]\\w*\\s*)?\\(\\s*\"[^\"]*\"\\s*,\\s*\"[^\"]*\"\\s*,\\s*(?:eRealm\\.|$)",
+      "group": "raid sizes",
+      "why": "a raid definition line: new(...) or new AnyType(...) with an id, a name and a realm, the shape of every raid definition (its SuggestedBots); no other server code has that shape"
+    },
+    {
+      "glob": "source/server/GameServer/bots/autonomous/RealmRaidOpenWorld.cs",
+      "lines": "changed",
+      "regex": "\\bnew\\s*(?:[A-Z]\\w*\\s*)?\\(\\s*\"[a-z]+-[\\w-]+\"",
+      "group": "raid sizes",
+      "why": "an open-world raid definition line: new(...) or new AnyType(...) with a raid-style id (any prefix), carrying its SuggestedBots"
+    },
+    {
+      "glob": "source/server/GameServer/bots/autonomous/AutonomousRealmRaid.cs",
+      "lines": "changed",
+      "regex": "\\bnew\\s*(?:[A-Z]\\w*\\s*)?\\(\\s*\"[a-z]+-[\\w-]+\"",
+      "group": "raid sizes",
+      "why": "a raid definition line: new(...) or new AnyType(...) with a raid-style id (any prefix), carrying its SuggestedBots"
+    },
+    {
+      "glob": "source/server/GameServer/**/*.cs",
+      "lines": "changed",
+      "regex": "\\bSuggestedBots\\b",
+      "group": "raid sizes",
+      "why": "a line naming SuggestedBots, the period size"
+    },
+    {
+      "glob": "docs/encounters/epic-encounters.json",
+      "lines": "changed",
+      "regex": "\"suggestedBots\"",
+      "group": "raid sizes",
+      "why": "a period size in the encounter catalog (read from the raid definitions)"
+    },
+    {
+      "glob": ".github/ci-excluded-tests.txt",
+      "lines": "added",
+      "regex": "^\\s*[A-Za-z_]",
+      "group": "ratchets",
+      "why": "a test class or test taken out of CI"
+    }
   ]
 }

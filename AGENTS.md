@@ -130,7 +130,9 @@ In a playable folder:
     locally at most once and run their own mutation check before marking a PR ready; reviewers don't build locally.
   - **Merge through the queue** (owner, 2026-12-01, #969): once the merge queue is on, a reviewer who approves adds the
     `merge-ready` label instead of merging by hand, and never on a pull request that carries `needs-owner` or `blocked`
-    or touches the guard list (`.github/merge-ready-guard.json`; the owner merges those). [docs/CI.md](docs/CI.md), "Merge queue".
+    or touches the guard list (`.github/merge-ready-guard.json`; the owner merges those). Agents never add
+    `owner-approved-merge`: it is the owner's own label, and the workflow refuses one added through an agent session.
+    [docs/CI.md](docs/CI.md), "Merge queue".
   - **Push early.** Open a draft pull request at your first commit and push every checkpoint after it, so nothing
     lives only on a workspace disk. Mark it ready when done.
   - **`tools/check.sh` before every push** (`python tools\check.py` on Windows). It runs every Python check CI runs

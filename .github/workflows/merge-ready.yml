@@ -18,8 +18,13 @@ on:
 permissions:
   contents: read
 
+# One group per run (review of #971): a per-PR group keeps only one pending run and cancels the others, so a pending
+# synchronize run (the one that turns auto-merge off for an unreviewed commit) could be dropped. Runs of one PR may now
+# overlap; what keeps that safe: enabling names the head the event saw (expectedHeadOid, so GitHub refuses once a push
+# moved it), every other run re-checks the live head against the head the last enable was for, and a failed disable
+# fails the job.
 concurrency:
-  group: merge-ready-${{ github.event.pull_request.number }}
+  group: merge-ready-${{ github.event.pull_request.number }}-${{ github.run_id }}
   cancel-in-progress: false
 
 jobs:

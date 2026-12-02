@@ -91,6 +91,12 @@ class NightlyRepeat(unittest.TestCase):
                     "UT_RvrFirstPick531", "UT_GroupOrders667", "UT_CompanionRvr", "UT_RaidTanking828"):
             self.assertIn(f"FullyQualifiedName~{cls}", text)
 
+    def test_the_issue_lookup_pipes_nothing_into_head(self):
+        # Review of #971: under pipefail, `gh api --paginate ... | head -n 1` can fail on SIGPIPE.
+        text = (REPO / ".github" / "workflows" / "determinism-nightly.yml").read_text(encoding="utf-8")
+        self.assertNotIn("| head", text)
+        self.assertIn("number=${numbers%%$'\\n'*}", text)
+
     def test_every_seeded_class_in_the_filter_exists(self):
         tests = REPO / "source" / "server" / "Tests"
         text = (REPO / ".github" / "workflows" / "determinism-nightly.yml").read_text(encoding="utf-8")

@@ -111,8 +111,10 @@ jobs:
             echo "Filter: \`$SEEDED_FILTER\`. Seeded tests must give the same result on every run; see docs/CI.md, \"Merge queue\" (#969)."
           } > body.md
           repo="$GITHUB_REPOSITORY"
-          number=$(gh api --paginate "repos/$repo/issues?state=open&per_page=100" \
-            --jq ".[] | select(.pull_request == null and .title == \"$ISSUE_TITLE\") | .number" | head -n 1)
+          # No pipe into head: under pipefail a closed pipe (SIGPIPE) would fail the step (review of #971).
+          numbers=$(gh api --paginate "repos/$repo/issues?state=open&per_page=100" \
+            --jq ".[] | select(.pull_request == null and .title == \"$ISSUE_TITLE\") | .number")
+          number=${numbers%%$'\n'*}
           if [ -n "$number" ]; then
             gh api -X POST "repos/$repo/issues/$number/comments" -F body=@body.md --jq .html_url
           else

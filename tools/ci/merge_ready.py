@@ -9,10 +9,14 @@ request's metadata, labels, events and file list through the API and never check
 - Refused (the label is removed and a comment says why): `needs-owner` or `blocked` on the pull request; a path on
   .github/merge-ready-guard.json (read from main, never from the pull request); a draft, a base other than main, a closed
   pull request; a file list GitHub didn't send whole.
-- `owner-approved-merge`, added by one of the guard file's owners, overrides the path guard and nothing else. Added by
-  anyone else it is removed.
+- `owner-approved-merge`, added by hand by one of the guard file's owners, overrides the path guard and nothing else.
+  It is read from the issue events, never the webhook sender: agent sessions authenticate as the owner's login too, but
+  their events carry `performed_via_github_app`, and such an addition doesn't count. Anyone else's is removed.
 - `merge-ready` removed, a draft, or a new commit: auto-merge is turned off and the pull request leaves the queue. A new
   commit also removes both labels: it needs a fresh review.
+- Enabling names the head the event saw (`expectedHeadOid`), and the enable comment records it; every later run checks the
+  live head against it, so a lost synchronize run can't leave an unreviewed commit in the queue. A failed disable fails
+  the job.
 
     python3 tools/ci/merge_ready.py              # in the workflow (GITHUB_EVENT_PATH, GH_TOKEN, gh on the PATH)
     python3 tools/ci/merge_ready.py --dry-run    # print the plan, change nothing
@@ -28,6 +32,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -193,30 +198,30 @@ def refusals(pr: dict, labels: set[str], hits: list[Hit], override_ok: bool, fil
     return out
 
 
-def decide(action: str, pr: dict, label: str | None, sender: str, guard: Guard, files: list[dict] | None,
-           override_by_owner: bool) -> Plan:
+def decide(action: str, pr: dict, label: str | None, guard: Guard, files: list[dict] | None,
+           override_by_owner: bool, head_moved: str | None = None) -> Plan:
     """What to do for one pull_request_target event.
 
-    action: the event's action; label: the label added or removed (labeled/unlabeled); sender: who did it;
-    files: the pull request's file list (None if it couldn't be read whole); override_by_owner: the latest addition of
-    owner-approved-merge was by one of the guard's owners."""
+    action: the event's action; label: the label added or removed (labeled/unlabeled); files: the pull request's file
+    list (None if it couldn't be read whole); override_by_owner: the latest addition of owner-approved-merge was by one
+    of the guard's owners by hand (override_added_by_owner, from the issue events, never the webhook sender);
+    head_moved: why the reviewed head is no longer the pull request's head (None when it still is)."""
     labels = {lb["name"] for lb in pr.get("labels", [])}
     has_auto = pr.get("auto_merge") is not None
     plan = Plan()
 
     if action == "synchronize":
+        # Always disable: the payload's auto_merge can be stale, and disable() only acts on what is really on.
+        plan.disable = True
         present = [lb for lb in (LABEL, OVERRIDE) if lb in labels]
+        plan.remove_labels = present
         if present or has_auto:
-            plan.disable = True
-            plan.remove_labels = present
             sha = ((pr.get("head") or {}).get("sha") or "")[:12]
             plan.comment = (f"New commit `{sha}` after review: auto-merge is off and the pull request left the merge "
                             f"queue. Removed: {', '.join(f'`{p}`' for p in present) or 'nothing'}. A reviewer adds "
                             f"`{LABEL}` again after reviewing the new commit" +
                             (f"; the owner adds `{OVERRIDE}` again if it is still needed." if OVERRIDE in present else "."))
-            plan.summary = "new commit: disabled, labels removed"
-        else:
-            plan.summary = "new commit, no merge-ready label: nothing to do"
+        plan.summary = "new commit: disabled" + (", labels removed" if present else "")
         return plan
 
     if action == "unlabeled" and label == LABEL:
@@ -225,29 +230,34 @@ def decide(action: str, pr: dict, label: str | None, sender: str, guard: Guard, 
         return plan
 
     if action == "converted_to_draft":
-        if LABEL in labels or has_auto:
-            plan.disable = True
-            plan.remove_labels = [LABEL] if LABEL in labels else []
+        plan.disable = True
+        plan.remove_labels = [LABEL] if LABEL in labels else []
+        if plan.remove_labels or has_auto:
             plan.comment = f"Converted to a draft: auto-merge is off and `{LABEL}` is removed."
-            plan.summary = "draft: disabled"
-        else:
-            plan.summary = "draft, no label: nothing to do"
+        plan.summary = "draft: disabled"
         return plan
 
     override_ok = OVERRIDE in labels and override_by_owner
     notes = []
-    if action == "labeled" and label == OVERRIDE and sender not in guard.owners:
+    if OVERRIDE in labels and not override_by_owner:
         plan.remove_labels.append(OVERRIDE)
-        override_ok = False
-        notes.append(f"`{OVERRIDE}` is the owner's label ({', '.join(guard.owners)}); added by @{sender}, it is removed.")
-    elif OVERRIDE in labels and not override_by_owner:
-        plan.remove_labels.append(OVERRIDE)
-        notes.append(f"`{OVERRIDE}` was not added by the owner ({', '.join(guard.owners)}), so it is removed.")
+        notes.append(f"`{OVERRIDE}` is the owner's own label: it counts only when {', '.join(guard.owners)} adds it by "
+                     "hand, not through an app or an agent session. It is removed.")
 
     if LABEL not in labels:
         if notes:
             plan.comment = "\n\n".join(notes)
         plan.summary = f"no {LABEL} label: nothing to enable"
+        return plan
+
+    if head_moved:
+        plan.disable = True
+        plan.remove_labels = [lb for lb in (LABEL, OVERRIDE) if lb in labels]
+        notes = [f"{head_moved}. Auto-merge is off, the pull request left the merge queue, and "
+                 f"{', '.join(f'`{p}`' for p in plan.remove_labels)} removed: a reviewer adds `{LABEL}` again after "
+                 "reviewing the current head."]
+        plan.comment = "\n\n".join(notes)
+        plan.summary = "head moved since review: disabled, labels removed"
         return plan
 
     hits = guard_hits(guard, files or [])
@@ -271,12 +281,55 @@ def decide(action: str, pr: dict, label: str | None, sender: str, guard: Guard, 
 
 
 def override_added_by_owner(events: list[dict], owners: list[str]) -> bool:
-    """The latest `labeled` event for owner-approved-merge was by an owner (issue events, oldest first)."""
+    """The latest `labeled` event for owner-approved-merge (issue events, oldest first) was by an owner, by hand.
+
+    Every agent session authenticates as the owner's login too, but its events carry performed_via_github_app (the
+    review of #971: slug "claude"); only an event with no app counts."""
     last = None
     for e in events:
         if e.get("event") == "labeled" and (e.get("label") or {}).get("name") == OVERRIDE:
-            last = (e.get("actor") or {}).get("login")
-    return last in owners
+            last = e
+    if last is None:
+        return False
+    return (last.get("actor") or {}).get("login") in owners and last.get("performed_via_github_app") is None
+
+
+ENABLED_RE = re.compile(r"<!-- merge-ready \(#969\) enabled-head=([0-9a-f]{40}) -->")
+BOT_LOGIN = "github-actions[bot]"
+
+
+def enabled_head(comments: list[dict], owners: list[str]) -> str | None:
+    """The head commit the latest trusted enable comment names (issue comments, oldest first), or None.
+
+    Trusted: written by the workflow's own token (github-actions[bot]), or by an owner login with no app (the optional
+    MERGE_READY_TOKEN); never an agent session's comment."""
+    found = None
+    for c in comments:
+        login = (c.get("user") or {}).get("login")
+        if login != BOT_LOGIN and not (login in owners and c.get("performed_via_github_app") is None):
+            continue
+        m = ENABLED_RE.search(c.get("body") or "")
+        if m:
+            found = m.group(1)
+    return found
+
+
+def head_moved(payload_head: str, state: dict, recorded: str | None) -> str | None:
+    """Why the reviewed head is no longer the head, or None.
+
+    payload_head: the head in this event's payload; state: the live pull request (headRefOid, autoMergeRequest,
+    isInMergeQueue); recorded: the head the last enable comment names. Catches a synchronize run that was lost (cancelled,
+    failed) after auto-merge was turned on."""
+    current = state.get("headRefOid") or ""
+    if current and payload_head and current != payload_head:
+        return f"The head is now `{current[:12]}`, newer than this event's `{payload_head[:12]}`"
+    if state.get("autoMergeRequest") or state.get("isInMergeQueue"):
+        if recorded is None:
+            return (f"Auto-merge is on for `{current[:12]}` but no merge-ready enable comment names the head it was "
+                    "turned on for")
+        if recorded != current:
+            return f"Auto-merge was turned on for `{recorded[:12]}`, but the head is now `{current[:12]}`"
+    return None
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -299,11 +352,18 @@ class GitHub:
         return [item for page in json.loads(out) for item in page]
 
     def files(self, number: int, expected: int) -> list[dict] | None:
+        """The pull request's whole file list, or None when GitHub sent fewer files than the pull request has (the files
+        API stops at 3000) or the count is unknown."""
         files = self.paged(f"repos/{self.repo}/pulls/{number}/files?per_page=100")
-        return files if len(files) >= expected else None
+        if expected <= 0 or len(files) < expected:
+            return None
+        return files
 
     def events(self, number: int) -> list[dict]:
         return self.paged(f"repos/{self.repo}/issues/{number}/events?per_page=100")
+
+    def comments(self, number: int) -> list[dict]:
+        return self.paged(f"repos/{self.repo}/issues/{number}/comments?per_page=100")
 
     def graphql(self, query: str, **variables: str) -> dict:
         body = {"query": query, "variables": variables}
@@ -326,18 +386,23 @@ class GitHub:
                     raise
         self.write(f"remove label {name}", go)
 
-    def comment(self, number: int, text: str):
+    def comment(self, number: int, text: str, enabled_for: str | None = None):
+        marker = f"<!-- merge-ready (#969) enabled-head={enabled_for} -->" if enabled_for else MARKER
         self.write("comment:\n" + text, lambda: self._gh("-X", "POST", f"repos/{self.repo}/issues/{number}/comments",
-                                                          body={"body": f"{MARKER}\n{text}"}))
+                                                          body={"body": f"{marker}\n{text}"}))
 
     STATE = """query($id: ID!) { node(id: $id) { ... on PullRequest {
-      isMergeQueueEnabled isInMergeQueue autoMergeRequest { enabledAt } mergeQueueEntry { id } } } }"""
+      headRefOid isMergeQueueEnabled isInMergeQueue autoMergeRequest { enabledAt } mergeQueueEntry { id } } } }"""
 
     def state(self, node_id: str) -> dict:
         return self.graphql(self.STATE, id=node_id)["node"]
 
-    def enable(self, node_id: str) -> str:
+    def enable(self, node_id: str, head: str) -> str:
+        """Auto-merge on (or into the queue) for exactly `head`, the commit the event's payload names: GitHub refuses
+        (expectedHeadOid) if the pull request's head has moved since, so a push racing the label is never merged."""
         st = self.state(node_id)
+        if st.get("headRefOid") and st["headRefOid"] != head:
+            raise RuntimeError(f"the head moved to {st['headRefOid'][:12]} after this event ({head[:12]}); not enabling")
         if st.get("isInMergeQueue"):
             return "already in the merge queue"
         if st.get("autoMergeRequest"):
@@ -345,11 +410,12 @@ class GitHub:
         queue = bool(st.get("isMergeQueueEnabled"))
         # With a merge queue the queue's own method (Merge commit, set in the ruleset) applies: AutoMergeRequest.mergeMethod
         # "will be set by the merge queue when merging". Without one, a merge commit, as the merge train did by hand.
-        q = ("mutation($id: ID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id}) { clientMutationId } }" if queue
-             else "mutation($id: ID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id, mergeMethod: MERGE}) "
-                  "{ clientMutationId } }")
+        method = "" if queue else ", mergeMethod: MERGE"
+        q = ("mutation($id: ID!, $head: GitObjectID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id, "
+             f"expectedHeadOid: $head{method}}}) {{ clientMutationId }} }}")
         try:
-            self.write("enable auto-merge" + (" (merge queue)" if queue else " (MERGE)"), lambda: self.graphql(q, id=node_id))
+            self.write("enable auto-merge" + (" (merge queue)" if queue else " (MERGE)") + f" for {head[:12]}",
+                       lambda: self.graphql(q, id=node_id, head=head))
             return "auto-merge on" + (": the merge queue takes it once its checks pass" if queue else "")
         except RuntimeError as e:
             # Every required check already passed ("clean status"): auto-merge has nothing to wait for. With a queue,
@@ -357,8 +423,8 @@ class GitHub:
             if "clean status" in str(e).lower() or "unstable status" in str(e).lower():
                 if queue:
                     self.write("enqueue", lambda: self.graphql(
-                        "mutation($id: ID!) { enqueuePullRequest(input: {pullRequestId: $id}) { clientMutationId } }",
-                        id=node_id))
+                        "mutation($id: ID!, $head: GitObjectID!) { enqueuePullRequest(input: {pullRequestId: $id, "
+                        "expectedHeadOid: $head}) { clientMutationId } }", id=node_id, head=head))
                     return "its checks had already passed: added to the merge queue"
                 return "its checks already passed and main has no merge queue yet: merge it by hand"
             raise
@@ -378,45 +444,75 @@ class GitHub:
         return ", ".join(done) or "nothing was on"
 
 
-def run_event(event: dict, gh: GitHub, guard: Guard) -> int:
+def owner_override(gh: GitHub, number: int, action: str, label: str | None, owners: list[str], sleep=time.sleep) -> bool:
+    """override_added_by_owner from the issue events. Right after the label is added the events API can lag: when this
+    event added the override and no labeled event for it is listed yet, read again a few times."""
+    events = gh.events(number)
+    for _ in range(5):
+        if not (action == "labeled" and label == OVERRIDE) or any(
+                e.get("event") == "labeled" and (e.get("label") or {}).get("name") == OVERRIDE for e in events):
+            break
+        sleep(3)
+        events = gh.events(number)
+    return override_added_by_owner(events, owners)
+
+
+def run_event(event: dict, gh: GitHub, guard: Guard, sleep=time.sleep) -> int:
     pr = event["pull_request"]
     number = pr["number"]
     action = event.get("action", "")
     label = (event.get("label") or {}).get("name")
     sender = (event.get("sender") or {}).get("login", "")
     labels = {lb["name"] for lb in pr.get("labels", [])}
+    head = (pr.get("head") or {}).get("sha") or ""
+    turning_off = action in ("synchronize", "converted_to_draft") or (action == "unlabeled" and label == LABEL)
 
     files = None
     override_by_owner = False
-    if LABEL in labels and action not in ("synchronize", "converted_to_draft") and not (action == "unlabeled" and label == LABEL):
+    moved = None
+    if LABEL in labels and not turning_off:
         files = gh.files(number, int(pr.get("changed_files") or 0))
+        moved = head_moved(head, gh.state(pr["node_id"]), enabled_head(gh.comments(number), guard.owners))
     if OVERRIDE in labels:
-        override_by_owner = override_added_by_owner(gh.events(number), guard.owners)
-        if action == "labeled" and label == OVERRIDE:
-            override_by_owner = sender in guard.owners
-    plan = decide(action, pr, label, sender, guard, files, override_by_owner)
-    print(f"PR #{number} {action}{' ' + label if label else ''} by {sender}: {plan.summary}")
+        override_by_owner = owner_override(gh, number, action, label, guard.owners, sleep)
+    plan = decide(action, pr, label, guard, files, override_by_owner, moved)
+    print(f"PR #{number} {action}{' ' + label if label else ''} by {sender}, head {head[:12]}: {plan.summary}")
 
-    for name in plan.remove_labels:
-        gh.remove_label(number, name)
     outcome = ""
     if plan.disable:
-        outcome = gh.disable(pr["node_id"])
+        # Fail loudly: a disable that didn't happen may leave an unreviewed commit in the queue.
+        try:
+            outcome = gh.disable(pr["node_id"])
+        except RuntimeError as e:
+            print(f"::error::turning auto-merge off failed: {e}")
+            try:
+                gh.comment(number, f"Turning auto-merge off failed ({e}). Until it is off, the merge queue may still merge "
+                                   f"this pull request: turn auto-merge off by hand and remove `{LABEL}`.")
+            except RuntimeError as e2:
+                print(f"::error::the comment failed too: {e2}")
+            return 1
+    for name in plan.remove_labels:
+        try:
+            gh.remove_label(number, name)
+        except RuntimeError as e:
+            print(f"::error::removing {name} failed: {e}")
+            return 1
     if plan.enable:
         try:
-            outcome = gh.enable(pr["node_id"])
+            outcome = gh.enable(pr["node_id"], head)
         except RuntimeError as e:
-            gh.comment(number, f"`{LABEL}` is on, but auto-merge could not be enabled: {e}\n\nIf it says auto-merge is not "
-                               "allowed, the owner turns on Settings, General, Pull Requests, \"Allow auto-merge\" "
-                               "(docs/CI.md, \"Merge queue\"). Remove and add the label to try again.")
+            gh.comment(number, f"`{LABEL}` is on, but auto-merge could not be enabled for `{head[:12]}`: {e}\n\nIf it says "
+                               "auto-merge is not allowed, the owner turns on Settings, General, Pull Requests, \"Allow "
+                               "auto-merge\" (docs/CI.md, \"Merge queue\"). If the head moved, review the new commit and "
+                               "add the label again. Otherwise remove and add the label to try again.")
             print(f"::error::enabling auto-merge failed: {e}")
             return 1
     print(f"result: {outcome or 'no change'}")
     text = plan.comment
     if plan.enable and outcome:
-        text = (text + "\n\n" if text else "") + f"`{LABEL}`: {outcome}."
+        text = (text + "\n\n" if text else "") + f"`{LABEL}`: {outcome} (head `{head[:12]}`)."
     if text:
-        gh.comment(number, text)
+        gh.comment(number, text, enabled_for=head if plan.enable else None)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as fh:
