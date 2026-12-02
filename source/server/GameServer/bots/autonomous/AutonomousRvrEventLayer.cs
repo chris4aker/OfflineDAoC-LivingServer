@@ -1315,7 +1315,7 @@ public static partial class AutonomousRvrEventLayer
     }
 
     /// <summary>#766: whether a march leader steps down: its keep route has no plan and its last plan failed. Pure.</summary>
-    public static bool LeaderStepsDown(bool hasRoute, int failedPlans) => !hasRoute && failedPlans > 0;
+    public static bool LeaderStepsDown(bool hasRoute, int failedPlans) => !hasRoute && failedPlans > 1;
 
     /// <summary>A marcher took a march turn; for the leader that is a leading turn (walking, regrouping or holding).</summary>
     public static void ReportMarchLeading(string targetId, GameBot bot)
