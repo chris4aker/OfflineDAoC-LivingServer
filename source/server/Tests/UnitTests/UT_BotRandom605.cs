@@ -35,6 +35,8 @@ namespace DOL.UnitTests
             "GameBot.cs",
             "BotBrain.cs",
             "PlayerGroupOrders.World.cs",
+            // #973: the 1-in-50 lost /stick of a follower travelling in group formation
+            "autonomous/AutonomousGroupFormationFollow.cs",
         ];
 
         private static double[] Draw(int count) =>

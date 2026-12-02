@@ -781,54 +781,63 @@ namespace DOL.GS.Tests.Rehearsal
         {
             distances ??= [1_500, 2_500, 3_000];
             var world = new RvrFightWorld(seed, new Dictionary<string, object> { ["rvr_bot_group_lookers"] = true });
-            Region region = world.AddRegion(FrontierRegion, FrontierZone, "Hadrian's Wall flat stand-in (rehearsal)");
-            List<GameBot> eight = Eight(world, region, eRealm.Midgard, 30_000, 30_000, 1024, 50, "N", out _);
-            // the eight only looks: its brains are stopped, so the server's own scan never engages the player
-            // and the time to notice is the rule's alone
-            foreach (GameBot bot in eight)
-                bot.Brain?.Stop();
-            bool lookers = Properties.RVR_BOT_GROUP_LOOKERS;
-            StandInPlayer player = StandInPlayer.Make(region, eRealm.Albion, eCharacterClass.Armsman, 50, "Standin");
-            if (!player.Enter(region, 30_000 - distances[0], 30_000))
-                throw new InvalidOperationException("the stand-in player did not enter the region");
-            world.Track(player);
-            world.Run(1);
             var detail = new List<string>();
             var parts = new List<string>();
-            int index = 0;
-            foreach (int distance in distances)
+            int errors;
+            bool lookers;
+            // #973 review: the world is put back even when a trial throws
+            try
             {
-                var times = new List<double>();
-                for (int t = 0; t < trials; t++)
+                Region region = world.AddRegion(FrontierRegion, FrontierZone, "Hadrian's Wall flat stand-in (rehearsal)");
+                List<GameBot> eight = Eight(world, region, eRealm.Midgard, 30_000, 30_000, 1024, 50, "N", out _);
+                // the eight only looks: its brains are stopped, so the server's own scan never engages the player
+                // and the time to notice is the rule's alone
+                foreach (GameBot bot in eight)
+                    bot.Brain?.Stop();
+                lookers = Properties.RVR_BOT_GROUP_LOOKERS;
+                StandInPlayer player = StandInPlayer.Make(region, eRealm.Albion, eCharacterClass.Armsman, 50, "Standin");
+                if (!player.Enter(region, 30_000 - distances[0], 30_000))
+                    throw new InvalidOperationException("the stand-in player did not enter the region");
+                world.Track(player);
+                world.Run(1);
+                int index = 0;
+                foreach (int distance in distances)
                 {
-                    player.MoveInRegionTo(30_000 - distance, 30_000);
-                    world.Run(1); // the subzone takes the move
-                    var scan = new RvrFightScan(seed * 1_000 + index++) { Engage = false, Lookers = lookers };
-                    scan.Add(eight);
-                    long start = world.Now;
-                    double? noticed = null;
-                    int ticks = (int)(seconds * RvrFightWorld.TicksPerSecond);
-                    for (int i = 0; i < ticks && noticed == null; i++)
+                    var times = new List<double>();
+                    for (int t = 0; t < trials; t++)
                     {
-                        world.Tick();
-                        scan.Tick(world.Now);
-                        RvrNoticeEvent n = scan.Notices.FirstOrDefault(e => e.Target == player);
-                        if (n != null)
-                            noticed = (n.At - start) / 1000.0;
+                        player.MoveInRegionTo(30_000 - distance, 30_000);
+                        world.Run(1); // the subzone takes the move
+                        var scan = new RvrFightScan(seed * 1_000 + index++) { Engage = false, Lookers = lookers };
+                        scan.Add(eight);
+                        long start = world.Now;
+                        double? noticed = null;
+                        int ticks = (int)(seconds * RvrFightWorld.TicksPerSecond);
+                        for (int i = 0; i < ticks && noticed == null; i++)
+                        {
+                            world.Tick();
+                            scan.Tick(world.Now);
+                            RvrNoticeEvent n = scan.Notices.FirstOrDefault(e => e.Target == player);
+                            if (n != null)
+                                noticed = (n.At - start) / 1000.0;
+                        }
+                        if (noticed != null)
+                            times.Add(noticed.Value);
+                        world.Run(16); // past the forget time, so the next trial starts unnoticed
                     }
-                    if (noticed != null)
-                        times.Add(noticed.Value);
-                    world.Run(16); // past the forget time, so the next trial starts unnoticed
+                    double table = AutonomousRvrPerception.MedianSecondsToNotice(distance, AutonomousRvrPerception.Profile(
+                        AutonomousRvrPerception.ParseAwareness(Properties.RVR_BOT_AWARENESS)));
+                    string median = times.Count == 0 ? "never" : $"{Median(times):0.0}s";
+                    parts.Add($"d{distance}:table={table:0.0}s rehearsal={median} noticed={times.Count}/{trials}");
+                    detail.Add($"distance {distance}: times {string.Join(",", times.Select(x => x.ToString("0.0", CultureInfo.InvariantCulture)))}");
                 }
-                double table = AutonomousRvrPerception.MedianSecondsToNotice(distance, AutonomousRvrPerception.Profile(
-                    AutonomousRvrPerception.ParseAwareness(Properties.RVR_BOT_AWARENESS)));
-                string median = times.Count == 0 ? "never" : $"{Median(times):0.0}s";
-                parts.Add($"d{distance}:table={table:0.0}s rehearsal={median} noticed={times.Count}/{trials}");
-                detail.Add($"distance {distance}: times {string.Join(",", times.Select(x => x.ToString("0.0", CultureInfo.InvariantCulture)))}");
+                errors = world.ServiceErrors;
+                detail.AddRange(world.Errors.Take(10).Select(e => "error: " + e));
             }
-            int errors = world.ServiceErrors;
-            detail.AddRange(world.Errors.Take(10).Select(e => "error: " + e));
-            world.Dispose();
+            finally
+            {
+                world.Dispose();
+            }
             // the planted defect, in a quiet world of its own: the same mez on a hurt gamebot and on a hurt player
             (RvrMezAttempt onBot, RvrMezAttempt onPlayer, int parityErrors) = MezParity(seed, detail);
             bool botRefused = onBot?.Landed == false;
