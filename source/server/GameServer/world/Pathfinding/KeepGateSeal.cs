@@ -103,7 +103,7 @@ namespace DOL.GS
         private static Vector2[] Face(params (float T, float S)[] grid) => grid.Select(p => new Vector2(p.T * 40, p.S * 40)).ToArray();
 
         /// <summary>Whether the door takes the face test.</summary>
-        public static bool TakesFaceTest(int doorId) => doorId == CaledonOuterGate;
+        public static bool TakesFaceTest(int doorId) => false;
 
         /// <summary>The farthest along the wall from a door's spot the crossing rule can block a step (the path bounding-box
         /// margin).</summary>
