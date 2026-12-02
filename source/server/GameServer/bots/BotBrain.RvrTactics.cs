@@ -589,9 +589,13 @@ namespace DOL.AI.Brain
                 RvrEngagementRuntime.Observe(bot, board, now);
             long publishedAt = 0;
             bool ownOrder = order != null && RvrEngagementRuntime.IsOwnOrder(bot.Group, order, out publishedAt);
-            // #600 step 2: a battleground stormer fights on; the storm, not the stance, owns its men (owner 101B).
-            if (ownOrder && !RvrBattlegroundProfile.HeedsStanceRetreat(RvrTacticsProfileNow(),
-                    _autonomousWorldController?.BattlegroundStorming(bot) == true))
+            // #600 step 2 / #533 step 3: a battleground stormer, a siege fighter or a keep defender fights on; the storm and
+            // the keep, not the stance, own their men (owner 101B). Everyone else takes the field stance's retreat.
+            if (ownOrder && !RvrDisengage.Decide(new RvrDisengageFacts
+                {
+                    Grouped = true, StanceRetreatCalled = true, Profile = RvrTacticsProfileNow(),
+                    Storming = _autonomousWorldController?.BattlegroundStorming(bot) == true,
+                }).Run)
                 order = null;
             else if (ownOrder)
             {

@@ -286,6 +286,33 @@ public static class RvrRealmActives
         return true;
     }
 
+    /// <summary>
+    /// #533 step 3: Speed of Sound on a run (reference.md 4.4; roam.md 8: the Minstrel's speed is the group's way out). A
+    /// retreat has just begun, an enemy realm's hit landed in the last 5 s (as for Vanish: running from monsters does not
+    /// count), and Speed of Sound is not already running on the bot. Pure.
+    /// </summary>
+    public static bool SpeedOfSoundOnRunWanted(bool retreatStarting, long sinceEnemyRealmHitMilliseconds, bool speedOfSoundRunning) =>
+        retreatStarting && !speedOfSoundRunning && sinceEnemyRealmHitMilliseconds >= 0 &&
+        sinceEnemyRealmHitMilliseconds <= VanishHitWindowMilliseconds;
+
+    /// <summary>
+    /// A retreat has begun (BotBrain.BeginRetreat): the bot uses Speed of Sound on itself and its mates in reach if it
+    /// bought it, it is ready and <see cref="SpeedOfSoundOnRunWanted"/> holds. Only bots the group plan applies to. True
+    /// when it used it.
+    /// </summary>
+    public static bool TrySpeedOfSoundOnRetreat(GameBot bot)
+    {
+        if (bot == null || !bot.IsAlive || bot.IsMezzed || bot.IsStunned || bot.IsSitting || !BotBrain.RvrTacticsApplyTo(bot) ||
+            bot.GetAbility(SpeedOfSound) is not TimedRealmAbility sos || bot.GetSkillDisabledDuration(sos) > 0)
+            return false;
+        long since = bot.LastAttackedByEnemyTickPvP > 0 ? GameLoop.GameLoopTime - bot.LastAttackedByEnemyTickPvP : -1;
+        if (!SpeedOfSoundOnRunWanted(true, since, bot.effectListComponent.ContainsEffectForEffectType(eEffect.SpeedOfSound)) ||
+            !Execute(bot, sos))
+            return false;
+        AutonomousBotRealmAbilities.LogUse(bot, sos);
+        return true;
+    }
+
     // ---- doing it ------------------------------------------------------------------------------------------------------
 
     /// <summary>
