@@ -1,0 +1,54 @@
+# The merge-ready label (#969; owner, 2026-12-01: "merge queue, label-driven, guard rails, nightly repeat check").
+# A reviewer adds `merge-ready` once the review approves; this turns on auto-merge, so the merge queue tests the pull
+# request merged onto main and the pull requests ahead of it, and merges it when the required checks pass there.
+# Refusals (needs-owner, blocked, a path on .github/merge-ready-guard.json, a draft, a base other than main) remove the
+# label with a comment. `owner-approved-merge` (the owner only) overrides the path guard, never needs-owner. Removing the
+# label, converting to a draft or pushing a new commit turns auto-merge off and takes the pull request out of the queue;
+# a new commit also removes the labels. docs/CI.md, "Merge queue".
+#
+# Safe on pull_request_target: it checks out main (the decisions and the guard list as main has them), never the pull
+# request, and reads the pull request only through the API (metadata, labels, label events, file list). The decisions
+# are tools/ci/merge_ready.py (tests: source/tools/tests/test_merge_ready.py).
+name: merge-ready
+
+on:
+  pull_request_target:
+    types: [labeled, unlabeled, synchronize, converted_to_draft, ready_for_review, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: merge-ready-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  merge-ready:
+    # Only pull requests the labels concern, or that already have auto-merge on.
+    if: >-
+      contains(github.event.pull_request.labels.*.name, 'merge-ready') ||
+      contains(github.event.pull_request.labels.*.name, 'owner-approved-merge') ||
+      github.event.label.name == 'merge-ready' || github.event.label.name == 'owner-approved-merge' ||
+      github.event.pull_request.auto_merge != null
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write        # enablePullRequestAutoMerge / enqueuePullRequest
+      pull-requests: write   # auto-merge, labels
+      issues: write          # comments and labels through the issues API
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # main's copy, never the pull request's.
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: |
+            /tools/ci/
+            /.github/merge-ready-guard.json
+          sparse-checkout-cone-mode: false
+      - name: Apply the merge-ready label
+        env:
+          # MERGE_READY_TOKEN (optional, a fine-grained token or app token the owner adds) is used if set: see docs/CI.md,
+          # "Merge queue", for when it is needed. Otherwise the workflow's own token.
+          GH_TOKEN: ${{ secrets.MERGE_READY_TOKEN || github.token }}
+        run: python3 tools/ci/merge_ready.py
