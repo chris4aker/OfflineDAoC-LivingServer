@@ -219,13 +219,17 @@ namespace DOL.GS.Tests
             int start = sleeper.Health;
             PlayerGroupOrders.Give(scene.Player, GroupOrder.Bomb, "command", out bool given);
             Assert.That(given, Is.True);
-            // Tick by tick until both first bombs have landed.
+            // Tick by tick until both first bombs have landed. The free ones are kept up throughout, so the order's target and
+            // the pile last (the order ends when its target falls).
+            GameBot[] free = [scene.Pile[0], scene.Pile[2]];
             var bombed = scene.Bombers.ToDictionary(bot => bot, _ => false);
             int lowest = start;
             for (int tick = 0; tick < 15 * RvrFightWorld.TicksPerSecond; tick++)
             {
                 scene.World.Tick();
                 sleeper.IsMezzed = sleeper.IsAlive;
+                foreach (GameBot up in free)
+                    if (up.IsAlive) up.Health = up.MaxHealth;
                 lowest = Math.Min(lowest, sleeper.Health);
                 foreach (GameBot bot in scene.Bombers)
                     bombed[bot] |= CastingBomb(bot);
@@ -235,14 +239,14 @@ namespace DOL.GS.Tests
             Assert.That(bombed.Values.All(b => b), Is.True, "precondition: both bombers bombed");
             Assert.That(lowest, Is.LessThan(start), "the ordered first bomb hit the mezzed one beside the free ones");
 
-            // The order runs on: the free ones are kept up (so the order and the pile last) and the bombers in power.
+            // The order runs on, the bombers kept in power.
             int afterFirst = sleeper.Health, sleeperLowest = afterFirst, laterBombs = 0;
             var casting = scene.Bombers.ToDictionary(bot => bot, _ => false);
             scene.World.Run(12, _ =>
             {
                 sleeper.IsMezzed = sleeper.IsAlive;
-                foreach (GameBot free in new[] { scene.Pile[0], scene.Pile[2] })
-                    if (free.IsAlive) free.Health = free.MaxHealth;
+                foreach (GameBot up in free)
+                    if (up.IsAlive) up.Health = up.MaxHealth;
                 foreach (GameBot bot in scene.Bombers)
                 {
                     bot.Mana = bot.MaxMana;
