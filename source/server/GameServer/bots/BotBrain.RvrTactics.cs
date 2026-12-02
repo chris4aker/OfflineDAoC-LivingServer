@@ -77,7 +77,7 @@ namespace DOL.AI.Brain
                 bot.IsTemporaryGroupHelper || bot.IsHiredCompanion || !AutonomousWorldBotController.IsBattleground(bot))
                 return RvrTacticsProfile.Off;
             RvrTacticsProfile profile = RvrTacticsScope.ProfileOf(bot);
-            return RvrTacticsScope.Acts(profile, RvrTacticsSwitches.Current) ? profile : RvrTacticsProfile.Off;
+            return profile == RvrTacticsProfile.Field ? profile : RvrTacticsProfile.Off;
         }
 
         /// <summary>
