@@ -359,8 +359,6 @@ public static class RvrCrowdControlPlan
         chain.Sort((a, b) => RvrTargetPriority.HoldScore(b.Subject).CompareTo(RvrTargetPriority.HoldScore(a.Subject)));
         foreach ((RvrCombatant subject, RvrControlKind from) in chain)
         {
-            if (takenSubjects.Contains(subject.Living))
-                continue;
             RvrCombatant best = null;
             RvrControlKind bestKind = RvrControlKind.None;
             bool bestInReach = false;
