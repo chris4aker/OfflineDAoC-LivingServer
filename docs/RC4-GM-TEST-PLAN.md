@@ -348,7 +348,8 @@ Steps:
 4. **Overnight, every 2 h** (scenario 10's reads, one-shot `Select-String ... | Select-Object -Last 3`):
    - `ECON_SUPPLY` and `ECON_FLOWS` with `realm=All`, once an hour after the first (the first hour is a `baseline=1`);
    - `ECON_COMMISSION outcome="hour"`: `posted=`, `delivered=`, `expired=` (lapsed) and `withdrawn=` per realm. The
-     first PC night (11/17) made 227 commissions and lapsed 244: note the totals;
+     first PC night (11/17) made 227 commissions and lapsed 244: note the totals. The checklist sums them over the
+     night and fails at expired / (delivered + expired) of 50% or more (the bar is an owner question on #977);
    - `ECON_INDEX craftedPosted=` above 0 (crafters listed their work this hour);
    - `ECON_UNDRESS_GUARD event="hour"`: `blocked=0` on every line. Any `ECON_UNDRESS_GUARD event="blocked"` line (a
      WRN) is a FAIL: copy it into the notes.

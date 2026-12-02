@@ -333,6 +333,8 @@ class DataFile(unittest.TestCase):
                     yield dict(sh, where=dict(sh.get("where") or {}, **sh["part"])), ()
                 for r in c.get("repeat", []):
                     yield r, tuple(r["key"])
+                for x in c.get("sum_share", []):
+                    yield x, (*x["num"], *x["den"])
 
     def test_both_checklists_are_encoded(self):
         on_503 = {766, 664, 599, 572, 531, 530, 529, 528, 526, 523, 520}
@@ -746,8 +748,9 @@ class Rc4(unittest.TestCase):
         for check_id in ("977-recipe-audit", "977-ledger", "977-crafter-sessions", "977-crafter-listings",
                          "977-commissions", "977-undress-guard"):
             self.assertEqual(check(result, check_id)["status"], "PASS", (check_id, check(result, check_id)["why"]))
-        share = check(result, "977-commissions")["share"][0]
-        self.assertEqual((share["count"], share["of"], share["pct"]), (5, 20, 25.0))   # withdrawn is not a lapse
+        share = check(result, "977-commissions")["sum_share"][0]
+        # 8 hours of delivered=12 expired=1 (withdrawn=2 is not a lapse): 8 of 104
+        self.assertEqual((share["num"], share["den"], share["lines"], share["pct"]), (8, 104, 8, 7.7))
         self.assertEqual(check(result, "977-player-craft")["status"], "IN GAME")
         self.assertEqual(check(result, "977-lscraft")["status"], "IN GAME")
         self.assertEqual(issue(result, 977)["status"], "PASS")
@@ -757,8 +760,11 @@ class Rc4(unittest.TestCase):
         log.add(2, "CRAFT_RECIPE_AUDIT failed: the recipe catalog did not load (players craft as before; nothing reads "
                    "the catalog yet)", level="ERR")
         made = 'ECON_ORDER outcome="{}" source="quartermaster" order="o{}" realm=Albion'
-        for n in range(20):
-            log.add(10 + n, made.format("made" if n < 8 else "expired", n))     # the 11/17 night: most lapsed
+        for n in range(8):
+            log.add(10 + n, made.format("made", n))
+        for hour in range(1, 7):                                                # the 11/17 night: most lapsed
+            log.add(hour * 60, 'ECON_COMMISSION outcome="hour" realm=Albion mode="doubled" governor=1 posted=60 '
+                               'delivered=37 expired=41 paid=1 withdrawn=0')
         for hour in range(1, 9):
             log.add(hour * 60, f'ECON_UNDRESS_GUARD event="hour" checked=400 blocked={1 if hour == 5 else 0} '
                                'blocked_since_start=1')
@@ -768,7 +774,7 @@ class Rc4(unittest.TestCase):
         self.assertEqual(check(result, "977-undress-guard")["status"], "FAIL")
         c = check(result, "977-commissions")
         self.assertEqual(c["status"], "FAIL", c["why"])
-        self.assertEqual(c["share"][0]["pct"], 60.0)
+        self.assertEqual(c["sum_share"][0]["pct"], 52.6)
         self.assertEqual(check(result, "977-crafter-sessions")["status"], "NOT SEEN")
         self.assertEqual(check(result, "977-ledger")["status"], "NOT SEEN")      # ECON_FLOWS missing
 
@@ -779,6 +785,43 @@ class Rc4(unittest.TestCase):
             log.add(10 + n, made.format("expired", n))
         log.add(120, 'ECON_COMMISSION outcome="hour" realm=Albion posted=60 delivered=0 expired=20 withdrawn=0')
         self.assertEqual(check(run4(log)[1], "977-commissions")["status"], "NOT SEEN")
+
+    def test_977_made_then_lapsed_counts_once(self):
+        """The #979 review's probe: 20 made, 10 of them lapsed after being made (each writes made and expired). Half
+        lapsed, so the line fails; a share of ECON_ORDER lines read it as 10 of 30 (33%) and passed."""
+        log = Log().start()
+        order = 'ECON_ORDER outcome="{}" source="quartermaster" order="o{}" realm=Albion state="{}"'
+        for n in range(20):
+            log.add(10 + n, order.format("made", n, "made"))
+        for n in range(10):
+            log.add(200 + n, order.format("expired", n, "made"))
+        log.add(300, 'ECON_COMMISSION outcome="hour" realm=Albion posted=20 delivered=10 expired=10 withdrawn=0')
+        for hour in range(1, 6):
+            log.add(hour * 60, "ECON_SUPPLY hour=x realm=All")
+        c = check(run4(log)[1], "977-commissions")
+        self.assertEqual(c["status"], "FAIL", c["why"])
+        self.assertEqual((c["sum_share"][0]["num"], c["sum_share"][0]["den"], c["sum_share"][0]["pct"]), (10, 20, 50.0))
+        self.assertEqual(c["count"][2]["count"], 10)                            # made, never handed over
+
+    def test_977_a_blocked_equip_fails_even_in_the_last_partial_hour(self):
+        log = Log().start()
+        for hour in range(1, 10):
+            log.add(hour * 60, 'ECON_UNDRESS_GUARD event="hour" checked=400 blocked=0 blocked_since_start=0')
+        log.add(9 * 60 + 30, 'ECON_UNDRESS_GUARD event="blocked" bot="Aelf" id=7 realm=Albion level=50 slot=TorsoArmor '
+                             'item="Robe" worn="Hauberk" source="exchange" before=900 after=400', level="WRN")
+        c = check(run4(log)[1], "977-undress-guard")
+        self.assertEqual(c["status"], "FAIL", c["why"])
+
+    def test_text_report_shows_the_sum_share(self):
+        log = Log().start().add(60, 'ECON_COMMISSION outcome="hour" realm=Albion posted=60 delivered=30 expired=10')
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "server.log"
+            path.write_text(log.text(), encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc.main([str(path), "--year", "2026", "--checklist", "rc4"])
+        self.assertIn("sum share: ECON_COMMISSION outcome=hour sum(expired) / sum(delivered+expired): 10 of 40 (25%, bar "
+                      "50%, needs a total of 20; 1 lines)", out.getvalue())
 
 
 class GmTestPlan(unittest.TestCase):

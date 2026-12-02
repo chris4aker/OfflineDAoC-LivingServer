@@ -6,7 +6,7 @@
   "476": "https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/476",
   "compare": "https://github.com/chris4aker/OfflineDAoC-LivingServer/compare/v1.2.3-rc.3...main"
  },
- "format": "rows: each must be seen at least once for PASS; {\"any\": [...]} passes on any one. count: shown, never judged. never: one line FAILs. rate: FAILs at or above max_per_hour, judged only once the run reaches min_hours (a shorter run is NOT SEEN). near: FAILs when a b line's point is within `within` of an earlier a line's point for the same join field. in_game: what only the screen can settle (no rows at all: IN GAME). also: the rest of the pass rule, for a reader. Field conditions: exact text, re:<regex> (searched), >n >=n <n <=n, a..b (inclusive). rc.4 adds: \"of\" on a row (it counts only when an earlier line of the same server run matching \"of\" had the same value in its join field); growth (a field's per-hour least-squares growth from after_hours into each run; FAILs at or above max_per_hour once the samples span min_hours; key reads one entry of a name=n list, key \"*\" lists the fastest); share (the % of a row's lines matching part; FAILs at or above max_pct once min_rows lines are seen); repeat (the % of lines repeating the same key fields within within_s; FAILs at or above max_pct once min_rows lines are seen).",
+ "format": "rows: each must be seen at least once for PASS; {\"any\": [...]} passes on any one. count: shown, never judged. never: one line FAILs. rate: FAILs at or above max_per_hour, judged only once the run reaches min_hours (a shorter run is NOT SEEN). near: FAILs when a b line's point is within `within` of an earlier a line's point for the same join field. in_game: what only the screen can settle (no rows at all: IN GAME). also: the rest of the pass rule, for a reader. Field conditions: exact text, re:<regex> (searched), >n >=n <n <=n, a..b (inclusive). rc.4 adds: \"of\" on a row (it counts only when an earlier line of the same server run matching \"of\" had the same value in its join field); growth (a field's per-hour least-squares growth from after_hours into each run; FAILs at or above max_per_hour once the samples span min_hours; key reads one entry of a name=n list, key \"*\" lists the fastest); share (the % of a row's lines matching part; FAILs at or above max_pct once min_rows lines are seen); repeat (the % of lines repeating the same key fields within within_s; FAILs at or above max_pct once min_rows lines are seen). #977 adds sum_share (sum of the num fields over sum of the den fields, over a row's lines, in %; FAILs at or above max_pct once the den total reaches min_total; for hourly tallies such as ECON_COMMISSION outcome=hour).",
  "issues": [
   {
    "issue": 842,
@@ -1214,7 +1214,7 @@
     },
     {
      "id": "977-commissions",
-     "look": "Realm commissions are made and handed over, and fewer than half lapse: ECON_ORDER source=quartermaster outcome=made, ECON_COMMISSION outcome=hour delivered>0; outcome=expired under 50% of made plus expired",
+     "look": "Realm commissions are made and handed over, and fewer than half lapse: ECON_ORDER source=quartermaster outcome=made, ECON_COMMISSION outcome=hour delivered>0; summed over the hourly ECON_COMMISSION lines, expired / (delivered + expired) under 50%",
      "rows": [
       {
        "tag": "ECON_ORDER",
@@ -1248,27 +1248,38 @@
       {
        "tag": "ECON_ORDER",
        "where": {
+        "outcome": "expired",
+        "source": "quartermaster",
+        "state": "made"
+       }
+      },
+      {
+       "tag": "ECON_ORDER",
+       "where": {
         "outcome": "withdrawn",
         "source": "quartermaster"
        }
       }
      ],
-     "share": [
-      {
-       "tag": "ECON_ORDER",
-       "where": {
-        "source": "quartermaster",
-        "outcome": "re:^(made|expired)$"
-       },
-       "part": {
-        "outcome": "expired"
-       },
-       "max_pct": 50,
-       "min_rows": 20
-      }
-     ],
      "min_hours": 4,
-     "also": "The first PC night (2026-11-17, build 19e7037) made 227 and lapsed 244; fix/craft-orders-filled withdraws a commission whose crafter can't come after 10 minutes (outcome=withdrawn, posted again; not a lapse) and hands the piece over at the station. A commission lapses after 3 h, so the line needs 4 h. Sum posted=, delivered=, expired= and withdrawn= over the ECON_COMMISSION outcome=hour lines for the night's totals."
+     "also": "The bar is an owner decision on #977 (50% now; about a third is the other option). The first PC night (2026-11-17, build 19e7037) made 227 and lapsed 244. fix/craft-orders-filled withdraws a commission whose crafter can't come after 10 minutes (outcome=withdrawn, posted again; not a lapse) and hands the piece over at the station. The ratio is read from the hourly tallies, which count each commission once: a commission made and then lapsed writes both ECON_ORDER outcome=made and outcome=expired, so a share of ECON_ORDER lines would count it twice. ECON_ORDER outcome=expired state=made counts the made pieces never handed over. A commission lapses after 3 h, so the line needs 4 h; the last partial hour before a stop has no tally line.",
+     "sum_share": [
+      {
+       "tag": "ECON_COMMISSION",
+       "where": {
+        "outcome": "hour"
+       },
+       "num": [
+        "expired"
+       ],
+       "den": [
+        "delivered",
+        "expired"
+       ],
+       "max_pct": 50,
+       "min_total": 20
+      }
+     ]
     },
     {
      "id": "977-undress-guard",
@@ -1288,15 +1299,15 @@
         "event": "hour",
         "blocked": ">0"
        }
-      }
-     ],
-     "count": [
+      },
       {
        "tag": "ECON_UNDRESS_GUARD",
        "where": {
         "event": "blocked"
        }
-      },
+      }
+     ],
+     "count": [
       {
        "tag": "ECON_GEAR_CHECK",
        "where": {
@@ -1305,7 +1316,7 @@
       }
      ],
      "min_hours": 8,
-     "also": "WP6's overnight check. A blocked equip is written at once as ECON_UNDRESS_GUARD event=blocked (WRN) with the bot, slot, item and the set scores before and after: quote it in the issue."
+     "also": "WP6's overnight check. A blocked equip is written at once as ECON_UNDRESS_GUARD event=blocked (WRN) with the bot, slot, item and the set scores before and after; it fails the line even in the last partial hour before a stop. Quote it in the issue."
     },
     {
      "id": "977-player-craft",
