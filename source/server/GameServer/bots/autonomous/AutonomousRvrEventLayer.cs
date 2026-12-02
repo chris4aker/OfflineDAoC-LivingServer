@@ -1804,7 +1804,7 @@ public static partial class AutonomousRvrEventLayer
             // once more, ten minutes, for the army that is genuinely on its way.
             int gathered = active.Mustered.Count;
             bool mayExtend = active.RelicKeep ? active.MusterExtensions < RelicMusterExtensions : !active.MusterExtended;
-            if (!active.Retake && !active.Strike && mayExtend && gathered < RealmEventPolicy.DynamicStartThreshold(active.RelicKeep, true))
+            if (!active.Retake && mayExtend && gathered < RealmEventPolicy.DynamicStartThreshold(active.RelicKeep, true))
             {
                 active.MusterExtended = true;
                 active.MusterExtensions++;
