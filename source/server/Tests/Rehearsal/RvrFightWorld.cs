@@ -634,7 +634,7 @@ namespace DOL.GS.Tests.Rehearsal
             {
                 List<IDictionary> tables = Tables();
                 // a store with no database: the fight's lessons stay in memory and go with the world
-                _previousStore = BotPeopleStore.UseForTests(new BotPeopleStore(() => null));
+                _previousStore = BotPeopleStore.Current;
                 foreach (IDictionary table in tables)
                 {
                     var entries = new List<DictionaryEntry>();
