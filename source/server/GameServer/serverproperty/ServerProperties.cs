@@ -2669,7 +2669,7 @@ namespace DOL.GS.ServerProperties
 		/// <summary>
 		/// 1.2 work package 2 (assist): the group's crowd-control plan.
 		/// </summary>
-		[ServerProperty("bots", "rvr_bot_cc_plan", "Open-field RvR (1.2): a bot group's mezzers, stunners and rooters each hold one enemy that is not the kill target, from the charge on; the kill target is never mezzed, a resisted mez is cast again and the server's crowd-control immunity is respected. Human errors by skill tier: area damage sometimes breaks a mez, and a mezzed crowd controller is not covered for 2-4 s. Log: RVR_CC_ASSIGN. Needs rvr_bot_field_tactics.", true)]
+		[ServerProperty("bots", "rvr_bot_cc_plan", "Open-field RvR (1.2): a bot group's mezzers, stunners and rooters each hold one enemy that is not the kill target, from the charge on; the kill target is never mezzed, a resisted mez is cast again and the server's crowd-control immunity is respected. When a hold ends and the server refuses that kind again, the next controller chains it in the same moment: mez, then stun (an area stun first on a broken area mez), then root, and a chained root goes back to a mezzer once the mez immunity runs out. Human errors by skill tier: area damage sometimes breaks a mez, and a mezzed crowd controller is not covered for 2-4 s. Log: RVR_CC_ASSIGN (action=chain and requeue for the chain). Needs rvr_bot_field_tactics.", true)]
 		public static bool RVR_BOT_CC_PLAN;
 
 		/// <summary>

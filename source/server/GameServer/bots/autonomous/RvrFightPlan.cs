@@ -28,6 +28,14 @@ public readonly record struct RvrAssignment(GameLiving Member, GameLiving Subjec
     /// lists. The RVR_CC_ASSIGN assign row logs it, so the row says what the controller was given to cast.
     /// </summary>
     public RvrControlKind Kind { get; init; }
+    /// <summary>
+    /// #603 step 2: the kind whose hold ended before this job took the subject on (a chain: mez, then stun, then root);
+    /// None for a first job. Kept while the job stands, so a chained root is handed back to a mezzer once the subject's
+    /// mez immunity has run out (RvrCrowdControlPlan).
+    /// </summary>
+    public RvrControlKind ChainFrom { get; init; }
+    /// <summary>#603 step 2: the subject is the centre of a broken area mez: an area stun is cast first.</summary>
+    public bool Pile { get; init; }
 }
 
 /// <summary>

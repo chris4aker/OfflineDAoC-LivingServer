@@ -11,6 +11,8 @@ namespace DOL.GS.Tests.Rehearsal
     public sealed record RvrHit(long At, GameLiving Attacker, GameLiving Target, int Amount, AttackData.eAttackType Kind, bool OnCalledTarget);
     public sealed record RvrDeath(long At, GameLiving Victim, GameObject Killer);
     /// <summary>#531 step 2f: a point blank bomb's cast start, and how many enemies in its radius were mezzed and free then.</summary>
+    /// <summary>#603 step 2: a crowd-control chain seen on <paramref name="Target"/>: held by <paramref name="From"/>, then by <paramref name="To"/>.</summary>
+    public sealed record RvrChainSeen(long At, GameLiving Target, RvrControlKind From, RvrControlKind To);
     public sealed record RvrBombCast(long At, GameLiving Caster, int Mezzed, int Free);
 
     /// <summary>A mez cast that finished on a target: whether the target was mezzed after it, and the target's state then.</summary>
@@ -52,6 +54,15 @@ namespace DOL.GS.Tests.Rehearsal
         private readonly HashSet<GameLiving> _holding = new();
         private readonly List<string> _trace = new();
         private long _nextPositionSample;
+        private readonly Dictionary<GameLiving, RvrControlKind> _heldKind = new();
+        private readonly Dictionary<GameLiving, (RvrControlKind Kind, long At)> _released = new();
+        private readonly List<RvrChainSeen> _chains = new();
+
+        /// <summary>#603 step 2: a hold seen followed by a later kind (mez, then stun, then root) within this time of its end.</summary>
+        public const long ChainWindowMilliseconds = 5_000;
+
+        /// <summary>#603 step 2: each crowd-control chain seen: a subject held by one kind, then by a later kind within the window.</summary>
+        public IReadOnlyList<RvrChainSeen> Chains => _chains;
 
         public IReadOnlyList<RvrHit> Hits => _hits;
         public IReadOnlyList<RvrDeath> Deaths => _deaths;
@@ -184,6 +195,7 @@ namespace DOL.GS.Tests.Rehearsal
                 }
                 else
                     _holding.Remove(living);
+                ObserveChain(living, now);
                 bool controlled = living.IsAlive && (living.IsMezzed || living.IsStunned);
                 if (controlled && !_mezzedSince.ContainsKey(living))
                 {
@@ -201,6 +213,44 @@ namespace DOL.GS.Tests.Rehearsal
                         list.Add((now, called));
                 }
             }
+        }
+
+        /// <summary>#603 step 2: the kind of crowd control holding <paramref name="living"/> now (mez, stun, a breakable root), or None.</summary>
+        public static RvrControlKind HeldKind(GameLiving living) =>
+            living == null || !living.IsAlive ? RvrControlKind.None
+            : living.IsMezzed ? RvrControlKind.Mez
+            : living.IsStunned ? RvrControlKind.Stun
+            : BotBrain.IsBreakablyControlled(living) ? RvrControlKind.Root
+            : RvrControlKind.None;
+
+        /// <summary>
+        /// Pure (#603 step 2): a hold of <paramref name="from"/> that ended at <paramref name="releasedAt"/> (or is ending
+        /// now) followed by <paramref name="to"/> at <paramref name="now"/> is a chain: a later kind, within the window.
+        /// </summary>
+        public static bool IsChain(RvrControlKind from, long releasedAt, RvrControlKind to, long now) =>
+            from is RvrControlKind.Mez or RvrControlKind.Stun && to > from && now - releasedAt <= ChainWindowMilliseconds;
+
+        private void ObserveChain(GameLiving living, long now)
+        {
+            RvrControlKind kind = HeldKind(living);
+            RvrControlKind before = _heldKind.TryGetValue(living, out RvrControlKind k) ? k : RvrControlKind.None;
+            if (kind == before)
+                return;
+            _heldKind[living] = kind;
+            if (kind == RvrControlKind.None)
+            {
+                if (before is RvrControlKind.Mez or RvrControlKind.Stun)
+                    _released[living] = (before, now);
+                return;
+            }
+            (RvrControlKind Kind, long At) released = before != RvrControlKind.None ? (before, now)
+                : _released.TryGetValue(living, out var r) ? r : (RvrControlKind.None, 0);
+            if (IsChain(released.Kind, released.At, kind, now))
+            {
+                _chains.Add(new RvrChainSeen(now, living, released.Kind, kind));
+                _trace.Add($"{now} chain {living.Name} {released.Kind}->{kind}");
+            }
+            _released.Remove(living);
         }
 
         /// <summary>
