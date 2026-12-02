@@ -233,8 +233,6 @@ namespace DOL.GS
         public static void Take(GameLiving tank, GameLiving healer)
         {
             ProtectECSGameEffect[] on = ProtectsOn(healer).ToArray();
-            if (on.Any(p => p.Source != null && p.Source != tank && !IsRaidTanks(p.Source)))
-                return;
             bool ours = false;
             foreach (ProtectECSGameEffect protect in on)
                 if (protect.Source != tank)
