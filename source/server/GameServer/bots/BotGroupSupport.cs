@@ -405,7 +405,6 @@ namespace DOL.GS
                     if (entry.Value.Expires <= now || !entry.Key.IsAlive || !ReferenceEquals(AutonomousRealmRaid.SupportScope(entry.Key), scope) ||
                         now - entry.Value.Started > 500 && entry.Key.castingComponent.SpellHandler?.Spell != entry.Value.Spell)
                         state.Heals.Remove(entry.Key);
-                state.Heals.Remove(bot);
                 var pool = new List<ReserveCandidate<GameLiving>>(candidates.Length);
                 foreach (GameLiving target in candidates)
                 {
