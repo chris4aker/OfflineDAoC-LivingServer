@@ -412,7 +412,6 @@ public sealed partial class AutonomousWorldBotController
             _sightAvoidUntil = now + AutonomousFailedGoalMemory.CooldownMilliseconds;
             if (IsRvrForceWriter(bot))
                 AutonomousRvrEventLayer.RemoveForce(RvrForceId(bot));
-            _rvrDestination = null;
             _rvrApproachDestination = null;
             _keepTravelKey = null; _keepTravelPoints = null; _keepPlanning = null; _keepHop = null;
             _nextRvrPlanReview = 0;
