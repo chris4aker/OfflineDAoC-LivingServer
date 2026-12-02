@@ -58,6 +58,8 @@ namespace DOL.GS.Tests
             neighbour.IsMezzed = true;
             try
             {
+                Assert.That(BotSiegeRuntime.LegalEnemy(healer, neighbour), Is.False,
+                    "why the guard does not ask LegalEnemy: a mezzed enemy is protected while another is free");
                 object[] args = { subject, null, RvrControlKind.None, true };
                 bool started = (bool)typeof(BotBrain).GetMethod("TryPlannedCrowdControl", Hidden)!.Invoke(healer.Brain, args)!;
                 return (Started(healer), started);

@@ -116,7 +116,10 @@ namespace DOL.AI.Brain
         /// <summary>#603 step 2: an enemy of this bot other than <paramref name="subject"/>, mezzed or stunned, stands within <paramref name="radius"/> of <paramref name="centre"/>.</summary>
         private bool AreaReachesHeldEnemy(GameLiving centre, GameLiving subject, int radius)
         {
-            bool Held(GameLiving t) => t != subject && t.IsAlive && (t.IsMezzed || t.IsStunned) && BotSiegeRuntime.LegalEnemy(Body, t);
+            // Not LegalEnemy: it refuses a mezzed enemy while another is free (BotPvpCrowdControl.Protected), the very
+            // enemy this guard looks for. An enemy realm's living is enough: the stun would reach it.
+            bool Held(GameLiving t) => t != subject && t.IsAlive && (t.IsMezzed || t.IsStunned) && t.Realm != Body.Realm &&
+                t.Realm != eRealm.None;
             foreach (GamePlayer player in centre.GetPlayersInRadius((ushort)radius))
                 if (Held(player))
                     return true;
