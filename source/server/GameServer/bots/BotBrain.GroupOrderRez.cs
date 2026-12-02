@@ -31,7 +31,7 @@ namespace DOL.AI.Brain
             long now = GameLoop.GameLoopTime;
             // Between looks (once a second) the turn stays the rez order's only while the last look took it: a rezzer with no
             // corpse to take (another holds it, a raise is offered, no power) heals as usual (review of #953).
-            if (now < _nextOrderRezTick) return _orderRezTookTurn;
+            if (now < _nextOrderRezTick) return true;
             _nextOrderRezTick = now + 1_000;
             _orderRezTookTurn = TakeOrderRezTurn(bot, leader, resurrection);
             return _orderRezTookTurn;
