@@ -90,8 +90,44 @@ class EditionGuard(unittest.TestCase):
                 found = eg.problems(self.changed("Pages.cs", old, guard))
                 self.assertTrue(any(f"{toggle} toggle is made outside" in p for p in found), found)
 
+    HIDDEN = 'editionB = Toggle(new OptionToggle("x", "y", true, "ed"), ref y, 236);\n                '
+
+    def hidden_toggle_after(self, literal: str) -> dict:
+        """An unguarded toggle added before `if (Offers.Editions)`, right after a statement holding `literal`."""
+        return self.changed("Pages.cs", "if (Offers.Editions)", f"var p1 = {literal}; {self.HIDDEN}if (Offers.Editions)")
+
+    def test_a_verbatim_interpolated_string_does_not_hide_a_toggle(self):
+        # #960 re-review: `@$"C:\"` was read as a normal string, so `\"` swallowed the toggle that follows it.
+        for literal in ('@$"C:\\"', '$@"C:\\"', '@$"C:\\\n   multi-line\\"', '@"C:\\"'):
+            with self.subTest(literal=literal):
+                found = eg.problems(self.hidden_toggle_after(literal))
+                self.assertTrue(any("editionB toggle is made outside" in p for p in found), found)
+
+    def test_a_raw_string_fails_closed(self):
+        # #960 re-review: `""" a " b """` threw the quotes out of step and hid the toggle. Raw strings aren't modelled:
+        # the guard refuses to read the file instead.
+        for literal in ('""" a " b """', '$"""{1}"""', '$$"""{{1}}"""', '"""\nraw\n"""'):
+            with self.subTest(literal=literal):
+                found = eg.problems(self.hidden_toggle_after(literal))
+                self.assertTrue(any(p.startswith("edition_guard can't read this string form at Pages.cs:") and
+                                    "review tools/installer/edition_guard.py with the change" in p for p in found), found)
+
+    def test_other_unmodelled_string_forms_fail_closed(self):
+        for literal, form in (('$"{(a ? "x" : "y")}"', "inside an interpolated"), ('$$"{{1}}"', "prefix"),
+                              ('"open', "unterminated")):
+            with self.subTest(literal=literal):
+                found = eg.problems(self.changed("Pages.cs", "if (Offers.Editions)", f"var p1 = {literal};\nif (Offers.Editions)"))
+                self.assertTrue(any("can't read this string form at Pages.cs:" in p and form in p for p in found), found)
+
+    def test_the_fail_closed_message_names_the_line(self):
+        text = 'a\nb\nvar s = """ raw """;\n'
+        with self.assertRaises(eg.UnreadableSource) as caught:
+            eg.blank_comments_and_strings(text)
+        self.assertEqual(caught.exception.line, 3)
+        self.assertIn("raw string", caught.exception.form)
+
     def test_comments_and_literals_are_blanked_in_place(self):
-        text = 'a // if (Offers.Editions) {\nb /* { */ c "{ // " d @"x""{" \'{\' e\n'
+        text = 'a // if (Offers.Editions) {\nb /* { */ c "{ // " d @"x""{" \'{\' e @$"\\{{" $@"{x}\\" $"{{{x}}}"\n'
         blanked = eg.blank_comments_and_strings(text)
         self.assertEqual(len(blanked), len(text))
         self.assertEqual(blanked.count("\n"), text.count("\n"))

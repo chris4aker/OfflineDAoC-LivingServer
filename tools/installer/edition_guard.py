@@ -54,15 +54,31 @@ def offers(model: str) -> dict[str, bool]:
     return {m["name"]: m["value"] == "true" for m in _FLAG.finditer(body)}
 
 
+class UnreadableSource(Exception):
+    """A string form the scanner doesn't model; the guard fails closed on it."""
+
+    def __init__(self, line: int, form: str):
+        super().__init__(f"line {line}: {form}")
+        self.line, self.form = line, form
+
+
 def blank_comments_and_strings(text: str) -> str:
     """The C# text with every `//` and `/* */` comment and every string or char literal's content replaced by spaces
-    (newlines kept), so the same positions and lines hold. A comment can't then carry a guard, a brace or a toggle."""
+    (newlines kept), so the same positions and lines hold. A comment can't then carry a guard, a brace or a toggle.
+
+    It models only what Setup's source uses: plain, verbatim (`@`, also `@$` / `$@`) and interpolated (`$`) strings
+    without quotes inside their holes, and char literals. Anything else raises UnreadableSource (#960 re-review: the
+    guard is there to catch an accidental change, not to parse all of C#), so the guard fails closed:
+    raw strings (a run of 3 or more `"`), `$$` prefixes, a quote inside an interpolation hole, an unterminated literal."""
     out, i, n = list(text), 0, len(text)
 
     def blank(a: int, b: int) -> None:
         for k in range(a, min(b, n)):
             if out[k] != "\n":
                 out[k] = " "
+
+    def line_at(k: int) -> int:
+        return text.count("\n", 0, k) + 1
 
     while i < n:
         two = text[i:i + 2]
@@ -73,22 +89,56 @@ def blank_comments_and_strings(text: str) -> str:
             i = end
         elif two == "/*":
             end = text.find("*/", i + 2)
-            end = n if end < 0 else end + 2
-            blank(i, end)
-            i = end
-        elif text[i] in "\"'":
-            quote, verbatim = text[i], i > 0 and text[i - 1] == "@"
+            if end < 0:
+                raise UnreadableSource(line_at(i), "an unterminated /* comment")
+            blank(i, end + 2)
+            i = end + 2
+        elif text[i] == "'":
             j = i + 1
-            while j < n:
-                if not verbatim and text[j] == "\\":
-                    j += 2
+            while j < n and text[j] not in "'\n":
+                j += 2 if text[j] == "\\" else 1
+            if j >= n or text[j] != "'":
+                raise UnreadableSource(line_at(i), "a char literal the scanner can't read")
+            blank(i + 1, j)
+            i = j + 1
+        elif text[i] == '"':
+            if text[i:i + 3] == '"""':
+                raise UnreadableSource(line_at(i), 'a raw string (3 or more ")')
+            k = i
+            while k > 0 and text[k - 1] in "@$":
+                k -= 1
+            prefix = text[k:i]
+            if prefix.count("$") > 1 or prefix.count("@") > 1:
+                raise UnreadableSource(line_at(i), f"the string prefix {prefix}\"")
+            if k > 0 and (text[k - 1].isalnum() or text[k - 1] == "_"):
+                raise UnreadableSource(line_at(i), f"a string prefix the scanner doesn't know ({text[k - 1]}{prefix}\")")
+            verbatim, interpolated = "@" in prefix, "$" in prefix
+            j, holes = i + 1, 0
+            while True:
+                if j >= n or (text[j] == "\n" and not verbatim):
+                    raise UnreadableSource(line_at(i), "an unterminated string")
+                ch = text[j]
+                if holes:
+                    if ch in "\"'":
+                        raise UnreadableSource(line_at(j), "a quote inside an interpolated string's {hole}")
+                    holes += ch == "{"
+                    holes -= ch == "}"
+                    j += 1
                     continue
-                if text[j] == quote:
-                    if verbatim and text[j + 1:j + 2] == quote:   # "" inside @"..."
+                if interpolated and ch in "{}":
+                    if text[j + 1:j + 2] == ch:   # {{ or }}: a literal brace
                         j += 2
                         continue
-                    break
-                if text[j] == "\n" and not verbatim:
+                    holes += ch == "{"
+                    j += 1
+                    continue
+                if ch == "\\" and not verbatim:
+                    j += 2
+                    continue
+                if ch == '"':
+                    if verbatim and text[j + 1:j + 2] == '"':   # "" inside a verbatim string
+                        j += 2
+                        continue
                     break
                 j += 1
             blank(i + 1, j)   # the quotes stay, the content goes
@@ -193,7 +243,12 @@ def problems(sources: dict[str, str]) -> list[str]:
     builds = _norm(sources["Engine.cs"]).count("Payload.BaseRelease + (")
     if builds != 1:
         found.append(f"Engine.cs: an edition is built from Payload.BaseRelease {builds} times, expected once (the reviewed line)")
-    pages = blank_comments_and_strings(sources["Pages.cs"])   # a comment can't guard, open a block or make a toggle
+    try:
+        pages = blank_comments_and_strings(sources["Pages.cs"])   # a comment can't guard, open a block or make a toggle
+    except UnreadableSource as e:
+        found.append(f"edition_guard can't read this string form at Pages.cs:{e.line} ({e.form}); "
+                     "review tools/installer/edition_guard.py with the change")
+        pages = ""
     for toggle, offer in GUARDED.items():
         for m in re.finditer(rf"(?<![\w.]){toggle}\s*=\s*Toggle\(", pages):
             if not any(guarded_by(cond, offer) for cond in _enclosing_ifs(pages, m.start())):
