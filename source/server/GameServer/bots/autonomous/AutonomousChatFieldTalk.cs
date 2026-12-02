@@ -158,7 +158,7 @@ public static class AutonomousChatFieldTalk
             if (!contact.Firsthand || contact.Region != region || contact.AgeMilliseconds(now) > FieldIncFreshMilliseconds ||
                 realm is not (eRealm.Albion or eRealm.Midgard or eRealm.Hibernia) || realm == own ||
                 contact.Kind is RvrPerceivedKind.PlayerPet or RvrPerceivedKind.EnemyBotPet ||
-                Array.Exists(hit, attack => Within(attack, contact.X, contact.Y, IncSightRadius)))
+                false)
                 continue;
             if (!heads.TryGetValue(realm, out var seen))
                 heads[realm] = seen = new Dictionary<long, RvrContact>();
