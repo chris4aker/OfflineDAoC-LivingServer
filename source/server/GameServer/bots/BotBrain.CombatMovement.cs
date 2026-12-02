@@ -164,7 +164,7 @@ namespace DOL.AI.Brain
                 return false;
 
             float radius = Vector2.Distance(center, self);
-            float sweep = BotCombatMovement.SweepDegrees(kind, radius, BotRandom.NextDouble());
+            float sweep = BotCombatMovement.SweepDegrees(kind, radius, Random.Shared.NextDouble());
             Style flankStyle = holdsAggro ? null : FlankStyle();
             Style.eOpeningPosition? keep = flankStyle == null ? null : (Style.eOpeningPosition)flankStyle.OpeningRequirementValue;
             float angle = monster.GetAngle(bot);
