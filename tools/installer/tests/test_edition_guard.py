@@ -109,7 +109,7 @@ class EditionGuard(unittest.TestCase):
         for literal in ('""" a " b """', '$"""{1}"""', '$$"""{{1}}"""', '"""\nraw\n"""'):
             with self.subTest(literal=literal):
                 found = eg.problems(self.hidden_toggle_after(literal))
-                self.assertTrue(any(p.startswith("edition_guard can't read this string form at Pages.cs:") and
+                self.assertTrue(any(p.startswith("edition_guard can't read this form at Pages.cs:") and
                                     "review tools/installer/edition_guard.py with the change" in p for p in found), found)
 
     def test_other_unmodelled_string_forms_fail_closed(self):
@@ -117,7 +117,40 @@ class EditionGuard(unittest.TestCase):
                               ('"open', "unterminated")):
             with self.subTest(literal=literal):
                 found = eg.problems(self.changed("Pages.cs", "if (Offers.Editions)", f"var p1 = {literal};\nif (Offers.Editions)"))
-                self.assertTrue(any("can't read this string form at Pages.cs:" in p and form in p for p in found), found)
+                self.assertTrue(any("can't read this form at Pages.cs:" in p and form in p for p in found), found)
+
+    def test_any_spelling_of_an_unguarded_toggle_assignment_fails(self):
+        # #960 round 3: the toggle finder matched only `name = Toggle(`. Any assignment to a guarded name now counts.
+        for line in ('this.editionB = Toggle(new OptionToggle("x", "y", true, "ed"), ref y, 236);',
+                     'editionB = Toggle (new OptionToggle("x", "y", true, "ed"), ref y, 236);',
+                     'editionB = (Toggle(new OptionToggle("x", "y", true, "ed"), ref y, 236));',
+                     'editionB = this.Toggle(new OptionToggle("x", "y", true, "ed"), ref y, 236);',
+                     'this . @editionB = null;', 'editionB ??= MakeOne();', 'Make(out editionB);', 'Make(ref this.editionB);'):
+            with self.subTest(line=line):
+                found = eg.problems(self.changed("Pages.cs", "if (Offers.Editions)", f"{line}\n                if (Offers.Editions)"))
+                self.assertTrue(any("editionB toggle is made outside" in p for p in found), found)
+
+    def test_a_unicode_escape_or_a_preprocessor_directive_fails_closed(self):
+        # #960 round 3: `edition\u0042` spells editionB; `#if NEVER` hid a fake guard's braces.
+        found = eg.problems(self.changed("Pages.cs", "if (Offers.Editions)",
+                                         'edition\\u0042 = Toggle(new OptionToggle("x", "y", true, "ed"), ref y, 236);\n'
+                                         "                if (Offers.Editions)"))
+        self.assertTrue(any("can't read this form at Pages.cs:" in p and "\\u escape" in p for p in found), found)
+        fake = ("#if NEVER\n                if (Offers.Editions) {\n#endif\n"
+                '                editionB = Toggle(new OptionToggle("x", "y", true, "ed"), ref y, 236);\n'
+                "#if NEVER\n                }\n#endif\n                if (Offers.Editions)")
+        found = eg.problems(self.changed("Pages.cs", "if (Offers.Editions)", fake))
+        self.assertTrue(any("can't read this form at Pages.cs:" in p and "#if directive" in p for p in found), found)
+        for directive in ("#elif X", "#else", "#define X", "#undef X", "  #  if X"):
+            with self.subTest(directive=directive):
+                found = eg.problems(self.changed("Pages.cs", "if (Offers.Editions)", f"{directive}\n                if (Offers.Editions)"))
+                self.assertTrue(any("directive" in p and "can't read this form" in p for p in found), found)
+
+    def test_reading_a_toggle_is_not_an_assignment(self):
+        blanked = "editionB.Checked = true; if (editionB == null) x = editionB != y; f(editionB); other.editionB = 1; " \
+                  "editionBx = 2; a => editionB;"
+        self.assertEqual(eg.assignments(blanked, "editionB"), [])
+        self.assertEqual(len(eg.assignments("editionB = 1; this.editionB |= 2; @editionB = 3;", "editionB")), 3)
 
     def test_the_fail_closed_message_names_the_line(self):
         text = 'a\nb\nvar s = """ raw """;\n'

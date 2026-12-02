@@ -32,7 +32,7 @@ PINNED = {
                   'string release = Payload.BaseRelease + (client ? "c" : (o.NewInstall && o.Classic) || '
                   '(!o.NewInstall && o.Game.Classic) ? "" : "b");'],
 }
-# Wizard toggles that may only be made behind their offer.
+# Wizard toggles that may only be assigned behind their offer (any assignment, whatever the right-hand side).
 GUARDED = {"editionClassic": "Offers.Editions", "editionB": "Offers.Editions", "client": "Offers.NewClient"}
 _FLAG = re.compile(r"public\s+static\s+readonly\s+bool\s+(?P<name>Editions|NewClient)\s*=\s*(?P<value>true|false)\s*;")
 
@@ -148,6 +148,26 @@ def blank_comments_and_strings(text: str) -> str:
     return "".join(out)
 
 
+def refuse_unmodelled_code(blanked: str) -> None:
+    """Fail closed (#960 round 3) on code the guard's scan doesn't model, in text whose comments and literals are blanked:
+    a `\\u` / `\\U` escape outside a literal (an identifier can spell a toggle's name that way), and any preprocessor
+    `#if`, `#elif`, `#else`, `#define` or `#undef` line (compiled-out braces would count as blocks)."""
+    m = re.search(r"\\[uU]", blanked)
+    if m:
+        raise UnreadableSource(blanked.count("\n", 0, m.start()) + 1, "a \\u escape outside a literal")
+    m = re.search(r"^[ \t]*#[ \t]*(if|elif|else|define|undef)\b", blanked, re.M)
+    if m:
+        raise UnreadableSource(blanked.count("\n", 0, m.start()) + 1, f"a #{m.group(1)} directive")
+
+
+def assignments(blanked: str, name: str) -> list[re.Match]:
+    """Every assignment to `name` (#960 round 3: whatever the right-hand side): `name =`, `this.name =`, `@name =`,
+    compound `??=`, `|=` and the like, and `ref name` / `out name`. `name.Prop =` and `name ==` are not assignments."""
+    target = rf"(?<![\w.@])(?:this\s*\.\s*)?@?{name}(?![\w])"
+    pattern = rf"{target}\s*(?:\?\?|<<|>>|[-+*/%&|^])?=(?![=>])|\b(?:ref|out)\s+{target}"
+    return list(re.finditer(pattern, blanked))
+
+
 def _if_condition(line: str) -> str | None:
     """The condition of an `if (...)` that ends the line (comments already blanked): from `if (` to its matching `)`,
     with nothing but whitespace after it. None when the line isn't such an `if`."""
@@ -245,12 +265,13 @@ def problems(sources: dict[str, str]) -> list[str]:
         found.append(f"Engine.cs: an edition is built from Payload.BaseRelease {builds} times, expected once (the reviewed line)")
     try:
         pages = blank_comments_and_strings(sources["Pages.cs"])   # a comment can't guard, open a block or make a toggle
+        refuse_unmodelled_code(pages)
     except UnreadableSource as e:
-        found.append(f"edition_guard can't read this string form at Pages.cs:{e.line} ({e.form}); "
+        found.append(f"edition_guard can't read this form at Pages.cs:{e.line} ({e.form}); "
                      "review tools/installer/edition_guard.py with the change")
         pages = ""
     for toggle, offer in GUARDED.items():
-        for m in re.finditer(rf"(?<![\w.]){toggle}\s*=\s*Toggle\(", pages):
+        for m in assignments(pages, toggle):
             if not any(guarded_by(cond, offer) for cond in _enclosing_ifs(pages, m.start())):
                 line = pages.count("\n", 0, m.start()) + 1
                 found.append(f"Pages.cs:{line}: the {toggle} toggle is made outside `if ({offer})`")
