@@ -6503,6 +6503,31 @@ namespace DOL.AI.Brain
                 }
             }
 
+            // #828 step 4: an autonomous raid healer holds a cast-time single heal (the big or the efficient one) on a tank at 50%
+            // or more whom another healer's heal already landing brings to 80%, and heals the most hurt other patient under 80%
+            // instead, else nothing this turn (RaidHealHold). A patient a boss mechanic chose (displaced or marked) keeps its heal.
+            bool holdTankHeals = false;
+            if (spellToCast != null && spellTarget != null && spellTarget != Body && !raidCureFirst && displacedPatient == null &&
+                markedPatient == null && (spellToCast == BotBody.HealBig || spellToCast == BotBody.HealEfficient))
+            {
+                holdTankHeals = RaidHealHold.Applies(BotBody.IsAutonomousWorldBot, BotBody.IsPlayerLedGroup, IsHealer,
+                    InRaidPowerFight(raidSupport, bossFight));
+                double incoming = holdTankHeals && BotHealTriage165.IsTank(spellTarget) &&
+                    spellTarget.HealthPercent >= RaidHealHold.TankAtOrAbovePercent
+                    ? BotGroupSupport.IncomingHealFromOthers(BotBody, spellTarget) : 0;
+                if (RaidHealHold.Holds(holdTankHeals, BotHealTriage165.IsTank(spellTarget), spellTarget.HealthPercent, incoming,
+                        BotGroupSupport.ProjectedHealthPercent(spellTarget.Health, spellTarget.MaxHealth, incoming)))
+                {
+                    RaidHealerPowerLog.TankHeld(Body, GameLoop.GameLoopTime);
+                    GameLiving heldTank = spellTarget;
+                    spellTarget = mostHurt != null && RaidHealHold.NextPatient(mostHurt.IsAlive, mostHurt == heldTank,
+                        mostHurt.HealthPercent, EpicEncounterTactics.GreenKnightHoldsHeal(BotBody, mostHurt), powerTriage)
+                        ? mostHurt : null;
+                    if (spellTarget == null)
+                        spellToCast = null;
+                }
+            }
+
             // B4: a heal over time on the tank as a fight wears it down (below 90%, before it needs a heal), never moving
             // or stopping the healer: the tank already in range, a cast-time one only on a healer standing free.
             if (spellToCast == null && periodPicks && numEmergency == 0 && !powerTriage && partyInFight && !BotBody.IsCasting &&
@@ -6545,7 +6570,7 @@ namespace DOL.AI.Brain
                 if (IsAlreadyCastingSpell(BotBody.IsCasting, BotBody.castingComponent?.SpellHandler?.Spell?.ID, spellToCast.ID,
                         BotBody.castingComponent?.SpellHandler?.Target, spellTarget))
                     return true;
-                spellTarget = BotGroupSupport.ReserveHeal(BotBody, spellToCast, spellTarget);
+                spellTarget = BotGroupSupport.ReserveHeal(BotBody, spellToCast, spellTarget, holdTankHeals);
                 if (spellTarget == null) return isCastingHeal;
                 if (!BotBody.IsWithinRadius(spellTarget, BotBody.castingComponent.CalculateSpellRange(spellToCast)))
                 {

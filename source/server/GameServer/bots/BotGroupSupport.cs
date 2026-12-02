@@ -280,7 +280,58 @@ namespace DOL.GS
         public static bool Reserves(bool sharedSupport, bool isHealing, eSpellType type, eSpellTarget target, bool instant, int duration) =>
             sharedSupport && isHealing && !IsCure(type) && target == eSpellTarget.REALM && !instant && duration <= 0;
 
-        public static GameLiving ReserveHeal(GameBot bot, Spell spell, GameLiving preferred)
+        /// <summary>#828 step 4: a heal that lands at once when its cast ends (not a heal over time, a cure or a regeneration
+        /// buff), so it counts as a heal already landing on its target (pure).</summary>
+        public static bool IsLandingHeal(eSpellType type, int duration) =>
+            duration <= 0 && type is eSpellType.Heal or eSpellType.CombatHeal or eSpellType.OmniHeal or eSpellType.SpreadHeal or
+                eSpellType.MercHeal;
+
+        /// <summary>
+        /// #828 step 4: the heal other healers already have landing on <paramref name="target"/>: the raid's live reservations
+        /// by other healers (a cast-time heal claimed in ReserveHeal), and the heals the bot's party mates are casting at him.
+        /// Each healer counts once. Never throws: a raid or party changing under it counts as nothing incoming.
+        /// </summary>
+        public static double IncomingHealFromOthers(GameBot bot, GameLiving target)
+        {
+            if (bot == null || target == null)
+                return 0;
+            try
+            {
+                double incoming = 0;
+                HashSet<GameLiving> counted = null;
+                long now = GameLoop.GameLoopTime;
+                object scope = AutonomousRealmRaid.SupportScope(bot);
+                if (scope != null && States.TryGetValue(scope, out State state))
+                    lock (state.Sync)
+                        foreach (KeyValuePair<GameBot, HealClaim> claim in state.Heals)
+                        {
+                            GameBot healer = claim.Key;
+                            if (healer == bot || claim.Value.Target != target || claim.Value.Expires <= now || !healer.IsAlive ||
+                                now - claim.Value.Started > 500 && healer.castingComponent?.SpellHandler?.Spell != claim.Value.Spell)
+                                continue;
+                            incoming += Math.Max(0, GameBot.HealAmount(claim.Value.Spell, target));
+                            (counted ??= new HashSet<GameLiving>()).Add(healer);
+                        }
+                if (bot.Group is Group group)
+                    foreach (GameLiving mate in group.GetMembersInTheGroup())
+                    {
+                        if (mate == null || mate == bot || !mate.IsAlive || counted?.Contains(mate) == true)
+                            continue;
+                        var handler = mate.castingComponent?.SpellHandler;
+                        if (handler?.Spell is Spell heal && handler.Target == target && IsLandingHeal(heal.SpellType, heal.Duration))
+                            incoming += Math.Max(0, GameBot.HealAmount(heal, target));
+                    }
+                return incoming;
+            }
+            catch (Exception)
+            {
+                return 0;
+            }
+        }
+
+        /// <param name="holdTanks">#828 step 4 (RaidHealHold applies to this healer): a tank another healer's heal already
+        /// brings to 80% is skipped, so the reservation never re-aims a held heal back at him.</param>
+        public static GameLiving ReserveHeal(GameBot bot, Spell spell, GameLiving preferred, bool holdTanks = false)
         {
             if (!Reserves(CompanionRaid.IsMember(bot) || AutonomousRealmRaid.HasSharedSupport(bot), spell.IsHealing, spell.SpellType,
                     spell.Target, spell.IsInstantCast, spell.Duration))
@@ -307,6 +358,7 @@ namespace DOL.GS
                     double incoming = state.Heals.Where(p => p.Value.Target == target).Sum(p => Math.Max(0, GameBot.HealAmount(p.Value.Spell, target)));
                     double score = ProjectedHealthPercent(target.Health, target.MaxHealth, incoming);
                     if (score >= 100) continue;
+                    if (RaidHealHold.Holds(holdTanks, BotHealTriage165.IsTank(target), target.HealthPercent, incoming, score)) continue;
                     if (score < bestScore || score == bestScore && target == preferred) { best = target; bestScore = score; }
                 }
                 if (best != null)
