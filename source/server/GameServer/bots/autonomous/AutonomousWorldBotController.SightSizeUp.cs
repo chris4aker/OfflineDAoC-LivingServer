@@ -386,7 +386,6 @@ public sealed partial class AutonomousWorldBotController
     {
         bot.StopMovingOnPath();
         bot.StopMoving();
-        GiveUpCappedDestination(bot, now);
         ResetRouteOrderState();
         bool fallBack = TryStartSightFallBack(bot, centre, now);
         if (!fallBack)
