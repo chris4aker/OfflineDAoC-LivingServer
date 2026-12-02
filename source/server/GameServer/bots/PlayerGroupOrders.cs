@@ -6,7 +6,7 @@ namespace DOL.GS
 {
     /// <summary>A fight order the player gives his group (#667). <see cref="None"/>: no order, the standing stance rules.
     /// <see cref="Focus"/> (#667 step 3a) is given as an attack on a picked target: it is never the running order.</summary>
-    public enum GroupOrder : byte { None = 0, Attack, Assist, Hold, Regroup, Spread, Stack, Kite, Bomb, Focus }
+    public enum GroupOrder : byte { None = 0, Attack, Assist, Hold, Regroup, Spread, Stack, Focus, Kite, Bomb }
 
     /// <summary>
     /// #846 / #898: a call that moves the group rather than ordering its fight: <see cref="Camp"/> (hold this spot),
