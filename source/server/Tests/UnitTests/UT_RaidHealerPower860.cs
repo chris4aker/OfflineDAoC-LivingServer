@@ -219,7 +219,7 @@ namespace DOL.UnitTests
                 Assert.That(w.Due(59_999), Is.False);
                 Assert.That(w.Due(60_000), Is.True);
                 Assert.That(w.Line(249, 61_000), Is.EqualTo(
-                    "RAID_HEALER_POWER region=249 transfers=2 power=204 givers=1 receivers=1 songs=1 triage=3 held=7 seconds=61"));
+                    "RAID_HEALER_POWER region=249 transfers=2 power=204 givers=1 receivers=1 songs=1 triage=3 held=7 seconds=61 tankHeld=0"));
             });
         }
     }

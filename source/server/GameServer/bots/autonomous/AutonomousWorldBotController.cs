@@ -2817,7 +2817,7 @@ namespace DOL.GS
                 foreach (CampCatalogCell cell in CampCatalogSnapshot()
                     .Where(c => c.IsFrontier && !c.IsDungeon && c.LiveMobCount > 0 && local.Contains(c.RegionId) &&
                         c.Zone != null && IsFrontierRegionPoint(c.RegionId, c.X, c.Y))
-                    .OrderBy(_ => Random.Shared.Next()).Take(24))
+                    .OrderBy(_ => BotRandom.Current.Next()).Take(24))
                 {
                     Vector3 raw = new(cell.X, cell.Y, cell.Z);
                     Vector3? floor = patrolNav.GetClosestPoint(cell.Zone, raw, 64, 64, 96, patrolNav.DefaultFilters);
@@ -2855,7 +2855,7 @@ namespace DOL.GS
                     (unchecked((ulong)(_groupDirective?.Leader?.DatabaseID ?? bot.DatabaseID)) * 2654435761UL % 100) < 30,
                     warband.Select(member => member.DatabaseID).ToArray(), strength.MinimumLevel,
                     RecentWipes: RvrEngagement.RecentWipes(bot.Group, GameLoop.GameLoopTime), RoamingEight: RvrTacticsIsRoamingEight(bot)),
-                objectives, GameLoop.GameLoopTime, Random.Shared.NextDouble());
+                objectives, GameLoop.GameLoopTime, BotRandom.Current.NextDouble());
             bool planShared = plan?.IsSharedEvent == true;
             AutonomousRvrEventLayer.Intent planIntent = plan?.Intent ?? AutonomousRvrEventLayer.Intent.Roam;
             RvrAtObjective.Remember(bot, plan?.RegionId ?? 0, plan?.X ?? 0, plan?.Y ?? 0, plan != null);
@@ -3258,7 +3258,7 @@ namespace DOL.GS
             if (!BotIdleLife.BreathesAfterKill(AutonomousBotBodyLanguage.IsWatched(bot), brain.HasAggro, fightNear,
                     bot.IsPlayerLedGroup, AutonomousLivingServer.InRvrParty(bot), raid))
                 return false;
-            long until = lastFight + BotIdleLife.BreatherMs(Random.Shared.NextDouble());
+            long until = lastFight + BotIdleLife.BreatherMs(BotRandom.Current.NextDouble());
             if (until <= GameLoop.GameLoopTime)
                 return false;
             _breatherUntilTick = _nextTargetSearchTick = until;
@@ -3295,7 +3295,7 @@ namespace DOL.GS
             if (!brain.HasAggro && !bot.InCombat && AutonomousGroupMatchmakingPause.ShouldHold(
                     bot.Group == null && AutonomousObjectiveAssignments.IsAwaitingGroupMatchmaking(bot), bot.Level,
                     GameLoop.GameLoopTime, ref _lfgPauseUntilTick, ref _lfgNextRollTick,
-                    Random.Shared.NextDouble(), Random.Shared.NextDouble()))
+                    BotRandom.Current.NextDouble(), BotRandom.Current.NextDouble()))
             {
                 bot.StopMovingOnPath();
                 bot.StopMoving();
@@ -4134,7 +4134,7 @@ namespace DOL.GS
                 // every dungeon candidate before the preference was rolled.
                 AutonomousBotDecisionEngine.Camp[] categoryCandidates = legal.ToArray();
                 environment = AutonomousBotDecisionEngine.SelectPveEnvironment(
-                    categoryCandidates, groupSize, planningLevel, Random.Shared,
+                    categoryCandidates, groupSize, planningLevel, BotRandom.Current,
                     AutonomousBotPersonality.DungeonPreferencePercent(_groupDirective.Leader ?? bot));
                 legal = categoryCandidates.Where(camp => environment == AutonomousBotDecisionEngine.PveEnvironment.Dungeon
                     ? camp.IsDungeon : !camp.IsDungeon);
@@ -4164,7 +4164,7 @@ namespace DOL.GS
                     legal, _recentFailedSoloTargets, GameLoop.GameLoopTime);
                 AutonomousBotDecisionEngine.Camp[] categoryCandidates = legal.ToArray();
                 environment = AutonomousBotDecisionEngine.SelectPveEnvironment(
-                    categoryCandidates, groupSize, planningLevel, Random.Shared,
+                    categoryCandidates, groupSize, planningLevel, BotRandom.Current,
                     AutonomousBotPersonality.DungeonPreferencePercent(bot));
                 legal = categoryCandidates.Where(camp => environment == AutonomousBotDecisionEngine.PveEnvironment.Dungeon
                     ? camp.IsDungeon : !camp.IsDungeon);
@@ -4235,7 +4235,7 @@ namespace DOL.GS
             Func<AutonomousBotDecisionEngine.Camp, int> weigher = !weighTravel ? taste
                 : camp => Math.Max(1, (taste?.Invoke(camp) ?? 100) * AutonomousBotDecisionEngine.TravelWeightPercent(camp.TravelMinutes) / 100);
             AutonomousBotDecisionEngine.Camp chosen = AutonomousBotDecisionEngine.SelectWithinEnvironment(
-                legalCells, environment, Random.Shared, weigher);
+                legalCells, environment, BotRandom.Current, weigher);
             bool usedDeathFallback = false;
             if (chosen == null && !sharedGroup && _deathDifficultySteps > 0)
             {
@@ -4245,7 +4245,7 @@ namespace DOL.GS
                         _recentFailedSoloTargets, GameLoop.GameLoopTime),
                     _lastFailedCampId,
                     _lastFailedTargetName,
-                    Random.Shared);
+                    BotRandom.Current);
                 usedDeathFallback = chosen != null;
                 if (usedDeathFallback)
                 {
