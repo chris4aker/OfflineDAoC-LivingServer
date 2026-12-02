@@ -207,7 +207,7 @@ public sealed record RvrFightBoard
             Friendly = RvrStrength.Of(friendly),
             Enemy = RvrStrength.Of(hostile),
             FriendlyCentroid = Centroid(friendly) ?? default,
-            FriendlyMainBody = MainBodySpot(friendly) ?? Centroid(friendly) ?? default,
+            FriendlyMainBody = Centroid(friendly) ?? default,
             EnemyCentroid = Centroid(hostile),
             ThirdPartyFight = SeesThirdPartyFight(realm, hostile),
         };
