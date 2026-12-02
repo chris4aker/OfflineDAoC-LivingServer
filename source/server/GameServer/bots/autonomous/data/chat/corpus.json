@@ -330080,6 +330080,964 @@
    "id": "cf6cdb752468"
   },
   {
+   "kind": "combat",
+   "topic": "rvr_inc",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "inc {count} {enemy}",
+   "id": "b48500c3a9a1"
+  },
+  {
+   "kind": "combat",
+   "topic": "rvr_inc",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "{count} {enemy} inc",
+   "id": "7d59f4639439"
+  },
+  {
+   "kind": "combat",
+   "topic": "rvr_inc",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "inc {count} {enemy} {spot}",
+   "id": "889745319492"
+  },
+  {
+   "kind": "combat",
+   "topic": "rvr_inc",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "{count} {enemy} at {spot}",
+   "id": "2834fa282c2a"
+  },
+  {
+   "kind": "combat",
+   "topic": "rvr_inc",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "inc {spot}, {count} {enemy}",
+   "id": "61eb5c81be48"
+  },
+  {
+   "kind": "combat",
+   "topic": "rvr_inc",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "{count} {enemy} coming, {spot}",
+   "id": "f29096589fef"
+  },
+  {
+   "kind": "combat",
+   "topic": "rvr_inc",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "{enemy} by {spot}, {count} of them",
+   "id": "f2e1cd4a61a8"
+  },
+  {
+   "kind": "combat",
+   "topic": "rvr_assist",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "assist me, {target}",
+   "id": "7eb163407c44"
+  },
+  {
+   "kind": "combat",
+   "topic": "rvr_assist",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "on the {target}",
+   "id": "9a9145a31260"
+  },
+  {
+   "kind": "combat",
+   "topic": "rvr_assist",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "{target}, assist me",
+   "id": "b780e0550725"
+  },
+  {
+   "kind": "combat",
+   "topic": "rvr_assist",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "kill the {target}",
+   "id": "48dbc70ba629"
+  },
+  {
+   "kind": "combat",
+   "topic": "rvr_assist",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "target {target}, assist",
+   "id": "8140eef1c4d2"
+  },
+  {
+   "kind": "combat",
+   "topic": "rvr_assist",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "on me, {target} first",
+   "id": "9c9d1a01be86"
+  },
+  {
+   "kind": "combat",
+   "topic": "rvr_mezzed",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "im mezzed",
+   "id": "f234fe6fec10"
+  },
+  {
+   "kind": "combat",
+   "topic": "rvr_mezzed",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "mezzed here",
+   "id": "83606e3eee64"
+  },
+  {
+   "kind": "combat",
+   "topic": "rvr_mezzed",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "demez pls",
+   "id": "f2abb59aebed"
+  },
+  {
+   "kind": "combat",
+   "topic": "rvr_mezzed",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "mezzed, cure me",
+   "id": "d00f84f4864a"
+  },
+  {
+   "kind": "combat",
+   "topic": "rvr_mezzed",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "DEMEZ",
+   "id": "9ec9af0a6c38"
+  },
+  {
+   "kind": "combat",
+   "topic": "rvr_mezzed",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "im mezzed, demez",
+   "id": "883888d2a106"
+  },
+  {
+   "kind": "combat",
+   "topic": "rvr_stunned",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "im stunned",
+   "id": "22763f449b26"
+  },
+  {
+   "kind": "combat",
+   "topic": "rvr_stunned",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "stunned here",
+   "id": "28c251a68a44"
+  },
+  {
+   "kind": "combat",
+   "topic": "rvr_stunned",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "stunned, cant cast",
+   "id": "fcefa2a6ed90"
+  },
+  {
+   "kind": "combat",
+   "topic": "rvr_rooted",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "im rooted",
+   "id": "6f6a1cca7f0a"
+  },
+  {
+   "kind": "combat",
+   "topic": "rvr_rooted",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "rooted here",
+   "id": "9b79c928d393"
+  },
+  {
+   "kind": "combat",
+   "topic": "rvr_rooted",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "rooted, cant move",
+   "id": "39c9e0e38fcd"
+  },
+  {
+   "kind": "combat",
+   "topic": "rvr_rez",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "rez pls",
+   "id": "cdd9b5883b9f"
+  },
+  {
+   "kind": "combat",
+   "topic": "rvr_rez",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "rez me when clear",
+   "id": "426c00e9303a"
+  },
+  {
+   "kind": "combat",
+   "topic": "rvr_rez",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "rez pls, dont leave me",
+   "id": "b99836f0f5fd"
+  },
+  {
+   "kind": "combat",
+   "topic": "rvr_rez",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "need rez",
+   "id": "02d0a952b13b"
+  },
+  {
+   "kind": "combat",
+   "topic": "rvr_rez",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "rez when you can",
+   "id": "fbff70c8a07e"
+  },
+  {
+   "kind": "combat",
+   "topic": "rvr_kill",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "rp",
+   "id": "6389f0d4aa9d"
+  },
+  {
+   "kind": "combat",
+   "topic": "rvr_kill",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "rps",
+   "id": "f798cf50c601"
+  },
+  {
+   "kind": "combat",
+   "topic": "rvr_kill",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "got him",
+   "id": "7328a8f5f3c2"
+  },
+  {
+   "kind": "combat",
+   "topic": "rvr_kill",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "he's dead",
+   "id": "918df34a0f53"
+  },
+  {
+   "kind": "combat",
+   "topic": "rvr_kill",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "one down",
+   "id": "26ea91e184f8"
+  },
+  {
+   "kind": "combat",
+   "topic": "rvr_kill",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "down, next",
+   "id": "f618c868fde1"
+  },
+  {
+   "kind": "combat",
+   "topic": "rvr_kill",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [
+    "in_player_group"
+   ],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "nice, next",
+   "id": "6feefc9d69ee"
+  },
+  {
+   "kind": "combat",
+   "topic": "bg_inc",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "inc {count} {enemy}, form up",
+   "id": "0364d18b7eb1"
+  },
+  {
+   "kind": "combat",
+   "topic": "bg_inc",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "{count} {enemy} inc at {spot}",
+   "id": "3024c300428f"
+  },
+  {
+   "kind": "combat",
+   "topic": "bg_inc",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "{count} {enemy} near {spot}, form up",
+   "id": "2b80aba79c69"
+  },
+  {
+   "kind": "combat",
+   "topic": "bg_inc",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "heads up, {count} {enemy}",
+   "id": "ee5cb7455dd1"
+  },
+  {
+   "kind": "combat",
+   "topic": "bg_assist",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "all on the {target}",
+   "id": "20a848ebb133"
+  },
+  {
+   "kind": "combat",
+   "topic": "bg_assist",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "everyone assist me, {target}",
+   "id": "a0c304079ada"
+  },
+  {
+   "kind": "combat",
+   "topic": "bg_assist",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "{target} first, all on it",
+   "id": "4149b2078034"
+  },
+  {
+   "kind": "combat",
+   "topic": "bg_regroup",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "regroup at {spot}",
+   "id": "f2ee861f1641"
+  },
+  {
+   "kind": "combat",
+   "topic": "bg_regroup",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "everyone regroup {spot}",
+   "id": "048065ea13be"
+  },
+  {
+   "kind": "combat",
+   "topic": "bg_regroup",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "regroup on me",
+   "id": "8b9d234064be"
+  },
+  {
+   "kind": "combat",
+   "topic": "bg_regroup",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "regroup, regroup",
+   "id": "03e1447b7940"
+  },
+  {
+   "kind": "combat",
+   "topic": "bg_retreat",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "fall back",
+   "id": "0a25e0ac95dd"
+  },
+  {
+   "kind": "combat",
+   "topic": "bg_retreat",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "back, back",
+   "id": "f263fbb17181"
+  },
+  {
+   "kind": "combat",
+   "topic": "bg_retreat",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "run, regroup after",
+   "id": "86315721a5b8"
+  },
+  {
+   "kind": "combat",
+   "topic": "bg_retreat",
+   "who": [],
+   "realm": "*",
+   "class": [],
+   "levels": [
+    1,
+    50
+   ],
+   "needs": [],
+   "intent": "",
+   "mood": "",
+   "weight": 1.0,
+   "text": "pull back now",
+   "id": "dfae8d4f698a"
+  },
+  {
    "kind": "craft_reply",
    "topic": "craft_summary",
    "who": [

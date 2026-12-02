@@ -62,7 +62,16 @@ public static class AutonomousBotCombatCalls
         public long ExperienceAtStart;
         /// <summary>Whether the last fight gave anyone in the group experience (an end-of-fight "nice xp" needs it).</summary>
         public bool LastFightGaveExperience;
+        /// <summary>#604 step 2: the group's RvR calls (its call board and fight budget).</summary>
+        public readonly RvrFightCalls.Budget Rvr = new();
     }
+
+    /// <summary>
+    /// #604 step 2: a PvE "pull" or "add" call is not said while realm enemies are in view (the RvR inc says it, with the realm
+    /// and the count); every other call is. Pure.
+    /// </summary>
+    public static bool PveCallFits(string topic, bool realmEnemiesInView) =>
+        topic != null && !(realmEnemiesInView && topic is "pull" or "add");
 
     /// <summary>How long after a fight hunting talk ("nice pull", "good camp") still fits.</summary>
     public const int HuntTalkWindowMs = 10 * 60_000;
@@ -328,9 +337,14 @@ public static class AutonomousBotCombatCalls
                         members.Count(m => m.IsAlive), members.Any(m => m.IsAlive && (m.HealthPercent < 50 || m.MaxMana > 0 && m.ManaPercent < 40)),
                         members.Any(m => m is GamePlayer && !m.IsAlive), members.Any(m => m is GamePlayer && m.IsAlive && m.InCombat),
                         GroupExperience(members));
+                    // #604 step 2: in RvR, the group's fight calls from its call board's events (inc, target, cc, rez, rp).
+                    if (RvrFightCalls.ObserveGroup(bot, group, state.Rvr, now))
+                        state.LastCall = now;
                     // B4: in a party a gamebot leads (not a raid party), the leader calls the pull.
                     bool botsLead = BotLedGroups.ViewOf(group) is { RaidGuest: false };
                     string topic = GroupEvent(state, view, now, Random.Shared, botsLead);
+                    if (!PveCallFits(topic, state.Rvr.EnemiesInView))
+                        topic = null;
                     if (topic != null)
                         CallForGroup(members, state, topic, now, enemies, botsLead ? group.LivingLeader as GameBot : null);
                 }

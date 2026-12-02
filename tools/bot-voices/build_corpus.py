@@ -188,7 +188,9 @@ SLOTS = {'me', 'class', 'level', 'realm', 'zone', 'monster', 'npc', 'item', 'cou
          'when', 'terms',
          # 1.2 chat audit (TEXT-018): {enemy} is the people ("hibs"), {enemy_mod} the word before a noun ("hib stealther"),
          # {enemy_realm} the realm's name ("Hibernia")
-         'enemy_mod', 'enemy_realm'}
+         'enemy_mod', 'enemy_realm',
+         # #604: the check spot an RvR fight call names ("inc 3 mids mmg"; RvrFightVoice.PlaceWord)
+         'spot'}
 MEMORY_SLOTS = {'player', 'player_class', 'place'}
 MAX_RAW = 140
 

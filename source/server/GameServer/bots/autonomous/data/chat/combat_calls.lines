@@ -839,3 +839,116 @@ that one came out of nowhere
 rez coming, dont release
 hang on, ill rez you
 dont release, rezzing after this
+
+# ---- #604 step 2: RvR calls in the player's group (kind combat, /group). Every call comes from a fight event
+# (RvrFightVoice) that the bot saw: an inc with realm, count and place, the main assist's target, the speaker's own
+# mez, stun or root, its own rez call when dead, and a kill the group fought for. Period voice: "inc 2fg amg",
+# "8 hibs left of mmg" (docs/rvr-audit-1.2.3/reference.md 3.1), "DEMEZZ" (3.2). {count} and {enemy} come from the
+# event, {spot} is the nearest check spot's short name (lines with it are skipped when there is none).
+@kind combat
+@topic rvr_inc
+@who *
+@needs in_player_group
+inc {count} {enemy}
+{count} {enemy} inc
+inc {count} {enemy} {spot}
+{count} {enemy} at {spot}
+inc {spot}, {count} {enemy}
+{count} {enemy} coming, {spot}
+{enemy} by {spot}, {count} of them
+
+# ---- rvr_assist: the main assist (a gamebot leading the party) calls the target; {target} is its class
+@kind combat
+@topic rvr_assist
+@who *
+@needs in_player_group
+assist me, {target}
+on the {target}
+{target}, assist me
+kill the {target}
+target {target}, assist
+on me, {target} first
+
+# ---- rvr_mezzed / rvr_stunned / rvr_rooted: the speaker's own crowd control, so a healer cures it
+@kind combat
+@topic rvr_mezzed
+@who *
+@needs in_player_group
+im mezzed
+mezzed here
+demez pls
+mezzed, cure me
+DEMEZ
+im mezzed, demez
+
+@kind combat
+@topic rvr_stunned
+@who *
+@needs in_player_group
+im stunned
+stunned here
+stunned, cant cast
+
+@kind combat
+@topic rvr_rooted
+@who *
+@needs in_player_group
+im rooted
+rooted here
+rooted, cant move
+
+# ---- rvr_rez: a dead groupmate asks for a rez
+@kind combat
+@topic rvr_rez
+@who *
+@needs in_player_group
+rez pls
+rez me when clear
+rez pls, dont leave me
+need rez
+rez when you can
+
+# ---- rvr_kill: an enemy the group fought died
+@kind combat
+@topic rvr_kill
+@who *
+@needs in_player_group
+rp
+rps
+got him
+he's dead
+one down
+down, next
+nice, next
+
+# ---- #604 step 4: a bot battlegroup lead's calls in its chat group (/cg), heard by a player who took the invite
+@kind combat
+@topic bg_inc
+@who *
+inc {count} {enemy}, form up
+{count} {enemy} inc at {spot}
+{count} {enemy} near {spot}, form up
+heads up, {count} {enemy}
+
+@kind combat
+@topic bg_assist
+@who *
+all on the {target}
+everyone assist me, {target}
+{target} first, all on it
+
+@kind combat
+@topic bg_regroup
+@who *
+regroup at {spot}
+everyone regroup {spot}
+regroup on me
+regroup, regroup
+
+@kind combat
+@topic bg_retreat
+@who *
+fall back
+back, back
+run, regroup after
+pull back now

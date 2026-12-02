@@ -23,6 +23,14 @@ them where the owner puts them.
 Defects per hour = /odd flags per hour of the player's session, by the channel of the newest line each flag marks. Reader-
 confirmed defects are added by hand for now. A report, never a CI gate: it comes only from real play.
 
+With --rvr-calls (issue #604 step 5), also pass the server.log files that hold the RVR_VOICE_EVENT rows (any order; the
+server.log layout "MM/DD HH:MM:SS | INF | logger | message" is read too). Every RvR call line a player saw (in /group,
+/faction or a chat group: a line with the act rvr_call, or one that counts enemies of a realm, "inc 3 mids", "2fg hibs") is
+matched to an RVR_VOICE_EVENT row within 5 s: the row the call wrote (said=1, same speaker and channel), or else, for a
+count line no bot logged (a keep inc), any inc of its speaker's realm. A matched inc must name the row's enemy realm and a
+count inside #528's fuzz (give or take 30%). Calls with no row are listed as unmatched, calls a row contradicts as
+contradicting; the issue's acceptance is a played RvR hour with none of either.
+
 Exit code: 0 a transcript was made, 2 the log held no rows.
 """
 from __future__ import annotations
@@ -52,6 +60,7 @@ FORMATS = {
     "advice": "[ADVICE] {who}: {text}",
     "broadcast": "[Broadcast] {who}: {text}",
     "tell": '{who} sends, "{text}"',
+    "chatgroup": '[Chat] {who}: "{text}"',
 }
 
 
@@ -238,6 +247,105 @@ def transcript(section: dict, player: str, mask: Masker, held: bool = True) -> s
     return "\n".join(out) + "\n"
 
 
+# ---- #604 step 5: RvR calls against the fight events ------------------------------------------------------------------
+
+VOICE_RE = re.compile(r"^(\d\d)/(\d\d) (\d\d):(\d\d):(\d\d) \|.*?\bRVR_VOICE_EVENT (.*)$")
+REALM_WORDS = {"alb": "Albion", "albs": "Albion", "mid": "Midgard", "mids": "Midgard", "hib": "Hibernia", "hibs": "Hibernia"}
+COUNT_RE = re.compile(r"\b(\d+)\s*(fg\s+)?(albs?|mids?|hibs?)\b", re.IGNORECASE)
+GROUPS_RE = re.compile(r"\b(\d+)\s*fg\b", re.IGNORECASE)
+REALM_RE = re.compile(r"\b(albs?|mids?|hibs?)\b", re.IGNORECASE)
+CALL_CHANNELS = ("group", "faction", "chatgroup")
+MATCH_SECONDS = 5
+FUZZ = 0.3
+FULL_GROUP = 6
+
+
+def read_voice_rows(paths: list[Path], year: int) -> list[dict]:
+    """Every RVR_VOICE_EVENT row of the files (server.log or session-chat.log layout), with its time and fields."""
+    rows = []
+    clock = Clock(year)
+    for path in paths:
+        with path.open(encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                match = VOICE_RE.match(line.rstrip("\r\n"))
+                if not match:
+                    continue
+                row = parse_kv(match.group(6))
+                row["time"] = clock.at(*(int(match.group(i)) for i in range(1, 6)))
+                rows.append(row)
+    return rows
+
+
+def round_away(value: float) -> int:
+    """C#'s Math.Round(x, MidpointRounding.AwayFromZero) for x >= 0."""
+    return int(value + 0.5)
+
+
+def fuzz_range(real: int) -> tuple[int, int]:
+    """The counts an inc may say for `real` heads (AutonomousChatFieldTalk.IncCount: give or take 30%, at least 1)."""
+    if real <= 0:
+        return (0, 0)
+    return (max(1, round_away(real * (1 - FUZZ))), max(1, round_away(real * (1 + FUZZ))))
+
+
+def rvr_call(row: dict) -> bool:
+    """Whether a CHAT_SAY row is an RvR call the check covers."""
+    if row.get("tag") != "CHAT_SAY" or row.get("ch") not in CALL_CHANNELS:
+        return False
+    return row.get("act") == "rvr_call" or bool(COUNT_RE.search(row.get("text", ""))) or bool(GROUPS_RE.search(row.get("text", "")))
+
+
+def contradiction(say: dict, event: dict) -> str | None:
+    """Why `event` contradicts the call `say`, or None. Only an inc is checked word by word: its realm and its count."""
+    if event.get("kind") != "Inc":
+        return None
+    text = say.get("text", "")
+    realms = {REALM_WORDS[m.lower()] for m in REALM_RE.findall(text)}
+    if realms and event.get("enemyRealm") not in realms:
+        return f"names {'/'.join(sorted(realms))}, the event saw {event.get('enemyRealm')}"
+    real = int(event.get("count", "0") or 0)
+    low, high = fuzz_range(real)
+    groups = GROUPS_RE.search(text)
+    if groups:
+        said_groups = int(groups.group(1))
+        if said_groups * FULL_GROUP > max(high, real) + FULL_GROUP:
+            return f"says {said_groups}fg, the event saw {real} heads"
+        return None
+    count = COUNT_RE.search(text)
+    if count:
+        said = int(count.group(1))
+        if not low <= said <= high:
+            return f"says {said}, the event saw {real} (fuzz {low}-{high})"
+        if event.get("said") == "1" and event.get("saidCount") not in (None, "", str(said)) and event.get("saidCount") != "0":
+            return f"says {said}, the row says it said {event.get('saidCount')}"
+    return None
+
+
+def check_rvr_calls(say_rows: list[dict], voice_rows: list[dict]) -> dict:
+    """Matches every RvR call line to an RVR_VOICE_EVENT row within MATCH_SECONDS (see the module notes)."""
+    window = dt.timedelta(seconds=MATCH_SECONDS)
+    calls, matched, unmatched, contradicting = 0, 0, [], []
+    for say in say_rows:
+        if not rvr_call(say):
+            continue
+        calls += 1
+        near = [e for e in voice_rows if abs(e["time"] - say["time"]) <= window]
+        own = [e for e in near if e.get("said") == "1" and e.get("speakerId") == say.get("id") and e.get("channel") == say.get("ch")]
+        if not own and say.get("act") != "rvr_call":
+            # A count line no call row backs (a keep inc, a bot's own words): any inc its realm saw.
+            own = [e for e in near if e.get("kind") == "Inc" and e.get("realm") == say.get("realm")]
+        line = f"{say['time']:%m/%d %H:%M:%S} {say.get('ch')} {say.get('from')}: {say.get('text')}"
+        if not own:
+            unmatched.append(line)
+            continue
+        reasons = [contradiction(say, e) for e in own]
+        if all(reasons):
+            contradicting.append(f"{line} ({reasons[0]})")
+        else:
+            matched += 1
+    return {"calls": calls, "matched": matched, "unmatched": unmatched, "contradicting": contradicting}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("logs", nargs="+", type=Path, help="session-chat.log files, oldest first")
@@ -245,6 +353,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", type=Path, help="write the defects-per-hour summary here")
     parser.add_argument("--year", type=int, default=dt.date.today().year, help="the year of the first row (default: this year)")
     parser.add_argument("--no-held", action="store_true", help="leave held lines out of the transcripts")
+    parser.add_argument("--rvr-calls", action="store_true",
+                        help="#604: match every RvR call line to an RVR_VOICE_EVENT row (pass server.log files among the logs)")
     args = parser.parse_args(argv)
 
     rows = read_rows(args.logs, args.year)
@@ -252,6 +362,7 @@ def main(argv: list[str] | None = None) -> int:
     if not parts:
         print("No say gate rows in the log.", file=sys.stderr)
         return 2
+    voice = read_voice_rows(args.logs, args.year) if args.rvr_calls else []
     summary = []
     for section in parts:
         mask = Masker()
@@ -265,6 +376,15 @@ def main(argv: list[str] | None = None) -> int:
               f" {result['held']} held, {result['bursts']} bursts")
         for ch, value in result["per_channel"].items():
             print(f"  {ch}: {value['flags']} flags ({value['per_hour'] if value['per_hour'] is not None else '-'} per hour)")
+        if args.rvr_calls:
+            result["rvr_calls"] = check_rvr_calls(section["rows"], voice)
+            rvr = result["rvr_calls"]
+            print(f"  rvr calls: {rvr['calls']}, matched {rvr['matched']}, unmatched {len(rvr['unmatched'])},"
+                  f" contradicting {len(rvr['contradicting'])}")
+            for line in rvr["unmatched"]:
+                print(f"    unmatched: {line}")
+            for line in rvr["contradicting"]:
+                print(f"    contradicting: {line}")
         if args.out:
             args.out.mkdir(parents=True, exist_ok=True)
             day = section["rows"][0]["time"].strftime("%m-%d")

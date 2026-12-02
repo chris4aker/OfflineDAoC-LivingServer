@@ -274,15 +274,38 @@ public static class RvrFightVoice
     /// <summary>A control state as one log token: None, Mezzed, Mezzed+Stunned. Pure.</summary>
     public static string ControlLabel(RvrControlState control) => control.ToString().Replace(", ", "+");
 
-    /// <summary>The RVR_VOICE_EVENT row of one event of the group <paramref name="groupId"/>. No names: kinds, classes, realms, counts and places. Pure.</summary>
-    public static string Describe(long groupId, RvrFightBoard board, RvrVoiceEvent voice, int skipped)
+    /// <summary>
+    /// The RVR_VOICE_EVENT row of one event of the group <paramref name="groupId"/>. No names: kinds, classes, realms, counts
+    /// and places. <paramref name="channel"/>: group, bg (a battlegroup lead's, #604 step 4), chatgroup or faction.
+    /// <paramref name="speakerId"/> above 0: the row of a call a bot said (#604 steps 2-4), with the count it said, so the
+    /// transcript check (session_transcript.py --rvr-calls) can match the chat line to it. Pure.
+    /// </summary>
+    public static string Describe(long groupId, RvrFightBoard board, RvrVoiceEvent voice, int skipped, string channel = "group",
+        long speakerId = 0, int saidCount = 0)
     {
         RvrCombatant subject = voice.Subject;
         long subjectId = subject?.Living is GameBot { DatabaseID: > 0 } bot && !subject.IsPlayer ? bot.DatabaseID : 0;
         return $"RVR_VOICE_EVENT group={groupId} realm={GlobalConstants.RealmToName(board.Realm)} region={board.RegionId} " +
-               $"kind={voice.Kind} channel=group subject={KindOf(subject)} subjectId={subjectId} class={subject?.Class ?? eCharacterClass.Unknown} " +
+               $"kind={voice.Kind} channel={channel} subject={KindOf(subject)} subjectId={subjectId} class={subject?.Class ?? eCharacterClass.Unknown} " +
                $"caller={KindOf(voice.Caller)} enemyRealm={(voice.Realm == eRealm.None ? "none" : GlobalConstants.RealmToName(voice.Realm))} " +
                $"count={voice.Count} control={ControlLabel(voice.Control)} place={voice.Place?.Id ?? "none"} stance={board.Plan?.Stance ?? RvrStance.Engage} " +
-               $"skipped={skipped}";
+               $"skipped={skipped}" + (speakerId > 0 ? $" said=1 speakerId={speakerId} saidCount={saidCount}" : "");
+    }
+
+    /// <summary>
+    /// How a call names a check spot (#604 step 2): the label's short name before any comma, in lower case ("MMG, Hadrian's
+    /// Wall" is "mmg", "Bledmeer road" is "bledmeer road"); null for a named monster's spot or a dungeon door, which are no
+    /// place a call points at. Pure.
+    /// </summary>
+    public static string PlaceWord(RvrFrontierPoi spot)
+    {
+        if (spot == null || spot.Kind is RvrSpotKind.Named or RvrSpotKind.DungeonDoor || string.IsNullOrWhiteSpace(spot.Label))
+            return null;
+        string label = spot.Label;
+        int comma = label.IndexOf(',');
+        if (comma > 0)
+            label = label[..comma];
+        label = label.Trim().ToLowerInvariant();
+        return label.Length == 0 ? null : label;
     }
 }

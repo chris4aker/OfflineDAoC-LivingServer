@@ -122,6 +122,66 @@ public static class AutonomousChatFieldTalk
     /// </summary>
     public static int IncReal(int attendance, int known) => known <= 0 ? 0 : attendance > 0 ? Math.Min(attendance, known) : known;
 
+    /// <summary>
+    /// #604 step 3: enemies of one realm a speaker saw in the field: their heads, the full groups among them (parties of
+    /// <see cref="FullGroupHeads"/> or more), the check spot nearest their centre and its short name, and (once said) the
+    /// count the call gave.
+    /// </summary>
+    public sealed record FieldSight(eRealm Realm, int Heads, int Groups, RvrFrontierPoi Spot, string Place)
+    {
+        public int SaidCount { get; init; }
+    }
+
+    /// <summary>#604 step 3: a field inc is made only from contacts the speaker saw itself this recently.</summary>
+    public const long FieldIncFreshMilliseconds = 15_000;
+
+    /// <summary>#604 step 3: a party seen with this many heads or more is a group ("2fg").</summary>
+    public const int FullGroupHeads = 6;
+
+    /// <summary>
+    /// #604 step 3 (#528 step 2.3): what a field inc may say, from the speaker's own <paramref name="contacts"/> (#529): only
+    /// first-hand contacts at most <see cref="FieldIncFreshMilliseconds"/> old, in the speaker's region, of an enemy realm,
+    /// pets left out, and none near an attacked keep (<see cref="IncSightRadius"/>; that is the keep's inc). The realm with
+    /// the most heads is called, at the check spot nearest their centre; a sighting no check spot names is not called (a
+    /// realm inc without a place tells nobody where). Null: nothing to call. Pure.
+    /// </summary>
+    public static FieldSight FieldSighting(IEnumerable<RvrContact> contacts, ushort region, eRealm own, long now,
+        IReadOnlyList<RvrFrontierPoi> spots, IEnumerable<KeepAttack> attacks)
+    {
+        if (contacts == null)
+            return null;
+        KeepAttack[] hit = attacks?.Where(a => a != null && a.Region == region).ToArray() ?? Array.Empty<KeepAttack>();
+        var heads = new Dictionary<eRealm, Dictionary<long, RvrContact>>();
+        foreach (RvrContact contact in contacts)
+        {
+            var realm = (eRealm)contact.TargetRealm;
+            if (!contact.Firsthand || contact.Region != region || contact.AgeMilliseconds(now) > FieldIncFreshMilliseconds ||
+                realm is not (eRealm.Albion or eRealm.Midgard or eRealm.Hibernia) || realm == own ||
+                contact.Kind is RvrPerceivedKind.PlayerPet or RvrPerceivedKind.EnemyBotPet ||
+                Array.Exists(hit, attack => Within(attack, contact.X, contact.Y, IncSightRadius)))
+                continue;
+            if (!heads.TryGetValue(realm, out var seen))
+                heads[realm] = seen = new Dictionary<long, RvrContact>();
+            seen[contact.Target] = contact;
+        }
+        if (heads.Count == 0)
+            return null;
+        var best = heads.OrderByDescending(pair => pair.Value.Count).ThenBy(pair => (int)pair.Key).First();
+        double x = 0, y = 0;
+        foreach (RvrContact contact in best.Value.Values)
+        {
+            x += contact.X;
+            y += contact.Y;
+        }
+        int count = best.Value.Count;
+        RvrFrontierPoi spot = RvrFightVoice.PlaceNear(spots, region, new System.Numerics.Vector3((float)(x / count), (float)(y / count), 0));
+        string place = RvrFightVoice.PlaceWord(spot);
+        if (place == null)
+            return null;
+        int groups = best.Value.Values.Where(c => c.Party != 0).GroupBy(c => c.Party).Count(g => g.Count() >= FullGroupHeads);
+        return new FieldSight(best.Key, count, groups, spot, place);
+    }
+
     private static bool Within(KeepAttack attack, int x, int y, int radius) =>
         (long)(attack.X - x) * (attack.X - x) + (long)(attack.Y - y) * (attack.Y - y) <= (long)radius * radius;
 
@@ -176,6 +236,12 @@ public static class AutonomousChatFieldTalk
         /// hears that), not by whom.
         /// </summary>
         public SeenAttack[] SawAttacks { get; init; }
+
+        /// <summary>
+        /// #604 step 3 (#528 step 2.3): the enemies in the field the speaker saw itself (<see cref="FieldSighting"/>), for a
+        /// field inc in /faction; null when it saw none, or none it could place.
+        /// </summary>
+        public FieldSight SawField { get; init; }
 
         /// <summary>
         /// The speaker's group has the real player in it (the player's group, or a gamebot party hosting the player): its fight
@@ -351,6 +417,9 @@ public static class AutonomousChatFieldTalk
         /// "inc bled"), for the promise gate; null when the line names none (the answer's words are read instead).
         /// </summary>
         public string PromisePlace { get; init; }
+
+        /// <summary>#604 step 3: the sighting a field inc was made from, with the count it said (its RVR_VOICE_EVENT row).</summary>
+        public FieldSight FieldInc { get; init; }
 
         /// <summary>
         /// Bots as people WP4: the travel destination of a real "ask the way" question (<see cref="WayQuestion"/>), or null.
@@ -1205,6 +1274,9 @@ public static class AutonomousChatFieldTalk
         WorldView w = f.World ?? WorldView.Empty;
         if (w.AttackedKeeps.Length > 0)
             options.Add((() => Inc(f, w, random), f.InRvR ? 4 : f.Level >= 35 ? 1 : 0.3));
+        // #604 step 3: a bot that saw enemies in the field calls them (first-hand contacts only).
+        if (f.InRvR && f.SawField != null)
+            options.Add((() => FieldInc(f.SawField, random), 5));
         if (w.LostKeeps.Length > 0)
             options.Add((() => AskKeep(f, w, random), 1.2));
         if (w.RelicsLost > 0 || w.RelicsHeld > 0)
@@ -1359,6 +1431,34 @@ public static class AutonomousChatFieldTalk
             }
         }
         return Make(random, "inc", null, null, null, ways.ToArray()) with { PromisePlace = full };
+    }
+
+    /// <summary>
+    /// #604 step 3 (#528 step 2.3): a field inc in /faction from what the speaker saw (<see cref="FieldSighting"/>): the realm,
+    /// a count "often a little wrong" (<see cref="IncCount"/>), full groups as "2fg", sixteen or more as a zerg, and the
+    /// place ("inc 4 mids mmg", "2fg hibs at crauchon road"; rubric 3.1). Answers are thanks, never a promise to come.
+    /// </summary>
+    public static Said FieldInc(FieldSight sight, Random random)
+    {
+        if (sight == null || string.IsNullOrEmpty(sight.Place))
+            return null;
+        int count = IncCount(sight.Heads, random.NextDouble());
+        string enemy = RealmWord(sight.Realm), enemyAs = RealmWord(sight.Realm, modifier: true), place = sight.Place;
+        string heads = count == 1 ? $"1 {enemyAs}" : $"{count} {enemy}";
+        string[] thanks = Pool("ty", "k", "ty for the call", "thx", "careful out there");
+        var ways = new List<V>(8)
+        {
+            new($"inc {heads} {place}", "inc_call", thanks), new($"{heads} at {place}", "inc_call", thanks),
+            new($"inc {place}, {heads}", "inc_call", thanks), new($"{heads} near {place}", "inc_call", thanks),
+        };
+        if (sight.Groups >= 2)
+        {
+            ways.Add(new($"inc {sight.Groups}fg {place}", "inc_call", thanks));
+            ways.Add(new($"{sight.Groups}fg {enemyAs} at {place}", "inc_call", thanks));
+        }
+        if (sight.Heads >= 16)
+            ways.Add(new($"{enemyAs} zerg at {place}", "inc_call", thanks));
+        return Make(random, "inc", null, null, null, ways.ToArray()) with { FieldInc = sight with { SaidCount = count } };
     }
 
     private static Said AskKeep(Facts f, WorldView w, Random random)
@@ -3214,6 +3314,7 @@ public static class AutonomousChatFieldTalk
                 // No world (tests): keep the record's answer.
             }
         }
+        List<RvrContact> contacts = AutonomousWorldBotController.RvrContactTable.Of(bot.DatabaseID, GameLoop.GameLoopTime);
         return new Facts(bot.DatabaseID, bot.Realm, bot.CharacterClass?.Name ?? bot.ClassName, bot.Level, zone,
             dungeon, flags.Contains("in_rvr"), inDungeon,
             flags.Contains("in_town") || flags.Contains("in_capital"), groupSize > 1, groupSize, flags.Contains("just_leveled"),
@@ -3236,8 +3337,11 @@ public static class AutonomousChatFieldTalk
             Dead = !bot.IsAlive,
             WayAsksAreReal = BotWayFinding.AsksAreReal,
             RealmLevel = bot.RealmLevel,
-            SawAttacks = SeenAttacks(World(bot.Realm).Attacks, bot.CurrentRegionID, bot.X, bot.Y,
-                AutonomousWorldBotController.RvrContactTable.Of(bot.DatabaseID, GameLoop.GameLoopTime)),
+            SawAttacks = SeenAttacks(World(bot.Realm).Attacks, bot.CurrentRegionID, bot.X, bot.Y, contacts),
+            SawField = flags.Contains("in_rvr")
+                ? FieldSighting(contacts, bot.CurrentRegionID, bot.Realm, GameLoop.GameLoopTime, RvrFightBoards.SpotsOf(bot.CurrentRegionID),
+                    World(bot.Realm).Attacks)
+                : null,
         };
     }
 }
