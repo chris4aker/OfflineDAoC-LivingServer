@@ -167,7 +167,7 @@ public sealed partial class AutonomousWorldBotController
             _sightContactTick = now;
             // Review of #970: the cap ends the wait, never the distance. A bot walking toward them inside the back-off
             // distance (a new destination past them) turns away: its way meets the contact, as at the cap.
-            if (_sightFallBack == null && _sightHoldUntil == 0 &&
+            if (_sightFallBack == null &&
                 RvrSightSizeUp.ClosesOn(new(bot.X, bot.Y), SightNextPoint(), centre))
                 TurnAwayFromContact(bot, centre, now);
             return;
