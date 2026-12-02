@@ -65,13 +65,13 @@ public static class AutonomousObjectiveAssignments
 
     public static TimeSpan RollRvrTenure(Random random = null)
     {
-        random ??= Random.Shared;
+        random ??= BotRandom.Current;
         return TimeSpan.FromMinutes(random.Next((int)MinimumRvrTenure.TotalMinutes, (int)MaximumRvrTenure.TotalMinutes + 1));
     }
 
     public static TimeSpan RollPveTenure(Random random = null)
     {
-        random ??= Random.Shared;
+        random ??= BotRandom.Current;
         return TimeSpan.FromMinutes(random.Next((int)MinimumPveTenure.TotalMinutes, (int)MaximumPveTenure.TotalMinutes + 1));
     }
 
@@ -158,7 +158,7 @@ public static class AutonomousObjectiveAssignments
     /// <summary>Selects only PvE work, retaining the current bucket's solo/group balance.</summary>
     public static eAutonomousObjectiveKind ChoosePveObjective(Allocation target, int assignedSolo, int assignedGroup, Random random = null)
     {
-        random ??= Random.Shared;
+        random ??= BotRandom.Current;
         int soloNeeded = Math.Max(0, target.SoloPve - assignedSolo);
         int groupNeeded = Math.Max(0, target.GroupPve - assignedGroup);
         if (soloNeeded + groupNeeded == 0)
@@ -181,7 +181,7 @@ public static class AutonomousObjectiveAssignments
     public static eAutonomousObjectiveKind RvrPoolGoal(Allocation target, Allocation assigned, Func<int, bool> takesBattleground,
         Func<eAutonomousObjectiveKind> overQuotaDraw, Random random = null)
     {
-        random ??= Random.Shared;
+        random ??= BotRandom.Current;
         int rvrNeeded = Math.Max(0, target.RvR - assigned.RvR);
         int soloNeeded = Math.Max(0, target.SoloPve - assigned.SoloPve);
         int groupNeeded = Math.Max(0, target.GroupPve - assigned.GroupPve);
@@ -364,7 +364,7 @@ public static class AutonomousObjectiveAssignments
                 // realm/level bucket every bot has equal selection probability.
                 for (int index = members.Length - 1; index > 0; index--)
                 {
-                    int other = Random.Shared.Next(index + 1);
+                    int other = BotRandom.Current.Next(index + 1);
                     (members[index], members[other]) = (members[other], members[index]);
                 }
 
@@ -416,7 +416,7 @@ public static class AutonomousObjectiveAssignments
                 bool TakesBattleground(GameBot bot, int otherNeeded)
                 {
                     int needed = Math.Max(0, target.Battlegrounds - assignedBattleground);
-                    return needed > 0 && CanTakeBattleground(bot) && Random.Shared.Next(needed + Math.Max(0, otherNeeded)) < needed;
+                    return needed > 0 && CanTakeBattleground(bot) && BotRandom.Current.Next(needed + Math.Max(0, otherNeeded)) < needed;
                 }
                 // With personalities on, a pool's open slots are planned together so the type decides WHO takes
                 // each goal (No-lifers and Daredevils to RvR, Socialites to groups...); the mix still decides how
@@ -425,7 +425,7 @@ public static class AutonomousObjectiveAssignments
                     AutonomousBotPersonality.Enabled
                         ? AutonomousBotPersonality.PlanGoals(pool.Select(AutonomousBotPersonality.PlannerType).ToArray(),
                             pool.Select(CanTakeBattleground).ToArray(), target.SoloPve - assignedSolo, target.GroupPve - assignedGroup,
-                            withRvr ? target.RvR - assignedRvr : 0, target.Battlegrounds - assignedBattleground, Random.Shared,
+                            withRvr ? target.RvR - assignedRvr : 0, target.Battlegrounds - assignedBattleground, BotRandom.Current,
                             withRvr ? pool.Select(BotMilestoneLife.RvrLean).ToArray() : null) // Bots as people WP6: realm rank 5 leans to RvR
                         : new eAutonomousObjectiveKind?[pool.Length];
 
@@ -856,12 +856,12 @@ public static class AutonomousObjectiveAssignments
         // Unload at this task boundary when the bag is nearly full, not only
         // when completely full: otherwise the next task leaves loot on the ground.
         BetweenTaskPlan plan = RollBetweenTaskPlan(bot.HasSpendableAutonomousTrainingPoints,
-            AutonomousBotEconomy.IsBackpackNearlyFull(bot), Random.Shared.NextDouble(), Random.Shared.NextDouble());
-        bool downtime = AutonomousBotPersonality.RollTownBreak(bot, Random.Shared.NextDouble());
+            AutonomousBotEconomy.IsBackpackNearlyFull(bot), BotRandom.Current.NextDouble(), BotRandom.Current.NextDouble());
+        bool downtime = AutonomousBotPersonality.RollTownBreak(bot, BotRandom.Current.NextDouble());
         // Seams (Crafting 2.0 WP0): registered break activities add their letter (the craft trip: 'C'), and a
         // registered town-visit need asks for the inventory stop. With none registered both are empty and draw no
         // random number, so the plan is exactly the old one.
-        string activities = DOL.GS.CraftingEconomy.BotServiceSeams.RollBreakActivities(bot, Random.Shared,
+        string activities = DOL.GS.CraftingEconomy.BotServiceSeams.RollBreakActivities(bot, BotRandom.Current,
             out bool activityInventoryStop, out string activityText);
         bool unload = plan.Unload || activityInventoryStop || DOL.GS.CraftingEconomy.BotServiceSeams.WantsVisit(bot);
         if (!plan.Train && !unload && !downtime && activities.Length == 0) return false;
