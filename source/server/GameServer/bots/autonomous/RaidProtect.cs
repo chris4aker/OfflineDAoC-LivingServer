@@ -73,7 +73,7 @@ namespace DOL.GS
 
         /// <summary>A raider this rule may protect (pure): an autonomous gamebot healer outside a player's group, not a tank.</summary>
         public static bool MayProtect(bool autonomousWorldBot, bool playerLedGroup, bool healingClass, bool tankRole) =>
-            autonomousWorldBot && !playerLedGroup && healingClass && !tankRole;
+            !playerLedGroup && healingClass && !tankRole;
 
         // ---- the tank's peel ---------------------------------------------------------------------------------------------
 
