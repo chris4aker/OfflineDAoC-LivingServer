@@ -50,6 +50,7 @@ class Fake(mn.Api):
         self.label_at = {}
         self.after_update = {}     # number -> new head sha
         self.parents = {}
+        self.bad_trees = set()
         self.tip_runs = tip_runs
         self.state_ = {}
 
@@ -80,17 +81,29 @@ class Fake(mn.Api):
         self.calls.append(f"enable {node_id} {head[:4]}")
         return "auto-merge on"
 
-    def commit_parents(self, s):
-        return self.parents.get(s, [])
+    @property
+    def history(self):
+        fake = self
+
+        class History:
+            def fetch(self, *shas):
+                pass
+
+            def parents(self, s):
+                return fake.parents.get(s, [])
+
+            def is_ancestor(self, a, b):
+                return a == MAIN_OLD and b == MAIN
+
+            def merged_tree(self, p1, p2):
+                return "tree-git"
+
+            def tree(self, s):
+                return "tree-other" if s in fake.bad_trees else "tree-git"
+        return History()
 
     def compare(self, base, head):
-        if head == MAIN and base == MAIN_OLD:
-            return {"status": "ahead"}
-        if head == MAIN:
-            return {"ahead_by": self.behind.get(base, 0)}
-        if base == MAIN_OLD:
-            return {"files": [{"filename": "src/pr.cs"}]}
-        return {"files": [{"filename": "src/main.cs"}]}
+        return {"ahead_by": self.behind.get(base, 0)} if head == MAIN else {}
 
     def main_sha(self):
         return MAIN
@@ -273,6 +286,75 @@ class HeadOfLine(unittest.TestCase):
         api = Fake([p])
         run(api)
         self.assertIn(f"remove {mr.LABEL} #1", api.calls)
+
+
+class Review976(unittest.TestCase):
+    """The review of #976: the line never stalls, refused pull requests are taken out, updates keep their checks."""
+
+    def test_an_update_branch_failure_takes_it_out_and_the_next_one_moves(self):
+        class Conflict(Fake):
+            def update_branch(self, number, expected):
+                self.calls.append(f"update #{number}")
+                raise RuntimeError("gh api -X PUT: merge conflict between base and head (HTTP 422)")
+        for _ in range(2):  # the reviewer's probe ran it three times and #2 was never reached
+            api = Conflict([pr(1, sha("a"), mergeable=True), pr(2, sha("b"))])
+            api.label_at = {1: "2026-12-02T09:00:00Z"}
+            api.behind = {sha("a"): 1, sha("b"): 1}
+            self.assertEqual(run(api), 0)
+            self.assertIn(f"remove {mr.LABEL} #1", api.calls)
+            self.assertIn("update #2", api.calls)
+
+    def test_an_unknown_mergeable_waits_instead_of_updating(self):
+        api = Fake([pr(1, sha("a"), mergeable=None), pr(2, sha("b"))])
+        api.label_at = {1: "2026-12-02T09:00:00Z"}
+        api.behind = {sha("a"): 1, sha("b"): 1}
+        run(api)
+        self.assertFalse([c for c in api.calls if c.startswith(("update", "remove"))], api.calls)
+
+    def test_a_refused_pull_request_with_auto_merge_on_is_taken_out(self):
+        for labels in ((mr.LABEL, "needs-owner"), (mr.LABEL, "blocked")):
+            with self.subTest(labels=labels):
+                api = Fake([pr(1, sha("a"), labels=labels)])
+                run(api)
+                self.assertIn("disable PR1", api.calls)
+                self.assertIn(f"remove {mr.LABEL} #1", api.calls)
+
+    def test_green_but_not_merged_for_30_minutes_is_taken_out_and_the_next_moves(self):
+        api = Fake([pr(1, sha("a")), pr(2, sha("b"))])
+        api.label_at = {1: "2026-12-02T09:00:00Z"}
+        api.checks[sha("a")] = [dict(c, completed_at="2026-12-02T11:20:00Z") for c in green(sha("a"))]
+        api.behind = {sha("b"): 1}
+        run(api)
+        self.assertIn(f"remove {mr.LABEL} #1", api.calls)
+        self.assertIn("update #2 bbbb", api.calls)
+        # Within the limit it waits.
+        api = Fake([pr(1, sha("a")), pr(2, sha("b"))])
+        api.label_at = {1: "2026-12-02T09:00:00Z"}
+        api.checks[sha("a")] = [dict(c, completed_at="2026-12-02T11:45:00Z") for c in green(sha("a"))]
+        api.behind = {sha("b"): 1}
+        run(api)
+        self.assertNotIn(f"remove {mr.LABEL} #1", api.calls)
+        self.assertNotIn("update #2 bbbb", api.calls)
+
+    def test_an_update_that_is_not_gits_own_merge_is_taken_out(self):
+        for parents, bad in (([sha("a"), MAIN_OLD], {sha("e")}), ([sha("a"), MAIN_OLD, sha("b")], set())):
+            with self.subTest(parents=len(parents)):
+                api = Fake([pr(1, sha("a"))])
+                api.behind = {sha("a"): 2}
+                api.after_update = {1: sha("e")}
+                api.parents = {sha("e"): parents}
+                api.bad_trees = bad
+                self.assertEqual(run(api), 0)
+                self.assertIn(f"remove {mr.LABEL} #1", api.calls)
+
+    def test_update_branch_sends_the_expected_head(self):
+        # The real Api.update_branch (a mutation dropping expected_head_sha survived the review).
+        sent = []
+        api = mn.Api("o/r")
+        api._gh = lambda *args, body=None: sent.append((args, body)) or ""
+        api.update_branch(7, sha("a"))
+        self.assertEqual(sent[0][0][:3], ("-X", "PUT", "repos/o/r/pulls/7/update-branch"))
+        self.assertEqual(sent[0][1], {"expected_head_sha": sha("a")})
 
 
 class MainTip(unittest.TestCase):

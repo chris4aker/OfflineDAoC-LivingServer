@@ -16,6 +16,7 @@ REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "tools" / "ci"))
 
 import merge_ready as mr  # noqa: E402
+import gitmerge_fixture as gf  # noqa: E402
 
 GUARD = mr.load_guard()
 OWNER = GUARD.owners[0]
@@ -389,14 +390,8 @@ class FakeGitHub(mr.GitHub):
         self.comment_markers = []
         self.cleared = []
 
-    parents: dict = {}
-    compares: dict = {}
-
-    def commit_parents(self, sha):
-        return self.parents.get(sha, [])
-
-    def compare(self, base, head):
-        return self.compares.get((base, head), {"status": "diverged", "files": []})
+    # Not a merge by default: any head change is unreviewed (StubHistory).
+    _history = None
 
     def main_sha(self):
         return MAIN
@@ -437,24 +432,27 @@ UPDATE = "e" * 40
 MAIN_OLD = "6" * 40
 
 
-class FakeHistory:
-    """commit_parents and compare for clean_update: UPDATE merges MAIN_OLD (on main) into FULL_HEAD."""
+class StubHistory:
+    """GitHistory for run_event tests: UPDATE is git's own merge of FULL_HEAD and MAIN_OLD (on main) unless `bad`."""
 
-    def __init__(self, parents=None, on_main="ahead", from_head=("src/main_change.cs",), from_main=("src/pr.cs",)):
-        self.parents = {UPDATE: [FULL_HEAD, MAIN_OLD]} if parents is None else parents
-        self.on_main, self.from_head, self.from_main = on_main, from_head, from_main
+    def __init__(self, bad=False, parents=None):
+        self.bad = bad
+        self.parents_ = {UPDATE: [FULL_HEAD, MAIN_OLD]} if parents is None else parents
 
-    def commit_parents(self, sha):
-        return self.parents.get(sha, [])
+    def fetch(self, *shas):
+        pass
 
-    def compare(self, base, head):
-        if (base, head) == (MAIN_OLD, MAIN):
-            return {"status": self.on_main}
-        if base == FULL_HEAD:
-            return {"files": [{"filename": n} for n in self.from_head]}
-        if base == MAIN_OLD:
-            return {"files": [{"filename": n} for n in self.from_main]}
-        return {"status": "diverged", "files": []}
+    def parents(self, sha):
+        return self.parents_.get(sha, [])
+
+    def is_ancestor(self, a, b):
+        return a == MAIN_OLD and b == MAIN
+
+    def merged_tree(self, p1, p2):
+        return "tree-git"
+
+    def tree(self, sha):
+        return "tree-other" if self.bad else "tree-git"
 
 
 def payload(labels, auto=False, files=2, head=FULL_HEAD):
@@ -578,63 +576,82 @@ class RunEvent(unittest.TestCase):
 
 
 class CleanUpdate(unittest.TestCase):
-    """#975: an update of the reviewed head with main keeps the review; anything else doesn't."""
+    """#975, review of #976: only git's own merge of the reviewed head and main keeps the review. Real git repositories
+    (the reviewer's probe as tests)."""
 
-    def test_a_clean_update_is_accepted(self):
-        self.assertIsNone(mr.clean_update(FakeHistory(), FULL_HEAD, UPDATE, MAIN))
+    def setUp(self):
+        self.repo = gf.MergeRepo()
+        self.addCleanup(self.repo.close)
 
-    def test_second_parent_equal_to_main_is_accepted(self):
-        self.assertIsNone(mr.clean_update(FakeHistory(on_main="identical"), FULL_HEAD, UPDATE, MAIN))
+    def test_each_case(self):
+        for name, build, accepted in gf.CASES:
+            with self.subTest(name=name):
+                head = self.repo.merge(build)
+                why = self.repo.check(head)
+                if accepted:
+                    self.assertIsNone(why, name)
+                else:
+                    self.assertIsNotNone(why, name)
 
-    def test_a_non_merge_is_refused(self):
-        why = mr.clean_update(FakeHistory(parents={UPDATE: [FULL_HEAD]}), FULL_HEAD, UPDATE, MAIN)
-        self.assertIn("not a two-parent merge", why)
+    def test_the_ours_merge_and_the_kept_old_fix_say_why(self):
+        for build in (gf.ours, gf.keep_old_fix):
+            self.assertIn("not git's own merge", self.repo.check(self.repo.merge(build)))
 
-    def test_the_wrong_first_parent_is_refused(self):
-        why = mr.clean_update(FakeHistory(parents={UPDATE: [NEW_HEAD, MAIN_OLD]}), FULL_HEAD, UPDATE, MAIN)
-        self.assertIn("first parent", why)
+    def test_an_octopus_is_refused_not_crashed(self):
+        why = self.repo.check(self.repo.merge(gf.octopus))
+        self.assertIn("not a two-parent merge (3 parents)", why)
 
-    def test_a_second_parent_not_on_main_is_refused(self):
-        for status in ("diverged", "behind"):
-            with self.subTest(status=status):
-                why = mr.clean_update(FakeHistory(on_main=status), FULL_HEAD, UPDATE, MAIN)
-                self.assertIn("not on main", why)
+    def test_the_wrong_first_parent_and_a_second_parent_off_main(self):
+        head = self.repo.merge(gf.honest)
+        self.assertIn("first parent", self.repo.check(head, base=self.repo.side))
+        self.assertIn("not on main", self.repo.check(self.repo.merge(gf.non_main)))
 
-    def test_a_file_differing_from_both_parents_is_refused(self):
-        # An edit slipped into the merge, or a hand-resolved conflict: the file matches neither side.
-        why = mr.clean_update(FakeHistory(from_head=("src/main_change.cs", "src/sneaked.cs"),
-                                          from_main=("src/pr.cs", "src/sneaked.cs")), FULL_HEAD, UPDATE, MAIN)
-        self.assertIn("src/sneaked.cs", why)
+    def test_a_hand_resolved_conflict_is_refused(self):
+        r = self.repo
+        r.git("checkout", "-q", "main")
+        r.write(conflict="main says two\n")
+        r.git("commit", "-qam", "main conflict")
+        main2 = r.rev("HEAD")
+        r.git("checkout", "-q", "--detach", r.reviewed)
+        r.write(conflict="pr says three\n")
+        r.git("commit", "-qam", "pr conflict")
+        reviewed2 = r.rev("HEAD")
+        r.git("merge", "-q", "--no-edit", main2, ok=True)
+        r.write(conflict="resolved by hand\n")
+        r.git("add", ".")
+        r.git("commit", "-qm", "resolved")
+        why = mr.clean_update(r.history, reviewed2, r.rev("HEAD"), main2)
+        self.assertIn("conflicts", why)
 
-    def test_too_many_files_to_check_is_refused(self):
-        many = tuple(f"f{i}" for i in range(300))
-        self.assertIn("too many", mr.clean_update(FakeHistory(from_head=many), FULL_HEAD, UPDATE, MAIN))
-
-    def test_no_reviewed_head_is_refused(self):
-        self.assertIsNotNone(mr.clean_update(FakeHistory(), None, UPDATE, MAIN))
+    def test_a_git_error_fails_closed(self):
+        self.assertIn("couldn't check it with git", self.repo.check("0" * 40))
+        self.assertIsNotNone(mr.clean_update(self.repo.history, None, "x", self.repo.main))
 
     def test_head_moved_accepts_a_clean_update_of_the_record_only(self):
-        st = {"headRefOid": UPDATE, "autoMergeRequest": {"x": 1}, "isInMergeQueue": False}
-        hist = FakeHistory()
-        accept = lambda base, cur: mr.clean_update(hist, base, cur, MAIN)  # noqa: E731
-        self.assertIsNone(mr.head_moved(FULL_HEAD, st, FULL_HEAD, accept))
-        self.assertIn("first parent", mr.head_moved(FULL_HEAD, st, NEW_HEAD, accept))
-        self.assertIsNotNone(mr.head_moved(FULL_HEAD, st, FULL_HEAD, None))
+        r = self.repo
+        head = r.merge(gf.honest)
+        st = {"headRefOid": head, "autoMergeRequest": {"x": 1}, "isInMergeQueue": False}
+        accept = lambda base, cur: mr.clean_update(r.history, base, cur, r.main)  # noqa: E731
+        self.assertIsNone(mr.head_moved(head, st, r.reviewed, accept))
+        self.assertIn("first parent", mr.head_moved(head, st, r.side, accept))
+        st["headRefOid"] = r.merge(gf.ours)
+        self.assertIn("not git's own merge", mr.head_moved(head, st, r.reviewed, accept))
+        self.assertIsNotNone(mr.head_moved(head, st, r.reviewed, None))
 
 
 class SynchronizeUpdate(unittest.TestCase):
-    def history_gh(self, hist):
-        gh = FakeGitHub(CODE, comments=[{"user": {"login": mr.BOT_LOGIN}, "performed_via_github_app": None,
-                                         "body": f"<!-- merge-ready (#969) enabled-head={FULL_HEAD} -->\nok"}],
+    def history_gh(self, hist, files=CODE, labels=(mr.LABEL,)):
+        gh = FakeGitHub(files, comments=[{"user": {"login": mr.BOT_LOGIN}, "performed_via_github_app": None,
+                                          "body": f"<!-- merge-ready (#969) enabled-head={FULL_HEAD} -->\nok"}],
                         state={"headRefOid": UPDATE, "autoMergeRequest": {"enabledAt": "x"}})
-        gh.commit_parents, gh.compare = hist.commit_parents, hist.compare
+        gh._history = hist
         return gh
 
     def event(self, p):
         return {"action": "synchronize", "pull_request": p, "label": None, "sender": {"login": "x"}}
 
     def test_a_clean_update_keeps_the_label_and_records_the_new_head(self):
-        gh = self.history_gh(FakeHistory())
+        gh = self.history_gh(StubHistory())
         self.assertEqual(mr.run_event(self.event(payload([mr.LABEL], auto=True, head=UPDATE)), gh, GUARD,
                                       sleep=lambda s: None), 0)
         self.assertNotIn("disablePullRequestAutoMerge", gh.calls)
@@ -642,11 +659,21 @@ class SynchronizeUpdate(unittest.TestCase):
         self.assertEqual(gh.comment_markers[-1], UPDATE)
 
     def test_any_other_new_commit_still_disables(self):
-        for hist in (FakeHistory(parents={UPDATE: [FULL_HEAD]}),
-                     FakeHistory(from_head=("a.cs", "b.cs"), from_main=("b.cs",))):
+        for hist in (StubHistory(parents={UPDATE: [FULL_HEAD]}), StubHistory(bad=True),
+                     StubHistory(parents={UPDATE: [FULL_HEAD, MAIN_OLD, NEW_HEAD]})):
             with self.subTest():
                 gh = self.history_gh(hist)
                 mr.run_event(self.event(payload([mr.LABEL], auto=True, head=UPDATE)), gh, GUARD, sleep=lambda s: None)
+                self.assertIn("disablePullRequestAutoMerge", gh.calls)
+                self.assertIn(f"remove {mr.LABEL}", gh.calls)
+
+    def test_a_clean_update_is_refused_when_the_new_file_list_hits_the_guard_or_a_hard_stop(self):
+        # Review of #976: the guard list and the hard stops run again on the clean-update path.
+        for files, labels in (([f("tools/lore/repetition_caps.json")], [mr.LABEL]), (CODE, [mr.LABEL, "blocked"])):
+            with self.subTest(labels=labels):
+                gh = self.history_gh(StubHistory(), files=files)
+                mr.run_event(self.event(payload(labels, auto=True, head=UPDATE, files=len(files))), gh, GUARD,
+                             sleep=lambda s: None)
                 self.assertIn("disablePullRequestAutoMerge", gh.calls)
                 self.assertIn(f"remove {mr.LABEL}", gh.calls)
 

@@ -45,6 +45,8 @@ MAIN_WORKFLOWS = ("build-and-test.yml", "generated-files.yml", "navmesh.yml")
 FAILED = {"failure", "cancelled", "timed_out", "action_required", "startup_failure", "stale"}
 PASSED = {"success", "neutral", "skipped"}
 GRACE_MINUTES = 5
+# Green and up to date but not merged for this long: taken out (review of #976), so the line can't stall.
+STALL_MINUTES = 30
 
 
 @dataclass
@@ -148,7 +150,7 @@ def take_out(api: Api, pr: dict, why: str, log: Log) -> None:
     log(f"#{n}: taken out: {why.splitlines()[0]}")
 
 
-def line(api: Api, guard: mr.Guard, log: Log) -> list[dict]:
+def line(api: Api, guard: mr.Guard, log: Log, sleep=time.sleep) -> list[dict]:
     """The eligible pull requests, oldest merge-ready label first."""
     out = []
     for n in api.ready_numbers():
@@ -159,10 +161,16 @@ def line(api: Api, guard: mr.Guard, log: Log) -> list[dict]:
             continue
         files = api.files(n, int(pr.get("changed_files") or 0))
         hits = mr.guard_hits(guard, files or [])
-        override = mr.OVERRIDE in labels and mr.owner_override(api, n, guard.owners, tries=1)
+        override = mr.OVERRIDE in labels and mr.owner_override(api, n, guard.owners, sleep=sleep)
         why = mr.refusals(pr, labels, hits, override, files is not None)
         if why:
-            log(f"#{n}: refused by merge-ready's rules ({why[0].splitlines()[0]}): not in line")
+            # Out, not just skipped (review of #976): with auto-merge on it could still merge once up to date and green,
+            # e.g. after a needs-owner label added by a workflow token, which starts no merge-ready run.
+            try:
+                take_out(api, pr, "merge-ready's rules refuse it now:\n" + "\n".join(f"- {w}" for w in why), log)
+            except RuntimeError as e:
+                print(f"::error::#{n}: taking it out failed: {e}")
+                raise
             continue
         pr["_label_time"] = api.label_time(n)
         out.append(pr)
@@ -183,7 +191,7 @@ def work_on(api: Api, pr: dict, main: str, token_kind: str, log: Log, now: dt.da
     # commit through the line).
     recorded = mr.enabled_head(api.comments(n), owners)  # merge-ready's trusted records only
     if recorded != head:
-        why = mr.clean_update(api, recorded, head, main) if recorded else "no merge-ready record of the reviewed head"
+        why = mr.clean_update(api.history, recorded, head, main) if recorded else "no merge-ready record of the reviewed head"
         if why is not None:
             take_out(api, pr, f"Its head `{head[:12]}` is not the reviewed one ({why}).", log)
             return "out"
@@ -193,10 +201,19 @@ def work_on(api: Api, pr: dict, main: str, token_kind: str, log: Log, now: dt.da
 
     behind = int(api.compare(head, main).get("ahead_by") or 0)  # commits on main the branch lacks
     if behind:
+        if pr.get("mergeable") is None:
+            # GitHub hasn't worked it out yet (it starts when the pull request is read): the next run sees it.
+            log(f"#{n}: {behind} behind main; GitHub is still working out whether it merges cleanly")
+            return "waiting"
         if pr.get("mergeable") is False:
             take_out(api, pr, f"It conflicts with main ({behind} commits behind): merge main in and resolve it.", log)
             return "out"
-        api.update_branch(n, head)
+        try:
+            api.update_branch(n, head)
+        except RuntimeError as e:
+            # A conflict (HTTP 422) or any other refusal: out, so the line doesn't stall on it (review of #976).
+            take_out(api, pr, f"Updating its branch with main failed: {e}", log)
+            return "out"
         if api.dry_run:
             return "waiting"
         new = head
@@ -208,7 +225,7 @@ def work_on(api: Api, pr: dict, main: str, token_kind: str, log: Log, now: dt.da
         if new == head:
             log(f"#{n}: update-branch asked ({behind} behind); its new head isn't there yet")
             return "waiting"
-        why = mr.clean_update(api, head, new, api.main_sha())
+        why = mr.clean_update(api.history, head, new, api.main_sha())
         if why is not None:
             take_out(api, pr, f"The update of its branch didn't come out as a clean merge of main ({why}).", log)
             return "out"
@@ -220,6 +237,13 @@ def work_on(api: Api, pr: dict, main: str, token_kind: str, log: Log, now: dt.da
 
     state, which = required_state(api.check_runs(head))
     if state == "green":
+        done = max((c.get("completed_at") or "" for c in api.check_runs(head) if c.get("name") in REQUIRED), default="")
+        waited = now - parse_time(done) if done else dt.timedelta(0)
+        if waited > dt.timedelta(minutes=STALL_MINUTES):
+            take_out(api, pr, f"It has been up to date and green on `{head[:12]}` for {int(waited.total_seconds() // 60)} "
+                              "minutes and auto-merge hasn't merged it (auto-merge turned off, or another rule of main's "
+                              "ruleset blocks it), so the line moves on.", log)
+            return "out"
         log(f"#{n}: up to date and green on {head[:12]}: auto-merge merges it")
         return "waiting"
     if state == "pending":
@@ -259,7 +283,11 @@ def run(api: Api, guard: mr.Guard, token_kind: str, now: dt.datetime | None = No
         print(f"::error::testing main's tip: {e}")
         rc = 1
     main = api.main_sha()
-    queue = line(api, guard, log)
+    try:
+        queue = line(api, guard, log, sleep)
+    except RuntimeError as e:
+        print(f"::error::reading the line: {e}")
+        return 1
     log(f"line: {', '.join('#' + str(p['number']) for p in queue) or 'empty'}")
     for pr in queue:
         try:

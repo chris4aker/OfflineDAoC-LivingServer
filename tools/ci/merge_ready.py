@@ -344,34 +344,74 @@ def enabled_head(comments: list[dict], owners: list[str]) -> str | None:
     return found
 
 
-def clean_update(api, base: str, head: str, main_sha: str) -> str | None:
+class GitHistory:
+    """The commits clean_update reads, as git objects in the workflow's checkout of main (#975, review of #976). The pull
+    request's commits are fetched by sha; no pull request code is checked out or run, git only reads objects.
+
+    The checkout is a blobless partial clone of the whole history (actions/checkout fetch-depth 0, filter blob:none), so
+    merge-tree fetches the blobs it needs. GH_TOKEN, when set, is sent only to github.com as an HTTP header."""
+
+    def __init__(self, cwd: Path = REPO, token: str | None = None, remote: str = "origin"):
+        self.cwd, self.remote = cwd, remote
+        self.config: list[str] = []
+        if token:
+            import base64
+            basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+            self.config = ["-c", f"http.https://github.com/.extraheader=AUTHORIZATION: basic {basic}"]
+
+    def git(self, *args: str, ok_codes=(0,)) -> tuple[int, str]:
+        run = subprocess.run(["git", *self.config, *args], cwd=self.cwd, capture_output=True, text=True)
+        if run.returncode not in ok_codes:
+            raise RuntimeError(f"git {args[0]}: {(run.stderr or run.stdout).strip()[:300]}")
+        return run.returncode, run.stdout.strip()
+
+    def fetch(self, *shas: str):
+        missing = [s for s in shas if s and self.git("cat-file", "-e", f"{s}^{{commit}}", ok_codes=(0, 1, 128))[0] != 0]
+        if missing:
+            self.git("fetch", "--quiet", "--no-tags", "--filter=blob:none", self.remote, *missing)
+
+    def parents(self, sha: str) -> list[str]:
+        return self.git("rev-list", "--parents", "-n", "1", sha)[1].split()[1:]
+
+    def is_ancestor(self, ancestor: str, sha: str) -> bool:
+        return self.git("merge-base", "--is-ancestor", ancestor, sha, ok_codes=(0, 1))[0] == 0
+
+    def tree(self, sha: str) -> str:
+        return self.git("rev-parse", f"{sha}^{{tree}}")[1]
+
+    def merged_tree(self, p1: str, p2: str) -> str | None:
+        """git's own merge of p1 and p2 (merge-ort, as GitHub's update-branch), or None on a conflict."""
+        code, out = self.git("merge-tree", "--write-tree", "--no-messages", p1, p2, ok_codes=(0, 1))
+        return out.splitlines()[0] if code == 0 and out else None
+
+
+def clean_update(history, base: str, head: str, main_sha: str) -> str | None:
     """None when `head` is a clean update of the reviewed `base` with main (#975), else why not.
 
-    Clean: a two-parent merge whose first parent is `base` and whose second parent is on main (main's tip or an ancestor),
-    and no file differs from both parents. GitHub's update-branch (merge-next) makes such a commit. A hand-resolved
-    conflict or anything slipped into the merge changes some file away from both parents, so it isn't accepted; neither
-    is a merge of two branches that both changed one file (fail closed: a reviewer looks again).
-    api: commit_parents(sha) -> list[str], compare(base, head) -> {"status", "files"}."""
+    Clean means exactly git's own merge: a two-parent merge whose first parent is `base`, whose second parent is on main
+    (main's tip or an ancestor), and whose tree is the tree `git merge-tree` writes for those two parents. Anything else
+    (a "-s ours" merge, a file kept from the old branch, a hand-resolved conflict, an edit slipped in, an octopus) is not
+    the reviewed change plus main, and the review doesn't stand. history: GitHistory (fetch, parents, is_ancestor, tree,
+    merged_tree). A git error counts as not clean (fail closed)."""
     if not base or not head:
         return "no reviewed head to compare with"
-    parents = api.commit_parents(head)
-    if len(parents) != 2:
-        return f"`{head[:12]}` is not a two-parent merge"
-    p1, p2 = parents
-    if p1 != base:
-        return f"its first parent `{p1[:12]}` is not the reviewed head `{base[:12]}`"
-    on_main = api.compare(p2, main_sha)
-    if on_main.get("status") not in ("identical", "ahead"):
-        return f"its second parent `{p2[:12]}` is not on main"
-    names = []
-    for side in (p1, p2):
-        files = api.compare(side, head).get("files") or []
-        if len(files) >= 300:
-            return f"too many files between `{side[:12]}` and the merge to check (GitHub lists at most 300)"
-        names.append({n for f in files for n in (f.get("filename"), f.get("previous_filename")) if n})
-    both = sorted(names[0] & names[1])
-    if both:
-        return "the merge differs from both parents in " + ", ".join(f"`{n}`" for n in both[:10])
+    try:
+        history.fetch(head, base, main_sha)
+        parents = history.parents(head)
+        if len(parents) != 2:
+            return f"`{head[:12]}` is not a two-parent merge ({len(parents)} parents)"
+        p1, p2 = parents
+        if p1 != base:
+            return f"its first parent `{p1[:12]}` is not the reviewed head `{base[:12]}`"
+        if not history.is_ancestor(p2, main_sha):
+            return f"its second parent `{p2[:12]}` is not on main"
+        merged = history.merged_tree(p1, p2)
+        if merged is None:
+            return "merging main into the reviewed head conflicts, so no merge of it is git's own"
+        if merged != history.tree(head):
+            return "its content is not git's own merge of the reviewed head and main (something was changed in the merge)"
+    except RuntimeError as e:
+        return f"couldn't check it with git ({e})"
     return None
 
 
@@ -434,11 +474,14 @@ class GitHub:
     def get(self, path: str):
         return json.loads(self._gh(path))
 
-    def commit_parents(self, sha: str) -> list[str]:
-        return [p["sha"] for p in self.get(f"repos/{self.repo}/commits/{sha}").get("parents", [])]
-
     def compare(self, base: str, head: str) -> dict:
         return self.get(f"repos/{self.repo}/compare/{base}...{head}")
+
+    @property
+    def history(self) -> "GitHistory":
+        if getattr(self, "_history", None) is None:
+            self._history = GitHistory(token=os.environ.get("GH_TOKEN"))
+        return self._history
 
     def main_sha(self) -> str:
         return self.get(f"repos/{self.repo}/branches/{BASE}")["commit"]["sha"]
@@ -548,13 +591,21 @@ def run_event(event: dict, gh: GitHub, guard: Guard, sleep=time.sleep) -> int:
     head = (pr.get("head") or {}).get("sha") or ""
     turning_off = action in ("synchronize", "converted_to_draft") or (action == "unlabeled" and label == LABEL)
 
-    accept = lambda base, cur: clean_update(gh, base, cur, gh.main_sha())  # noqa: E731
+    accept = lambda base, cur: clean_update(gh.history, base, cur, gh.main_sha())  # noqa: E731
 
     if action == "synchronize" and LABEL in labels:
         # An update of the reviewed head with main (merge-next's update-branch, or the Update branch button, #975) keeps
         # the review: record the new head and keep auto-merge on for it. Any other new commit disables below.
         recorded = enabled_head(gh.comments(number), guard.owners)
         why = accept(recorded, head) if recorded else "no recorded reviewed head"
+        if why is None:
+            # The update may bring files onto the guard list or a hard stop may have arrived meanwhile: the refusals
+            # apply to the new file list as to a fresh label (review of #976).
+            new_files = gh.files(number, int(pr.get("changed_files") or 0))
+            override_ok = OVERRIDE in labels and owner_override(gh, number, guard.owners, sleep)
+            refused = refusals(pr, labels, guard_hits(guard, new_files or []), override_ok, new_files is not None)
+            if refused:
+                why = "the updated pull request is refused: " + "; ".join(r.split("\n")[0] for r in refused)
         if why is None:
             print(f"PR #{number} synchronize: `{head[:12]}` is a clean update of the reviewed `{recorded[:12]}`: kept")
             try:

@@ -115,12 +115,25 @@ repository, or a head that isn't the reviewed one is taken out the same way. A f
 test) gets an issue, never a retry until green; the nightly check below is there to find them.
 
 **A clean update keeps the review.** merge-next's update-branch commit moves the head, but the reviewed changes don't
-change. merge-ready (on that `synchronize`) and merge-next accept a new head only when it is a clean update of the
-recorded reviewed head (`clean_update`): a two-parent merge, its first parent the recorded head, its second parent on main
-(main's tip or an ancestor), and **no file that differs from both parents** (a hand-resolved conflict, or anything slipped
-into the merge, changes some file away from both). They record the new head and keep auto-merge on for it. Any other new
-commit disables as before. A merge whose two sides both changed one file isn't accepted either (fail closed: a reviewer
-looks again), nor is one with 300 files or more on a side (GitHub's compare lists at most 300).
+change. merge-ready (on that `synchronize`) and merge-next accept a new head only when it is **exactly git's own merge**
+of the recorded reviewed head and main (`clean_update`, after the review of #976): a two-parent merge, its first parent
+the recorded head, its second parent on main (main's tip or an ancestor), and its tree the very tree `git merge-tree
+--write-tree <first> <second>` writes. The workflows check out main's whole history without file contents
+(`fetch-depth: 0`, `filter: blob:none`), fetch the pull request's commits by sha and let git read the objects; no pull
+request code is checked out or run. So a `-s ours` merge, a merge that keeps the branch's old copy of a file main fixed,
+a hand-resolved conflict, a file slipped in or dropped, and an octopus are all refused, while an honest update where
+both sides touched one file (two pull requests' lines in `docs/OPEN-WORK.md`) is accepted. A git error counts as not
+clean. On an accepted update the refusals run again on the new file list (the guard list, `needs-owner`, `blocked`), so
+an update can't carry a pull request past them. They record the new head and keep auto-merge on for it. Any other new
+commit disables as before.
+
+**The line never stalls on one pull request** (review of #976):
+- `mergeable` not worked out yet (null): wait for the next run; a conflict: taken out;
+- update-branch refused (HTTP 422 conflict, or any other error): taken out with the error, the next one moves up;
+- a pull request with `merge-ready` and auto-merge on that the rules refuse now (a `needs-owner` or `blocked` label added
+  by a workflow token, which starts no merge-ready run, or a guarded path): taken out, auto-merge off, not just skipped;
+- up to date and green but not merged **30 minutes** after its last required check finished (auto-merge turned off
+  elsewhere, or another rule blocks it): taken out with a comment.
 
 **Refusals.** The workflow removes `merge-ready` and comments why when the pull request:
 - carries `needs-owner` or `blocked` (also when one is added after `merge-ready`: auto-merge goes off);
