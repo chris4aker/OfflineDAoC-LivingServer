@@ -169,7 +169,7 @@ public sealed partial class AutonomousWorldBotController
             // distance (a new destination past them) turns away: its way meets the contact, as at the cap.
             if (_sightFallBack == null && _sightHoldUntil == 0 &&
                 RvrSightSizeUp.ClosesOn(new(bot.X, bot.Y), SightNextPoint(), centre))
-                TurnAwayFromContact(bot, centre, now);
+            { bot.StopMovingOnPath(); bot.StopMoving(); }
             return;
         }
         (long until, bool fresh) = RvrSightSizeUp.Rearm(now, _sightHoldUntil);
