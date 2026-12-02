@@ -94,9 +94,16 @@ public static class AutonomousBotGoalPolicy
     /// <summary>#857: may a gamebot of this level take the RvR goal, which always means the frontier? Only at 45-50.</summary>
     public static bool AllowsFrontierRvr(int level) => WeightsForLevel(level).RvR > 0;
 
+    /// <summary>
+    /// Draws a goal from the Bot Goals row as it applies at <paramref name="level"/>. Without <paramref name="random"/> the
+    /// draw comes from <see cref="BotRandom"/> (#966): unseeded in game, as before; inside the fight rehearsal's seeded scope
+    /// it follows the seed. Since #857 a level-35 gamebot loaded with the RvR goal draws here from its constructor
+    /// (<see cref="ReconcileSavedAssignment"/>), so an unseeded draw gave the battleground storm's stormers other goals on
+    /// each run of one seed.
+    /// </summary>
     public static eAutonomousObjectiveKind Choose(int level, Random random = null, bool excludeGroup = false,
         bool excludeBattlegrounds = false) =>
-        (eAutonomousObjectiveKind)WeightsForLevel(level).Choose((random ?? Random.Shared).NextDouble(), excludeGroup,
+        (eAutonomousObjectiveKind)WeightsForLevel(level).Choose((random ?? BotRandom.Current).NextDouble(), excludeGroup,
             excludeBattlegrounds || !BattlegroundBrackets.LevelHasBracket(level));
 
     // A battleground goal also needs a bracket for the level (15-35); level is the only battleground limit.
