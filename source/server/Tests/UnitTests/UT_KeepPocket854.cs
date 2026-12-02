@@ -180,7 +180,7 @@ public class UT_KeepPocket854
                 // earlier door took (then BlockingDoor) is not found by a later door's search.
                 ulong[] Box(DoorRow d) => (ulong[])nearest.Invoke(null, [zone, d.At, new[] { EDtPolyFlags.Door, (EDtPolyFlags)0 }, 64]);
                 var taken = new Dictionary<ulong, int>();
-                foreach (var d in doorsOf[keep.Id].OrderBy(d => d.Order))
+                foreach (var d in doorsOf[keep.Id].OrderByDescending(d => d.Order))
                     foreach (ulong poly in Box(d).Where(p => !taken.ContainsKey(p)).Take(RegisterDoorPolys))
                         taken[poly] = d.Id;
                 var pinDoor = doorsOf[keep.Id].Single(d => d.Id == pin.Door);
