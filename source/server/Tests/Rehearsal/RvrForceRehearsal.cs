@@ -95,6 +95,10 @@ namespace DOL.GS.Tests.Rehearsal
                         .Distinct().Count(member => member.Realm != realm);
                     return (sizes, others);
                 }
+                // the bots whose warband is in the force, counted (not groups times eight)
+                int HeadsIn(AutonomousRvrEventLayer.BattlegroupView force, List<GameBot> side) =>
+                    force == null ? 0 : side.Count(bot => force.Members.Contains(ForceOf(bot)));
+                int albionHeads = HeadsIn(zerg, albion), midgardHeads = HeadsIn(battlegroup, midgard);
                 var albionRosters = Rosters(albion, eRealm.Albion);
                 var midgardRosters = Rosters(midgard, eRealm.Midgard);
 
@@ -109,6 +113,8 @@ namespace DOL.GS.Tests.Rehearsal
                 var calls = new SideCalls[] { new(), new() };
                 var callLines = new List<string>();
                 var mezzedBy = new Dictionary<GameLiving, (eRealm Realm, int Group)>();
+                // when each held enemy's mez runs out, as last seen: a mez that ends at or after its expiry wore off, not broken
+                var mezExpires = new Dictionary<GameLiving, long>();
                 var breakLines = new List<string>();
                 int[] mezBreaks = new int[2];
                 long nextSample = 0;
@@ -127,13 +133,16 @@ namespace DOL.GS.Tests.Rehearsal
                         if (!groupOf.ContainsKey(living))
                             continue;
                         bool mezzed = living.IsAlive && living.IsMezzed;
+                        if (mezzed)
+                            mezExpires[living] = living.effectListComponent.GetEffects(eEffect.Mez).Select(e => e.ExpireTick).DefaultIfEmpty(long.MaxValue).Max();
                         if (mezzed && !mezzedBy.ContainsKey(living))
                         {
                             RvrMezAttempt by = r.Mezzes.LastOrDefault(m => m.At <= w.Now && m.Landed != false && m.Caster.Realm != living.Realm &&
                                 (m.Target == living || m.Radius > 0 && living.IsWithinRadius(m.Target, m.Radius)));
                             mezzedBy[living] = (by?.Caster.Realm ?? eRealm.None, GroupOf(by?.Caster));
                         }
-                        else if (!mezzed && mezzedBy.Remove(living, out var mezzer) && living.IsAlive && mezzer.Group >= 0)
+                        else if (!mezzed && mezzedBy.Remove(living, out var mezzer) && mezExpires.Remove(living, out long expires) &&
+                                 living.IsAlive && mezzer.Group >= 0 && expires > w.Now)
                         {
                             RvrHit breaker = newHits.FirstOrDefault(h => h.Target == living && h.Attacker?.Realm == mezzer.Realm &&
                                                                          GroupOf(h.Attacker) >= 0 && GroupOf(h.Attacker) != mezzer.Group);
@@ -154,14 +163,14 @@ namespace DOL.GS.Tests.Rehearsal
                 });
 
                 int albionAlive = albion.Count(b => b.IsAlive), midgardAlive = midgard.Count(b => b.IsAlive);
-                ForceSide Side(AutonomousRvrEventLayer.BattlegroupView force, List<GameBot> side, (int[] Sizes, int Others) rosters,
+                ForceSide Side(AutonomousRvrEventLayer.BattlegroupView force, int heads, (int[] Sizes, int Others) rosters,
                     SideCalls sideCalls, int breaks, int standing, int kills) =>
-                    new(force?.Id, force?.Members ?? Array.Empty<string>(), (force?.Members.Count ?? 0) * 8, rosters.Sizes, rosters.Others,
+                    new(force?.Id, force?.Members ?? Array.Empty<string>(), heads, rosters.Sizes, rosters.Others,
                         sideCalls.Shared, sideCalls.Both, sideCalls.FromBattlegroup, sideCalls.CrowdControlDupes, breaks, standing, kills);
                 int albionKills = r.Deaths.Count(d => d.Victim.Realm == eRealm.Midgard);
                 int midgardKills = r.Deaths.Count(d => d.Victim.Realm == eRealm.Albion);
-                ForceSide albionSide = Side(zerg, albion, albionRosters, calls[0], mezBreaks[0], albionAlive, albionKills);
-                ForceSide midgardSide = Side(battlegroup, midgard, midgardRosters, calls[1], mezBreaks[1], midgardAlive, midgardKills);
+                ForceSide albionSide = Side(zerg, albionHeads, albionRosters, calls[0], mezBreaks[0], albionAlive, albionKills);
+                ForceSide midgardSide = Side(battlegroup, midgardHeads, midgardRosters, calls[1], mezBreaks[1], midgardAlive, midgardKills);
 
                 string row = Row(world, seconds, albion, midgard, albionSide, midgardSide, actives);
                 var detail = new List<string>();
