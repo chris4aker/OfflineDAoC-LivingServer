@@ -41,16 +41,18 @@ namespace DOL.GS
         /// <summary>The answer to spread or stack outside the #663 places (120A).</summary>
         public const string OnlyThere = "That only works in the frontier, the battlegrounds and Darkness Falls.";
 
-        /// <summary>Spread and stack: the orders that switch the attack formation. Pure.</summary>
-        public static bool FormationOrder(GroupOrder order) => order is GroupOrder.Spread or GroupOrder.Stack;
+        /// <summary>Spread, stack and kite back (#667 step 2b): the orders that switch the attack formation, and only work
+        /// in the #663 places (120A). Pure.</summary>
+        public static bool FormationOrder(GroupOrder order) => order is GroupOrder.Spread or GroupOrder.Stack or GroupOrder.Kite;
 
         /// <summary>The order can be given here: spread and stack only in the #663 places (120A); every other order anywhere. Pure.</summary>
         public static bool WorksHere(GroupOrder order, bool warZone) => warZone || !FormationOrder(order);
 
-        /// <summary>The formation under this order: on (spread), off (stack), or its own rule (null). Pure.</summary>
+        /// <summary>The formation under this order: on (spread, kite back), off (stack), or its own rule (null). Pure.</summary>
         public static bool? Formation(GroupOrder order) => order switch
         {
             GroupOrder.Spread => true,
+            GroupOrder.Kite => true,
             GroupOrder.Stack => false,
             _ => null,
         };

@@ -107,6 +107,8 @@ namespace DOL.GS
             public Vector2 Player;
             public Vector2 Enemy;
             public int Enemies;
+            /// <summary>#667 step 2b: the enemies of the read as board records (for kite back's nearest melee).</summary>
+            public ImmutableArray<RvrCombatant> Foes = ImmutableArray<RvrCombatant>.Empty;
             public readonly List<(GameLiving Member, Vector2 Position, bool Healer)> Backs = new();
 
             public RvrSlot SlotOf(GameLiving member)
@@ -265,6 +267,13 @@ namespace DOL.GS
                 Enemy = centre,
                 Enemies = enemies.Count,
             };
+            if (enemies.Count > 0)
+            {
+                ImmutableArray<RvrCombatant>.Builder foes = ImmutableArray.CreateBuilder<RvrCombatant>(enemies.Count);
+                foreach (GameLiving enemy in enemies)
+                    foes.Add(RvrFightBoards.EnemySnapshot(enemy));
+                fight.Foes = foes.MoveToImmutable();
+            }
             Vector2 groupCentre = Vector2.Zero;
             foreach (Vector2 point in memberPoints) groupCentre += point;
             groupCentre /= memberPoints.Count;
