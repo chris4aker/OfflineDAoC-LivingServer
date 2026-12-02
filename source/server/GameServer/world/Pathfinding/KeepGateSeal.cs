@@ -86,7 +86,7 @@ namespace DOL.GS
         /// other door takes the line test on its heading's line, <see cref="CrossingHalfWidth"/> each way.
         /// </summary>
         public const int CaledonOuterGate = 250000301;
-        public const float EntryRadius = 200f, EntryDepth = 100f, EntryMargin = 30f;
+        public const float EntryRadius = 400f, EntryDepth = 100f, EntryMargin = 30f;
 
         /// <summary>Whether the door takes the entry test (and has a keep to measure it from).</summary>
         public static bool TakesEntryTest(int doorId) => doorId == CaledonOuterGate;
