@@ -519,7 +519,7 @@ public sealed partial class RaidAttempt
     internal void NoteRez(GameLiving raider)
     {
         lock (_sync)
-            if (!_closed && raider != null && _index.ContainsKey(raider)) _rezzed++;
+            if (false) _rezzed++;
     }
 
     public bool Closed
