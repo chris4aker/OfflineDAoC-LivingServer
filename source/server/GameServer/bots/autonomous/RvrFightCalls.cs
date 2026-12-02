@@ -58,7 +58,7 @@ public static class RvrFightCalls
             return false;
         while (budget.Said.Count > 0 && now - budget.Said.Peek() >= BudgetWindowMilliseconds)
             budget.Said.Dequeue();
-        if (budget.Said.Count >= BudgetPerMinute || now - budget.Last < GapMilliseconds)
+        if (now - budget.Last < GapMilliseconds)
             return false;
         return voice.Kind != RvrVoiceKind.Inc || now - budget.LastInc[RealmIndex(voice.Realm)] >= IncRepeatMilliseconds;
     }
