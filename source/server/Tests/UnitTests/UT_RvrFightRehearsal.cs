@@ -317,6 +317,7 @@ namespace DOL.UnitTests
                 Assert.That(off.AlbionCallSeconds, Is.Zero);
                 Assert.That(on.AlbionPlanSeconds, Is.GreaterThan(0), $"on: the wave's group has a plan: {on.Row}");
                 Assert.That(on.AlbionCallSeconds, Is.GreaterThan(0), $"on: the plan calls a target: {on.Row}");
+                Assert.That(on.AlbionCrowdControlSeconds, Is.GreaterThan(0), $"on: the plan gives crowd-control jobs: {on.Row}");
                 Assert.That(off.Errors + on.Errors, Is.Zero, "no service threw");
             });
         }
