@@ -1994,7 +1994,7 @@ namespace DOL.AI.Brain
             long nowTick = GameLoop.GameLoopTime;
             if (bot?.IsAutonomousWorldBot != true || bot.IsTemporaryGroupHelper || nowTick < _nextAmbientChatCheckTick)
                 return;
-            _nextAmbientChatCheckTick = nowTick + 15_000 + Random.Shared.Next(20_001) + bot.ObjectID % 4_000;
+            _nextAmbientChatCheckTick = nowTick + 15_000 + BotRandom.Next(20_001) + bot.ObjectID % 4_000;
             // In the real player's group a bot keeps its realm chat to itself and talks in /group instead,
             // a line every few minutes out of combat (bot voices, 0.36-se.4; it used to say nothing at all).
             if (bot.IsPlayerLedGroup)
@@ -2111,13 +2111,13 @@ namespace DOL.AI.Brain
                     listed ? $"Real item listed for {price} copper" : "The real inventory item was not removed");
                 if (listed)
                     AutonomousObjectiveAssignments.TryCompleteBetweenTaskServicesIfSatisfied(bot);
-                _nextExchangeCheckTick = now + 3_000 + Random.Shared.Next(4_001);
+                _nextExchangeCheckTick = now + 3_000 + BotRandom.Next(4_001);
                 return listed;
             }
 
             if (now < _nextExchangeCheckTick)
                 return false;
-            _nextExchangeCheckTick = now + 3_000 + Random.Shared.Next(4_001);
+            _nextExchangeCheckTick = now + 3_000 + BotRandom.Next(4_001);
 
             // Reserve and post the single best item before shopping, so a full
             // 40-slot backpack—not a partially vendored remainder—determines
@@ -2128,7 +2128,7 @@ namespace DOL.AI.Brain
             {
                 int listingPrice = AutonomousBotEconomy.RollListingPrice(candidate.Item);
 
-                bool advertised = Random.Shared.NextDouble() < 0.70 &&
+                bool advertised = BotRandom.NextDouble() < 0.70 &&
                                   AutonomousBotChatCoordinator.TryAdvertiseExchangeItem(bot, candidate.Item.Name);
                 if (!advertised)
                 {
@@ -2153,7 +2153,7 @@ namespace DOL.AI.Brain
 
                 _pendingExchangeItem = candidate.Item;
                 _pendingExchangePrice = listingPrice;
-                _pendingExchangeListTick = now + 7_000 + Random.Shared.Next(4_001);
+                _pendingExchangeListTick = now + 7_000 + BotRandom.Next(4_001);
                 SetExchangeStatus(bot, $"Asking the realm about {candidate.Item.Name}",
                     $"Will list the real item for {listingPrice} copper after the chatter");
                 bot.StopMoving();
@@ -2185,7 +2185,7 @@ namespace DOL.AI.Brain
                         $"Paid {paidCopper} copper from real saved coin");
                     AutonomousStuckWatchdog.MarkProgress(bot, eAutonomousProgressKind.Money);
                     AutonomousObjectiveAssignments.TryCompleteBetweenTaskServicesIfSatisfied(bot);
-                    _nextExchangeCheckTick = now + 3_000 + Random.Shared.Next(4_001);
+                    _nextExchangeCheckTick = now + 3_000 + BotRandom.Next(4_001);
                     return true;
                 }
                 // The database writer was busy and nothing changed: the listing is still there, so keep the
@@ -2318,7 +2318,7 @@ namespace DOL.AI.Brain
                 SetMerchantStatus(bot, $"Bought {purchased.Name} from {merchant.Name}", $"Spent {spent} saved copper on a legal equipment upgrade");
                 AutonomousStuckWatchdog.MarkProgress(bot, eAutonomousProgressKind.Money);
                 AutonomousObjectiveAssignments.TryCompleteBetweenTaskServicesIfSatisfied(bot);
-                _nextMerchantServiceTick = now + 30_000 + Random.Shared.Next(30_001);
+                _nextMerchantServiceTick = now + 30_000 + BotRandom.Next(30_001);
                 return true;
             }
 
@@ -2340,11 +2340,11 @@ namespace DOL.AI.Brain
                 SetMerchantStatus(bot, $"Had gear dyed and styled at {merchant.Name}", $"Spent {styleCopper} saved copper: {restyled}");
                 AutonomousStuckWatchdog.MarkProgress(bot, eAutonomousProgressKind.Money);
                 AutonomousObjectiveAssignments.TryCompleteBetweenTaskServicesIfSatisfied(bot);
-                _nextMerchantServiceTick = now + 30_000 + Random.Shared.Next(30_001);
+                _nextMerchantServiceTick = now + 30_000 + BotRandom.Next(30_001);
                 return true;
             }
 
-            _nextMerchantServiceTick = now + 20_000 + Random.Shared.Next(20_001);
+            _nextMerchantServiceTick = now + 20_000 + BotRandom.Next(20_001);
             AutonomousBotEconomy.MarkEconomyChanged(bot.DatabaseID);
             return false;
         }
@@ -2395,6 +2395,9 @@ namespace DOL.AI.Brain
             // #617: an autonomous gamebot in a battleground with an enemy in sight neither buffs itself nor pulses its upkeep.
             if (HoldsMaintenanceForBattlegroundEnemy())
                 return false;
+            // #879: a Runemaster companion's group bladeturn chant has its own upkeep, in and out of a fight.
+            if (TryMaintainRunemasterBladeturn())
+                return true;
 
             bool autonomousPetUpkeep = bot.CharacterClass != null &&
                 AutonomousPetSupport.OwnsPetUpkeep((eCharacterClass)bot.CharacterClass.ID);
@@ -2410,7 +2413,8 @@ namespace DOL.AI.Brain
                                  AutonomousPetSupport.ShouldMaintainRoutinePetBuff(spell, false)) &&
                                 (!waitingForLeader || CompanionFollowPolicy.CanStopForNativeTravelSpeed(bot, spell)) &&
                                 (!partyTravelHold || !CompanionFollowPolicy.IsOrdinaryBuff(bot, spell)) &&
-                                !BotSongTwistPolicy.IsReservedPulse(bot, spell))
+                                !BotSongTwistPolicy.IsReservedPulse(bot, spell) &&
+                                !(ManagesRunemasterBladeturn && CompanionRunemasterBladeturn.IsGroupBladeturnPulse(spell)))
                 .DistinctBy(spell => spell.ID)
                 .ToList();
             if (known.Count == 0)
@@ -3709,6 +3713,9 @@ namespace DOL.AI.Brain
             }
             RedirectPetFromControlledTarget(Body.TargetObject as GameLiving);
             MaintainTankPeel();
+            // #828 step 2 (owner 128A): an autonomous raid's tanks hold its boss for the whole raid: his main tank and off-tank
+            // fight him, and the nearest raid tank taunts him back off a non-tank, whatever party it is in (RaidTanking).
+            GameNPC raidHold = BotBody != null ? RaidTanking.Think(BotBody, GameLoop.GameLoopTime) : null;
             // A tethered boss outside its tether is immune: stop hitting it and lead it home (AutonomousTetherReset).
             if (Body.TargetObject is GameNPC tetheredBoss && AutonomousTetherReset.TryHandle(BotBody, tetheredBoss))
                 return;
@@ -3805,7 +3812,8 @@ namespace DOL.AI.Brain
                         CommandPetAttack(Body.TargetObject as GameLiving);
                 }
 
-                if (protectionTarget != null && TryPriorityTaunt(protectionTarget))
+                // A raid tank holding the raid's boss taunts him, not its own party's attacker (RaidTanking).
+                if (protectionTarget != null && raidHold == null && TryPriorityTaunt(protectionTarget))
                 {
                     // An instant taunt (a Paladin's chant taunt) keeps the swing going like any instant; one with a cast
                     // time still stops it (#571 step 5).
@@ -4452,6 +4460,10 @@ namespace DOL.AI.Brain
         private GameLiving FindProtectionTarget()
         {
             if (RvrTacticsProtectionTarget(out GameLiving rvrProtect)) return rvrProtect;
+            // #664 step 3a: in a #663 place a tank of the player's group peels enemy-realm foes in its own order (125A);
+            // only a monster on a groupmate is left to the search below.
+            bool companionPeel = TryCompanionRvrProtectionTarget(out GameLiving companionProtect, out GamePlayer peelLeader);
+            if (companionProtect != null) return companionProtect;
             if (!IsTankClass || Body?.Group == null)
                 return null;
 
@@ -4471,6 +4483,7 @@ namespace DOL.AI.Brain
                 .Where(candidate => candidate?.IsAlive == true &&
                                     candidate.TargetObject is GameLiving victim &&
                                     protectedMembers.Contains(victim) &&
+                                    !(companionPeel && CompanionPvpEngagement.Enemy(peelLeader, candidate)) &&
                                     CanAggroTarget(candidate))
                 .OrderByDescending(candidate => candidate.TargetObject == leader)
                 .ThenByDescending(candidate => candidate.TargetObject is GameBot bot && bot.Brain is BotBrain { IsHealer: true })
@@ -4672,6 +4685,8 @@ namespace DOL.AI.Brain
                 if (TryGroupCelerity()) return true;
                 if (TryShamanPveAddRoot()) return true;
                 if (TryShortCombatShield()) return true;
+                // #879: a Runemaster companion puts its group's pulsing bladeturn back up in the fight
+                if (TryMaintainRunemasterBladeturn()) return true;
                 if (TryNoAttackSpellsBladeturn()) return true;
                 if (BotBody.CharacterClass.ID == (int)eCharacterClass.Cleric)
                 {
@@ -4937,10 +4952,10 @@ namespace DOL.AI.Brain
             // casting on one target too.
             Spell[] debuffs = best.Where(spell => SkillBase.GetSpellByID(spell.SubSpellID) is { } payload && IsServantDebuff(payload)).ToArray();
             Spell command = debuffs.Length > 0
-                ? debuffs[Random.Shared.Next(debuffs.Length)]
+                ? debuffs[BotRandom.Next(debuffs.Length)]
                 : BotBody.IsEndgameCompanion
                     ? TemporaryCompanionBalance.HighestSpell(best)
-                    : best[Random.Shared.Next(best.Length)];
+                    : best[BotRandom.Next(best.Length)];
             GameObject oldTarget = Body.TargetObject;
             Body.TargetObject = target;
             bool cast = Body.CastSpell(command, ResolveKnownSpellLine(command), false);
@@ -5088,6 +5103,7 @@ namespace DOL.AI.Brain
             if (spell == null || spell.Level > Body.Level || Body.Mana < BotBody.PowerCost(spell) ||
                 !BotBody.CanAffordConcentration(spell) ||
                 BotSongTwistPolicy.IsReservedPulse(BotBody, spell) ||
+                ManagesRunemasterBladeturn && CompanionRunemasterBladeturn.IsGroupBladeturnPulse(spell) ||   // #879: its own upkeep
                 spell.HasRecastDelay && Body.GetSkillDisabledDuration(spell) > 0)
                 return false;
 

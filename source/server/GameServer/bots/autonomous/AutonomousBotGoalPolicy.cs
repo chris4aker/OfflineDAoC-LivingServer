@@ -62,14 +62,54 @@ public static class AutonomousBotGoalPolicy
         return true;
     }
 
+    /// <summary>
+    /// #857 (owner, 2026-12-01: "I feel like 45-49 should RvR, and 36-44 goes PvE"): the lowest level below 50 whose RvR
+    /// share goes to the frontier. 36-44 play it as PvE; 20-35 in their battleground.
+    /// </summary>
+    public const int FrontierRvrMinimumLevel = 45;
+
+    /// <summary>#857: a level with no battleground bracket below <see cref="FrontierRvrMinimumLevel"/> (36-44), whose RvR share is PvE.</summary>
+    public static bool RvrShareIsPve(int level) =>
+        level < FrontierRvrMinimumLevel && !BattlegroundBrackets.LevelHasBracket(level);
+
+    /// <summary>
+    /// The Bot Goals row as it applies at <paramref name="level"/>. #857 (owner decision 1B, 2026-11-29): a gamebot whose
+    /// level has a battleground bracket (15-35) plays its row's RvR share in that bracket's battleground, not the frontier
+    /// (rc.3: 480 deaths of level 20-24 bots in the frontiers, 470 of them to level 50s), so there the RvR share is added to
+    /// the battleground share and RvR is 0. Owner, 2026-12-01: at 36-44 the RvR share is PvE, split by the row's solo/group
+    /// shares (all solo when both are 0). 45-49 and 50 keep the row as saved: the frontier.
+    /// </summary>
+    public static BotGoalWeights WeightsForLevel(int level)
+    {
+        BotGoalWeights row = Settings.ForLevel(level);
+        if (row.RvR <= 0) return row;
+        if (BattlegroundBrackets.LevelHasBracket(level))
+            return row with { RvR = 0, Battlegrounds = row.Battlegrounds + row.RvR };
+        if (!RvrShareIsPve(level)) return row;
+        int pve = row.SoloPve + row.GroupPve;
+        int toSolo = pve == 0 ? row.RvR : (int)Math.Round(row.RvR * (double)row.SoloPve / pve, MidpointRounding.AwayFromZero);
+        return row with { RvR = 0, SoloPve = row.SoloPve + toSolo, GroupPve = row.GroupPve + row.RvR - toSolo };
+    }
+
+    /// <summary>#857: may a gamebot of this level take the RvR goal, which always means the frontier? Only at 45-50.</summary>
+    public static bool AllowsFrontierRvr(int level) => WeightsForLevel(level).RvR > 0;
+
+    /// <summary>
+    /// Draws a goal from the Bot Goals row as it applies at <paramref name="level"/>. Without <paramref name="random"/> the
+    /// draw comes from <see cref="BotRandom"/> (#966): unseeded in game, as before; inside the fight rehearsal's seeded scope
+    /// it follows the seed. Since #857 a level-35 gamebot loaded with the RvR goal draws here from its constructor
+    /// (<see cref="ReconcileSavedAssignment"/>), so an unseeded draw gave the battleground storm's stormers other goals on
+    /// each run of one seed.
+    /// </summary>
     public static eAutonomousObjectiveKind Choose(int level, Random random = null, bool excludeGroup = false,
         bool excludeBattlegrounds = false) =>
-        (eAutonomousObjectiveKind)Settings.ForLevel(level).Choose((random ?? Random.Shared).NextDouble(), excludeGroup,
+        (eAutonomousObjectiveKind)WeightsForLevel(level).Choose((random ?? BotRandom.Current).NextDouble(), excludeGroup,
             excludeBattlegrounds || !BattlegroundBrackets.LevelHasBracket(level));
 
     // A battleground goal also needs a bracket for the level (15-35); level is the only battleground limit.
+    // #857: below 45 RvR is never allowed (its share is the battleground's at 15-35, PvE at 36-44; WeightsForLevel).
     public static bool Allows(int level, eAutonomousObjectiveKind kind) =>
-        Settings.ForLevel(level).Allows((int)kind) &&
+        WeightsForLevel(level).Allows((int)kind) &&
         (kind != eAutonomousObjectiveKind.Battleground || BattlegroundBrackets.LevelHasBracket(level));
 
     public static eAutonomousObjectiveKind EnsureAllowed(int level, eAutonomousObjectiveKind kind) =>

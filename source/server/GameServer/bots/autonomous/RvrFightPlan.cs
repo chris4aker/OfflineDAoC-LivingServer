@@ -79,6 +79,13 @@ public sealed record RvrFightPlan
     public GameLiving OpenerMember { get; init; }
     /// <summary>#531 step 2a: the enemy the opener's area mez is cast on.</summary>
     public GameLiving OpenerCentre { get; init; }
+    /// <summary>
+    /// #533 step 1: where the group's centre stood on the fight's first board in contact (<see cref="RvrChaseLeash.PlanContact"/>);
+    /// the chase leash's anchor when the group has no living healer. Null: no fight yet.
+    /// </summary>
+    public Vector3? ContactPoint { get; init; }
+    /// <summary>#533 step 1: the last board in contact that <see cref="ContactPoint"/> saw (game-loop tick); 0: none yet.</summary>
+    public long ContactSeenAt { get; init; }
 
     /// <summary>No plan at all: what a board has before its first plan.</summary>
     public static RvrFightPlan None { get; } = new();
@@ -124,6 +131,7 @@ public sealed record RvrFightPlan
 /// clock, no random number, no game access (the board is a snapshot). Each part of the plan has its own step, owned by
 /// one work package, so the packages do not edit each other's code:
 /// <list type="bullet">
+/// <item><see cref="PlanChaseAnchor"/>: #533 step 1, the fight's contact point for the chase leash</item>
 /// <item><see cref="PlanStance"/>: work package 4 (rvr_bot_size_up, rvr_bot_disengage, rvr_bot_regroup)</item>
 /// <item><see cref="PlanAssist"/>, <see cref="PlanCrowdControl"/>, <see cref="PlanInterrupts"/>: work package 2
 /// (rvr_bot_assist, rvr_bot_cc_plan, rvr_bot_interrupts). Their rules are pure; the steps hand them the board's
@@ -143,6 +151,7 @@ public static class RvrFightPlanner
         if (!switches.FieldTactics || board == null)
             return RvrFightPlan.Neutral(now, state);
         RvrFightPlan plan = Carry(previous, state, now);
+        plan = PlanChaseAnchor(plan, board, state, switches, now);
         plan = PlanStance(plan, board, state, switches, now);
         plan = PlanAssist(plan, board, state, switches, now);
         plan = PlanOpener(plan, board, state, switches, now);
@@ -173,6 +182,10 @@ public static class RvrFightPlanner
     /// <summary>Work package 4: the stance and a regroup's rally point (<see cref="RvrEngagement.PlanStance(RvrFightPlan, RvrFightBoard, RvrGroupState, RvrTacticsSwitches, long)"/>).</summary>
     public static RvrFightPlan PlanStance(RvrFightPlan plan, RvrFightBoard board, RvrGroupState state,
         RvrTacticsSwitches switches, long now) => RvrEngagement.PlanStance(plan, board, state, switches, now);
+
+    /// <summary>#533 step 1: the fight's contact point, the chase leash's anchor without a healer (<see cref="RvrChaseLeash.PlanContact"/>).</summary>
+    public static RvrFightPlan PlanChaseAnchor(RvrFightPlan plan, RvrFightBoard board, RvrGroupState state,
+        RvrTacticsSwitches switches, long now) => RvrChaseLeash.PlanContact(plan, board, now);
 
     /// <summary>Work package 2: the main assist and the called target (<see cref="RvrAssist.Plan"/>, on the board's facts).</summary>
     public static RvrFightPlan PlanAssist(RvrFightPlan plan, RvrFightBoard board, RvrGroupState state,

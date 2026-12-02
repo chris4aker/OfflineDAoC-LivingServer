@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using DOL.AI.Brain;
+using DOL.GS.Keeps;
 
 namespace DOL.GS
 {
@@ -50,10 +51,15 @@ namespace DOL.GS
             living is GameNPC npc && npc.Brain is IControlledBrain pet && pet.GetLivingOwner() is IGamePlayer;
         public static bool Protected(GameLiving attacker, GameLiving target)
         {
+            // #921: a mezzed enemy keep guard is left alone by the bots of a group on a closed door (KeepDoorGuardControl).
+            if (target is GameKeepGuard guard) return KeepDoorGuardControl.Held(attacker, guard);
             if (!PlayerLike(target) || attacker == null || target.Realm == attacker.Realm || target.Realm == eRealm.None) return false;
             GameBot bot = attacker as GameBot;
             if (bot == null && attacker is GameNPC npc && npc.Brain is IControlledBrain pet) bot = pet.GetLivingOwner() as GameBot;
             if (bot == null) return false;
+            // #667 step 2c (121A; owner, 2026-12-01: protection gives way for the planned bombs): the order's first bomb and
+            // the 53A plan bomb hit every enemy in reach, mezzed or not, as a player's own attack does.
+            if (_bombLiftScope != null && ReferenceEquals(_bombLiftScope, attacker)) return false;
             if (CompanionPvpEngagement.Focused(attacker, target) || CompanionPvpEngagement.Defending(attacker, target)) return false;
             // A real player's explicit attack remains authoritative.
             if (bot.Owner is GamePlayer player && player.IsAttacking && player.TargetObject == target) return false;
@@ -96,6 +102,65 @@ namespace DOL.GS
                     .Any(t => t.IsAlive && t.ObjectState == GameObject.eObjectState.Active &&
                         !t.IsMezzed && !t.IsStealthed && t.Realm != eRealm.None && t.Realm != bot.Realm);
             }
+        }
+
+        // ---- the planned bomb's lift (#667 step 2c, 121A; #531 step 2f, 53A) ----------------------------------------------
+
+        private sealed class BombLift { public int SpellId; public long Until; }
+        private static readonly ConditionalWeakTable<GameLiving, BombLift> BombLifts = new();
+        [ThreadStatic] private static GameLiving _bombLiftScope;
+
+        /// <summary>An armed lift is taken by the cast it was armed for within this long (the cast request is queued).</summary>
+        public const long BombLiftArmMilliseconds = 1_000;
+
+        /// <summary>
+        /// The bomb <paramref name="caster"/> is about to cast lifts the protection of mezzed enemies: the next cast of
+        /// <paramref name="spell"/> it starts within <see cref="BombLiftArmMilliseconds"/> takes the lift
+        /// (<see cref="TakeBombLift"/>), and only that cast.
+        /// </summary>
+        public static void ArmBombLift(GameLiving caster, Spell spell)
+        {
+            if (caster == null || spell == null) return;
+            BombLift lift = BombLifts.GetOrCreateValue(caster);
+            lock (lift)
+            {
+                lift.SpellId = spell.ID;
+                lift.Until = GameLoop.GameLoopTime + BombLiftArmMilliseconds;
+            }
+        }
+
+        /// <summary>The armed lift is dropped (the cast was refused).</summary>
+        public static void DisarmBombLift(GameLiving caster)
+        {
+            if (caster != null && BombLifts.TryGetValue(caster, out BombLift lift))
+                lock (lift) lift.Until = 0;
+        }
+
+        /// <summary>The cast of <paramref name="spell"/> starting now takes the armed lift: true once, then the lift is gone.</summary>
+        public static bool TakeBombLift(GameLiving caster, Spell spell)
+        {
+            if (caster == null || spell == null || !BombLifts.TryGetValue(caster, out BombLift lift)) return false;
+            lock (lift)
+            {
+                bool taken = lift.SpellId == spell.ID && lift.Until > GameLoop.GameLoopTime;
+                lift.Until = 0;
+                return taken;
+            }
+        }
+
+        /// <summary>While the returned scope is open, on this thread, <see cref="Protected"/> spares nobody from
+        /// <paramref name="caster"/>: a lifted bomb picks its targets (SpellHandler.StartSpell) or a bot weighs it.</summary>
+        public static BombLiftScope LiftFor(GameLiving caster) => new(caster);
+
+        public readonly struct BombLiftScope : IDisposable
+        {
+            private readonly GameLiving _previous;
+            internal BombLiftScope(GameLiving caster)
+            {
+                _previous = _bombLiftScope;
+                _bombLiftScope = caster;
+            }
+            public void Dispose() => _bombLiftScope = _previous;
         }
 
         public static bool Reserve(GameBot caster, GameLiving target, int duration, Spell spell = null)

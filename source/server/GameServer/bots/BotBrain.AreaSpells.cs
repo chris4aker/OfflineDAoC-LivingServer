@@ -67,14 +67,7 @@ namespace DOL.AI.Brain
         {
             // What the spell itself would skip (the caster's side, the untargetable, the dead) is neither counted nor feared.
             if (living == null || living == Body || !living.IsAlive || living.ObjectState != GameObject.eObjectState.Active ||
-                IsUntargetable(living))
-                return;
-            // A mezzed enemy player or bot is refused by the bots' own rule while another enemy is free
-            // (BotPvpCrowdControl.Protected), but that rule is read again when the spell lands: by then the free ones may be
-            // down or mezzed, and the blast wakes it. So it stays in the blast and vetoes it (review of #950: without this a
-            // mezzed enemy beside free ones never vetoed, and the order's mez lift, 121A, changed nothing).
-            if (!GameServer.ServerRules.IsAllowedToAttack(Body, living, true) &&
-                !(IsBreakablyControlled(living) && BotPvpCrowdControl.Protected(Body, living)))
+                IsUntargetable(living) || !GameServer.ServerRules.IsAllowedToAttack(Body, living, true))
                 return;
             // Mesmerized, or rooted by a root that damage breaks: the blast would free it.
             // (1.2 open-field RvR: a bot's damage blast sometimes frees a mezzed enemy anyway, RvrTacticsBlastIgnoresMez.)
@@ -214,6 +207,21 @@ namespace DOL.AI.Brain
             _pointBlankManaBefore = manaBefore;
             ReportArea("POINT_BLANK", spell, hits);
             return true;
+        }
+
+        /// <summary>
+        /// A planned bomb (the order's first, 121A; the 53A plan's): with <paramref name="lifts"/>, this one cast hits mezzed
+        /// enemies too, as the bots' protection of them gives way (BotPvpCrowdControl.ArmBombLift; owner, 2026-12-01).
+        /// </summary>
+        private bool CastLiftedPointBlank(Spell spell, int hits, bool lifts)
+        {
+            if (lifts)
+                BotPvpCrowdControl.ArmBombLift(Body, spell);
+            if (CastPointBlank(spell, hits))
+                return true;
+            if (lifts)
+                BotPvpCrowdControl.DisarmBombLift(Body);
+            return false;
         }
 
         /// <summary>

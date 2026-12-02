@@ -146,6 +146,8 @@ public sealed record RvrFightBoard
     public bool MainBody { get; init; } = true;
     /// <summary>#529 step 3: the enemies are the group's contacts (rvr_board_from_contacts), not the area search's.</summary>
     public bool FromContacts { get; init; }
+    /// <summary>#600 step 1: the fight profile of the member that built the board (<see cref="RvrTacticsScope.ProfileOf(GameBot)"/>).</summary>
+    public RvrTacticsProfile Profile { get; init; } = RvrTacticsProfile.Field;
     /// <summary>The group's stored facts when the board was built.</summary>
     public RvrGroupState State { get; init; } = RvrGroupState.Empty;
     /// <summary>
@@ -156,6 +158,11 @@ public sealed record RvrFightBoard
     public GameLiving BattlegroupCall { get; init; }
     /// <summary>The group's plan, made from this board and the plan before it, and published with it.</summary>
     public RvrFightPlan Plan { get; init; } = RvrFightPlan.None;
+    /// <summary>
+    /// #604 step 1: what changed since the board before it that a member could call out (an inc, the assist's call, a kill,
+    /// a dead or controlled member, one out of power, a retreat or regroup), from <see cref="RvrFightVoice.Events"/>.
+    /// </summary>
+    public ImmutableArray<RvrVoiceEvent> Voice { get; init; } = ImmutableArray<RvrVoiceEvent>.Empty;
 
     /// <summary>An enemy targets the group, or the group targets an enemy.</summary>
     public bool InContact

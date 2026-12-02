@@ -472,7 +472,7 @@ namespace DOL.GS
         internal static void SayInGroup(List<GameBot> obeying, string text)
         {
             GameBot speaker = obeying?.Where(bot => bot.IsAlive && bot.Group != null)
-                .OrderBy(_ => Random.Shared.Next()).FirstOrDefault();
+                .OrderBy(_ => BotRandom.Next()).FirstOrDefault();
             if (speaker == null || string.IsNullOrWhiteSpace(text)) return;
             text = AutonomousRoleplayers.Voice(speaker, text);
             Group group = speaker.Group;

@@ -324,8 +324,8 @@ namespace DOL.GS
             bool wasOut = SteppedOut.TryGetValue(c.Raider, out _);
             bool isTarget = c.Target.TargetObject == c.Raider;
             bool goesOut = KillHealStepsOut(wasOut, c.Raider.HealthPercent, isTarget);
-            if (goesOut && !wasOut) SteppedOut.AddOrUpdate(c.Raider, OutMark);
-            else if (!goesOut && wasOut) SteppedOut.Remove(c.Raider);
+            if (!Probing && goesOut && !wasOut) SteppedOut.AddOrUpdate(c.Raider, OutMark);
+            else if (!Probing && !goesOut && wasOut) SteppedOut.Remove(c.Raider);
             return goesOut ? SaeorWoundedAdvice(c.At, c.AtRange, c.Target) : null;
         }
 
