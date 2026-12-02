@@ -27,6 +27,9 @@ namespace DOL.UnitTests
             "BotMeleeStylePolicy.cs",
             "BotBuffReservations.cs",
             "BotBrain.CombatMovement.cs",
+            // #966: the goal draw a level-35 stormer makes when it loads with the RvR goal (#857), and the battleground roam
+            "autonomous/AutonomousBotGoalPolicy.cs",
+            "autonomous/AutonomousWorldBotController.Battleground.cs",
         ];
 
         private static double[] Draw(int count) =>
