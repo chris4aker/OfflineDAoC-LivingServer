@@ -5,7 +5,7 @@ using NUnit.Framework;
 
 namespace DOL.UnitTests;
 
-/// <summary>#845: the side-ground escape's pure rules (no meshes). The installed checks are UT_SideGround845 (navmesh job).</summary>
+/// <summary>#845, #923: the side-ground escape's pure rules (no meshes). The installed checks are UT_SideGround845 (navmesh job).</summary>
 [TestFixture]
 public class UT_SideGroundRule845
 {
@@ -29,12 +29,21 @@ public class UT_SideGroundRule845
     }
 
     [Test]
-    public void TheListIsTheIssuesEightAreasInRegion200()
+    public void TheListIsTheIssuesAreasInRegion200()
     {
         Assert.That(AutonomousZoneSideGround.Listed.Select(e => (e.Zone, e.Area)), Is.EquivalentTo(new (ushort, int)[]
         {
+            // #845
             (200, 69468), (207, 69344), (201, 61615), (201, 61834), (204, 41681), (202, 61355), (216, 65664), (205, 1942),
+            // #923 (129A): every side-ground area of the rim networks the sweep confirms
+            (200, 69687), (202, 61143), (203, 58525), (204, 73072), (205, 62054), (206, 11220), (206, 62333), (207, 7416),
+            (208, 73111), (210, 65214), (211, 64030), (207, 69404), (210, 62701), (210, 65110), (211, 63772), (211, 64207),
+            (212, 62631), (211, 63405), (212, 1721), (214, 62383),
         }));
+        Assert.That(AutonomousZoneSideGround.Listed.Select(e => (e.Zone, e.Area)).Distinct().Count(),
+            Is.EqualTo(AutonomousZoneSideGround.Listed.Length), "no area twice");
+        Assert.That(AutonomousZoneSideGround.NotListed.Select(e => (e.Zone, e.Area))
+            .Intersect(AutonomousZoneSideGround.Listed.Select(e => (e.Zone, e.Area))), Is.Empty, "not listed and listed at once");
         Assert.That(AutonomousZoneSideGround.Listed.All(e => e.Region == 200), Is.True);
         Assert.That(AutonomousZoneSideGround.EscapeReach, Is.LessThanOrEqualTo(16_000), "a bounded search");
     }
