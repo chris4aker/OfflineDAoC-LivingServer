@@ -2747,7 +2747,7 @@ namespace DOL.GS.ServerProperties
 		/// <summary>
 		/// #600 step 2 (owner 105A): the battleground fight profile of the RvR group plan.
 		/// </summary>
-		[ServerProperty("bots", "rvr_bot_battleground_tactics", "RvR fight profiles (#600): Autonomous gamebots in a battleground keep assault (gathering for the wave, holding at the keep rally, storming) fight with their group's plan, as in the open field: the assist train, crowd control with immunity, interrupts, peel, positioning, size-up and the retreat to their guards. The wave's gather hold still decides what they may fight (only what comes at the muster or what the rally saw), the storm keeps its own gate and lord targeting, and a stormer fights on instead of retreating. Companions and the player's group are not affected. Needs rvr_bot_field_tactics. Log: RVR_FIGHT_BOARD profile=Battleground, RVR_ASSIST_CALL, RVR_CC_ASSIGN.", true)]
+		[ServerProperty("bots", "rvr_bot_battleground_tactics", "RvR fight profiles (#600): Autonomous gamebots in a battleground keep assault (gathering for the wave, holding at the keep rally, storming) fight with their group's plan, as in the open field: the assist train, crowd control with immunity, interrupts, peel, positioning, size-up and the retreat to their guards. The wave's gather hold still decides what they may fight (only what comes at the muster or what the rally saw), the storm keeps its own gate and lord targeting, and a stormer fights on instead of retreating. Companions and the player's group are not affected. Needs rvr_bot_field_tactics. Log: RVR_FIGHT_BOARD profile=Battleground, RVR_ASSIST_CALL, RVR_CC_ASSIGN.", false)]
 		public static bool RVR_BOT_BATTLEGROUND_TACTICS;
 
 		/// <summary>
