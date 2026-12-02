@@ -9,6 +9,8 @@ namespace DOL.AI.Brain
     public partial class BotBrain
     {
         private long _nextOrderRezTick;
+        /// <summary>The last look took the turn (a walk to its corpse, or the raise began); the throttle keeps that answer.</summary>
+        private bool _orderRezTookTurn;
 
         /// <summary>Hook: CheckHeals, first. True while the rez order owns this bot's turn (the walk or the cast).</summary>
         private bool TryGroupOrderRez()
@@ -17,14 +19,27 @@ namespace DOL.AI.Brain
             Spell resurrection = bot?.ResurrectionSpell;
             if (resurrection == null || !bot.IsAlive || resurrection.Level > bot.Level) return false;
             GamePlayer leader = PlayerGroupOrders.RezLeader(bot);
-            if (leader == null) return false;
+            if (leader == null)
+            {
+                _orderRezTookTurn = false;
+                return false;
+            }
             // A raise under way goes on, under attack too (the player called it; BotGroupSupport.ContinueResurrection would cancel it).
             if (bot.IsCasting)
                 return bot.castingComponent.SpellHandler?.Spell?.SpellType == eSpellType.Resurrect;
             if (bot.IsCrowdControlled || bot.IsSilenced) return false;
             long now = GameLoop.GameLoopTime;
-            if (now < _nextOrderRezTick) return true;
+            // Between looks (once a second) the turn stays the rez order's only while the last look took it: a rezzer with no
+            // corpse to take (another holds it, a raise is offered, no power) heals as usual (review of #953).
+            if (now < _nextOrderRezTick) return _orderRezTookTurn;
             _nextOrderRezTick = now + 1_000;
+            _orderRezTookTurn = TakeOrderRezTurn(bot, leader, resurrection);
+            return _orderRezTookTurn;
+        }
+
+        /// <summary>One look of the rez order: true when this bot walks to its corpse or its raise began.</summary>
+        private bool TakeOrderRezTurn(GameBot bot, GamePlayer leader, Spell resurrection)
+        {
             GameLiving corpse = PlayerGroupOrders.RezClaim(leader, bot);
             if (corpse == null) return false;
             int range = bot.castingComponent.CalculateSpellRange(resurrection);
