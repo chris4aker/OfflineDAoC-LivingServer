@@ -211,6 +211,8 @@ public static partial class AutonomousRvrEventLayer
                 break;
             if (heads + other.Heads > ZergMaximumHeads)
                 continue;
+            if (other.Region != lead.Region || DistanceBetween(lead, other) > 3000f)
+                continue;
             joining.Add(other.ForceId);
             heads += other.Heads;
             groups++;
