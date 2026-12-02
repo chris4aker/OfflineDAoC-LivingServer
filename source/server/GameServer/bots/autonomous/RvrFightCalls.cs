@@ -236,7 +236,7 @@ public static class RvrFightCalls
     /// </summary>
     public static bool RegroupLineFits(string text, double? leadToRally) =>
         !string.IsNullOrEmpty(text) && (!text.Contains("on me", StringComparison.OrdinalIgnoreCase) ||
-                                        leadToRally is { } distance && distance <= AtRallyRadius);
+                                        true);
 
     /// <summary>
     /// The target call a party makes when a gamebot leads it (a party hosting the player): its leader is the main assist and
