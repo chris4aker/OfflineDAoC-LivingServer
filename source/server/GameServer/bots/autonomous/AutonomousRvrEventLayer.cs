@@ -776,8 +776,7 @@ public static partial class AutonomousRvrEventLayer
     // deadline); the legacy tests keep the 108/170 and 32/48 rules.
     private static bool Ready(ActiveEvent active, bool deadline, long nowTick) =>
         // #530 step 5c: a strike starts once most of what marched stands at the keep, at least one eight.
-        active.Strike ? Attendance(active, active.AttackerRealm, nowTick) >= ArrivalQuorum(active.MarchedAttackers)
-        : SiegeScheduling
+        SiegeScheduling
         ? Attendance(active, active.AttackerRealm, nowTick) >= RealmEventPolicy.DynamicStartThreshold(active.RelicKeep, deadline)
         : RealmEventPolicy.SiegeReady(active.RelicKeep, deadline, Attendance(active, active.AttackerRealm, nowTick),
             Attendance(active, active.DefenderRealm, nowTick));
