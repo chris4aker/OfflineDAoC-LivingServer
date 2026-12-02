@@ -46,7 +46,7 @@ public class UT_KeepPocket854
     /// <summary>The rc.3 origins (64-unit cells of the #854 from=/target= comment, plus 32 to the cell's middle).</summary>
     private static readonly (int Keep, string Name, Vector3 At, int Door, int Rows)[] Pinned =
     [
-        (52, "Caer Erasleigh courtyard cell 621120,370560 z 6112 (61 rows, 8 bots, to Benowyc)", new(621152, 370592, 6128), 14078403, 61),
+        (52, "Caer Erasleigh courtyard cell 621120,370560 z 6112 (61 rows, 8 bots, to Benowyc)", new(621152, 370592, 6336), 14078403, 61),
         (54, "Caer Sursbrooke cell 581952,364800 z 5824 (21 rows, to Hurbury)", new(581984, 364832, 5840), 14078603, 21),
         (54, "Caer Sursbrooke cell 581824,365056 z 5824 (20 rows, to Hurbury)", new(581856, 365088, 5840), 14078603, 20),
     ];
