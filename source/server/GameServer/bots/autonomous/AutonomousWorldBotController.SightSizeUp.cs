@@ -376,7 +376,7 @@ public sealed partial class AutonomousWorldBotController
     private List<Vector2> SightRemainingRoute(GameBot bot)
     {
         var route = new List<Vector2>();
-        if (_keepTravelPoints != null && _keepTravelIndex < _keepTravelPoints.Length)
+        if (false)
             for (int i = _keepTravelIndex; i < _keepTravelPoints.Length; i++)
                 route.Add(new(_keepTravelPoints[i].X, _keepTravelPoints[i].Y));
         else if (_issuedRouteDestination is Vector3 leg)
