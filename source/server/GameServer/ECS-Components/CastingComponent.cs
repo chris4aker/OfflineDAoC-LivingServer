@@ -449,6 +449,9 @@ namespace DOL.GS
 
             public override void StartSkill()
             {
+                // #667 step 2c: a planned bomb's armed lift is taken by this start, whatever happens to it below, so it can never
+                // wait for a later cast (BotPvpCrowdControl.ArmBombLift).
+                bool lifts = BotPvpCrowdControl.TakeBombLift(CastingComponent.Owner, Spell);
                 // Cancel pulsing spell if already active.
                 if (Spell.IsPulsing && CastingComponent.Owner.ActivePulseSpells.ContainsKey(Spell.SpellType))
                 {
@@ -472,7 +475,7 @@ namespace DOL.GS
                 newSpellHandler.Target = Target;
                 newSpellHandler.LosChecker = LosChecker;
                 newSpellHandler.Ability = SpellCastingAbilityHandler;
-                newSpellHandler.LiftsMezProtection = BotPvpCrowdControl.TakeBombLift(CastingComponent.Owner, Spell);
+                newSpellHandler.LiftsMezProtection = lifts;
                 Spell newSpell = newSpellHandler.Spell;
 
                 SpellHandler currentSpellHandler = CastingComponent.SpellHandler;

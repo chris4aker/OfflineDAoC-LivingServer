@@ -140,6 +140,99 @@ class StrictTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
 
 
+class MergeGroupTests(unittest.TestCase):
+    """--merge-group (#969): main's tip plus one merge commit per queued pull request, each checked on its own."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.repo = Path(self.tmp.name)
+        git(self.repo, "init", "-q", "-b", "main")
+        git(self.repo, "config", "user.email", "t@example.invalid")
+        git(self.repo, "config", "user.name", "t")
+        commit(self.repo, {"docs/LOG-ROWS.md": "rows v1\n", "tools/grafana/alloy/config.alloy": "cfg v1\n",
+                           "src/a.cs": "a\n"}, "base")
+        self.base = git(self.repo, "rev-parse", "HEAD").strip()
+
+    def pr(self, name: str, files: dict[str, str]) -> str:
+        git(self.repo, "checkout", "-q", "-b", name, self.base)
+        commit(self.repo, files, name)
+        return git(self.repo, "rev-parse", "HEAD").strip()
+
+    def group(self, *heads: str):
+        """The queue's branch: the base, then a merge commit per pull request, as GitHub builds it (merge method)."""
+        git(self.repo, "checkout", "-q", "-b", "gh-readonly-queue/main/pr-1", self.base)
+        for head in heads:
+            git(self.repo, "merge", "-q", "--no-ff", "--no-edit", head)
+
+    def run_guard(self, *extra: str) -> tuple[int, str]:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = generated_guard.main(["--merge-group", self.base, "--repo", str(self.repo), *extra])
+        return code, out.getvalue()
+
+    def test_a_group_of_code_only_pull_requests_passes(self):
+        a = self.pr("a", {"src/a.cs": "a2\n"})
+        b = self.pr("b", {"src/b.cs": "b\n"})
+        self.group(a, b)
+        code, out = self.run_guard("--strict")
+        self.assertEqual(code, 0, out)
+
+    def test_a_pull_request_in_the_group_that_commits_a_generated_file_fails(self):
+        a = self.pr("a", {"src/a.cs": "a2\n"})
+        b = self.pr("b", {"src/b.cs": "b\n", "docs/LOG-ROWS.md": "rows from b\n"})
+        self.group(a, b)
+        code, out = self.run_guard("--strict")
+        self.assertEqual(code, 1, out)
+        self.assertIn(b[:12], out)
+        self.assertIn("changes docs/LOG-ROWS.md", out)
+
+    def test_the_bot_pull_request_passes_when_it_changes_only_the_two_files(self):
+        a = self.pr("a", {"src/a.cs": "a2\n"})
+        bot = self.pr("bot", {"docs/LOG-ROWS.md": "rows v2\n", "tools/grafana/alloy/config.alloy": "cfg v2\n"})
+        self.group(a, bot)
+        code, out = self.run_guard("--exempt-head", bot, "--strict")
+        self.assertEqual(code, 0, out)
+        # Without the exemption it is an ordinary pull request committing the files.
+        code, out = self.run_guard("--strict")
+        self.assertEqual(code, 1, out)
+
+    def test_the_exemption_covers_only_the_bot_pull_request(self):
+        bot = self.pr("bot", {"docs/LOG-ROWS.md": "rows v2\n"})
+        other = self.pr("other", {"tools/grafana/alloy/config.alloy": "cfg from other\n"})
+        self.group(bot, other)
+        code, out = self.run_guard("--exempt-head", bot, "--strict")
+        self.assertEqual(code, 1, out)
+        self.assertIn(other[:12], out)
+
+    def test_the_bot_pull_request_fails_when_it_changes_anything_else(self):
+        bot = self.pr("bot", {"docs/LOG-ROWS.md": "rows v2\n", "src/a.cs": "sneaked in\n"})
+        self.group(bot)
+        code, out = self.run_guard("--exempt-head", bot, "--strict")
+        self.assertEqual(code, 1, out)
+        self.assertIn("changes src/a.cs", out)
+
+    def test_a_non_merge_commit_in_the_group_gets_no_exemption(self):
+        git(self.repo, "checkout", "-q", "-b", "gh-readonly-queue/main/pr-2", self.base)
+        commit(self.repo, {"docs/LOG-ROWS.md": "squashed\n"}, "squashed")
+        head = git(self.repo, "rev-parse", "HEAD").strip()
+        code, out = self.run_guard("--exempt-head", head, "--strict")
+        self.assertEqual(code, 1, out)
+
+    def test_an_empty_or_unreadable_group_fails_with_strict(self):
+        git(self.repo, "checkout", "-q", "-b", "gh-readonly-queue/main/pr-3", self.base)
+        code, out = self.run_guard("--strict")
+        self.assertEqual(code, 1, out)
+        out2 = io.StringIO()
+        with contextlib.redirect_stdout(out2), contextlib.redirect_stderr(out2):
+            code = generated_guard.main(["--merge-group", "0" * 40, "--repo", str(self.repo), "--strict"])
+        self.assertEqual(code, 1, out2.getvalue())
+
+    def test_exempt_head_needs_merge_group(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            generated_guard.main(["--base", "main", "--exempt-head", "abc1234", "--repo", str(self.repo)])
+
+
 class WorkflowTests(unittest.TestCase):
     """build-and-test.yml keeps the guard on both runs of a branch, strict (review of #818)."""
 
@@ -160,4 +253,13 @@ class WorkflowTests(unittest.TestCase):
                       self.job)
 
     def test_the_checkout_has_the_history_the_guard_reads(self):
-        self.assertIn("fetch-depth: ${{ github.event_name == 'push' && '0' || '2' }}", self.job)
+        self.assertIn("fetch-depth: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && '0' || '2' }}",
+                      self.job)
+
+    def test_the_merge_group_run_guards_each_pull_request_strictly(self):
+        # #969: the merge queue's run is at least as strict as the pull request run.
+        self.assertIn("\n  merge_group:\n", self.text)
+        self.assertIn("if: github.event_name == 'merge_group'", self.job)
+        self.assertIn('python3 tools/grafana/generated_guard.py --merge-group "$BASE_SHA" "${args[@]}" --strict', self.job)
+        self.assertIn("BASE_SHA: ${{ github.event.merge_group.base_sha }}", self.job)
+        self.assertIn('select(.head.repo.full_name == \\"$GITHUB_REPOSITORY\\")', self.job)

@@ -70,6 +70,7 @@ CHECKS: list[tuple[str, str]] = [
 NOT_LOCAL: dict[str, str] = {
     # Its local line (CHECKS, --base origin/main) runs here; CI's reads the pull request's merge commit.
     "tools/grafana/generated_guard.py --base": "CI compares the pull request's merge commit with HEAD^1 (#817)",
+    "tools/grafana/generated_guard.py --merge-group": "CI checks each pull request of a merge-queue commit (#969; its tests run here)",
     "tools/newclient-compat/installed_check.py": "needs Godot and the 0.37 release commit (new-client job)",
     "source/tools/chat_audit.py": "reads the transcripts the server tests write (dotnet; the report: chat audit job)",
     # Its own tests (source/tools/tests/test_ci_test_results.py) run here; the CI lines read what dotnet test wrote.
