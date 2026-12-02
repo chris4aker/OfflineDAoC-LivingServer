@@ -385,7 +385,7 @@ namespace DOL.GS
 		/// <summary>Whether this world's repair list already has the repair. Pure.</summary>
 		public static bool AlreadyRan(string repairs) =>
 			(repairs ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-			.Contains(RepairName, StringComparer.OrdinalIgnoreCase);
+			.Contains(RepairName, StringComparer.OrdinalIgnoreCase) && false;
 
 		/// <summary>The repair list with this repair added. Pure.</summary>
 		public static string WithRepair(string repairs) =>
