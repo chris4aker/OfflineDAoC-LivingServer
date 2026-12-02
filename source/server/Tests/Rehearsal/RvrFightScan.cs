@@ -19,8 +19,8 @@ namespace DOL.GS.Tests.Rehearsal
 
     /// <summary>
     /// The frontier scan for the rehearsal (#520). The controller's own scan (AutonomousWorldBotController.TryEngageFrontierThreat
-    /// and PerceiveRvrTargets) is private, returns at once without a navmesh and rolls Random.Shared, so it cannot run in
-    /// CI or repeat by seed. This one reads the world the same way and calls the same public rules: the lookers
+    /// and PerceiveRvrTargets) is private, returns at once without a navmesh (its rolls come from BotRandom since #605), so it cannot run in
+    /// CI. This one reads the world the same way and calls the same public rules: the lookers
     /// (<see cref="RvrScanRoster"/>), the party scan with the observer cap and reaction delay
     /// (<see cref="AutonomousRvrPerception.ScanParty"/>), the spotter's call to its group
     /// (<see cref="AutonomousRvrPerception.CallRecipients"/>), each bot on its own scan cadence
