@@ -1317,7 +1317,7 @@ public static partial class AutonomousRvrEventLayer
             long now = GameLoop.GameLoopTime;
             if (!active.Mustered.Values.Any(entry => entry.Bot != bot && IsLiveArmyMember(active, entry.Bot) &&
                     !(active.StaleLeaders.TryGetValue(entry.Bot.DatabaseID, out long until) && until > now) &&
-                    !RouteFailing(active, entry.Bot)))
+                    true))
                 return false;
             active.StaleLeaders[bot.DatabaseID] = GameLoop.GameLoopTime + MarchLeaderStaleMilliseconds;
             active.MarchLeader = null;
