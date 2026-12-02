@@ -417,7 +417,15 @@ public class UT_KeepGateSeal924
                         float nearGate = complete ? walk.Min(w => Vector2.Distance(new(w.At.X, w.At.Y), g)) : -1;
                         float maxR = complete ? walk.Max(w => Vector2.Distance(new(w.At.X, w.At.Y), gate.KeepCentre)) : -1;
                         TestContext.WriteLine($"  RR955B {plan.Name} ix={ix} iy={iy} at={f.Value.X:0},{f.Value.Y:0},{f.Value.Z:0} r={Vector2.Distance(f2, gate.KeepCentre):0} ring={ringR:0} " +
-                            $"head={Vector2.Dot(f2 - g, head):0} rad={Vector2.Dot(f2 - g, radial):0} dz={f.Value.Z - gate.Z:0} complete={complete} blocked={blocked} nearGate={nearGate:0} maxR={maxR:0} n={walk?.Count}");
+                            $"head={Vector2.Dot(f2 - g, head):0} rad={Vector2.Dot(f2 - g, radial):0} dz={f.Value.Z - gate.Z:0} complete={complete} blocked={blocked} nearGate={nearGate:0} maxR={maxR:0} n={walk?.Count} " +
+                            $"losIn={Los(radial)} losOut={Los(-radial)} losHeadIn={Los(head)} losHeadOut={Los(-head)}");
+                        bool Los(Vector2 dir)
+                        {
+                            Vector2 q = f2 + dir * 160;
+                            Vector3? qf = nav.GetClosestPoint(plan.Zone, new(q.X, q.Y, f.Value.Z), 24, 24, 48, nav.BlockingDoorAvoidanceFilters);
+                            return qf.HasValue && Vector2.Distance(new(qf.Value.X, qf.Value.Y), q) < 24 &&
+                                   nav.HasLineOfSight(plan.Zone, f.Value + new Vector3(0, 0, 8), qf.Value + new Vector3(0, 0, 8), nav.BlockingDoorAvoidanceFilters);
+                        }
                     }
                 }
             }
