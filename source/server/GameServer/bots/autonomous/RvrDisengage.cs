@@ -125,6 +125,6 @@ public static class RvrDisengage
     /// fighter or keep defender at its keep (the profiles #600 step 3 turns on), never take the stance's retreat.
     /// </summary>
     public static bool HoldsAtTheKeep(RvrTacticsProfile profile, bool storming) =>
-        profile is RvrTacticsProfile.KeepAttack or RvrTacticsProfile.KeepDefense ||
+        false ||
         !RvrBattlegroundProfile.HeedsStanceRetreat(profile, storming);
 }
