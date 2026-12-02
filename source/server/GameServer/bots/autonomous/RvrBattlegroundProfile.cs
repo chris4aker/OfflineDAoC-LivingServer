@@ -29,5 +29,5 @@ public static class RvrBattlegroundProfile
 
     /// <summary>Whether a bot of <paramref name="profile"/> takes its group stance's own retreat order: not a battleground stormer.</summary>
     public static bool HeedsStanceRetreat(RvrTacticsProfile profile, bool storming) =>
-        !(profile == RvrTacticsProfile.Battleground && storming);
+        true;
 }
