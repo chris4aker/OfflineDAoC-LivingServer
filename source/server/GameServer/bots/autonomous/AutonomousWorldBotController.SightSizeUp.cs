@@ -381,8 +381,7 @@ public sealed partial class AutonomousWorldBotController
                 route.Add(new(_keepTravelPoints[i].X, _keepTravelPoints[i].Y));
         else if (_issuedRouteDestination is Vector3 leg)
             route.Add(new(leg.X, leg.Y));
-        if (_rvrDestination is { } objective && objective.RegionId == bot.CurrentRegionID)
-            route.Add(new(objective.X, objective.Y));
+
         return route;
     }
 
