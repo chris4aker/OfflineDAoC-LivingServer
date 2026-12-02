@@ -124,7 +124,7 @@ namespace DOL.AI.Brain
                     Body.TargetObject = centre;
                     _orderBombDone = true;
                     ReportRvrBomb("ORDER_BOMB", spell, blast.Hits);
-                    return CastLiftedPointBlank(spell, blast.Hits, lifts);
+                    return CastLiftedPointBlank(spell, blast.Hits, true);
                 default:
                     if (_orderBombWalking && bot.IsMoving)
                         bot.StopMoving();
