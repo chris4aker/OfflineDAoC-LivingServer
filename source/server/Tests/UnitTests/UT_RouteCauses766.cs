@@ -359,7 +359,7 @@ public class UT_RouteCauses766
                 "the leg walked now is clear, the next one runs through them");
             Assert.That(RvrSightSizeUp.PathMeetsContact(bot, [new(433_000, 300_000), new(433_000, 290_000)], contact), Is.False);
             Assert.That(RvrSightSizeUp.PathMeetsContact(bot, [], contact), Is.False, "no route");
-            Assert.That(RvrSightSizeUp.PathMeetsContact(bot, [new(433_000, 300_000), new(441_000, 296_000)], contact), Is.True,
+            Assert.That(RvrSightSizeUp.PathMeetsContact(bot, [new(433_000, 300_000), new(441_000, 299_000)], contact), Is.True,
                 "the objective itself is at them");
         });
     }
@@ -476,6 +476,7 @@ public class UT_RouteCauses766
         var contact = new Vector2(440_000, 300_000);
         long now = 1_200_000;
         Capped(controller, contact, now);
+        Field("_sightHoldUntil").SetValue(controller, 0L);   // the capped hold already ended
         Field("_sightCapped").SetValue(controller, true);
         Field("_issuedRouteDestination").SetValue(controller, (Vector3?)new Vector3(445_000, 300_000, 3_000));
         var enemies = new GameLiving[] { MakeBot(contact.X, contact.Y) };
@@ -593,6 +594,7 @@ public class UT_RouteCauses766
         public int Stops;
         public readonly System.Collections.Generic.List<Vector3> Paths = new();
         public override bool IsAlive => true;
+        public override short MaxSpeed => 200;
         public override GameObject.eObjectState ObjectState { get => GameObject.eObjectState.Active; set { } }
         public override void PathTo(Vector3 position, short speed) => Paths.Add(position);
         public override int X { get; set; }
