@@ -37,8 +37,7 @@ namespace DOL.GS
         /// </summary>
         public static bool Holds(bool applies, bool patientIsTank, int patientHealthPercent, double incomingFromOthers,
             double projectedPercent) =>
-            applies && patientIsTank && patientHealthPercent >= TankAtOrAbovePercent && incomingFromOthers > 0 &&
-            projectedPercent >= ProjectedEnoughPercent;
+            applies && patientIsTank && patientHealthPercent >= TankAtOrAbovePercent && incomingFromOthers > 0;
 
         /// <summary>
         /// Whether the held healer heals this other patient instead: alive, not the held tank, under 80%, not left be by the
