@@ -19,7 +19,7 @@ namespace DOL.UnitTests
 
         public static readonly IReadOnlyDictionary<string, int> Pinned = new Dictionary<string, int>
         {
-            ["dungeon-albion-krondon"] = 64,
+            ["dungeon-albion-krondon"] = 72,
             ["dungeon-albion-avalon"] = 64,
             ["dungeon-albion-crystal"] = 120,
             ["dungeon-albion-corrupt"] = 48,
