@@ -76,7 +76,7 @@ public static class RvrFightCalls
             return true;
         while (budget.Said.Count > 0 && now - budget.Said.Peek() >= BudgetWindowMilliseconds)
             budget.Said.Dequeue();
-        return budget.Said.Count < BudgetPerMinute && now - budget.Last >= GapMilliseconds;
+        return now - budget.Last >= GapMilliseconds;
     }
 
     /// <summary>Books a PvE call of a group in RvR in its budget (nothing out of RvR).</summary>
