@@ -236,7 +236,7 @@ namespace DOL.AI.Brain
             if (Body.TargetObject is not GameLiving { IsAlive: true })
                 Body.TargetObject = centre;
             ReportRvrBomb("RVR_BOMB", spell, blast.Hits);
-            return CastLiftedPointBlank(spell, blast.Hits, true);
+            return CastLiftedPointBlank(spell, blast.Hits, false);
         }
 
         /// <summary>The plan's bomb steps, as BOT_AREA_SPELL lines (not rate-limited: a few a fight).</summary>
