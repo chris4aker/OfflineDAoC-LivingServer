@@ -137,6 +137,35 @@ namespace DOL.GS.Tests
         }
 
         [Test]
+        public void ARezzerWithNoCorpseToTakeStillHeals()
+        {
+            // Review of #953: between its looks the order kept the turn of a rezzer with nothing to raise, so it skipped its
+            // heals about every other think for up to 60 s. Here every corpse already has a raise offered.
+            using Scene scene = Make();
+            string reply = PlayerGroupOrders.Give(scene.Player, GroupOrder.Rez, "command", out bool given);
+            Assert.That(given, Is.True, reply);
+            scene.DeadArmsman.TempProperties.SetProperty("RESURRECT_CASTER", scene.Player);
+            scene.DeadCleric.TempProperties.SetProperty("RESURRECT_CASTER", scene.Player);
+            MethodInfo tryRez = typeof(BotBrain).GetMethod("TryGroupOrderRez", Hidden);
+            var brain = (BotBrain)scene.Rezzer.Brain;
+            bool first = (bool)tryRez.Invoke(brain, null);
+            bool second = (bool)tryRez.Invoke(brain, null);
+            Assert.Multiple(() =>
+            {
+                Assert.That(first, Is.False, "no corpse to take: the turn is not the order's");
+                Assert.That(second, Is.False, "nor within the second after that look");
+            });
+            scene.Player.Health = scene.Player.MaxHealth * 40 / 100;
+            bool healed = false;
+            scene.World.Run(6, _ =>
+            {
+                if (scene.Rezzer.IsCasting && scene.Rezzer.castingComponent.SpellHandler?.Spell?.SpellType == eSpellType.Heal)
+                    healed = true;
+            });
+            Assert.That(healed, Is.True, "the rezzer heals the hurt player under the order");
+        }
+
+        [Test]
         public void AGamebotOutsideThePlayersGroupIsUntouched()
         {
             using Scene scene = Make();

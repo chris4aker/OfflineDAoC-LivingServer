@@ -11,7 +11,8 @@ namespace DOL.GS.Tests
     /// <summary>
     /// #667 step 2c, the PBAoE order, through the real brains in the fight harness (RvrFightWorld, #520 / #605): a stand-in
     /// player with real gamebots befriended into his group (two of them with the stand-in point blank bomb), in Thidranki,
-    /// against a pile of three Midgard gamebots that only stand there, one of them mezzed. Tests only.
+    /// against a pile of three Midgard gamebots that only stand there, one of them mezzed. The mezzed one vetoes every blast
+    /// but the order's first bomb (121A), though the bots' own rule spares it while its pile-mates are free. Tests only.
     /// </summary>
     [TestFixture, NonParallelizable]
     public sealed class UT_GroupOrdersPbaoe667Harness
@@ -128,6 +129,65 @@ namespace DOL.GS.Tests
                 if (at.All(t => t >= 0))
                     Assert.That(Math.Abs(at[0] - at[1]), Is.LessThanOrEqualTo(RvrBombPlan.SyncHoldMilliseconds + 1_000),
                         "together: the first held for the other\n" + picture);
+            });
+        }
+
+        /// <summary>How many bombs each bomber began in <paramref name="seconds"/> (the sleeper kept asleep throughout).</summary>
+        private static Dictionary<GameBot, int> CountBombs(Scene scene, double seconds)
+        {
+            var count = scene.Bombers.ToDictionary(bot => bot, _ => 0);
+            var casting = scene.Bombers.ToDictionary(bot => bot, _ => false);
+            scene.World.Run(seconds, _ =>
+            {
+                scene.Pile[1].IsMezzed = scene.Pile[1].IsAlive;
+                foreach (GameBot bot in scene.Bombers)
+                {
+                    bool now = CastingBomb(bot);
+                    if (now && !casting[bot])
+                        count[bot]++;
+                    casting[bot] = now;
+                }
+            });
+            return count;
+        }
+
+        [Test]
+        public void WithoutTheLiftNobodyBombsTheMezzedPile()
+        {
+            // 121A's lift is the only way through: a bomber whose order has no lift left (as after its first bomb) walks in
+            // and bombs nothing while one of the pile sleeps, by the order's step or any other casting path (review of #950).
+            using Scene scene = Make();
+            PlayerGroupOrders.Give(scene.Player, GroupOrder.Bomb, "command", out bool given);
+            Assert.That(given, Is.True);
+            scene.World.Run(1, _ => scene.Pile[1].IsMezzed = scene.Pile[1].IsAlive);
+            FieldInfo givenAt = typeof(BotBrain).GetField("_orderBombGivenAt", Hidden);
+            FieldInfo done = typeof(BotBrain).GetField("_orderBombDone", Hidden);
+            foreach (GameBot bomber in scene.Bombers)
+            {
+                Assert.That((long)givenAt.GetValue(bomber.Brain), Is.Not.EqualTo(0L), $"precondition: {bomber.Name} took the order");
+                done.SetValue(bomber.Brain, true);
+            }
+            var bombs = CountBombs(scene, 15);
+            Assert.Multiple(() =>
+            {
+                foreach (GameBot bomber in scene.Bombers)
+                    Assert.That(bombs[bomber], Is.EqualTo(0), $"{bomber.Name}: no bomb on the mezzed pile without the lift " +
+                        $"(now {bomber.GetDistanceTo(scene.Pile[1])} from the sleeper)");
+            });
+        }
+
+        [Test]
+        public void AfterTheFirstBombTheVetoIsBack()
+        {
+            // 121A "for that bomb only": each bomber bombs the mezzed pile once, then the veto holds again while the order runs.
+            using Scene scene = Make();
+            PlayerGroupOrders.Give(scene.Player, GroupOrder.Bomb, "command", out bool given);
+            Assert.That(given, Is.True);
+            var bombs = CountBombs(scene, 15);
+            Assert.Multiple(() =>
+            {
+                foreach (GameBot bomber in scene.Bombers)
+                    Assert.That(bombs[bomber], Is.EqualTo(1), $"{bomber.Name}: the first bomb, and no second on the pile mezzed again");
             });
         }
 
