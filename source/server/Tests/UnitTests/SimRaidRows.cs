@@ -353,7 +353,7 @@ namespace DOL.UnitTests
             static long L(double v) => (long)Math.Round(v, MidpointRounding.AwayFromZero);
             foreach (RaidAttemptRows.RoleTotalsFacts f in RaidAttemptRows.RoleTotals(Attempt, _raiders.Select(r => new RaidAttemptRows.RaiderLine(
                          r.Role, r.Class, new RaiderTotals { DealtBoss = L(r.DealtBoss), DealtAdds = L(r.DealtAdds), Took = L(r.Took), Healed = L(r.Healed),
-                             Overheal = L(r.Overheal), HeldMs = r.HeldMs }, r.Deaths))))
+                             Overheal = L(r.Overheal), HeldMs = r.HeldMs }, r.Deaths)), lowKnown: false))
                 if (Take(RaidAttemptRows.RoleTotalsMarker, RaidAttemptRows.RoleTotalsPerMinute, ms))
                     Emit(ms, RaidAttemptRows.FormatRoleTotals(f));
         }

@@ -188,6 +188,8 @@ namespace DOL.GS.Spells
 			living.MoveTo(m_caster.CurrentRegionID, m_caster.X, m_caster.Y, m_caster.Z, m_caster.Heading);
 			if (living is GameBot bot)
 				bot.OnResurrectedBy(m_caster);
+			// #644: a raider rezzed during or between raid attempts (RAID_ATTEMPT_END rezzed=, RAID_RECOVERY). Logging only.
+			RaidAttemptRows.NoteRez(living);
 
 			ECSGameTimer resurrectExpiredTimer = null;
 			lock (_lock)

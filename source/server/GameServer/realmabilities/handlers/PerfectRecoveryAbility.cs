@@ -163,6 +163,8 @@ namespace DOL.GS.RealmAbilities
 			resurrectedPlayer.Mana = (int)(resurrectedPlayer.MaxMana * m_resurrectValue / 100);
 			resurrectedPlayer.Endurance = (int)(resurrectedPlayer.MaxEndurance * m_resurrectValue / 100); //no endurance after any rez
 			resurrectedPlayer.MoveTo(rezzer.CurrentRegionID, rezzer.X, rezzer.Y, rezzer.Z, rezzer.Heading);
+			// #644: a raider rezzed during or between raid attempts. Logging only.
+			RaidAttemptRows.NoteRez(resurrectedPlayer);
 
             GameLiving living = resurrectedPlayer as GameLiving;
             ECSGameTimer resurrectExpiredTimer = null;

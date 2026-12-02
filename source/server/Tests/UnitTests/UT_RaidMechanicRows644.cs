@@ -180,7 +180,7 @@ namespace DOL.UnitTests
             });
             Assert.That(RaidAttemptRows.FormatRoleTotals(rows[0]), Is.EqualTo("RAID_ROLE_TOTALS attempt=e.1 role=tank raiders=1 " +
                 "dealtBoss=40000 dealtAdds=5000 took=60000 healed=0 overheal=0 deaths=1 cc=0 interrupts=2 powerOuts=0 classes=Armsman:1/45000/0 " +
-                "taunts=3 heldMs=30000"));
+                "taunts=3 heldMs=30000 lowMs=0"));
         }
 
         // ---- decision d: measure-only signals change nothing in the fight -----------------------------------------------
