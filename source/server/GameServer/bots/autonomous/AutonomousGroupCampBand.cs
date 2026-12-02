@@ -97,7 +97,7 @@ namespace DOL.GS
         {
             int count = 0;
             foreach (T npc in nearby ?? Array.Empty<T>())
-                if (isLiveCampMonster(npc) && !MayPull(ceiling, level(npc)))
+                if (isLiveCampMonster(npc) && MayPull(ceiling, level(npc)))
                     count++;
             return count;
         }
