@@ -597,7 +597,7 @@ namespace DOL.GS
 
         /// <summary>
         /// Every raid encounter. The last number is the raid's full size (an automatic raid's Required before win-rate
-        /// sizing moves it 70-200%): the comfortable size of a 2002-2004 raid there, from period forum threads
+        /// sizing moves it 100-200%, #858): the comfortable size of a 2002-2004 raid there, from period forum threads
         /// (docs/RAID-SIZES.md, owner 2026-11-04). It was 200 for every dragon, epic and neutral raid. Forced raids
         /// from the launcher still need 200. A size may be raised only by the rule in docs/RAID-SIZES.md
         /// (RaidPeriodSizes; owner 2026-11-22, tightened 2026-11-23); 1.2.2's raises were withdrawn, so none is raised.
@@ -955,7 +955,7 @@ namespace DOL.GS
                 RealmRaidRecruitmentPolicy.RaidSizing sizing = forced ? null : RealmRaidRecruitmentPolicy.Size(
                     RealmRaidRecruitmentPolicy.RequiredBots(OnlineLevelFifty(realm), definition.SuggestedBots, RealmRaidRecruitmentPolicy.MinimumBotsSetting),
                     RealmRaidRecord.GetResults(id), RealmRaidRecruitmentPolicy.RulesFromSettings(), RealmRaidRecord.Loaded,
-                    RealmRaidRecruitmentPolicy.MinimumBotsSetting > 0);
+                    RealmRaidRecruitmentPolicy.MinimumBotsSetting > 0, definition.SuggestedBots);
                 // An event may list several muster hubs; the first with a complete, connected
                 // hub-to-encounter route is used (far frontier entrances, e.g. Summoner's Hall).
                 Raid raid = null;

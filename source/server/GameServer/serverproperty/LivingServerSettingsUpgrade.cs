@@ -38,6 +38,10 @@ namespace DOL.GS.ServerProperties
 	///   (bot-goals.json), not a database row: a world whose saved file still holds exactly the 1.2.2 defaults moves once
 	///   (<see cref="FileChanges"/>); a file with any other values is the player's choice and is left alone, and a world with
 	///   no file already uses the new defaults.
+	/// - 1.2.3 raid auto-size (#858, owner 2026-11-29 and 2026-12-01, 2A/3A): a win trims 5 points instead of 10 (a loss
+	///   adds 10 and a win that needed the Special Forces adds 5, two new settings), and the smallest size is 100% of the
+	///   period size instead of 70%. "1.2.3.1" because worlds that ran a 1.2.3 release candidate have already recorded
+	///   "1.2.3". The auto-size itself carries on from the world's raid ledger (RealmRaidRecord).
 	/// A key can change in more than one build. The changes are applied in order, each one seeing the rows as the earlier
 	/// ones left them, so a world that skipped builds ends on the newest default (a 1.1.4 world's untouched off schedule
 	/// goes off -> clock -> off and so stays off).
@@ -47,7 +51,7 @@ namespace DOL.GS.ServerProperties
 		private static readonly Logging.Logger log = Logging.LoggerManager.Create(MethodBase.GetCurrentMethod().DeclaringType);
 
 		/// <summary>The newest build with a changed default (the highest <see cref="Change.Since"/>).</summary>
-		public const string Version = "1.2.3";
+		public const string Version = "1.2.3.1";
 
 		/// <summary>One changed default: since which build, the setting, and its old and new default as the server stores them.</summary>
 		public sealed record Change(string Since, string Key, string OldDefault, string NewDefault);
@@ -100,6 +104,10 @@ namespace DOL.GS.ServerProperties
 			// whose messages were edited keeps its own text.
 			new("1.2.3", "motd", "Welcome back to Offline DAoC. Adventure alone or alongside autonomous player bots across the three realms.", "Welcome back to DAoC - Living Server. Adventure alone or alongside autonomous player bots across the three realms."),
 			new("1.2.3", "starting_msg", "Welcome to Offline DAoC, a private Classic and Shrouded Isles world built to play alone or with player bot companions.", "Welcome to DAoC - Living Server, a private Classic and Shrouded Isles world built to play alone or with player bot companions."),
+			// 1.2.3 raid auto-size (#858): -5 a win, +10 a loss (a new setting), +5 a win with the Special Forces (a new setting),
+			// never under 100% of the period size (owner decision 2A, 2026-12-01).
+			new("1.2.3.1", "realm_raid_win_trim_percent", "10", "5"),
+			new("1.2.3.1", "realm_raid_smallest_size_percent", "70", "100"),
 		];
 
 		/// <summary>A changed default kept in a settings file rather than a database row: since which build, and the file.</summary>
