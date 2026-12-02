@@ -306,7 +306,7 @@ namespace DOL.GS
                         foreach (KeyValuePair<GameBot, HealClaim> claim in state.Heals)
                         {
                             GameBot healer = claim.Key;
-                            if (healer == bot || claim.Value.Target != target || claim.Value.Expires <= now || !healer.IsAlive ||
+                            if (claim.Value.Target != target || claim.Value.Expires <= now || !healer.IsAlive ||
                                 now - claim.Value.Started > 500 && healer.castingComponent?.SpellHandler?.Spell != claim.Value.Spell)
                                 continue;
                             incoming += Math.Max(0, GameBot.HealAmount(claim.Value.Spell, target));
@@ -315,7 +315,7 @@ namespace DOL.GS
                 if (bot.Group is Group group)
                     foreach (GameLiving mate in group.GetMembersInTheGroup())
                     {
-                        if (mate == null || mate == bot || !mate.IsAlive || counted?.Contains(mate) == true)
+                        if (mate == null || !mate.IsAlive || counted?.Contains(mate) == true)
                             continue;
                         var handler = mate.castingComponent?.SpellHandler;
                         if (handler?.Spell is Spell heal && handler.Target == target && IsLandingHeal(heal.SpellType, heal.Duration))
