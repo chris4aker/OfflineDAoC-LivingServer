@@ -74,8 +74,8 @@ namespace DOL.AI.Brain
             // A boss this bot must not hit at all (Funus while his puzzle is on) vetoes the blast like a mesmerized monster,
             // and so does one the blast's damage type would heal (1.2: a cold area spell aimed at Kvasir's adds reaches him).
             _blastCandidates.Add(new(center.GetDistanceTo(living), IsEngagedEnemy(living),
-                // (#531 step 2f: and not while the plan bombs a mezzed pile, RvrBombLiftsMez.)
-                IsBreakablyControlled(living) && (IsMezSpell(spell) || !RvrTacticsBlastIgnoresMez(living) && !RvrBombLiftsMez(living)) ||
+                // (#531 step 2f: and not while the plan bombs a mezzed pile, RvrBombLiftsMez; #667 step 2c: nor the order's first bomb, 121A.)
+                IsBreakablyControlled(living) && (IsMezSpell(spell) || !RvrTacticsBlastIgnoresMez(living) && !RvrBombLiftsMez(living) && !_orderBombLiftsMez) ||
                 EpicEncounterTactics.MustNotHit(BotBody, living) ||
                 EpicEncounterTactics.ForbidsSpell(BotBody, living, spell)));
         }
@@ -207,6 +207,21 @@ namespace DOL.AI.Brain
             _pointBlankManaBefore = manaBefore;
             ReportArea("POINT_BLANK", spell, hits);
             return true;
+        }
+
+        /// <summary>
+        /// A planned bomb (the order's first, 121A; the 53A plan's): with <paramref name="lifts"/>, this one cast hits mezzed
+        /// enemies too, as the bots' protection of them gives way (BotPvpCrowdControl.ArmBombLift; owner, 2026-12-01).
+        /// </summary>
+        private bool CastLiftedPointBlank(Spell spell, int hits, bool lifts)
+        {
+            if (lifts)
+                BotPvpCrowdControl.ArmBombLift(Body, spell);
+            if (CastPointBlank(spell, hits))
+                return true;
+            if (lifts)
+                BotPvpCrowdControl.DisarmBombLift(Body);
+            return false;
         }
 
         /// <summary>
