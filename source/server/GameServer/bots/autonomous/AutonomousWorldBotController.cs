@@ -3706,6 +3706,8 @@ namespace DOL.GS
             bool huntingRules = AutonomousHuntingGround.Enabled && IsSoloHunter(bot);
             ConColor preferredCon = huntingRules
                 ? AutonomousHuntingGround.PreferredSoloCon(searchClass) : ConColor.YELLOW;
+            // 1.2.3 (#536 reopened): a party below 50 pulls only up to its band's con cap against its lowest member
+            int partyPullCeiling = PartyPullCeiling(bot);
             GameNPC FindAmong(List<GameNPC> nearby, bool area) => PreferIsolatedWhenSolo(nearby
                 .Where(npc => IsExperienceMonster(npc) && npc.IsAlive && npc.CurrentRegionID == _camp.RegionId &&
                     !AutonomousAuditedCampPolicy.IsBotExcludedNpc(npc) &&
@@ -3721,6 +3723,9 @@ namespace DOL.GS
                 // (area: the camp's own monster is gone, any monster around the camp that cons right, #570 step 3)
                 .Where(npc => area ? IsAreaHuntTarget(bot, npc, nowTick) : AutonomousPveTargetPolicy.IsAssignedTarget(
                     _camp.MonsterName, npc.Name, npc.EffectiveLevel))
+                // ...except that a party below 50 never pulls a camp monster above its band's con cap (#536 reopened):
+                // planning took the camp for one in-band level, and the party used to pull its highest spawn first
+                .Where(npc => AutonomousGroupCampBand.MayPull(partyPullCeiling, npc.EffectiveLevel))
                 // Level 50 solo bots never pull below the solo camp floor (no waiting on a
                 // rare green among greys: with none left the empty-camp timeout moves on).
                 .Where(npc => _groupDirective?.IsDynamic == true ||
@@ -3826,6 +3831,20 @@ namespace DOL.GS
                 ? AutonomousHuntingGround.PreferIsolated(sorted, nearby,
                     npc => AutonomousSoloCampFloor.IsGrey(bot.EffectiveLevel, npc.EffectiveLevel) ? 1 : 0)
                 : sorted;
+        }
+
+        /// <summary>
+        /// The highest camp monster level this bot's party pulls (<see cref="AutonomousGroupCampBand.PullCeiling"/>), read live
+        /// from its members so a lower-level joiner lowers it at once; -1 (no cap) for a solo bot, a non-PvE party or a party
+        /// whose lowest member is 50.
+        /// </summary>
+        private int PartyPullCeiling(GameBot bot)
+        {
+            if (_groupDirective is not { IsDynamic: true } directive || bot.Group == null) return -1;
+            int lowest = bot.Group.GetMembersInTheGroup().Min(member => member.EffectiveLevel);
+            if (!AutonomousGroupCampBand.PullCeilingApplies(directive.ObjectiveKind == eAutonomousObjectiveKind.GroupPve, lowest))
+                return -1;
+            return AutonomousGroupCampBand.PullCeiling(lowest, Math.Max(1, (int)bot.Group.MemberCount), directive.WipePenalty);
         }
 
         private void PatrolCamp(GameBot bot)
@@ -3958,6 +3977,8 @@ namespace DOL.GS
             rejectedDungeons.UnionWith(_rejectedDungeonCamps.Keys);
             Dictionary<string, CampDestination> destinations = new(StringComparer.OrdinalIgnoreCase);
             Dictionary<string, (eRealm Wing, float Distance)> darknessFallsRoutes = new(StringComparer.OrdinalIgnoreCase);
+            // #536 reopened: each party camp's highest spawn level, for the preference for camps within the pull ceiling
+            Dictionary<string, int> campHighestSpawnLevel = new(StringComparer.OrdinalIgnoreCase);
             List<AutonomousBotDecisionEngine.Camp> camps = new();
             // A solo bot with no ranged attack is not sent to a flyer camp (mygga); groups keep them
             eCharacterClass planClass = (eCharacterClass)(bot.CharacterClass?.ID ?? 0);
@@ -4080,6 +4101,8 @@ namespace DOL.GS
 
                 destinations[cell.Id] = new(cell.Id, cell.MonsterName, cell.ZoneName, cell.RegionId,
                     cell.X, cell.Y, cell.Z, cell.LiveMobCount, cell.IsDungeon, cell.IsFrontier, Traits: cell.Traits);
+                if (sharedGroup)
+                    campHighestSpawnLevel[cell.Id] = cell.Levels.Max();
                 camps.Add(new(
                     cell.Id,
                     cell.ZoneName,
@@ -4149,6 +4172,13 @@ namespace DOL.GS
                 int selectedLevel = AutonomousGroupCampBand.SelectLevel(
                     legal.Select(camp => camp.AverageMobLevel), groupBand);
                 legal = legal.Where(camp => camp.AverageMobLevel == selectedLevel);
+                // #536 reopened: at that level, camps with no spawn the party may not pull come first (a preference only)
+                legal = AutonomousGroupCampBand.PreferWithinCeiling(legal,
+                    camp => campHighestSpawnLevel.TryGetValue(camp.Id, out int highest) ? highest : camp.AverageMobLevel,
+                    AutonomousGroupCampBand.PullCeilingApplies(_groupDirective.ObjectiveKind == eAutonomousObjectiveKind.GroupPve,
+                        lowestMemberLevel)
+                        ? AutonomousGroupCampBand.PullCeiling(lowestMemberLevel, groupSize, _groupDirective.WipePenalty)
+                        : -1);
             }
             else
             {
