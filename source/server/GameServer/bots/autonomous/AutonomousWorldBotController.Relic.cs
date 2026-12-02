@@ -59,11 +59,16 @@ public sealed partial class AutonomousWorldBotController
         ObserveCarrierProgress(bot, now);
         bool held = bot.IsStunned || bot.IsMezzed;
         bool cornered = !held && now - _carrierProgressTick >= CarrierCorneredMilliseconds && NearestEnemyWithin(bot, CarrierCorneredRadius) != null;
-        if (held || cornered)
+        // #533 step 3: the one disengage decision (carrier run profile; the L4 rule unchanged)
+        RvrDisengageDecision decision = RvrDisengage.Decide(new RvrDisengageFacts
+        {
+            RelicCarrier = true, CarrierHeld = held, CarrierCornered = cornered,
+        });
+        if (!decision.Run)
         {
             if (_relicCarrierFleeing && Log.IsInfoEnabled)
                 Log.Info($"RELIC_CARRIER_CORNERED bot=\"{bot.Name}\" id={bot.DatabaseID} realm={GlobalConstants.RealmToName(bot.Realm)} " +
-                    $"reason={(held ? "crowd-controlled" : "blocked")} region={bot.CurrentRegionID} x={bot.X} y={bot.Y} z={bot.Z}");
+                    $"reason={decision.Reason} region={bot.CurrentRegionID} x={bot.X} y={bot.Y} z={bot.Z}");
             _relicCarrierFleeing = false;
             return false;
         }

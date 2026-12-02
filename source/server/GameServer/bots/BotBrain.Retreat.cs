@@ -193,9 +193,14 @@ namespace DOL.AI.Brain
             _nextSoloBailLook = now + 500;
             GameLiving target = bot.TargetObject as GameLiving;
             int attackers = bot.attackComponent?.AttackerTracker.Count ?? 0;
-            if (!edgeGone && !BotGroupRetreat.SoloShouldBail(bot.HealthPercent, target?.IsAlive == true ? target.HealthPercent : 0,
-                    attackers, SpellReady(bot, bot.HealSpells, bot.InstantHealSpells, IsSelfHeal),
-                    SpellReady(bot, bot.CrowdControlSpells, bot.InstantCrowdControlSpells, _ => true)))
+            // #533 step 3: the one disengage decision (solo bail profile; the old rule and its values unchanged)
+            if (!RvrDisengage.Decide(new RvrDisengageFacts
+                {
+                    HealthPercent = bot.HealthPercent, TargetHealthPercent = target?.IsAlive == true ? target.HealthPercent : 0,
+                    Attackers = attackers, EdgeGone = edgeGone,
+                    HealReady = !edgeGone && SpellReady(bot, bot.HealSpells, bot.InstantHealSpells, IsSelfHeal),
+                    ControlReady = !edgeGone && SpellReady(bot, bot.CrowdControlSpells, bot.InstantCrowdControlSpells, _ => true),
+                }).Run)
                 return null;
             if (edgeGone)
                 BotStealthEdge.Clear(bot);
@@ -311,8 +316,12 @@ namespace DOL.AI.Brain
                 }
             // #531 step 2c-2: an open-field gamebot that bought Vanish (the Infiltrator) hides as it runs from a fight it is
             // losing to an enemy realm (RvrRealmActives.TryVanishOnRetreat)
+            // #533 step 3: a Minstrel that bought Speed of Sound uses it as the run begins, so its mates run at its speed
             if (kind != "survive")
+            {
                 RvrRealmActives.TryVanishOnRetreat(bot);
+                RvrRealmActives.TrySpeedOfSoundOnRetreat(bot);
+            }
             // one route request when the run starts; a party member may ask once more if it stops short (an RvR stance
             // retreat asks again every 3 s: BotGroupRetreat.NextMove)
             _retreatRoutesLeft = kind == "party" ? 1 : 0;
