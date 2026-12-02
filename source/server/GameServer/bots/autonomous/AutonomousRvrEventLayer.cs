@@ -93,6 +93,8 @@ public static partial class AutonomousRvrEventLayer
         public int PeakPresentAttackers, PeakPresentDefenders;
         public bool DefenseReaction;
         public DefenseScale DefenseScale;
+        /// <summary>#603 (134A): the player's attacking force last seen at the keep (SeenForceSize), for the PvE call.</summary>
+        public int SeenAttackers;
         public long LastPressureTick;
         public string PlayerAccount;
         /// <summary>The player whose attack raised this defense (DefenseReaction); while they or their group are at the
@@ -1934,6 +1936,8 @@ public static partial class AutonomousRvrEventLayer
             $"thin={(MarchedThin(SiegeKind(active), active.MarchedAttackers, MusterNeeded(active.RelicKeep)) ? "true" : "false")} " +
             $"marched={active.MarchedAttackers} " +
             $"attackers={active.Attackers.Values.Sum()} defenders={active.Defenders.Values.Sum()} thirdRealm={active.ThirdRealm.Values.Sum()} " +
+            // #603 (134A): the PvE gamebots called to this defence; each goes back to its PvE task now.
+            $"pveCalled={AutonomousRvrPvePull.CalledTo(active.TargetId)} " +
             BattleEndFields(active.BattleStarted ? nowTick - active.BattleStartedTick : -1,
                 Attendance(active, active.AttackerRealm, nowTick), Attendance(active, active.DefenderRealm, nowTick),
                 Attendance(active, OtherRealm(active), nowTick), active.PeakPresentAttackers, active.PeakPresentDefenders,

@@ -16,6 +16,22 @@ public enum RvrPartyKind : byte
     Small,
 }
 
+/// <summary>
+/// #603, owner's answer 133A (2026-12-01): what the realm is calling its RvR gamebots to while an eight forms
+/// (AutonomousRvrEventLayer.CallToArms). The ice-bomb roll's rate and its owed count follow it.
+/// </summary>
+public enum RvrEightScope : byte
+{
+    /// <summary>No keep event of the realm's: the eight roams the open field.</summary>
+    OpenField,
+    /// <summary>The realm is defending one of its keeps.</summary>
+    KeepDefence,
+    /// <summary>The realm is defending one of its relic keeps.</summary>
+    RelicDefence,
+    /// <summary>The realm is besieging an enemy keep.</summary>
+    Siege,
+}
+
 /// <summary>The population split in percent (owner decision 2, 2026-11-16: 55/30/15), from rvr_roam_population_split.</summary>
 public readonly record struct RvrRoamShares(int Warband, int Eight, int Small)
 {
@@ -176,6 +192,15 @@ public enum RvrRosterRole : byte
 public readonly record struct RvrRosterCandidate(int Index, eCharacterClass Class, int Level, bool CanCureMez, string EraRole = null,
     string EraBuildId = null);
 
+/// <summary>
+/// #603, 100A: what the ice-bomb eight's realm-wide draw needs to know about one gamebot elsewhere in the realm, as plain
+/// values (RvrRosterTemplates.MayDrawFromRealm). <see cref="Scope"/> is <see cref="RvrTacticsScope.FactsOf"/>; a siege
+/// recruit is a bot committed to a keep event's force (AutonomousRvrEventLayer.IsForceCommitted); travel is the estimate to
+/// the leader's border keep, in minutes.
+/// </summary>
+public readonly record struct RvrRealmDrawFacts(eCharacterClass Class, bool SameRealm, bool Grouped, bool Claimed, bool SiegeRecruit,
+    bool InCombat, bool LevelsCompatible, double TravelMinutes, RvrScopeFacts Scope);
+
 /// <summary>A built roster: the pool indices taken (in the order taken), each skeleton role filled, short or covered by
 /// a next best fit.</summary>
 public sealed record RvrRoster
@@ -292,8 +317,103 @@ public static class RvrRosterTemplates
     /// </summary>
     public const int IceBombMinimumIce = 2;
 
-    /// <summary>Whether an eight of <paramref name="realm"/> tries the ice-bomb make-up on this roll: Albion only. Pure.</summary>
+    /// <summary>
+    /// Whether an eight of <paramref name="realm"/> forming for a keep defence, a relic defence or a siege tries the ice-bomb
+    /// make-up on this roll (<see cref="IceBombShare"/>): Albion only. Pure.
+    /// </summary>
     public static bool RollsIceBomb(eRealm realm, double roll) => realm == eRealm.Albion && roll < IceBombShare;
+
+    /// <summary>
+    /// #603, owner's answer 133A (2026-12-01): the open-field chance of the ice-bomb make-up. The 10% roll
+    /// (<see cref="IceBombShare"/>) is for Albion eights forming for a keep defence, a relic defence or a siege, where the
+    /// period put Ice Wizards ("Ice wizard is best at keep defend", Allakhazam, 2002; weekly PBAoE keep-defence chances,
+    /// FreddysHouse "Lvl 50 ice wizards", 2003-02-18); in the open field they were "rearly seen" (same thread, 2003-11-11),
+    /// so an open-field eight is the ice-bomb make-up only occasionally. One constant, so it can be tuned.
+    /// </summary>
+    public const double IceBombOpenFieldShare = 0.02;
+
+    /// <summary>The ice-bomb roll's chance for an eight forming in <paramref name="scope"/> (133A). Pure.</summary>
+    public static double IceBombShareFor(RvrEightScope scope) =>
+        scope == RvrEightScope.OpenField ? IceBombOpenFieldShare : IceBombShare;
+
+    /// <summary>Whether an eight of <paramref name="realm"/> forming in <paramref name="scope"/> tries the ice-bomb make-up
+    /// on this roll: Albion only, at <see cref="IceBombShareFor"/>. Pure.</summary>
+    public static bool RollsIceBomb(eRealm realm, RvrEightScope scope, double roll) =>
+        realm == eRealm.Albion && roll < IceBombShareFor(scope);
+
+    /// <summary>
+    /// 133A: each scope keeps its own owed count (131A). Keep defence, relic defence and siege share one count, the open
+    /// field has the other, so a hit owed in a defence is never paid by an open-field eight, nor the other way. Pure.
+    /// </summary>
+    public static bool IsKeepEventScope(RvrEightScope scope) => scope != RvrEightScope.OpenField;
+
+    /// <summary>Whether the leader can take a slot of the ice-bomb eight. Checked before the realm-wide scan (the #926
+    /// review): about two Albion leaders in three fit none, and the scan would be wasted. Pure.</summary>
+    public static bool LeaderFitsIceBomb(RvrRosterCandidate leader) =>
+        Array.Exists(IceBombSlots, slot => FitsIceBombSlot(leader, slot.Class));
+
+    /// <summary>
+    /// #603, owner's answer 100A (2026-12-01): the most ice-bomb rolls a realm keeps owed. A roll that hits on a leader who
+    /// fits none of the eight's slots, or while the realm can't fill it, is owed to the realm's next eight, so about 1
+    /// formed Albion eight in 10 is the ice-bomb make-up (only about a third of Albion leaders fit a slot).
+    /// </summary>
+    public const int IceBombOwedCap = 3;
+
+    /// <summary>Whether this Albion eight tries the ice-bomb make-up: its own roll hit, or the realm owes one. Pure.</summary>
+    public static bool TriesIceBomb(eRealm realm, int owed, double roll) =>
+        realm == eRealm.Albion && (owed > 0 || RollsIceBomb(realm, roll));
+
+    /// <summary>
+    /// The realm's owed ice-bomb rolls once an eight has formed: its own roll adds one when it hit, an ice-bomb eight settles
+    /// one, and the count stays between 0 and <see cref="IceBombOwedCap"/>. Midgard and Hibernia never owe one. Pure.
+    /// </summary>
+    public static int IceBombOwedAfter(eRealm realm, int owed, bool rollHit, bool formedIceBomb) =>
+        realm != eRealm.Albion ? 0 : Math.Clamp(owed + (rollHit ? 1 : 0) - (formedIceBomb ? 1 : 0), 0, IceBombOwedCap);
+
+    /// <summary>
+    /// #603, 100A: how far away a realm-wide member of the ice-bomb eight may be, as estimated travel to the leader's border
+    /// keep (where an RvR party meets). The group-forming budget PvE already recruits from the whole realm with
+    /// (<see cref="AutonomousBotGroupCoordinator.MaximumPveRecruitmentMinutes"/>, referred to so the two can't drift): the
+    /// meetup brings members from afar within the 20-minute staging, on foot or by stablemaster route, never by teleport.
+    /// </summary>
+    public const double IceBombRealmTravelMinutes = AutonomousBotGroupCoordinator.MaximumPveRecruitmentMinutes;
+
+    /// <summary>Whether a class has a slot in the ice-bomb eight.</summary>
+    public static bool IsIceBombClass(eCharacterClass characterClass) =>
+        Array.Exists(IceBombSlots, slot => slot.Class == characterClass);
+
+    /// <summary>
+    /// #603, 100A: whether the ice-bomb eight may draw this gamebot from elsewhere in the realm. Only a free bot: the
+    /// leader's realm, an autonomous gamebot the open-field tactics may act on (<see cref="RvrTacticsScope"/>: not on a
+    /// realm raid or a battleground assault, not a keep defender or siege fighter at its keep, not a siege engine operator,
+    /// not carrying a relic, not leased to a player or any other duty), in no group, not taken by another party this pass,
+    /// not a siege recruit, not in combat, level-compatible, of one of the eight's classes and within
+    /// <see cref="IceBombRealmTravelMinutes"/> of the meetup. Bots never play class 63, and none of the eight's classes is it. Pure.
+    /// </summary>
+    public static bool MayDrawFromRealm(in RvrRealmDrawFacts facts) =>
+        facts.SameRealm && !facts.Grouped && !facts.Claimed && !facts.SiegeRecruit && !facts.InCombat && facts.LevelsCompatible &&
+        facts.Class != eCharacterClass.Sluaghbinder && IsIceBombClass(facts.Class) &&
+        facts.TravelMinutes <= IceBombRealmTravelMinutes && RvrTacticsScope.Allows(facts.Scope);
+
+    /// <summary>
+    /// #603, 100A: the ice-bomb eight for <paramref name="leader"/> from the leader's own pool and, after it, the realm's free
+    /// gamebots (<paramref name="realmWide"/>, nearest first, already passed by <see cref="MayDrawFromRealm"/> and holding
+    /// none of the leader's pool). The picked indices count into the two lists joined, the leader's pool first (a realm-wide
+    /// bot's index is the pool's length plus its place in <paramref name="realmWide"/>). Null when even the realm can't fill
+    /// it (the caller then builds the standard eight from the leader's pool alone). Pure.
+    /// </summary>
+    public static RvrRoster BuildIceBombFromRealm(RvrRosterCandidate leader, IReadOnlyList<RvrRosterCandidate> pool,
+        IReadOnlyList<RvrRosterCandidate> realmWide, int take)
+    {
+        pool ??= [];
+        realmWide ??= [];
+        var joined = new List<RvrRosterCandidate>(pool.Count + realmWide.Count);
+        for (int i = 0; i < pool.Count; i++)
+            joined.Add(pool[i] with { Index = i });
+        for (int i = 0; i < realmWide.Count; i++)
+            joined.Add(realmWide[i] with { Index = pool.Count + i });
+        return BuildIceBomb(leader, joined, take);
+    }
 
     /// <summary>The ice-bomb eight's slots, in fill order: 2 Clerics, a Sorcerer, a Minstrel, a Paladin and 3 Ice Wizards
     /// (the last of them a Fire Wizard when no third Ice Wizard is free, 97B).</summary>

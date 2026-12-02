@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Reflection;
 using DOL.GS;
 using NUnit.Framework;
@@ -110,6 +112,139 @@ namespace DOL.UnitTests
             Assert.That(RvrTacticsScope.Allows(Kind.RvrEvent, relicCarrier: true), Is.False);
         });
 
+        // ---- #600 step 1: profiles --------------------------------------------------------------------------------------
+
+        private static IEnumerable<RvrScopeFacts> EveryFactCombination()
+        {
+            Kind[] duties = Enum.GetValues<Kind>().Append((Kind)200).ToArray();
+            for (int bits = 0; bits < 1 << 10; bits++)
+                foreach (Kind duty in duties)
+                    yield return new RvrScopeFacts
+                    {
+                        AutonomousGamebot = (bits & 1) != 0, Companion = (bits & 2) != 0, PlayerLedGroup = (bits & 4) != 0,
+                        PlayerInGroup = (bits & 8) != 0, OnRealmRaid = (bits & 16) != 0, BattlegroundAssault = (bits & 32) != 0,
+                        AtObjective = (bits & 64) != 0, SiegeOperator = (bits & 128) != 0, RelicCarrier = (bits & 256) != 0,
+                        ObjectiveDefender = (bits & 512) != 0, Duty = duty,
+                    };
+        }
+
+        [Test]
+        public void The_field_profile_is_exactly_todays_scope_and_only_it_acts_by_default()
+        {
+            RvrTacticsSwitches current = RvrTacticsSwitches.Current;
+            foreach (RvrScopeFacts facts in EveryFactCombination())
+            {
+                RvrTacticsProfile profile = RvrTacticsScope.ProfileOf(facts);
+                bool today = RvrTacticsScope.Refusal(facts) == RvrScopeRefusal.None;
+                Assert.That(profile == RvrTacticsProfile.Field, Is.EqualTo(today), facts.ToString());
+                Assert.That(RvrTacticsScope.Allows(facts), Is.EqualTo(today), "no behaviour change: " + facts);
+                Assert.That(RvrTacticsScope.Acts(profile, current), Is.EqualTo(today), facts.ToString());
+            }
+        }
+
+        /// <summary>The refusal table as a profile table: today's answers unchanged, each refusal mapped to its profile.</summary>
+        [Test]
+        public void Each_refusal_has_its_profile() => Assert.Multiple(() =>
+        {
+            RvrScopeFacts free = RvrScopeFacts.FreeGamebot;
+            void Expect(RvrScopeFacts facts, RvrTacticsProfile profile, string why = null) =>
+                Assert.That(RvrTacticsScope.ProfileOf(facts), Is.EqualTo(profile), why ?? facts.ToString());
+
+            Expect(free, RvrTacticsProfile.Field);
+            Expect(free with { Duty = Kind.BotGroupSession }, RvrTacticsProfile.Field);
+            Expect(free with { Duty = Kind.RvrEvent }, RvrTacticsProfile.Field, "marching");
+            Expect(default, RvrTacticsProfile.Off, "nothing known about it");
+            Expect(free with { AutonomousGamebot = false }, RvrTacticsProfile.Off);
+            Expect(free with { Companion = true }, RvrTacticsProfile.Off, "companions keep their own engage (#664)");
+            Expect(free with { Companion = true, PlayerLedGroup = true }, RvrTacticsProfile.Off, "a hired companion in the player's group");
+            Expect(free with { PlayerLedGroup = true }, RvrTacticsProfile.PlayerGroup);
+            Expect(free with { PlayerInGroup = true }, RvrTacticsProfile.PlayerGroup);
+            Expect(free with { Duty = Kind.PlayerGroup }, RvrTacticsProfile.PlayerGroup);
+            Expect(free with { Duty = Kind.BotLedGroupWithPlayer }, RvrTacticsProfile.PlayerGroup);
+            Expect(free with { PlayerInGroup = true, BattlegroundAssault = true }, RvrTacticsProfile.PlayerGroup, "the player leads the call");
+            Expect(free with { PlayerInGroup = true, AtObjective = true }, RvrTacticsProfile.PlayerGroup);
+            Expect(free with { Duty = Kind.RealmRaid }, RvrTacticsProfile.Off, "the raid AI owns raids");
+            Expect(free with { OnRealmRaid = true }, RvrTacticsProfile.Off);
+            Expect(free with { OnRealmRaid = true, PlayerInGroup = true }, RvrTacticsProfile.Off, "a raid stays off with a player in it");
+            Expect(free with { Duty = Kind.BattlegroundWave }, RvrTacticsProfile.Battleground);
+            Expect(free with { BattlegroundAssault = true }, RvrTacticsProfile.Battleground, "gathering, before any lease");
+            Expect(free with { AtObjective = true }, RvrTacticsProfile.KeepAttack);
+            Expect(free with { Duty = Kind.RvrEvent, AtObjective = true }, RvrTacticsProfile.KeepAttack);
+            Expect(free with { AtObjective = true, ObjectiveDefender = true }, RvrTacticsProfile.KeepDefense);
+            Expect(free with { ObjectiveDefender = true }, RvrTacticsProfile.Field, "a defender still marching is in the field");
+            Expect(free with { SiegeOperator = true }, RvrTacticsProfile.Off);
+            Expect(free with { SiegeOperator = true, AtObjective = true }, RvrTacticsProfile.Off);
+            Expect(free with { RelicCarrier = true }, RvrTacticsProfile.Off);
+            Expect(free with { RelicCarrier = true, PlayerInGroup = true }, RvrTacticsProfile.Off);
+            Expect(free with { Duty = (Kind)200 }, RvrTacticsProfile.Off, "a lease kind the rule does not know");
+        });
+
+        [Test]
+        public void Each_profile_has_its_own_switch() => Assert.Multiple(() =>
+        {
+            RvrTacticsSwitches none = RvrTacticsSwitches.AllOff, on = RvrTacticsSwitches.AllOn;
+            Assert.That(none.ProfileOn(RvrTacticsProfile.Field), Is.True, "the field's own switches act where they are read");
+            Assert.That(on.ProfileOn(RvrTacticsProfile.Off), Is.False);
+            foreach (RvrTacticsProfile profile in new[] { RvrTacticsProfile.Battleground, RvrTacticsProfile.KeepAttack,
+                         RvrTacticsProfile.KeepDefense, RvrTacticsProfile.PlayerGroup })
+            {
+                Assert.That(on.ProfileOn(profile), Is.False, profile + ": not built yet, so not in a default install");
+                Assert.That(RvrTacticsSwitches.Current.ProfileOn(profile), Is.False, profile + ": off until its #600 step");
+                Assert.That(on.For(profile), Is.EqualTo(RvrTacticsSwitches.AllOff), profile + ": its plan runs on nothing");
+            }
+            Assert.That(on.For(RvrTacticsProfile.Field), Is.EqualTo(on));
+            Assert.That((on with { BattlegroundProfile = true }).ProfileOn(RvrTacticsProfile.Battleground), Is.True);
+            Assert.That((on with { BattlegroundProfile = true }).ProfileOn(RvrTacticsProfile.KeepAttack), Is.False);
+            Assert.That((on with { KeepAttackProfile = true }).ProfileOn(RvrTacticsProfile.KeepAttack), Is.True);
+            Assert.That((on with { KeepDefenseProfile = true }).ProfileOn(RvrTacticsProfile.KeepDefense), Is.True);
+            Assert.That((on with { PlayerGroupProfile = true }).ProfileOn(RvrTacticsProfile.PlayerGroup), Is.True);
+            Assert.That((on with { PlayerGroupProfile = true }).For(RvrTacticsProfile.PlayerGroup), Is.EqualTo(on with { PlayerGroupProfile = true }));
+            Assert.That(RvrTacticsScope.Acts(RvrTacticsProfile.Battleground, on with { BattlegroundProfile = true }), Is.True,
+                "Acts reads the profile's switch");
+            Assert.That(RvrTacticsScope.Acts(RvrTacticsProfile.Battleground, on), Is.False);
+            Assert.That(Enum.GetValues<RvrTacticsProfile>(), Has.Length.EqualTo(6), "a new profile needs a switch in ProfileOn");
+        });
+
+        private static string GameServerSource =>
+            Path.GetFullPath(Path.Combine(TestContext.CurrentContext.TestDirectory, "..", "..", "..", "..", "GameServer"));
+
+        /// <summary>Every reader of the scope's gate, by file. A new reader picks the profiles it serves before it is added.</summary>
+        private static readonly Dictionary<string, int> AllowsReaders = new()
+        {
+            ["bots/BotBrain.RvrTactics.cs"] = 1,
+            ["bots/BotRvrAmbush.cs"] = 1,
+            ["bots/autonomous/AutonomousBotGroupCoordinator.RvrTactics.cs"] = 2,
+            ["bots/autonomous/BotStealthTravel.cs"] = 1,
+            // #603: who may be drawn into an ice-bomb eight (a free field bot today).
+            ["bots/autonomous/RvrRosterTemplates.cs"] = 1,
+        };
+
+        [Test]
+        public void Every_reader_of_the_gate_reads_the_profile()
+        {
+            string root = GameServerSource;
+            string scope = File.ReadAllText(Path.Combine(root, "bots/autonomous/RvrTacticsScope.cs"));
+            Assert.That(scope, Does.Contain("public static bool Allows(in RvrScopeFacts facts) => Acts(ProfileOf(facts), RvrTacticsSwitches.Current);"));
+            Assert.That(scope, Does.Contain("public static bool Allows(GameBot bot) => Acts(ProfileOf(bot), RvrTacticsSwitches.Current);"));
+
+            var readers = new Dictionary<string, int>();
+            var refusalReaders = new List<string>();
+            foreach (string file in Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories))
+            {
+                string relative = Path.GetRelativePath(root, file).Replace('\\', '/');
+                if (relative == "bots/autonomous/RvrTacticsScope.cs")
+                    continue;
+                string text = File.ReadAllText(file);
+                int count = System.Text.RegularExpressions.Regex.Matches(text, @"RvrTacticsScope\.Allows\(").Count;
+                if (count > 0)
+                    readers[relative] = count;
+                if (System.Text.RegularExpressions.Regex.IsMatch(text, @"(?<!cref="")RvrTacticsScope\.Refusal\("))
+                    refusalReaders.Add(relative);
+            }
+            Assert.That(refusalReaders, Is.Empty, "gate on the profile (Allows or ProfileOf), not on the refusal reason");
+            Assert.That(readers, Is.EquivalentTo(AllowsReaders));
+        }
+
         // ---- read from gamebots ----------------------------------------------------------------------------------------
 
         private static Group GroupOf(params GameLiving[] members)
@@ -129,6 +264,7 @@ namespace DOL.UnitTests
         {
             Bot free = Gamebot(objective: "RvR");
             Assert.That(RvrTacticsScope.Allows(free), Is.True, "solo, no lease");
+            Assert.That(RvrTacticsScope.ProfileOf(free), Is.EqualTo(RvrTacticsProfile.Field));
             Assert.That(RvrTacticsScope.FactsOf(free), Is.EqualTo(RvrScopeFacts.FreeGamebot));
 
             Bot marcher = Gamebot(objective: "RvR");
@@ -153,6 +289,9 @@ namespace DOL.UnitTests
             stormer.Region = 252;
             BotDutyLeases.Claim(stormer, Kind.BattlegroundWave, "bg-rally", DutyLeaseReason.BattlegroundRally);
             Assert.That(RvrTacticsScope.Refusal(stormer), Is.EqualTo(RvrScopeRefusal.BattlegroundAssault));
+            Assert.That(RvrTacticsScope.ProfileOf(stormer), Is.EqualTo(RvrTacticsProfile.Battleground));
+            Assert.That(RvrTacticsScope.Allows(stormer), Is.False, "the battleground profile is off until #600 step 2");
+            Assert.That(RvrTacticsScope.ProfileOf(raider), Is.EqualTo(RvrTacticsProfile.Off));
 
             Bot roamer = Gamebot(level: 22, objective: "Battleground");
             roamer.Region = 252;
@@ -169,6 +308,9 @@ namespace DOL.UnitTests
             Bot invited = Gamebot(objective: "RvR");
             JoinPlayersGroup(invited, player);
             Assert.That(RvrTacticsScope.Refusal(invited), Is.EqualTo(RvrScopeRefusal.PlayerGroup), "the player leads");
+            Assert.That(RvrTacticsScope.ProfileOf(invited), Is.EqualTo(RvrTacticsProfile.PlayerGroup));
+            Assert.That(RvrTacticsScope.Allows(invited), Is.False, "the player's-group profile is off until #600 step 4");
+            Assert.That(RvrTacticsScope.ProfileOf(Companion()), Is.EqualTo(RvrTacticsProfile.Off));
 
             // a bot-led group the player joined: the lease says so ...
             Bot host = Gamebot(objective: "RvR");
@@ -189,11 +331,14 @@ namespace DOL.UnitTests
             Bot defender = Gamebot(objective: "RvR");
             defender.TempProperties.SetProperty("RvrWarbandIntent", (int)AutonomousRvrEventLayer.Intent.DefendEvent);
             Assert.That(RvrTacticsScope.Refusal(defender), Is.EqualTo(RvrScopeRefusal.AtObjective));
+            Assert.That(RvrTacticsScope.ProfileOf(defender), Is.EqualTo(RvrTacticsProfile.KeepDefense));
+            Assert.That(RvrTacticsScope.Allows(defender), Is.False, "the keep profiles are off until #600 step 3");
 
             Bot attacker = Gamebot(objective: "RvR");
             attacker.TempProperties.SetProperty("RvrWarbandIntent", (int)AutonomousRvrEventLayer.Intent.AssaultKeep);
             BotDutyLeases.Claim(attacker, Kind.RvrEvent, "force-2", DutyLeaseReason.SiegeParty);
             Assert.That(RvrTacticsScope.Refusal(attacker), Is.EqualTo(RvrScopeRefusal.AtObjective));
+            Assert.That(RvrTacticsScope.ProfileOf(attacker), Is.EqualTo(RvrTacticsProfile.KeepAttack));
 
             Bot roamer = Gamebot(objective: "RvR");
             roamer.TempProperties.SetProperty("RvrWarbandIntent", (int)AutonomousRvrEventLayer.Intent.Roam);
@@ -204,11 +349,13 @@ namespace DOL.UnitTests
             Bot siegeOperator = Gamebot(objective: "RvR");
             siegeOperator.TempProperties.SetProperty("SiegeJobUntil", long.MaxValue / 2);
             Assert.That(RvrTacticsScope.Refusal(siegeOperator), Is.EqualTo(RvrScopeRefusal.SiegeOperator));
+            Assert.That(RvrTacticsScope.ProfileOf(siegeOperator), Is.EqualTo(RvrTacticsProfile.Off));
 
             Bot carrier = Gamebot(objective: "RvR");
             carrier.TempProperties.SetProperty(GameRelic.PLAYER_CARRY_RELIC_WEAK,
                 (GameRelic)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(GameRelic)));
             Assert.That(RvrTacticsScope.Refusal(carrier), Is.EqualTo(RvrScopeRefusal.RelicCarrier));
+            Assert.That(RvrTacticsScope.ProfileOf(carrier), Is.EqualTo(RvrTacticsProfile.Off));
         }
     }
 }

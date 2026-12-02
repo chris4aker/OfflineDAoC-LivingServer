@@ -142,7 +142,7 @@ namespace DOL.GS
         /// starts watching its casts for the area hit's landing (EPIC_SPREAD_LANDED).</summary>
         internal static void TraceSpreadTarget(GameNPC boss, GameLiving target, int radius, long now)
         {
-            if (boss == null || target == null) return;
+            if (boss == null || target == null || Probing) return;
             bool watch;
             (GameLiving Target, long Since) last;
             lock (SpreadTargets)
@@ -190,8 +190,9 @@ namespace DOL.GS
         private static readonly Dictionary<GameNPC, long> LastTauntLog = new();
 
         /// <summary>One EPIC_TACTIC_TAUNT line per boss every 5 s. <paramref name="held"/> (#860): the tank was kept on him instead
-        /// of the tactic's move off him (null: a rule that does not ask).</summary>
-        private static void LogTaunt(GameBot tank, GameNPC boss, bool spellCast, bool? held = null)
+        /// of the tactic's move off him (null: a rule that does not ask). <paramref name="rule"/> (#828 step 2): "boss" for a
+        /// boss's own taunt rule, else the raid tank's duty (<see cref="RaidTanking"/>: raid-main, raid-off, raid-near).</summary>
+        internal static void LogTaunt(GameBot tank, GameNPC boss, bool spellCast, bool? held = null, string rule = "boss")
         {
             long now = GameLoop.GameLoopTime;
             lock (LastTauntLog)
@@ -203,7 +204,8 @@ namespace DOL.GS
             if (Log.IsInfoEnabled)
                 Log.Info($"EPIC_TACTIC_TAUNT boss=\"{boss.Name}\" tank={Who(tank)} dist={(int)boss.GetDistanceTo(tank)} " +
                          $"spell={spellCast} style=\"{tank.styleComponent?.NextCombatStyle?.Name}\" held={(held is bool h ? h.ToString() : "-")} " +
-                         $"inReach={tank.IsWithinRadius(boss, tank.attackComponent?.AttackRange ?? 200)} his target={Who(boss.TargetObject as GameLiving)}");
+                         $"inReach={tank.IsWithinRadius(boss, tank.attackComponent?.AttackRange ?? 200)} his target={Who(boss.TargetObject as GameLiving)} " +
+                         $"rule={rule}");
         }
 
         private static Advice? LossrenGhoulKite(RuleContext c)
@@ -272,6 +274,7 @@ namespace DOL.GS
                                                     lossren.IsWithinRadius(n, SummonerAddReach) &&
                                                     (soul.OwnerBrain?.Body is not GameNPC owner || owner == lossren)).ToArray();
             GameNPC chosen = ChooseKeptSoul(hers);
+            if (Probing) return chosen;
             lock (KeptSouls)
             {
                 if (KeptSouls.TryGetValue(lossren, out GameNPC raced) && Present(raced)) return raced;
