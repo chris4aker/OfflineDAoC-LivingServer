@@ -1724,6 +1724,7 @@ delling
 dellingstad
 demand
 demands
+demez
 demon
 demoniac
 demons
