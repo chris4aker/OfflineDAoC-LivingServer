@@ -120,6 +120,65 @@ public static class RvrSightSizeUp
     public static bool FailureIsBackOffs(Vector3? backOffOrder, Vector3 failed) =>
         backOffOrder is Vector3 order && Vector3.DistanceSquared(order, failed) <= BackOffOrderRadius * BackOffOrderRadius;
 
+    // ---- #766 step 2 (the owner's answer, 2026-11-27): the capped hold. Design values, not sourced timings: no period source
+    // gives a wait time, and Prima's RvR chapter (p. 321) favours short halts, moving again within about a minute. rc.3
+    // (1226c04e6f56): 67,928 holds, median 12 s, p90 126 s, 1,508 past 5 minutes, the longest 973 s.
+
+    /// <summary>The cap for a casual bot, from the first fresh back-off on the contact (owner: about 2 minutes).</summary>
+    public const long CasualCapMilliseconds = 120_000;
+    /// <summary>The cap for an average bot (owner: about 3 minutes).</summary>
+    public const long AverageCapMilliseconds = 180_000;
+    /// <summary>The cap for a veteran (owner: up to about 4 minutes).</summary>
+    public const long VeteranCapMilliseconds = 240_000;
+    /// <summary>A stealther who is hidden (owner: up to about 5 minutes).</summary>
+    public const long HiddenStealtherCapMilliseconds = 300_000;
+    /// <summary>Per-bot jitter, either way, so bots don't all move at once (owner: "with per-bot jitter").</summary>
+    public const double CapJitter = 0.15;
+
+    /// <summary>
+    /// #766 step 2: how long a hold on one contact may run, from its first fresh back-off: by skill tier, or
+    /// <see cref="HiddenStealtherCapMilliseconds"/> for a hidden stealther, times 1 ± <see cref="CapJitter"/> by
+    /// <paramref name="roll"/> (0 to 1, fixed per bot). A hidden stealther's jitter only shortens it (never past 5 minutes). Pure.
+    /// </summary>
+    public static long HoldCapMilliseconds(RvrSkillTier tier, bool hiddenStealther, double roll)
+    {
+        double r = Math.Clamp(roll, 0, 1);
+        if (hiddenStealther)
+            return (long)(HiddenStealtherCapMilliseconds * (1 - CapJitter * r));
+        long baseCap = tier switch
+        {
+            RvrSkillTier.Casual => CasualCapMilliseconds,
+            RvrSkillTier.Veteran => VeteranCapMilliseconds,
+            _ => AverageCapMilliseconds,
+        };
+        return (long)(baseCap * (1 - CapJitter + 2 * CapJitter * r));
+    }
+
+    /// <summary>#766 step 2: the hold on this contact has run its cap (<paramref name="freshTick"/>: its first fresh
+    /// back-off; 0: none). Pure.</summary>
+    public static bool CapReached(long now, long freshTick, long capMilliseconds) =>
+        freshTick != 0 && now - freshTick >= capMilliseconds;
+
+    /// <summary>
+    /// #766 step 2: whether walking on to <paramref name="destination"/> would take the bot into the contact: the
+    /// destination lies within <see cref="RepeatRadius"/> of the enemies' centre, or the straight line to it passes within
+    /// that radius. Then the capped bot gives the destination up and falls back instead (owner: "the bot never walks into
+    /// the enemies"). Pure.
+    /// </summary>
+    public static bool RouteMeetsContact(Vector2 bot, Vector2 destination, Vector2 centre)
+    {
+        float radiusSquared = (float)RepeatRadius * RepeatRadius;
+        if (Vector2.DistanceSquared(destination, centre) <= radiusSquared)
+            return true;
+        Vector2 leg = destination - bot;
+        float length = leg.LengthSquared();
+        float t = length < 1 ? 0 : Math.Clamp(Vector2.Dot(centre - bot, leg) / length, 0, 1);
+        return Vector2.DistanceSquared(bot + leg * t, centre) <= radiusSquared;
+    }
+
+    /// <summary>#766 step 2: a fall-back walk toward the bot's own keep, portal keep or milegate ends after this long.</summary>
+    public const long FallBackMilliseconds = 120_000;
+
     /// <summary>The line the odds must reach, by boldness (0 to 1; 0.5 when the bot has no personality). Bolder: lower;
     /// never above even odds.</summary>
     public static double LineFor(double boldness) =>

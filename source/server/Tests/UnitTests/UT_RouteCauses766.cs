@@ -1,0 +1,335 @@
+using System;
+using System.Collections;
+using System.Collections.Immutable;
+using System.IO;
+using System.Linq;
+using System.Numerics;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using DOL.AI.Brain;
+using DOL.Database;
+using DOL.GS;
+using NUnit.Framework;
+
+namespace DOL.UnitTests;
+
+/// <summary>
+/// #766 steps 2-3. The rc.3 log (1226c04e6f56, 25.8 h) joined to the navmesh-v1 meshes:
+/// - cause 1: 5,923 of region 200's 7,776 route recoveries were aimed at a regroup rally or retreat point; 1,979 of the
+///   2,004 regroup-only rallies (the members' mean) lay more than 512 above or below every floor of their column;
+/// - cause 2: 860 recoveries in 14 minutes aimed at a march leader whose own keep route had failed where he stood;
+/// - cause 3: 525 of region 200's 608 keep-route failures planned from a spot off the mesh (a keep wall, above or below
+///   the floor).
+/// Step 2 is the owner's capped hold (2026-11-27). Tests only.
+/// </summary>
+[TestFixture, NonParallelizable]
+public class UT_RouteCauses766
+{
+    private const BindingFlags Hidden = BindingFlags.NonPublic | BindingFlags.Instance;
+
+    private static readonly IObjectDatabase EmptyDatabase =
+        DispatchProxy.Create<IObjectDatabase, UT_UnobservedConcentration.EmptyReads>();
+    private GameServer _previousServer;
+
+    private sealed class InertServer : GameServer
+    {
+        protected override IObjectDatabase DataBaseImpl => EmptyDatabase;
+    }
+
+    [OneTimeSetUp]
+    public void Setup()
+    {
+        DOL.Logging.LoggerManager.InitializeWithExplicitLibrary(null, DOL.Logging.LogLibrary.None);
+        _previousServer = GameServer.Instance;
+        GameServer.LoadTestDouble((InertServer)RuntimeHelpers.GetUninitializedObject(typeof(InertServer)));
+    }
+
+    [OneTimeTearDown]
+    public void Restore() => GameServer.LoadTestDouble(_previousServer);
+
+    // ---- cause 1: the regroup rally ----
+
+    private static RvrCombatant Head(int x, int y, int z, bool pet = false) => new() { X = x, Y = y, Z = z, IsPet = pet };
+
+    [Test]
+    public void TheMainBodyIsWhereMostMembersStandNotTheMean()
+    {
+        // Deathsplitter's case: five members fighting near 436,835/368,198 and one released to the portal keep at 474,107/295,199.
+        var side = ImmutableArray.Create(
+            Head(436_800, 368_200, 3_400), Head(437_100, 368_000, 3_420), Head(436_500, 368_500, 3_380),
+            Head(437_300, 368_600, 3_450), Head(436_900, 367_800, 3_410), Head(474_107, 295_199, 3_871));
+        Vector3 mean = RvrFightBoard.Centroid(side)!.Value;
+        Vector3 body = RvrFightBoard.MainBodySpot(side)!.Value;
+        Assert.Multiple(() =>
+        {
+            Assert.That(Vector2.Distance(new(mean.X, mean.Y), new(436_800, 368_200)), Is.GreaterThan(5_000),
+                "the mean lands far out between them");
+            Assert.That(side.Any(h => h.X == (int)body.X && h.Y == (int)body.Y && h.Z == (int)body.Z), Is.True,
+                "the main body is a member's own spot");
+            Assert.That(Vector2.Distance(new(body.X, body.Y), new(436_800, 368_200)), Is.LessThan(RvrFightBoard.MainBodyRadius),
+                "among the five, not at the portal keep");
+            Assert.That(body, Is.EqualTo(new Vector3(436_900, 367_800, 3_410)), "a tie among the five goes to the one nearest the mean");
+        });
+    }
+
+    [Test]
+    public void TheMainBodyIgnoresPetsAndNeedsAHead()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(RvrFightBoard.MainBodySpot(ImmutableArray<RvrCombatant>.Empty), Is.Null);
+            Assert.That(RvrFightBoard.MainBodySpot(ImmutableArray.Create(Head(1, 1, 1, pet: true))), Is.Null);
+            Assert.That(RvrFightBoard.MainBodySpot(ImmutableArray.Create(Head(100, 200, 300), Head(9_000, 9_000, 0, pet: true))),
+                Is.EqualTo(new Vector3(100, 200, 300)), "a solo bot meets where it stands");
+        });
+    }
+
+    [Test]
+    public void TheBoardCarriesTheMainBody()
+    {
+        var members = new[] { Head(1_000, 1_000, 10), Head(1_200, 1_000, 12), Head(40_000, 40_000, 900) };
+        RvrFightBoard board = RvrFightBoard.Build(1, 200, eRealm.Midgard, members, []);
+        Assert.That(board.FriendlyMainBody, Is.EqualTo(new Vector3(1_200, 1_000, 12)), "the pair, the one nearer the mean");
+    }
+
+    [Test]
+    public void ARallyWithNoFloorOrNoWalkIsNotWalkedTo()
+    {
+        var rally = new Vector3(453_954, 323_890, 3_799);
+        var floor = new Vector3(453_950, 323_880, 4_700);
+        Assert.Multiple(() =>
+        {
+            Assert.That(RvrRegroupRally.Target(AutonomousGoalSnap.Outcome.OnMesh, rally, rally, true), Is.EqualTo((Vector3?)rally));
+            Assert.That(RvrRegroupRally.Target(AutonomousGoalSnap.Outcome.Snapped, rally, floor, true), Is.EqualTo((Vector3?)floor),
+                "its floor in the wider boxes, when walkable");
+            Assert.That(RvrRegroupRally.Target(AutonomousGoalSnap.Outcome.Snapped, rally, floor, false), Is.Null,
+                "a floor the bot can't walk to (a mountain top): rest where it stands");
+            Assert.That(RvrRegroupRally.Target(AutonomousGoalSnap.Outcome.OnMesh, rally, rally, false), Is.Null);
+            Assert.That(RvrRegroupRally.Target(AutonomousGoalSnap.Outcome.NoFloor, rally, rally, true), Is.Null,
+                "no floor at all (rc.3: the raw point was pathed to every 3 s)");
+            Assert.That(RvrRegroupRally.Target(AutonomousGoalSnap.Outcome.WrongFloor, rally, floor, true), Is.Null);
+        });
+    }
+
+    [Test]
+    public void TheRallyAnswerIsKeptBrieflyForTheSameRally()
+    {
+        var rally = new Vector3(10_000, 10_000, 0);
+        Assert.Multiple(() =>
+        {
+            Assert.That(RvrRegroupRally.Keeps(rally, rally + new Vector3(200, 0, 0), 0, RvrRegroupRally.RecheckMilliseconds - 1), Is.True);
+            Assert.That(RvrRegroupRally.Keeps(rally, rally + new Vector3(300, 0, 0), 0, 1), Is.False, "the rally moved");
+            Assert.That(RvrRegroupRally.Keeps(rally, rally, 0, RvrRegroupRally.RecheckMilliseconds), Is.False, "checked again");
+        });
+    }
+
+    // ---- cause 2: the march leader ----
+
+    [Test]
+    public void ALeaderWhoseRouteFailedStepsDown()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(AutonomousRvrEventLayer.LeaderStepsDown(hasRoute: false, failedPlans: 1), Is.True);
+            Assert.That(AutonomousRvrEventLayer.LeaderStepsDown(hasRoute: false, failedPlans: 0), Is.False, "still planning its first route");
+            Assert.That(AutonomousRvrEventLayer.LeaderStepsDown(hasRoute: true, failedPlans: 0), Is.False, "walking its route");
+            Assert.That(AutonomousRvrEventLayer.StepDownMarchLeader("rvr-keep-none", null, "test"), Is.False);
+        });
+    }
+
+    // ---- cause 3: the keep-route origin ----
+
+    [Test]
+    public void TheKeepRouteFloorStepTakesTheNearFloorThenTheWideOne()
+    {
+        var near = new Vector3(400_010, 368_960, 3_656);
+        var wide = new Vector3(400_020, 368_971, 3_656);
+        Assert.Multiple(() =>
+        {
+            Assert.That(KeepRouteFloorStep.Choose(near, wide, _ => false), Is.EqualTo((Vector3?)near), "the ordinary floor step first");
+            Assert.That(KeepRouteFloorStep.Choose(null, wide, _ => true), Is.EqualTo((Vector3?)wide),
+                "a wall top 1,070 above the floor (Dun Bolg, rc.3): the wider box");
+            Assert.That(KeepRouteFloorStep.Choose(null, wide, _ => false), Is.Null, "a floor that doesn't lead on is no step");
+            Assert.That(KeepRouteFloorStep.Choose(null, null, _ => true), Is.Null);
+            Assert.That(KeepRouteFloorStep.Choose(null, new Vector3(float.NaN, 0, 0), _ => true), Is.Null);
+            Assert.That(KeepRouteFloorStep.WideVertical, Is.EqualTo(AutonomousGoalSnap.WideBoxes[^1].Vertical), "never wider than the snap's widest box");
+            Assert.That(KeepRouteFloorStep.WideHorizontal, Is.EqualTo(AutonomousGoalSnap.WideBoxes[^1].Horizontal));
+        });
+    }
+
+    // ---- step 2: the capped hold ----
+
+    [Test]
+    public void TheCapFollowsTheTierWithJitterAndAHiddenStealtherWaitsLongest()
+    {
+        Assert.Multiple(() =>
+        {
+            foreach ((RvrSkillTier tier, long cap) in new[] { (RvrSkillTier.Casual, 120_000L), (RvrSkillTier.Average, 180_000L), (RvrSkillTier.Veteran, 240_000L) })
+            {
+                Assert.That(RvrSightSizeUp.HoldCapMilliseconds(tier, false, 0.5), Is.EqualTo(cap), $"{tier}: about its figure");
+                Assert.That(RvrSightSizeUp.HoldCapMilliseconds(tier, false, 0), Is.EqualTo((long)(cap * 0.85)), $"{tier}: jitter down");
+                Assert.That(RvrSightSizeUp.HoldCapMilliseconds(tier, false, 1), Is.EqualTo((long)(cap * 1.15)), $"{tier}: jitter up");
+            }
+            Assert.That(RvrSightSizeUp.HoldCapMilliseconds(RvrSkillTier.Casual, false, 1),
+                Is.LessThan(RvrSightSizeUp.HoldCapMilliseconds(RvrSkillTier.Veteran, false, 0)), "a casual bot never outwaits a veteran");
+            Assert.That(RvrSightSizeUp.HoldCapMilliseconds(RvrSkillTier.Veteran, true, 0), Is.EqualTo(300_000L), "a hidden stealther: up to 5 minutes");
+            Assert.That(RvrSightSizeUp.HoldCapMilliseconds(RvrSkillTier.Casual, true, 1), Is.InRange(250_000L, 300_000L), "never past 5");
+            Assert.That(RvrSightSizeUp.HoldCapMilliseconds(RvrSkillTier.Veteran, false, 1),
+                Is.LessThan(RvrSightSizeUp.HoldCapMilliseconds(RvrSkillTier.Veteran, true, 1)), "a hidden stealther outwaits the rest");
+            Assert.That(RvrSightSizeUp.HoldCapMilliseconds(RvrSkillTier.Average, false, -3), Is.EqualTo((long)(180_000 * 0.85)), "the roll is clamped");
+        });
+    }
+
+    [Test]
+    public void TheCapCountsFromTheFirstFreshBackOff()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(RvrSightSizeUp.CapReached(1_180_000, 1_000_000, 180_000), Is.True);
+            Assert.That(RvrSightSizeUp.CapReached(1_179_999, 1_000_000, 180_000), Is.False);
+            Assert.That(RvrSightSizeUp.CapReached(9_000_000, 0, 180_000), Is.False, "no fresh back-off, no cap");
+        });
+    }
+
+    [Test]
+    public void ARouteMeetsTheContactAtItOrThroughIt()
+    {
+        var contact = new Vector2(440_000, 300_000);
+        var bot = new Vector2(436_000, 300_000);   // 4,000 west of the enemies, where its back-off left it
+        Assert.Multiple(() =>
+        {
+            Assert.That(RvrSightSizeUp.RouteMeetsContact(bot, contact + new Vector2(1_000, 0), contact), Is.True, "the goal is at them");
+            Assert.That(RvrSightSizeUp.RouteMeetsContact(bot, new Vector2(450_000, 300_500), contact), Is.True, "the way passes through them");
+            Assert.That(RvrSightSizeUp.RouteMeetsContact(bot, new Vector2(426_000, 300_000), contact), Is.False, "the goal lies the other way");
+            Assert.That(RvrSightSizeUp.RouteMeetsContact(bot, new Vector2(436_000, 290_000), contact), Is.False, "the way runs past at 4,000");
+            Assert.That(RvrSightSizeUp.RouteMeetsContact(bot, bot, contact), Is.False, "standing still");
+        });
+    }
+
+    [Test]
+    public void AtTheCapARouteClearOfTheContactResumesAndARepeatNoLongerHolds()
+    {
+        var controller = new AutonomousWorldBotController();
+        var bot = MakeBot(436_000, 300_000);
+        var contact = new Vector2(440_000, 300_000);
+        long fresh = 1_000_000, now = fresh + 200_000;
+        Field("_sightContactCentre").SetValue(controller, (Vector2?)contact);
+        Field("_sightContactEnemies").SetValue(controller, 3);
+        Field("_sightContactTick").SetValue(controller, now - 1_000);
+        Field("_sightFreshTick").SetValue(controller, fresh);
+        Field("_sightHoldStarted").SetValue(controller, now - 20_000);
+        Field("_sightHoldUntil").SetValue(controller, now + 10_000);
+        Field("_issuedRouteDestination").SetValue(controller, (Vector3?)new Vector3(426_000, 300_000, 3_000));
+
+        bool owns = (bool)typeof(AutonomousWorldBotController).GetMethod("CapSightHold", Hidden)!.Invoke(controller, [bot, now])!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(owns, Is.False, "no fall-back: it goes back to its route");
+            Assert.That(Field("_sightHoldUntil").GetValue(controller), Is.EqualTo(0L), "the hold ended");
+            Assert.That(Field("_sightCapped").GetValue(controller), Is.True);
+            Assert.That(Field("_sightFallBack").GetValue(controller), Is.Null);
+            Assert.That(Field("_issuedRouteDestination").GetValue(controller), Is.Not.Null, "its destination is kept");
+        });
+
+        // The same enemies are still in view: a repeat neither holds nor stops it now.
+        int stops = bot.Stops;
+        var enemies = new GameLiving[] { MakeBot(contact.X, contact.Y), MakeBot(contact.X + 200, contact.Y) };
+        typeof(AutonomousWorldBotController).GetMethod("StartSightBackOff", Hidden)!.Invoke(controller, [bot, enemies, enemies[0], now + 2_000]);
+        Assert.Multiple(() =>
+        {
+            Assert.That(Field("_sightHoldUntil").GetValue(controller), Is.EqualTo(0L), "no new hold");
+            Assert.That(bot.Stops, Is.EqualTo(stops), "not stopped");
+            Assert.That(Field("_sightContactTick").GetValue(controller), Is.EqualTo(now + 2_000), "the memory slides");
+        });
+
+        // New sight (more enemies) is a fresh back-off again, and the cap starts over.
+        var more = enemies.Concat([MakeBot(contact.X, contact.Y + 200), MakeBot(contact.X + 200, contact.Y + 200)]).ToArray();
+        typeof(AutonomousWorldBotController).GetMethod("StartSightBackOff", Hidden)!.Invoke(controller, [bot, more, more[0], now + 4_000]);
+        Assert.Multiple(() =>
+        {
+            Assert.That(Field("_sightCapped").GetValue(controller), Is.False);
+            Assert.That(Field("_sightFreshTick").GetValue(controller), Is.EqualTo(now + 4_000));
+            Assert.That(Field("_sightHoldUntil").GetValue(controller), Is.EqualTo(now + 4_000 + RvrSightSizeUp.WaitMilliseconds));
+        });
+    }
+
+    // ---- wiring ----
+
+    [Test]
+    public void TheFixesAreWiredWhereTheRowsCameFrom()
+    {
+        string regroup = Source("AutonomousWorldBotController.RvrEngagement.cs");
+        string rally = Source("AutonomousWorldBotController.Rally.cs");
+        string keep = Source("AutonomousWorldBotController.KeepTravel.cs");
+        string sight = Source("AutonomousWorldBotController.SightSizeUp.cs");
+        string runtime = Source("RvrEngagementRuntime.cs");
+        int follow = rally.IndexOf("FollowKeepTravel(bot, _rvrDestination);\n            // #766", StringComparison.Ordinal);
+        int stepDown = rally.IndexOf("AutonomousRvrEventLayer.StepDownMarchLeader(targetId, bot, \"keep route failed\")", StringComparison.Ordinal);
+        int leading = rally.IndexOf("SetRvrStatus(bot, \"Leading the army\"", StringComparison.Ordinal);
+        int floorStep = keep.IndexOf("if (TryKeepPlanFloorStep(bot, destination, current, now))", StringComparison.Ordinal);
+        int origin = keep.IndexOf("_keepPlanningOrigin = current;", StringComparison.Ordinal);
+        int hold = sight.IndexOf("string resume = RvrSightSizeUp.HoldStep(", StringComparison.Ordinal);
+        int cap = sight.IndexOf("if (RvrSightSizeUp.CapReached(now, _sightFreshTick, SightHoldCap(bot)))", StringComparison.Ordinal);
+        Assert.Multiple(() =>
+        {
+            Assert.That(regroup, Does.Contain(": board.FriendlyMainBody;"), "the regroup meets at the main body");
+            Assert.That(regroup, Does.Not.Contain(": board.FriendlyCentroid;"), "not at the mean");
+            Assert.That(regroup, Does.Contain("Vector3? walkTo = RvrStanceSnapRally(bot, rally, now);"));
+            Assert.That(regroup, Does.Contain("if (walkTo is Vector3 to && distance > RvrEngagement.RallyArriveRadius)"),
+                "no walk to a rally with no floor or no way there");
+            Assert.That(regroup, Does.Contain("Zone zone = region?.GetZone((int)rally.X, (int)rally.Y);"), "snapped in the rally's own zone");
+            Assert.That(regroup, Does.Contain("AutonomousGoalSnap.IsReachableFrom(nav, bot.CurrentZone == zone ? zone : null, current, floor)"));
+            Assert.That(runtime, Does.Contain("Vector3 rally = plan.RallyPoint ?? board.FriendlyMainBody;"), "the row names the walked rally");
+            Assert.That(follow, Is.GreaterThan(0));
+            Assert.That(stepDown, Is.GreaterThan(follow), "the leader steps down right after its own route failed");
+            Assert.That(leading, Is.GreaterThan(stepDown));
+            Assert.That(floorStep, Is.GreaterThan(0));
+            Assert.That(origin, Is.GreaterThan(floorStep), "the floor step comes before the plan takes its origin");
+            Assert.That(keep, Does.Contain("RVR_KEEP_ROUTE_FLOOR_STEP bot="));
+            Assert.That(keep, Does.Contain("if (!MayTryFloorStep(bot, current, goal))"), "the floor step's own budget");
+            Assert.That(keep, Does.Contain("FloorEntersGatedKeep(bot, current, step)"), "never into a keep gated to it");
+            Assert.That(keep, Does.Contain("AutonomousRvrUnseenMove.Holds(bot, step, \"keep_route_floor_step\")"), "not in a player's sight");
+            Assert.That(cap, Is.GreaterThan(hold), "the cap is checked after the hold's own ends");
+            Assert.That(sight, Does.Contain("EndSightHold(bot, \"cap\", now);"));
+            Assert.That(sight, Does.Contain("(next != null ? $\" next={next}\" : string.Empty)"), "the resume row says what follows the cap");
+            Assert.That(sight, Does.Contain("if (_sightFallBack != null)\n            return FollowSightFallBack(bot, brain, now);"));
+        });
+    }
+
+    private static string Source(string file)
+    {
+        string dir = TestContext.CurrentContext.TestDirectory;
+        while (dir != null && !File.Exists(Path.Combine(dir, "source", "server", "GameServer", "bots", "BotBrain.cs")))
+            dir = Path.GetDirectoryName(dir);
+        Assert.That(dir, Is.Not.Null, "repository root");
+        return File.ReadAllText(Path.Combine(dir, "source", "server", "GameServer", "bots", "autonomous", file)).Replace("\r\n", "\n");
+    }
+
+    private static FieldInfo Field(string name) => typeof(AutonomousWorldBotController).GetField(name, Hidden)
+        ?? throw new AssertionException("AutonomousWorldBotController has no field " + name);
+
+    private static Stand MakeBot(float x, float y)
+    {
+        var bot = (Stand)RuntimeHelpers.GetUninitializedObject(typeof(Stand));
+        typeof(GameLiving).GetField("<TempProperties>k__BackingField", Hidden)!.SetValue(bot, new PropertyCollection());
+        typeof(GameNPC).GetField("m_brains", Hidden)!.SetValue(bot, new ArrayList());
+        typeof(GameNPC).GetField("m_ownBrain", Hidden)!.SetValue(bot, new BotBrain());
+        bot.X = (int)x; bot.Y = (int)y; bot.Z = 3000;
+        var mover = new NpcMovementComponent(bot);
+        bot.movementComponent = mover;
+        ((GameLiving)bot).movementComponent = mover;
+        return bot;
+    }
+
+    private sealed class Stand : GameBot
+    {
+        public Stand() : base((OfflineWorldBotRecord)null) { }
+        public int Stops;
+        public override int X { get; set; }
+        public override int Y { get; set; }
+        public override int Z { get; set; }
+        public override void StopAttack() { }
+        public override void StopMoving() => Stops++;
+        public override void StopMovingOnPath() { }
+    }
+}

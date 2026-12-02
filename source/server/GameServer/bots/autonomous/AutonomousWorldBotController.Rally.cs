@@ -399,6 +399,10 @@ public sealed partial class AutonomousWorldBotController
                 return true;
             }
             FollowKeepTravel(bot, _rvrDestination);
+            // #766: a leader whose own route just failed stops leading, so the column doesn't path to its spot.
+            if (AutonomousRvrEventLayer.LeaderStepsDown(_keepTravelPoints != null, _keepTravelFailures) &&
+                AutonomousRvrEventLayer.StepDownMarchLeader(targetId, bot, "keep route failed"))
+                return true;
             SetRvrStatus(bot, "Leading the army", keep.Name, $"{near} of {marching} marching with the leader");
             return true;
         }
