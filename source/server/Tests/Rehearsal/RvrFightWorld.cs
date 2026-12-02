@@ -673,6 +673,10 @@ namespace DOL.GS.Tests.Rehearsal
                 "DOL.GS.AutonomousBotVoices.DiedAt",
                 "DOL.GS.AutonomousBotVoices.Deaths",
                 "DOL.GS.AutonomousLivingServer.AskedAtDeath",
+                "DOL.GS.AutonomousWorldBotController.FailedZonePointUntil",
+                "DOL.GS.AutonomousObjectiveAssignments.LastOpenSlots",
+                "DOL.GS.AutonomousWorldBotController.NextStormTraceTick",
+                "DOL.GS.AutonomousWorldBotController.LordWalks",
             ];
 
             private readonly BotPeopleStore _previousStore;
