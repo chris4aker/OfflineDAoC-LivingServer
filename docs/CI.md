@@ -9,12 +9,12 @@ in a job whose name starts with `report`, and no `report` job is required.
 The "main: green checks" ruleset requires these six checks before a pull request merges into
 `main`: **`server`, `launcher`, `encounter-catalog`, `new-client`, `versions`** (jobs of `build-and-test.yml`) and
 **`update-contract / released launcher takes this build`** (its called workflow, since 2026-11-26, #689). `build-and-test.yml` runs on every push
-(main included), every pull request and by hand.
+(main included), every pull request, every merge-queue group (`merge_group`, #969; "Merge queue" below) and by hand.
 
 | Job | Runner | Gates (each fails the job) |
 |---|---|---|
 | `versions` | ubuntu | README, `ForkBuildInfo.BuildName`, the newest released changelog heading and `MainForm.DisplayVersion` name one release (`tools/release/check_versions.py`); no new player-visible "Offline DAoC", "OfflineDAoC" or "shadowofze" outside `tools/release/brand-allowlist.json` and the compatibility names (`tools/release/check_brand.py`, #641); no old internal project or namespace name outside the kept names and legacy paths of `docs/NAMING.md` (`check_brand.py --internal`, #645); the release scripts' tests (`tools/release/tests`); the installer seeding tests (`tools/installer/tests`). |
-| `encounter-catalog` | ubuntu | `docs/encounters` matches the boss scripts (`source/tools/epic_encounter_catalog.py --check`); every `changelog.d/` fragment parses and names the version in development (`source/tools/assemble_changelog.py --check`); every test in `source/tools/tests` (the tools, `ALL SERVER COMMANDS.txt` up to date, `tools/check.py`'s mirror, the CI glue `ci_test_results.py` and the excluded-test list's format); the Grafana kit (`tools/grafana/kit.py --check`: the dashboards match the server code and name only real or pending rows, and `docs/LOG-ROWS.md` and the Alloy allowlist build; since #817 those two are generated on main, not compared) and its filter tests (`tools/grafana/tests`, synthetic lines, against the allowlist built from the checkout's code); on every branch but `main` and `bot/generated-files`, that it doesn't commit `docs/LOG-ROWS.md` or `tools/grafana/alloy/config.alloy` (`tools/grafana/generated_guard.py --strict`: `--base HEAD^1` on the pull request run's merge commit, `--base origin/main` on the push run, so both same-named checks carry it; `--strict` fails if git can't read the range, #817). |
+| `encounter-catalog` | ubuntu | `docs/encounters` matches the boss scripts (`source/tools/epic_encounter_catalog.py --check`); every `changelog.d/` fragment parses and names the version in development (`source/tools/assemble_changelog.py --check`); every test in `source/tools/tests` (the tools, `ALL SERVER COMMANDS.txt` up to date, `tools/check.py`'s mirror, the CI glue `ci_test_results.py` and the excluded-test list's format); the Grafana kit (`tools/grafana/kit.py --check`: the dashboards match the server code and name only real or pending rows, and `docs/LOG-ROWS.md` and the Alloy allowlist build; since #817 those two are generated on main, not compared) and its filter tests (`tools/grafana/tests`, synthetic lines, against the allowlist built from the checkout's code); on every branch but `main` and `bot/generated-files`, that it doesn't commit `docs/LOG-ROWS.md` or `tools/grafana/alloy/config.alloy` (`tools/grafana/generated_guard.py --strict`: `--base HEAD^1` on the pull request run's merge commit, `--base origin/main` on the push run, so both same-named checks carry it; `--strict` fails if git can't read the range, #817); on a merge-group run (#969), that no pull request in the group commits them (`generated_guard.py --merge-group <base_sha> --strict`: each merge commit's second parent against its first; only the open `bot/generated-files` pull request of this repository is exempt, by its exact head commit, and it may change nothing else). |
 | `new-client` | ubuntu | The 0.37c new client's released scripts plus `tools/fork-build/content-patches.json` compile in Godot 4.7.2 (pinned by SHA-512) against the released class cache, and issue #34's probe passes (`tools/newclient-compat/installed_check.py`). |
 | `server` | windows | See below. |
 | `launcher` | windows | Every launcher test (`DAoCLivingServer.Launcher.Tests`), and at least 400 of them ran (411 in 1.2.3). |
@@ -66,12 +66,125 @@ The "main: green checks" ruleset requires these six checks before a pull request
 | `navmesh` | pushes to main; pull requests touching `tools/navmesh`, the navmesh test lists, pathfinding, `AutonomousZone*`, the listed test classes or the clean-world rules; by hand | `publish-script`: the navmesh set tool's tests and check, and the packing script in Windows PowerShell 5.1 on a fake install. `navmesh`: once a set is published, the set's hashes, its world checked clean, and the navmesh tests (below). | #684, #687. Not a required check: a cold cache or a slow download never holds up a merge. Skips with a notice while `tools/navmesh/manifest.json` is the placeholder. |
 | `navmesh-publish` | by hand (`version`, `dry_run` on by default, `run_id`); pull requests touching it, `clean_world.py` or the packer, as a dry run | Makes the navmesh set from a fresh Setup install on a runner, checks its world clean (fail closed, twice), reads it back as the navmesh job does, runs the navmesh tests on it, and publishes `navmesh-vN` (main only, dry run off): a pre-release, never Latest, never replaced. | #687. The test step is a report: a failing test is a test to fix, not a reason to withhold the set. Below, "Making a set". |
 | `wayback-fetch` | pushes and pull requests touching `tools/wayback-fetch` | Its tests in Windows PowerShell 5.1 and PowerShell 7, `-RequireE2E` (a missing Python fails). | Sound. |
+| `merge-ready` | `pull_request_target` (labeled, unlabeled, synchronize, converted_to_draft, ready_for_review, reopened, edited) on pull requests that carry `merge-ready` or `owner-approved-merge` or have auto-merge on | Nothing: it turns auto-merge on or off (`tools/ci/merge_ready.py`). | #969. Checks out main, never the pull request; reads the pull request through the API only. Below, "Merge queue". |
+| `determinism-nightly` | nightly 07:43 UTC; by hand | Nothing (it opens or comments on "Nightly: seeded tests differ"). It builds main once and runs the seeded fight and rehearsal tests three times; `tools/ci/nightly_repeat.py` fails on any failure, a test whose outcome differs between runs, or a run that executed nothing. | #969. Below, "Merge queue". |
 | `targeted-tests` | by hand only (`workflow_dispatch`: `ref`, `filter`, `label`) | Nothing: a report for the caller. It builds the server at `ref` and runs `dotnet test --filter <filter>`; the job fails when a test fails or none matched. | #961. Lets agents and reviewers test on GitHub's runners instead of the shared 2-CPU workspace. Below, "Targeted test runs". |
 | `upstream-watch` | weekly, by hand | Lists upstream commits and updates one issue per repo. | A report by design. `gh label create ... \|\| true` only tolerates an existing label. |
 | `branch-cleanup` | by hand (mode `show` by default, or `APPLY`); also callable from another workflow | Its rules' tests (`tools/release/tests/test_branch_cleanup.py`), then `tools/release/branch_cleanup.py`. It classifies each branch as protected, open PR, recent (14 days), merged, replaced or never merged, and writes the list to the run page and the `branch-cleanup-<mode>` artifact. | #645; it replaced the 2026-10-18 one-off `cleanup-branches`. A dry run changes nothing. APPLY first tags each unmerged branch `archive/<branch>`, reads the tag back, then deletes the branch with a lease on its tip. It never deletes a tag. The owner approves the dry run's list before APPLY. A branch it could not archive or delete fails the run. |
 | `installer` | pushes touching `tools/installer/**` and the launcher's update code; by hand; called by `release` | Setup builds; newest-release choice; the launcher's update path; real installs (e2e). | **Release workflow (#618 audit; fixed in #623).** "Pictures of every page" runs both scales, then `tools/installer/check_shots.py` fails the job on a non-zero exit code or a missing page picture, before Setup is uploaded (the pictures are uploaded either way). The `package_release` default is still `v1.0-beta`. **Edited under #618's rule for #680:** `e2e` works in `D:\lstest` (it had about 4 GB to spare on C:), as the `e2e-more` jobs, `update-contract` and `navmesh-publish` already did, and logs free space on every drive at the start and the end of its step (the end too when the tests fail, plus a notice on the run page); its tests and exit code are unchanged. `setup-newest` and `launcher-update` stay on C: (no game download). |
 | `release` | a published release; by hand | Plans, runs `installer`, attaches Setup (real run) or shows what it would (dry run). | **Audited, not edited.** Sound: every check exits 1, and a dry run has a read-only token. |
 | `publish-release` | by hand | Publishes from a build-and-test push run on main whose conclusion is `success`. | **Audited in #618; fixed in #623.** Besides the run's conclusion, "Every required job succeeded" (`publish_release.py check-jobs`) refuses the run unless `server`, `launcher`, `encounter-catalog`, `new-client` and `versions` each concluded `success` in its latest attempt, and (#689) unless the run has `update-contract`'s job (`update-contract / released launcher takes this build`: the jobs API names a called workflow's jobs `<caller> / <job>`) and every such job concluded `success` (`REQUIRED_CALLED`). |
+
+## Merge queue
+
+Issue #969 (owner, 2026-12-01: "merge queue, label-driven, guard rails, nightly repeat check"). On 2026-12-01 main broke
+because #954 and #946 each passed CI against an older main and failed together: a pull request's green run proves it
+works on the main it was tested against, not on today's. The merge queue tests each pull request merged onto main and
+the pull requests ahead of it, and merges only what passed there.
+
+**The flow**
+1. The pull request is ready (not a draft), its checks are green and the review approves.
+2. The reviewer adds the label **`merge-ready`** instead of merging. `merge-ready.yml` checks the refusals below and
+   turns on auto-merge; the pull request joins the queue once its own required checks pass (at once if they have).
+3. The queue makes a group: main's tip plus up to 5 queued pull requests, each a merge commit on the branch
+   `gh-readonly-queue/main/...`. `build-and-test` runs there on `merge_group` with the same six required checks (and
+   `update-contract`'s called job). Green: main fast-forwards to the group; each pull request shows as merged.
+4. Main's push run then runs everything again on main's new tip (`candidate-install` too), as before.
+
+**Refusals.** The workflow removes `merge-ready` and comments why when the pull request:
+- carries `needs-owner` or `blocked` (also when one is added after `merge-ready`: auto-merge goes off);
+- touches the guard list, `.github/merge-ready-guard.json`: the owner merges those (or adds `owner-approved-merge`);
+- is a draft, targets anything but `main`, isn't open, or GitHub didn't send its whole file list.
+
+**The guard list** (`.github/merge-ready-guard.json`, read from main, never from the pull request; `source/tools/tests/test_merge_ready.py`
+checks every glob names a file):
+- the frozen update contract ([RELEASE-TRAIN.md](RELEASE-TRAIN.md)): the launcher's `Updates/` folder (with
+  `apply-update.ps1`) and its `.csproj` (which embeds it), the `UpdateContract` harness, `INSTALL.cmd`, `ROLLBACK.cmd`
+  and the install, rollback and common scripts, Setup's `Model.cs`, `Program.cs`, `PackageUpdate.cs`,
+  `LivingServerSetup.csproj` (which update files Setup compiles) and `tools/installer/build.py`, `ForkBuildInfo.cs`
+  (`BuildName` and `BaseRelease`, item 6), `Get-OfflineDAoC.ps1`, `publish_release.py`, `update_contract.py` and
+  `test-update-contract.ps1`;
+- raid and boss period sizes: `RaidPeriodSizes.cs`, `UT_RaidPeriodSizes.cs`, `UT_RaidSizePins.cs`, `docs/RAID-SIZES.md` and
+  `RealmRaidRecruitmentPolicy.cs` (the required and recruited size: `MinimumScaledBots`, `MinimumRaidBots`, `ScaledShare`,
+  `RequiredBots`, the win target), whole; and, by changed line: any server line that builds a raid definition (`new(` or
+  `new AnyType(` with an id, a name and an `eRealm`, the shape of every definition, which no other server code has), any
+  `new...("<prefix>-<id>"` line of `AutonomousRealmRaid.cs` or `RealmRaidOpenWorld.cs` (a definition split over lines),
+  any server line naming `SuggestedBots`, and `"suggestedBots"` in the encounter catalog (which `encounter-catalog`
+  forces to follow the definitions), and a spread line (`..`) of `AutonomousRealmRaid.cs`'s definitions. The line rules
+  depend on how a definition is written; the backstop doesn't: `UT_RaidSizePins.cs` (guarded whole) pins every
+  `AutonomousRealmRaid.Definitions` id to its `SuggestedBots` and the number of raids (38), so a new raid or a changed
+  size, however it is written, fails that test until the pull request changes a guarded file
+  (`source/tools/tests/test_merge_ready.py` checks the pins against the encounter catalog without dotnet). Why not the
+  raid files whole: they change in most raid-logic pull requests, and
+  `RealmRaidMuster.cs`'s 51 rally points look like definitions by id alone;
+- the ratchets: the say-gate ratchet and its baseline, the bench and evening ratchets, the lore repetition caps,
+  `tools/release/brand-allowlist.json` (`check_brand.py`'s allowlist), and a test added to
+  `.github/ci-excluded-tests.txt` (taking one off is fine);
+- the CI gates: every workflow (`.github/workflows/**`: the required checks, the package step's `BUILD-INFO.txt`, what
+  runs with write tokens, the release workflows), `generated_guard.py` and `ci_test_results.py`;
+- the merge machinery: the guard list, `tools/ci/merge_ready.py`, `CODEOWNERS`.
+
+A content rule ("by changed line") reads GitHub's diff of the file; when GitHub sends none (a very large or binary
+diff), the whole file counts.
+
+**`owner-approved-merge`.** Only the owner adds it, **by hand** (the guard file's `owners`). Agent sessions authenticate
+as the owner's login too, so the login alone proves nothing: the workflow reads the label's latest `labeled` event from
+the issue events (never the webhook's sender) and counts it only when its actor is an owner **and** it has no
+`performed_via_github_app` (an agent session's events carry the `claude` app). Only the event that put the label on
+counts: the latest `labeled` event after the label's last `unlabeled` event, and after the workflow's last recorded
+clearing (each time it removes the label its comment carries `override-cleared`). The events API can lag: while the
+label is on but no such event is listed, every run reads again (6 tries, 5 seconds apart) and then fails closed. An
+older owner event never stands in for a newer one. Otherwise the label is removed. Agents
+never add it. It lets `merge-ready` proceed on a pull request that touches the guard list. It never overrides
+`needs-owner` or `blocked`.
+
+**Taking a pull request out.** Remove `merge-ready` (auto-merge goes off and it leaves the queue), or convert it to a
+draft. A new commit after the label does the same and also removes both labels: the new commit needs a fresh review
+(and the owner's `owner-approved-merge` again if it needs one).
+
+**Only the reviewed commit merges** (review of #971). Each run is its own concurrency group, so no pending run (a
+`synchronize` above all) is ever cancelled by a newer one. Enabling auto-merge, or adding to the queue, names the head
+commit the event saw (`expectedHeadOid`): GitHub refuses once a push has moved the head. The enable comment records that
+head (`enabled-head=<sha>`, trusted only from the workflow's own token); every later run with `merge-ready` compares the
+live head with the event's head and with the recorded one, and takes the pull request out (auto-merge off, out of the
+queue, labels removed) when either differs, so a lost `synchronize` run is caught by the next event. A failed disable
+fails the job (red run, `::error`, a comment asking for it by hand).
+
+*Known limit:* the `enabled-head` record is a `github-actions[bot]` comment, and a same-repository branch's own
+`pull_request` workflow can post a comment as `github-actions[bot]` too (it may ask for `issues: write`), so it could
+forge a record naming its new head. That defeats only the backstop, and only after a lost `synchronize` run (which now
+always runs, never cancelled, and fails loudly). Every place a workflow token can write is open to the same forgery, and
+GitHub records no push time that would tell a reviewed head from a later one, so there is no clean fix from inside
+Actions; the main defences are `expectedHeadOid` and the `synchronize` run.
+
+**When a group fails.** The queue removes the failing pull request and builds the group again without it; the others
+keep their place. The pull request's page says it left the queue, and the failing run is the `merge_group` run of
+`build-and-test` on its `gh-readonly-queue/main/pr-<n>-...` commit.
+1. Open that run and read the failing check, as for any run. It failed together with the pull requests ahead of it
+   (or main moved): fix it on the pull request's branch (merge main in if needed). The new commit removes the labels.
+2. Review the fix, then add `merge-ready` again.
+3. A failure that doesn't reproduce (a flaky test) gets an issue, never a retry until green; the nightly check below
+   is there to find them.
+
+**Checks on a merge-group run** are at least as strict as on a pull request run: the same six required jobs; the
+generated-file guard checks each pull request in the group, and the bot exemption is narrower (only the open
+`bot/generated-files` pull request by its exact head, which may change only the two files). A push to a
+`gh-readonly-queue/` branch starts no push run (the `merge_group` run is its CI). `candidate-install` (30-45 minutes, not
+required) runs on main's push run after the merge, as before.
+
+**The nightly repeat check** (`determinism-nightly.yml`). The queue trusts one green run per group, so the seeded
+tests must give the same result every time. Each night (07:43 UTC) it builds main once and runs `UT_RvrFightRehearsal`,
+`UT_BotRandom605`, `UT_BattlegroundFights617`, `UT_RamCrews572`, `UT_RvrFirstPick531`, `UT_GroupOrders667*`,
+`UT_CompanionRvr*` and `UT_RaidTanking828` three times in one job. Any failure, a test whose outcome differs between
+runs, or a run with no tests opens the issue "Nightly: seeded tests differ" (or comments on the open one) with the run
+link and the tests. Fix the source of the randomness (an unseeded `Random`, the clock, an order that depends on a hash),
+never the assertion. Start it by hand: Actions, determinism-nightly, Run workflow.
+
+**Settings** (the owner's; in the pull request of #969): Settings, General, "Allow auto-merge" on; the "main: green
+checks" ruleset requires the merge queue (merge commit, build concurrency 5, groups of 1 to 5, wait 5 minutes, only
+non-failing pull requests, status check timeout 90 minutes). `MERGE_READY_TOKEN` (optional secret): if a merge made
+through auto-merge turned on by the workflow's own token doesn't start main's push run, the owner adds a fine-grained
+token (this repository; Contents, Pull requests and Issues read and write) under that name, and the workflow uses it.
 
 ## Targeted test runs
 
@@ -263,7 +376,9 @@ Each checker CI runs has a test that plants a defect and sees it fail, and sees 
 | `tools/lore/reachability.py --check` | `tools/lore/tests/test_reachability_check.py` |
 | `tools/release/check_versions.py` | `tools/release/tests/test_check_versions.py` |
 | `tools/grafana/kit.py --check` | `tools/grafana/tests/test_kit.py` (stale catalog and hand-edited Alloy config with `--generated`; without it a branch's lagging copies are only a note and `--write` leaves them alone (#817); stale or stray dashboard, unknown policy row, a dashboard row or field that doesn't exist or is dropped) |
-| `tools/grafana/generated_guard.py` | `tools/grafana/tests/test_generated_guard.py` (a branch that commits either generated file fails; code-only branches, main's own regeneration and the branch merging main pass; the merge commit CI checks out, `--base HEAD^1`; `--strict` fails on a range git can't read; build-and-test.yml keeps both guard steps) |
+| `tools/grafana/generated_guard.py` | `tools/grafana/tests/test_generated_guard.py` (a branch that commits either generated file fails; code-only branches, main's own regeneration and the branch merging main pass; the merge commit CI checks out, `--base HEAD^1`; `--strict` fails on a range git can't read; build-and-test.yml keeps both guard steps; #969: `--merge-group` fails a group pull request that commits either file, passes the bot pull request only when it changes nothing else, gives a non-merge commit no exemption, and fails an empty or unreadable group) |
+| `tools/ci/merge_ready.py` | `source/tools/tests/test_merge_ready.py` (each refusal; the override and who may add it, an agent-added override refused, an older owner event never standing in for a lagging newer one; the head races (a push before the enable, between the check and the enable, a lost synchronize run); a failed disable failing the job; the real file-list completeness check; a new commit, an unlabel and a draft turning it off; a guarded path, a rename out of one, a gate line, a raid definition line; every glob names a file; the workflow never checks out the pull request) |
+| `tools/ci/nightly_repeat.py` | `source/tools/tests/test_nightly_repeat.py` (a failure in one run, a flip, a missing test, a missing file, an empty run; every filter class exists) |
 | `tools/release/check_brand.py` (and `--internal`) | `tools/release/tests/test_check_brand.py` (planted launcher string, doc line and script message; planted namespace and workflow path) |
 | `tools/fork-build/test-install-scripts.ps1`, `tools/wayback-fetch/tests/run-tests.ps1` | they are tests themselves; each exits 1 on a failed check |
 | `tools/release/update_contract.py`, `DAoCLivingServer.UpdateContract` | `tools/release/tests/test_update_contract.py` (planted repo path, asset name and digest format each break the candidate release a released launcher reads; the clean one matches the contract; #689: the new launcher's mirror takes both paths in any case and refuses lookalikes, and `paths` lists every case) and the `update-contract` job's planted-failure runs (PR #688) |

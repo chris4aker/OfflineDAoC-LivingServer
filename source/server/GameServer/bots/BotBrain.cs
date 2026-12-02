@@ -1994,7 +1994,7 @@ namespace DOL.AI.Brain
             long nowTick = GameLoop.GameLoopTime;
             if (bot?.IsAutonomousWorldBot != true || bot.IsTemporaryGroupHelper || nowTick < _nextAmbientChatCheckTick)
                 return;
-            _nextAmbientChatCheckTick = nowTick + 15_000 + Random.Shared.Next(20_001) + bot.ObjectID % 4_000;
+            _nextAmbientChatCheckTick = nowTick + 15_000 + BotRandom.Next(20_001) + bot.ObjectID % 4_000;
             // In the real player's group a bot keeps its realm chat to itself and talks in /group instead,
             // a line every few minutes out of combat (bot voices, 0.36-se.4; it used to say nothing at all).
             if (bot.IsPlayerLedGroup)
@@ -2111,13 +2111,13 @@ namespace DOL.AI.Brain
                     listed ? $"Real item listed for {price} copper" : "The real inventory item was not removed");
                 if (listed)
                     AutonomousObjectiveAssignments.TryCompleteBetweenTaskServicesIfSatisfied(bot);
-                _nextExchangeCheckTick = now + 3_000 + Random.Shared.Next(4_001);
+                _nextExchangeCheckTick = now + 3_000 + BotRandom.Next(4_001);
                 return listed;
             }
 
             if (now < _nextExchangeCheckTick)
                 return false;
-            _nextExchangeCheckTick = now + 3_000 + Random.Shared.Next(4_001);
+            _nextExchangeCheckTick = now + 3_000 + BotRandom.Next(4_001);
 
             // Reserve and post the single best item before shopping, so a full
             // 40-slot backpack—not a partially vendored remainder—determines
@@ -2128,7 +2128,7 @@ namespace DOL.AI.Brain
             {
                 int listingPrice = AutonomousBotEconomy.RollListingPrice(candidate.Item);
 
-                bool advertised = Random.Shared.NextDouble() < 0.70 &&
+                bool advertised = BotRandom.NextDouble() < 0.70 &&
                                   AutonomousBotChatCoordinator.TryAdvertiseExchangeItem(bot, candidate.Item.Name);
                 if (!advertised)
                 {
@@ -2153,7 +2153,7 @@ namespace DOL.AI.Brain
 
                 _pendingExchangeItem = candidate.Item;
                 _pendingExchangePrice = listingPrice;
-                _pendingExchangeListTick = now + 7_000 + Random.Shared.Next(4_001);
+                _pendingExchangeListTick = now + 7_000 + BotRandom.Next(4_001);
                 SetExchangeStatus(bot, $"Asking the realm about {candidate.Item.Name}",
                     $"Will list the real item for {listingPrice} copper after the chatter");
                 bot.StopMoving();
@@ -2185,7 +2185,7 @@ namespace DOL.AI.Brain
                         $"Paid {paidCopper} copper from real saved coin");
                     AutonomousStuckWatchdog.MarkProgress(bot, eAutonomousProgressKind.Money);
                     AutonomousObjectiveAssignments.TryCompleteBetweenTaskServicesIfSatisfied(bot);
-                    _nextExchangeCheckTick = now + 3_000 + Random.Shared.Next(4_001);
+                    _nextExchangeCheckTick = now + 3_000 + BotRandom.Next(4_001);
                     return true;
                 }
                 // The database writer was busy and nothing changed: the listing is still there, so keep the
@@ -2318,7 +2318,7 @@ namespace DOL.AI.Brain
                 SetMerchantStatus(bot, $"Bought {purchased.Name} from {merchant.Name}", $"Spent {spent} saved copper on a legal equipment upgrade");
                 AutonomousStuckWatchdog.MarkProgress(bot, eAutonomousProgressKind.Money);
                 AutonomousObjectiveAssignments.TryCompleteBetweenTaskServicesIfSatisfied(bot);
-                _nextMerchantServiceTick = now + 30_000 + Random.Shared.Next(30_001);
+                _nextMerchantServiceTick = now + 30_000 + BotRandom.Next(30_001);
                 return true;
             }
 
@@ -2340,11 +2340,11 @@ namespace DOL.AI.Brain
                 SetMerchantStatus(bot, $"Had gear dyed and styled at {merchant.Name}", $"Spent {styleCopper} saved copper: {restyled}");
                 AutonomousStuckWatchdog.MarkProgress(bot, eAutonomousProgressKind.Money);
                 AutonomousObjectiveAssignments.TryCompleteBetweenTaskServicesIfSatisfied(bot);
-                _nextMerchantServiceTick = now + 30_000 + Random.Shared.Next(30_001);
+                _nextMerchantServiceTick = now + 30_000 + BotRandom.Next(30_001);
                 return true;
             }
 
-            _nextMerchantServiceTick = now + 20_000 + Random.Shared.Next(20_001);
+            _nextMerchantServiceTick = now + 20_000 + BotRandom.Next(20_001);
             AutonomousBotEconomy.MarkEconomyChanged(bot.DatabaseID);
             return false;
         }
@@ -4948,10 +4948,10 @@ namespace DOL.AI.Brain
             // casting on one target too.
             Spell[] debuffs = best.Where(spell => SkillBase.GetSpellByID(spell.SubSpellID) is { } payload && IsServantDebuff(payload)).ToArray();
             Spell command = debuffs.Length > 0
-                ? debuffs[Random.Shared.Next(debuffs.Length)]
+                ? debuffs[BotRandom.Next(debuffs.Length)]
                 : BotBody.IsEndgameCompanion
                     ? TemporaryCompanionBalance.HighestSpell(best)
-                    : best[Random.Shared.Next(best.Length)];
+                    : best[BotRandom.Next(best.Length)];
             GameObject oldTarget = Body.TargetObject;
             Body.TargetObject = target;
             bool cast = Body.CastSpell(command, ResolveKnownSpellLine(command), false);
