@@ -392,6 +392,35 @@ public class UT_KeepGateSeal924
                 }
             }
         }
+        // #955 re-review 2 (tmp): every floor on a 40 grid round each entry-test gate, walked to the lord with every gate shut.
+        if (crossingRule)
+            foreach (var gate in doors.Where(d => KeepGateSeal.TakesEntryTest(d.Id)))
+            {
+                var lord = plan.Outside.Select(p => p.To).FirstOrDefault(t => t.Kind == "lord");
+                if (lord == null) break;
+                Vector2 g = new(gate.X, gate.Y), radial = Vector2.Normalize(gate.KeepCentre - g), tang = new(radial.Y, -radial.X);
+                Vector2 head = KeepGateSeal.ThroughAxis(gate.Heading);
+                if (Vector2.Dot(head, radial) < 0) head = -head;
+                float ringR = Vector2.Distance(g, gate.KeepCentre);
+                SetDoors(nav, doors, _ => true);
+                for (int ix = -10; ix <= 10; ix++)
+                for (int iy = -10; iy <= 10; iy++)
+                {
+                    Vector2 p = g + tang * (ix * 40) + radial * (iy * 40);
+                    foreach (float zOff in new[] { -62f, 0f })
+                    {
+                        Vector3? f = nav.GetClosestPoint(plan.Zone, new(p.X, p.Y, gate.Z + zOff), 20, 20, 40, nav.BlockingDoorAvoidanceFilters);
+                        if (!f.HasValue || Vector2.Distance(new(f.Value.X, f.Value.Y), p) > 20) continue;
+                        Vector2 f2 = new(f.Value.X, f.Value.Y);
+                        bool complete = CompletePath(nav, plan.Zone, f.Value, lord.Floor, nav.BlockingDoorAvoidanceFilters, nodes, out var walk);
+                        bool blocked = complete && CrossingRuleBlocks(walk, doors);
+                        float nearGate = complete ? walk.Min(w => Vector2.Distance(new(w.At.X, w.At.Y), g)) : -1;
+                        float maxR = complete ? walk.Max(w => Vector2.Distance(new(w.At.X, w.At.Y), gate.KeepCentre)) : -1;
+                        TestContext.WriteLine($"  RR955B {plan.Name} ix={ix} iy={iy} at={f.Value.X:0},{f.Value.Y:0},{f.Value.Z:0} r={Vector2.Distance(f2, gate.KeepCentre):0} ring={ringR:0} " +
+                            $"head={Vector2.Dot(f2 - g, head):0} rad={Vector2.Dot(f2 - g, radial):0} dz={f.Value.Z - gate.Z:0} complete={complete} blocked={blocked} nearGate={nearGate:0} maxR={maxR:0} n={walk?.Count}");
+                    }
+                }
+            }
         // The siege state: every gate open or broken, the posterns shut as the server keeps them, the crossing rule on.
         // Every outside walk to the lord that completes with all doors open must still complete (#955 review, 3c).
         SetDoors(nav, doors, d => d.Postern);
