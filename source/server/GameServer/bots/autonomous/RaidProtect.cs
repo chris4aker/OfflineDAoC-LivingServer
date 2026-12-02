@@ -138,7 +138,7 @@ namespace DOL.GS
 
         /// <summary>A healer the rule may protect (<see cref="MayProtect"/>): gamebots, companions and real players alike.</summary>
         public static bool IsRaidHealer(GameLiving living) =>
-            ClassOf(living) is eCharacterClass c && MayProtect(BotPartyRoles.IsHealingClass(c), BotPartyRoles.For(c) == BotPartyRole.Tank);
+            living is GameBot { IsPlayerLedGroup: false } && ClassOf(living) is eCharacterClass c && MayProtect(BotPartyRoles.IsHealingClass(c), BotPartyRoles.For(c) == BotPartyRole.Tank);
 
         /// <summary>The healers among <paramref name="raiders"/> this tank may protect, alive and in its reach (reach first, so
         /// the effect lists of the healers out of reach are never read), in any party of the raid (Q131 = B).</summary>
