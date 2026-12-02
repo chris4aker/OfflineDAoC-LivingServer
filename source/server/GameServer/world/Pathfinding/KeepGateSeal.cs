@@ -153,7 +153,7 @@ namespace DOL.GS
             Vector2 t = new(r.Y, -r.X);
             Vector2 pa = new(Vector2.Dot(new Vector2(a.X, a.Y) - d2, t), Vector2.Dot(new Vector2(a.X, a.Y) - d2, r));
             Vector2 pb = new(Vector2.Dot(new Vector2(b.X, b.Y) - d2, t), Vector2.Dot(new Vector2(b.X, b.Y) - d2, r));
-            if (FaceSide(pa, a.Z - door.Z) == 1 && FaceSide(pb, b.Z - door.Z) == -1)
+            if (FaceSide(pa, a.Z - door.Z) * FaceSide(pb, b.Z - door.Z) == -1)
                 return true;
             return CrossesFaceInward(CaledonUpperFace, pa, pb, a.Z - door.Z, b.Z - door.Z, upper: true) ||
                    CrossesFaceInward(CaledonLowerFace, pa, pb, a.Z - door.Z, b.Z - door.Z, upper: false);
@@ -193,7 +193,7 @@ namespace DOL.GS
                 if (u < 0 || u > 1 || v < 0 || v > 1) continue;
                 float dz = dza + (dzb - dza) * v;
                 if (Math.Abs(dz) > CrossingHeight || dz > -LowFloorBelow != upper) continue;
-                if (Cross(d, w) < 0 && Cross(d, pb - p0) > 0) return true;
+                if ((Cross(d, w) < 0) != (Cross(d, pb - p0) < 0)) return true;
             }
             return false;
         }
