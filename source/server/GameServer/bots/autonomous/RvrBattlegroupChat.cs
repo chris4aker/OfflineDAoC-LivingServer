@@ -38,7 +38,7 @@ public static class RvrBattlegroupChat
     private static readonly object Sync = new();
 
     /// <summary>Whether a battlegroup that last invited at <paramref name="lastInvite"/> may invite again. Pure.</summary>
-    public static bool InviteDue(long now, long lastInvite) => now - lastInvite >= InviteGapMilliseconds;
+    public static bool InviteDue(long now, long lastInvite) => now - lastInvite >= InviteGapMilliseconds / 2;
 
     /// <summary>
     /// Whether a player may be invited: of the lead's realm, in its region within <see cref="InviteRadius"/>, alive, and in
