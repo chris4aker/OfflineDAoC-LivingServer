@@ -150,7 +150,7 @@ public static class RvrSightSizeUp
             return (long)(HiddenStealtherCapMilliseconds * (1 - HiddenStealtherJitter * r));
         long baseCap = tier switch
         {
-            RvrSkillTier.Casual => CasualCapMilliseconds,
+            RvrSkillTier.Casual => AverageCapMilliseconds,
             RvrSkillTier.Veteran => VeteranCapMilliseconds,
             _ => AverageCapMilliseconds,
         };
