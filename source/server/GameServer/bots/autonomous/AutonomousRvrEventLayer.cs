@@ -910,7 +910,7 @@ public static partial class AutonomousRvrEventLayer
         if (keep == null) return 0;
         int near = 0;
         foreach (GameBot bot in AutonomousBotRegistry.Snapshot())
-            if (bot != null && bot.IsAutonomousWorldBot && bot.Realm == keep.OwningRealm &&
+            if (bot != null && bot.IsAutonomousWorldBot &&
                 AttackerAtKeep(bot.IsAlive, bot.ObjectState == GameObject.eObjectState.Active, bot.CurrentRegionID, keep.RegionId,
                     bot.X - keep.X, bot.Y - keep.Y, bot.Z - keep.Z))
                 near++;
