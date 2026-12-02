@@ -612,7 +612,7 @@ public class UT_RouteCauses766
         int floorStep = keep.IndexOf("if (TryKeepPlanFloorStep(bot, destination, current, now))", StringComparison.Ordinal);
         int origin = keep.IndexOf("_keepPlanningOrigin = current;", StringComparison.Ordinal);
         int hold = sight.IndexOf("string resume = RvrSightSizeUp.HoldStep(", StringComparison.Ordinal);
-        int cap = sight.IndexOf("if (RvrSightSizeUp.CapReached(now, _sightFreshTick, SightHoldCap(bot)))", StringComparison.Ordinal);
+        int cap = sight.IndexOf("if (!_sightCapped && RvrSightSizeUp.CapReached(now, _sightFreshTick, SightHoldCap(bot)))", StringComparison.Ordinal);
         Assert.Multiple(() =>
         {
             Assert.That(regroup, Does.Contain(": board.FriendlyMainBody;"), "the regroup meets at the main body");
