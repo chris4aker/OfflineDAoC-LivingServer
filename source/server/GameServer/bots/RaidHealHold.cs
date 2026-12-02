@@ -29,7 +29,7 @@ namespace DOL.GS
 
         /// <summary>An autonomous gamebot healer outside a player's group, in a raid or epic fight (RaidHealerPower.RaidFight).</summary>
         public static bool Applies(bool autonomousGamebot, bool inPlayersGroup, bool healer, bool raidFight) =>
-            autonomousGamebot && !inPlayersGroup && healer && raidFight;
+            autonomousGamebot && healer && raidFight;
 
         /// <summary>
         /// Whether a cast-time single heal on this patient waits: the rule applies, the patient is a tank at 50% health or more,
