@@ -97,7 +97,7 @@ namespace DOL.GS
             (-9, -2.5f), (-6.5f, -2.5f), (-4.5f, 0.5f), (0.5f, 0.5f), (0.5f, 1.5f), (1.5f, 2.5f), (3.5f, 2.5f), (4.5f, 4.5f),
             (7.5f, 6.5f), (10.5f, 7.5f));
         private static readonly Vector2[] CaledonLowerFace = Face(
-            (-9, -3.5f), (-7, -3.5f), (-6.5f, -2.5f), (-5, -1.5f), (0.5f, -1.5f), (1.5f, -0.5f), (2.5f, 0.5f), (3.5f, 1.5f),
+            (-9, -3.5f), (-7, -3.5f), (-6.5f, -2.5f), (-5, -0.5f), (0.5f, -0.5f), (1.5f, -0.5f), (2.5f, 0.5f), (3.5f, 1.5f),
             (3.5f, 4.5f), (7.5f, 5.5f), (10.5f, 6.5f));
 
         private static Vector2[] Face(params (float T, float S)[] grid) => grid.Select(p => new Vector2(p.T * 40, p.S * 40)).ToArray();
