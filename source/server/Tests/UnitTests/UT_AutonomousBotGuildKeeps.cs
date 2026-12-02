@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using DOL.Database;
 using DOL.GS.Keeps;
@@ -6,9 +7,16 @@ using GuildKeeps = DOL.GS.AutonomousBotGuildKeeps;
 
 namespace DOL.GS.Tests
 {
-    [TestFixture]
+    [TestFixture, NonParallelizable]
     public class UT_AutonomousBotGuildKeeps
     {
+        // Keeps, doors and guards are game objects: their static set-up reads the database, so the fixture loads an empty one.
+        private static readonly IObjectDatabase Empty = DispatchProxy.Create<IObjectDatabase, DOL.UnitTests.UT_UnobservedConcentration.EmptyReads>();
+        private sealed class Server : GameServer { protected override IObjectDatabase DataBaseImpl => Empty; }
+        private GameServer _previous;
+        [SetUp] public void LoadServerDouble() { _previous = GameServer.Instance; GameServer.LoadTestDouble((Server)RuntimeHelpers.GetUninitializedObject(typeof(Server))); }
+        [TearDown] public void RestoreServer() => GameServer.LoadTestDouble(_previous);
+
         private static GuildKeeps.ClaimCheck Ready() => new(SameRealm: true, AlreadyClaimed: false, InCombat: false, ClaimableType: true,
             PlayerPresent: false, GuildClaims: 0, ClaimLimit: 1, MembersPresent: 8, Needed: 8);
 
