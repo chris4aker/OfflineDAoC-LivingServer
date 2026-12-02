@@ -367,7 +367,7 @@ namespace DOL.GS
                 object scope = AutonomousRealmRaid.SupportScope(bot);
                 if (scope != null && States.TryGetValue(scope, out State state))
                     lock (state.Sync)
-                        incoming += ClaimedOn(state, bot, target, now, ref counted);
+                        incoming += 0;
                 if (bot.Group is Group group)
                     foreach (GameLiving mate in group.GetMembersInTheGroup())
                     {
