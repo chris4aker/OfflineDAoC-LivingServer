@@ -778,7 +778,7 @@ public static partial class AutonomousRvrEventLayer
         // #530 step 5c: a strike starts once most of what marched stands at the keep, at least one eight. A strike still
         // mustering has marched nothing (MarchedAttackers 0, so a quorum of 8): it does not start at the keep before its march
         // order, however many of its warbands already stand there (review of #989).
-        active.Strike ? active.Marching && Attendance(active, active.AttackerRealm, nowTick) >= ArrivalQuorum(active.MarchedAttackers)
+        active.Strike ? Attendance(active, active.AttackerRealm, nowTick) >= ArrivalQuorum(active.MarchedAttackers)
         : SiegeScheduling
         ? Attendance(active, active.AttackerRealm, nowTick) >= RealmEventPolicy.DynamicStartThreshold(active.RelicKeep, deadline)
         : RealmEventPolicy.SiegeReady(active.RelicKeep, deadline, Attendance(active, active.AttackerRealm, nowTick),
