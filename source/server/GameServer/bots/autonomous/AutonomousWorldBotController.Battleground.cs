@@ -508,7 +508,8 @@ namespace DOL.GS
                         central != null ? new(central.X, central.Y, central.Z) : new(entry.X, entry.Y, entry.Z), 0.6f))
                     .Append(keepAnchor)
                     .ToArray();
-                Vector3 anchor = anchors[Random.Shared.Next(anchors.Length)];
+                // #966: BotRandom (unseeded in game; the rehearsal's seed inside its scope)
+                Vector3 anchor = anchors[BotRandom.Next(anchors.Length)];
                 Zone zone = bot.CurrentRegion?.GetZone((int)anchor.X, (int)anchor.Y) ?? bot.CurrentZone;
                 IPathfindingMgr nav = PathfindingProvider.Instance;
                 if (zone != null && nav.IsAvailable && nav.HasNavmesh(zone))
