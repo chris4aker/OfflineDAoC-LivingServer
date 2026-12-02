@@ -53,7 +53,7 @@ public static class AutonomousKeepPocketEscape
     public static bool IsStraightAbove(Vector3 pocket, Vector3 floor)
     {
         float rise = floor.Z - pocket.Z;
-        return rise > MinimumRise && rise <= AboveReach &&
+        return rise > MinimumRise &&
                Vector2.Distance(new(floor.X, floor.Y), new(pocket.X, pocket.Y)) <= FlatReach;
     }
 
