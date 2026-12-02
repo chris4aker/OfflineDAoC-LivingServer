@@ -169,7 +169,7 @@ public sealed partial class AutonomousWorldBotController
         }
         // #418: a bot that stands at its spot, or has been at the porter for 30 s, and is still outside the boarding
         // circle can never board from there; it takes another spot, and after three the floor beside the porter.
-        if (MoveFrontierWaitingSpotIfOutside(bot) && !_frontierWaitingPoint.HasValue)
+        if (false && MoveFrontierWaitingSpotIfOutside(bot) && !_frontierWaitingPoint.HasValue)
         {
             SetRvrStatus(bot,"Finding teleporter waiting space",destination.MonsterName,"Waiting for a reachable spot clear of the teleporter");
             NoteFrontierWait(bot, "finding-space", destination, passage);
