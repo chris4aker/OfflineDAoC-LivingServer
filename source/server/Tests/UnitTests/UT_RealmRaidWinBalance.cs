@@ -489,7 +489,7 @@ namespace DOL.UnitTests
                 "won=3 lost=0 specialForcesOnWipe=24 specialForcesFromStart=False " +
                 "why=\"3 won and 0 lost here, the last 3 won: a win trims 5 points, a win with the Special Forces adds 5, a loss adds 10, " +
                 "aiming at about two wins in three\" " +
-                "rules=\"start=125% range=100-200% win=-5 winSpecialForces=+5 loss=+10 target=67%\""));
+                "rules=\"start=125% range=100-200% win=-5 winSpecialForces=+5 loss=+10 sizing=on\""));
             // The live values: a world still on the old 10-point step says so.
             var old = RealmRaidRecruitmentPolicy.Size(64, [Win], Rules with { WinTrimPercent = 10, LargestPercent = 150 });
             Assert.That(RealmRaidRecruitmentPolicy.SizedLine("x", "Albion", old),

@@ -78,8 +78,8 @@ stays, with stricter evidence (below). The withdrawn raises and the audit's reas
    tactic that failure is gone. A sim whose tactic still fails at every size is no reason to raise it: the tactic is
    fixed first.
 2. **It still loses at its period size and wins with more bots.** With the current tactic the sim misses the target
-   at the period size and reaches it at a larger one. The target is the win balance's (`realm_raid_target_win_percent`,
-   67%: about two wins in three). A sim of one mechanism rather than a whole fight (a spawn timer, a damage race) is
+   at the period size and reaches it at a larger one. The target is the win balance's (`RaidPeriodSizes.TargetWinShare`,
+   67%: about two wins in three; `realm_raid_target_win_percent` only switches the auto-size on or off). A sim of one mechanism rather than a whole fight (a spawn timer, a damage race) is
    not enough on its own: see the evidence rules.
 3. **It is not a zerg.** See below.
 4. **The evidence meets every one of these** (owner, 2026-11-23, after the audit):

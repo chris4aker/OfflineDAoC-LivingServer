@@ -93,7 +93,7 @@ public static class RealmRaidRecruitmentPolicy
     // This is the auto-size around SuggestedBots, not the period size: RaidPeriodSizes and its raise rule are unchanged.
 
     [ServerProperty("autonomous", "realm_raid_target_win_percent",
-        "Automatic realm raids (dragons too) are sized so each encounter is won about this often (the steps below settle at about two wins in three): a win trims the next raid at that encounter, a loss adds back. 0 = off (every automatic raid recruits its starting size). Bosses are never weakened.", 67)]
+        "Switches the automatic realm raids' auto-size on or off: any value but 0 means on, 0 means off (every automatic raid recruits its starting size). The value sets no win rate: the steps (realm_raid_win_trim_percent, realm_raid_loss_add_percent, realm_raid_special_forces_win_add_percent) do, about two wins in three with the defaults. Bosses are never weakened.", 67)]
     public static int TargetWinPercentSetting = 67;
 
     [ServerProperty("autonomous", "realm_raid_smallest_size_percent",
@@ -335,7 +335,7 @@ public static class RealmRaidRecruitmentPolicy
         // the steps in the why showed it).
         (sizing.Rules is { } rules ? $" rules=\"start={rules.StartPercent}% range={rules.SmallestPercent}-{rules.LargestPercent}% " +
             $"win={-rules.WinTrimPercent} winSpecialForces=+{rules.SpecialForcesWinAddPercent} loss=+{rules.LossAddPercent} " +
-            $"target={rules.TargetWinPercent}%\"" : "");
+            $"sizing={(rules.On ? "on" : "off")}\"" : "");
 
     /// <summary>A realm's next scheduled raid opens when the slot is due, none of its raids is running and it has enough level 50s online.</summary>
     public static bool ScheduledRaidDue(long now, long due, bool realmHasRaid, int onlineLevelFifty, int scheduleMinutes) =>
