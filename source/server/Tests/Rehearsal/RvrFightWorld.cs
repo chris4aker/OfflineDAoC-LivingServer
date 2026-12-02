@@ -274,6 +274,20 @@ namespace DOL.GS.Tests.Rehearsal
             return added;
         }
 
+        /// <summary>
+        /// #966: a keep manager for this world's stand-in server, holding <paramref name="keeps"/> (none: an empty one). Without
+        /// one the first bot that asks for it (a battleground goal's turn) makes the server start its own, which threw in
+        /// the stand-in server (GameServer.StartKeepManager) and cost that bot its turn. The server goes with the world.
+        /// </summary>
+        public DOL.GS.Keeps.DefaultKeepManager StandInKeeps(params DOL.GS.Keeps.AbstractGameKeep[] keeps)
+        {
+            var manager = new DOL.GS.Keeps.DefaultKeepManager();
+            foreach (DOL.GS.Keeps.AbstractGameKeep keep in keeps)
+                manager.Keeps[keep.KeepID] = keep;
+            typeof(GameServer).GetField("m_keepManager", Hidden).SetValue(GameServer.Instance, manager);
+            return manager;
+        }
+
         /// <summary>Counts a living the scenario put in the world itself (the recorder watches it; Dispose takes it out).</summary>
         public void Track(GameLiving living)
         {

@@ -479,7 +479,7 @@ namespace DOL.GS
                 return 0;
             }
             if (_standSpreadAtTick == 0)
-                _standSpreadAtTick = now + BotIdleLife.StandSpreadMs(Random.Shared.NextDouble());
+                _standSpreadAtTick = now + BotIdleLife.StandSpreadMs(BotRandom.NextDouble());
             return _standSpreadAtTick > now ? (int)(_standSpreadAtTick - now) : 0;
         }
 
@@ -1568,7 +1568,7 @@ namespace DOL.GS
             Brain?.Start();
             if (IsAutonomousWorldBot && AutonomousLivingServer.OnBotResurrected(this, caster))
                 return;
-            Say(Random.Shared.Next(3) switch
+            Say(BotRandom.Next(3) switch
             {
                 0 => $"My thanks, {caster?.Name ?? "friend"}. I am ready to continue.",
                 1 => "That was too close. Give me a moment, then I will fall back into formation.",
@@ -1811,7 +1811,7 @@ namespace DOL.GS
         // A hired companion talks as any gamebot (owner 2026-11-18 09:14); with its Speech option on Formal it keeps the
         // companion's return lines.
         private string ReturnDialogue(string stage) => IsAutonomousWorldBot && !(IsHiredCompanion && CompanionChat165.IsFormal(this))
-            ? GamebotReturnLine(stage, Random.Shared, StableRouteDestination, CurrentZone?.Description)
+            ? GamebotReturnLine(stage, BotRandom.Current, StableRouteDestination, CurrentZone?.Description)
             : CompanionReturnDialogue(stage);
 
         /// <summary>What an autonomous gamebot says on its way back to the player's group. Pure.</summary>
@@ -1848,7 +1848,7 @@ namespace DOL.GS
 
         private string CompanionReturnDialogue(string stage) => stage switch
         {
-            "release" => Random.Shared.Next(3) switch
+            "release" => BotRandom.Next(3) switch
             {
                 0 => "No resurrection is coming. I have released, and I am making my way back.",   // promise: none (a companion says no rez is coming)
                 1 => "I woke at the bindstone. Hold the road; I will return on foot.",
@@ -1858,7 +1858,7 @@ namespace DOL.GS
             "mount" => $"I found a faster horse route toward {StableRouteDestination}. I am taking it now.",
             "dismount" => "Off the horse. I will cover the rest of the road on foot.",
             "arrive" => "I have caught up. Returning to formation.",
-            _ => Random.Shared.Next(4) switch
+            _ => BotRandom.Next(4) switch
             {
                 0 => "Still on the road. I am avoiding the stronger creatures along the way.",
                 1 => "I know the direction now. Keep going; I will catch up.",
@@ -5402,7 +5402,7 @@ namespace DOL.GS
                 bool mayUseOffhand = !sluaghbinderScythePlan &&
                     (BotSpec?.SpecType is eSpecType.DualWield or eSpecType.DualWieldAndShield or eSpecType.LeftAxe ||
                      BestShieldLevel > 0);
-                bool includeOffhand = TemporaryCompanionBalance.EquipOffhand(UsesCompanionKit, characterLevel, mayUseOffhand, Random.Shared.NextDouble());
+                bool includeOffhand = TemporaryCompanionBalance.EquipOffhand(UsesCompanionKit, characterLevel, mayUseOffhand, BotRandom.NextDouble());
                 SetWeapons(includeOffhand);
                 if (includeOffhand)
                     SetShield();
@@ -5463,7 +5463,7 @@ namespace DOL.GS
             SetBotSpells();
             SortStyles();
             SortSpells();
-            EquipBot((byte)CompanionLevelSync.GearLevel(Level, _generatedGearLevel, Random.Shared.NextDouble()));
+            EquipBot((byte)CompanionLevelSync.GearLevel(Level, _generatedGearLevel, BotRandom.NextDouble()));
             // Replace a lower-level summon through its normal release lifecycle so
             // the brain resummons it at the new level. In particular this
             // preserves Necromancer shade cleanup.
