@@ -231,6 +231,8 @@ namespace DOL.GS.Tests
                 foreach (GameBot up in free)
                     if (up.IsAlive) up.Health = up.MaxHealth;
                 lowest = Math.Min(lowest, sleeper.Health);
+                if (sleeper.IsAlive && sleeper.Health < sleeper.MaxHealth / 2)
+                    sleeper.Health = sleeper.MaxHealth / 2; // kept up: the later bombs need it alive to spare it
                 foreach (GameBot bot in scene.Bombers)
                     bombed[bot] |= CastingBomb(bot);
                 if (bombed.Values.All(b => b) && !scene.Bombers.Any(CastingBomb))
@@ -239,14 +241,21 @@ namespace DOL.GS.Tests
             Assert.That(bombed.Values.All(b => b), Is.True, "precondition: both bombers bombed");
             Assert.That(lowest, Is.LessThan(start), "the ordered first bomb hit the mezzed one beside the free ones");
 
-            // The order runs on, the bombers kept in power.
-            int afterFirst = sleeper.Health, sleeperLowest = afterFirst, laterBombs = 0;
+            // The order runs on, the bombers kept in power. The other free one (not the order's target) is hit by bombs only:
+            // each drop in its health is a later bomb that landed.
+            GameBot witness = scene.Pile[2];
+            Assert.That(sleeper.IsAlive, Is.True, "precondition: the sleeper is still up");
+            sleeper.Health = sleeper.MaxHealth;
+            int afterFirst = sleeper.Health, sleeperLowest = afterFirst, laterBombs = 0, landed = 0;
+            int witnessBefore = witness.Health;
             var casting = scene.Bombers.ToDictionary(bot => bot, _ => false);
             scene.World.Run(12, _ =>
             {
                 sleeper.IsMezzed = sleeper.IsAlive;
+                if (witness.Health < witnessBefore) landed++;
                 foreach (GameBot up in free)
                     if (up.IsAlive) up.Health = up.MaxHealth;
+                witnessBefore = witness.Health;
                 foreach (GameBot bot in scene.Bombers)
                 {
                     bot.Mana = bot.MaxMana;
@@ -261,6 +270,7 @@ namespace DOL.GS.Tests
             {
                 Assert.That(PlayerGroupOrders.Current(scene.Player), Is.EqualTo(GroupOrder.Bomb), "precondition: the order still runs");
                 Assert.That(laterBombs, Is.GreaterThan(0), "precondition: the order bombed the pile again");
+                Assert.That(landed, Is.GreaterThan(0), $"precondition: a later bomb landed (began {laterBombs})");
                 Assert.That(sleeperLowest, Is.GreaterThanOrEqualTo(afterFirst), "the order's later bombs spared the sleeper");
             });
         }
