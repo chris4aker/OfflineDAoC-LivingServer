@@ -149,7 +149,7 @@ public static class RvrCrowdControlPlan
     /// immune was resisted, or the monster rule still allows a shorter one: that is a recast, not a chain.
     /// </summary>
     public static bool HoldEnded(RvrControlKind jobKind, bool held, in RvrEnemyFacts enemy) =>
-        !held && jobKind is RvrControlKind.Mez or RvrControlKind.Stun && ImmuneTo(enemy, jobKind);
+        jobKind is RvrControlKind.Mez or RvrControlKind.Stun && ImmuneTo(enemy, jobKind);
 
     /// <summary>
     /// Pure (#603 step 2): a chained root job goes back to a mezzer once the subject's mez immunity has run out ("an enemy
