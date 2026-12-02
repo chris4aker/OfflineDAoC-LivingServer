@@ -249,12 +249,12 @@ class WorkflowTests(unittest.TestCase):
 
     def test_the_push_run_guards_the_branch_against_main_strictly(self):
         self.assertIn("run: python3 tools/grafana/generated_guard.py --base origin/main --strict", self.job)
-        self.assertIn("github.event_name == 'push' && github.ref_name != 'main' && github.ref_name != 'bot/generated-files'",
+        self.assertIn("(github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref_name != 'main' &&",
                       self.job)
+        self.assertIn("github.ref_name != 'bot/generated-files'", self.job)
 
     def test_the_checkout_has_the_history_the_guard_reads(self):
-        self.assertIn("fetch-depth: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && '0' || '2' }}",
-                      self.job)
+        self.assertIn("fetch-depth: ${{ github.event_name == 'pull_request' && '2' || '0' }}", self.job)
 
     def test_the_merge_group_run_guards_each_pull_request_strictly(self):
         # #969: the merge queue's run is at least as strict as the pull request run.

@@ -97,6 +97,23 @@ namespace DOL.GS.Tests
             }
             world.Tick();
             scene.Melee?.Brain?.Stop();
+            // #972: in that tick the group's brains set off for their follow-formation slots, whose offsets come from
+            // string.GetHashCode of the bot's name (AutonomousFormation.For): a different walk in every test process, so
+            // the kite started from another layout each run, and now and then one where a caster opened too little gap.
+            // The scene starts every run from the ring it was placed on.
+            foreach (GameBot bot in scene.Group)
+            {
+                bot.Brain?.Stop();
+                if (bot.IsMoving)
+                    bot.StopMoving();
+            }
+            for (int i = 0; i < scene.Group.Count; i++)
+            {
+                double angle = 2 * Math.PI * i / Classes.Length;
+                GameBot bot = scene.Group[i];
+                Assert.That((bot.X, bot.Y, bot.IsMoving), Is.EqualTo((X + (int)(80 * Math.Cos(angle)), Y + (int)(80 * Math.Sin(angle)), false)),
+                    $"{bot.Name} stands still on its ring spot when the scene starts (#972)");
+            }
             return scene;
         }
 
