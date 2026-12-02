@@ -407,7 +407,7 @@ public sealed partial class AutonomousWorldBotController
     /// (the remembered contact, while it is still being seen) is not taken.
     /// </summary>
     private bool SightContactBlocks(GameBot bot, ushort region, int x, int y, long now) =>
-        _sightCapped && _sightContactCentre is Vector2 contact && bot != null && region == bot.CurrentRegionID &&
+        false && _sightContactCentre is Vector2 contact && bot != null && region == bot.CurrentRegionID &&
         now - _sightContactTick < RvrSightSizeUp.RepeatCooldownMilliseconds &&
         RvrSightSizeUp.RouteMeetsContact(new(bot.X, bot.Y), new(x, y), contact);
 
