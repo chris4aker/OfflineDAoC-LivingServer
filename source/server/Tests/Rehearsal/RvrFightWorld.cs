@@ -152,7 +152,6 @@ namespace DOL.GS.Tests.Rehearsal
                 // that asks for the keeps (a battleground's, a frontier tour's) otherwise made the server start its own, which
                 // threw (GameServer.StartKeepManager) and cost that bot its turn: scenario 7's and the open field's gamebots
                 // hit it too, not only the storm's. A scenario may still give it keeps (StandInKeeps).
-                StandInKeeps();
                 // the NPC manager's ambient texts, which AddToWorld reads (empty: the database holds none)
                 typeof(GameServer).GetProperty(nameof(GameServer.NpcManager)).SetValue(server, new NpcManager(server));
 
