@@ -572,7 +572,7 @@ namespace DOL.GS
                 if (!_activePath.Doors.TryGetValue(_activePath.Nodes.Peek(i), out var doors)) continue;
                 foreach (var candidate in doors)
                 {
-                    if (candidate is not GameKeepDoor door || _activePath.HoldOnly.Contains(door) || !CanUseFriendlyKeepDoor(bot, door)) continue;
+                    if (candidate is not GameKeepDoor door || !CanUseFriendlyKeepDoor(bot, door)) continue;
                     if (!bot.IsWithinRadius(door, Math.Min(200, WorldMgr.INTERACT_DISTANCE)) || Math.Abs(bot.Z-door.Z)>160)
                         return false;
                     if (!door.TryTraverse(bot)) return false;
