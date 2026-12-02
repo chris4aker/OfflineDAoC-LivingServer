@@ -417,11 +417,13 @@ namespace DOL.GS
         }
 
         /// <summary>One bot of <paramref name="obeying"/> says <paramref name="text"/> in /group, through the say gate.</summary>
+        public static string DiagLastSpeaker;
         internal static void SayInGroup(List<GameBot> obeying, string text)
         {
             GameBot speaker = obeying?.Where(bot => bot.IsAlive && bot.Group != null)
                 .OrderBy(_ => Random.Shared.Next()).FirstOrDefault();
             if (speaker == null || string.IsNullOrWhiteSpace(text)) return;
+            DiagLastSpeaker = speaker.Name;
             text = AutonomousRoleplayers.Voice(speaker, text);
             Group group = speaker.Group;
             BotSayGate.Say(new BotSayGate.Utterance("group", speaker.Name, speaker.Realm, text, who: speaker), said =>

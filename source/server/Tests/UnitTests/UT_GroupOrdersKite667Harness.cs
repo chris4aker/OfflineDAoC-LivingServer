@@ -196,5 +196,28 @@ namespace DOL.GS.Tests
                 Assert.That(F.Applies(outsider, scene.Player), Is.False);
             });
         }
+        [Test]
+        public void DiagRepeat()
+        {
+            var lines = new List<string>();
+            int fails = 0;
+            for (int i = 0; i < 40; i++)
+            {
+                CertainRolls();
+                try
+                {
+                    PlayerGroupOrders.DiagLastSpeaker = null;
+                    CastersAndHealersOpenTheGapWithinTheBoundAndMeleeScreen();
+                    lines.Add($"{i} pass speaker={PlayerGroupOrders.DiagLastSpeaker}");
+                }
+                catch (Exception e)
+                {
+                    fails++;
+                    lines.Add($"{i} FAIL speaker={PlayerGroupOrders.DiagLastSpeaker} {e.Message.Replace("\n", " / ")}");
+                }
+                finally { RestoreRolls(); }
+            }
+            Assert.Fail($"fails={fails}\n" + string.Join("\n", lines));
+        }
     }
 }
