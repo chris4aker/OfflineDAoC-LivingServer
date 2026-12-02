@@ -648,7 +648,6 @@ namespace DOL.GS.Tests.Rehearsal
             /// rename can't quietly bring the leak back.</summary>
             internal static readonly string[] SetAside =
             [
-                "DOL.GS.BotSkill.Bots",
                 "DOL.GS.BotSkillHands.Bots",
                 "DOL.GS.AutonomousObjectiveAssignments.GroupWaits",
                 "DOL.GS.AutonomousBotEconomy.ServiceDecisions",
