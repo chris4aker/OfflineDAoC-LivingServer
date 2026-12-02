@@ -131,11 +131,12 @@ namespace DOL.UnitTests
         }
 
         /// <summary>A shut door of a Midgard keep across the walk (heading 0: the way through is +Y), registered as at start-up.</summary>
-        private TestDoor Door(int doorId, int keepId, bool postern = false, eRealm keepRealm = eRealm.Midgard)
+        private TestDoor Door(int doorId, int keepId, bool postern = false, eRealm keepRealm = eRealm.Midgard, Vector2? keepCentre = null)
         {
             var keep = (GameKeep)RuntimeHelpers.GetUninitializedObject(typeof(GameKeep));
             // Far from the walk, so the mover is never "within the walls" (Pathfinder.CanUseFriendlyKeepDoor).
-            keep.DBKeep = new DbKeep { KeepID = keepId, Realm = (byte)keepRealm, X = 50000, Y = 50000 };
+            Vector2 centre = keepCentre ?? new(50000, 50000);
+            keep.DBKeep = new DbKeep { KeepID = keepId, Realm = (byte)keepRealm, X = (int)centre.X, Y = (int)centre.Y };
             keep.Doors = new();
             var component = (GameKeepComponent)RuntimeHelpers.GetUninitializedObject(typeof(GameKeepComponent));
             component.Keep = keep;
@@ -170,6 +171,84 @@ namespace DOL.UnitTests
         {
             var path = new Pathfinder(Bot());
             return path.TryGetNextNode(_zone, From, To, out next);
+        }
+
+        /// <summary>Whether a fresh mover of <paramref name="realm"/> at <paramref name="from"/> gets a next node towards
+        /// <paramref name="to"/>; where it stands afterwards.</summary>
+        private bool MovesFrom(Vector3 from, Vector3 to, out Vector3 standsAt, eRealm realm = eRealm.Albion)
+        {
+            var bot = Bot();
+            bot.Realm = realm;
+            bot.X = (int)from.X; bot.Y = (int)from.Y; bot.Z = (int)from.Z;
+            bool moves = new Pathfinder(bot).TryGetNextNode(_zone, from, to, out _);
+            standsAt = new(bot.X, bot.Y, bot.Z);
+            return moves;
+        }
+
+        private bool MovesFrom(Vector3 from, Vector3 to) => MovesFrom(from, to, out _);
+
+        /// <summary>Caer Caledon's gate (Q131 A) at 1000,1000, heading 0; its Midgard keep 1,200 behind it along +Y, so the
+        /// rule's line (square to the keep) is y = 1000, 240 each way.</summary>
+        private TestDoor Caledon()
+        {
+            var door = Door(KeepGateSeal.CaledonOuterGate, 31, keepCentre: new(1000, 2200));
+            DoorMgr.WidenKeepGates();
+            Assert.That(KeepGateSeal.CrossingDoors(RegionId), Does.Contain(door));
+            return door;
+        }
+
+        [Test]
+        public void Caledon_TheShutGateHoldsAWalkIn_AndTheOpenGatePasses()
+        {
+            UseMesh(registers: true);
+            var door = Caledon();
+            Assert.That(MovesFrom(From, To), Is.False, "straight in through the shut gate");
+            Assert.That(MovesFrom(new(1200, 800, 0), new(1200, 1200, 0)), Is.False, "in beside the gate, 200 from its spot");
+            Assert.That(MovesFrom(new(1300, 800, 0), new(1300, 1200, 0)), Is.True, "300 from its spot: not the gate's opening");
+            door.State = eDoorState.Open;
+            Assert.That(MovesFrom(From, To), Is.True, "open gate");
+            Assert.That(MovesFrom(new(1200, 800, 0), new(1200, 1200, 0)), Is.True, "open gate, beside");
+        }
+
+        // #955 re-review (tmp/955r-caledon-disc-hold): walks that never pass the shut gate are not held.
+        [Test]
+        public void Caledon_AnNpcStandingAtTheShutGateCanWalkAway()
+        {
+            UseMesh(registers: true);
+            Caledon();
+            // 120 outside the shut gate (where a gate attacker stands), walking straight away from the keep.
+            Assert.That(MovesFrom(new(1000, 880, 0), new(1000, 300, 0)), Is.True, "walks away from the gate, never enters");
+        }
+
+        [Test]
+        public void Caledon_AWalkInsideTheCourtyardBehindTheShutGatePasses()
+        {
+            UseMesh(registers: true);
+            Caledon();
+            // 150 inside the walls, along the gate: never outside.
+            Assert.That(MovesFrom(new(600, 1150, 0), new(1400, 1150, 0)), Is.True, "a walk inside the walls");
+        }
+
+        [Test]
+        public void Caledon_OpenGateControl()
+        {
+            UseMesh(registers: true);
+            var door = Caledon();
+            door.State = eDoorState.Open;
+            Assert.That(MovesFrom(new(1000, 880, 0), new(1000, 300, 0)), Is.True, "open gate: walk away");
+            Assert.That(MovesFrom(new(600, 1150, 0), new(1400, 1150, 0)), Is.True, "open gate: walk inside");
+        }
+
+        [Test]
+        public void Caledon_AFriendlyBotBesideTheShutGateIsNotMovedThroughIt()
+        {
+            UseMesh(registers: true);
+            Caledon();
+            // A Midgard bot inside its keep's walls, 187 from the gate's spot, whose step crosses the rule's line 187 along it:
+            // beyond the door's own line (160), so the door is not offered for passing; a friend is not held either.
+            Vector3 from = new(1180, 950, 0);
+            Assert.That(MovesFrom(from, new(1210, 1150, 0), out Vector3 standsAt, eRealm.Midgard), Is.True);
+            Assert.That(standsAt, Is.EqualTo(from), "not moved through the gate");
         }
 
         [Test]

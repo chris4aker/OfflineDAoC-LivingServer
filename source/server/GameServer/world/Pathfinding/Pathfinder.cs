@@ -334,6 +334,10 @@ namespace DOL.GS
                         pathBuffer.Doors[key] = list = new(1);
                     if (!list.Contains(door))
                         list.Add(door);
+                    // #955 re-review: a step the rule blocks without crossing the door's own line (Caer Caledon's gate,
+                    // judged on its keep-facing line) holds or detours, but is never offered to TryUsePathDoor.
+                    if (!KeepGateSeal.StepCrossesOwnLine(door, previous, next))
+                        pathBuffer.HoldOnly.Add(door);
                     break;
                 }
             }
@@ -568,7 +572,7 @@ namespace DOL.GS
                 if (!_activePath.Doors.TryGetValue(_activePath.Nodes.Peek(i), out var doors)) continue;
                 foreach (var candidate in doors)
                 {
-                    if (candidate is not GameKeepDoor door || !CanUseFriendlyKeepDoor(bot, door)) continue;
+                    if (candidate is not GameKeepDoor door || _activePath.HoldOnly.Contains(door) || !CanUseFriendlyKeepDoor(bot, door)) continue;
                     if (!bot.IsWithinRadius(door, Math.Min(200, WorldMgr.INTERACT_DISTANCE)) || Math.Abs(bot.Z-door.Z)>160)
                         return false;
                     if (!door.TryTraverse(bot)) return false;
@@ -864,11 +868,14 @@ namespace DOL.GS
             public Vector3 Origin;
             public RingQueue<WrappedPathfindingNode> Nodes { get; } = new();
             public Dictionary<WrappedPathfindingNode, List<GameDoorBase>> Doors { get; } = new();
+            /// <summary>Doors of the #924 crossing rule this path meets only beside their own line: hold, never pass through.</summary>
+            public HashSet<GameDoorBase> HoldOnly { get; } = new();
 
             public void Clear()
             {
                 Nodes.Clear();
                 Doors.Clear();
+                HoldOnly.Clear();
             }
         }
     }

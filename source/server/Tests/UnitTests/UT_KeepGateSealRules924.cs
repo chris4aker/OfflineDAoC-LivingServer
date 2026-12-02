@@ -77,20 +77,45 @@ namespace DOL.UnitTests
         }
 
         [Test]
-        public void CaledonsGateTakesTheSideEntryTest()
+        public void CaledonsGateTakesTheLineSquareToItsKeep()
         {
-            Assert.That(KeepGateSeal.SideEntryRadius(KeepGateSeal.CaledonOuterGate), Is.EqualTo(200));
-            Assert.That(KeepGateSeal.SideEntryRadius(14078701), Is.Zero, "Berkstead takes the line test");
-            // Along the door's line, 120 from the spot: never crosses the line, but enters beside the gate.
-            Vector3 a = new(800, 1010, 500), b = new(1120, 1010, 500);
-            Assert.That(KeepGateSeal.StepBlockedBy(14078701, Door, 0, a, b), Is.False, "the line test misses a side entry");
-            Assert.That(KeepGateSeal.StepBlockedBy(KeepGateSeal.CaledonOuterGate, Door, 0, a, b), Is.True);
-            Assert.That(KeepGateSeal.StepBlockedBy(KeepGateSeal.CaledonOuterGate, Door, 0, new(800, 1250, 500), new(1200, 1250, 500)), Is.False,
-                "250 away");
-            Assert.That(KeepGateSeal.StepBlockedBy(KeepGateSeal.CaledonOuterGate, Door, 0, new(800, 1010, 900), new(1120, 1010, 900)), Is.False,
-                "on the wall top");
-            Assert.That(KeepGateSeal.Reach(KeepGateSeal.CaledonOuterGate), Is.EqualTo(200));
-            Assert.That(KeepGateSeal.Reach(14078701), Is.EqualTo(KeepGateSeal.CrossingHalfWidth));
+            const int caledon = KeepGateSeal.CaledonOuterGate, berkstead = 14078701;
+            // The door's heading (0) faces +Y; its keep lies along +X, so Caledon's rule line is x = 1000.
+            Vector2 keep = new(2500, 1000);
+            Assert.That(KeepGateSeal.FacesKeepCentre(caledon), Is.True);
+            Assert.That(KeepGateSeal.FacesKeepCentre(berkstead), Is.False);
+            Assert.That(KeepGateSeal.RuleAxis(caledon, Door, 0, keep).X, Is.EqualTo(1).Within(1e-5));
+            Assert.That(KeepGateSeal.RuleAxis(caledon, Door, 0, null).Y, Is.EqualTo(1).Within(1e-5), "no keep: the heading");
+            Assert.That(KeepGateSeal.RuleAxis(berkstead, Door, 0, keep).Y, Is.EqualTo(1).Within(1e-5));
+
+            // In from the side, along the door's own line: crosses the keep-facing line 100 from the spot.
+            Vector3 a = new(800, 1100, 500), b = new(1200, 1100, 500);
+            Assert.That(KeepGateSeal.StepBlockedBy(caledon, Door, 0, keep, a, b), Is.True);
+            Assert.That(KeepGateSeal.StepBlockedBy(caledon, Door, 0, keep, b, a), Is.True, "either way");
+            Assert.That(KeepGateSeal.StepBlockedBy(berkstead, Door, 0, keep, a, b), Is.False, "Berkstead's own line is not crossed");
+
+            // The half-width is pinned: 230 from the spot blocks, 250 does not.
+            Assert.That(KeepGateSeal.HalfWidth(caledon), Is.EqualTo(240));
+            Assert.That(KeepGateSeal.StepBlockedBy(caledon, Door, 0, keep, new(800, 1230, 500), new(1200, 1230, 500)), Is.True);
+            Assert.That(KeepGateSeal.StepBlockedBy(caledon, Door, 0, keep, new(800, 1250, 500), new(1200, 1250, 500)), Is.False);
+            Assert.That(KeepGateSeal.Reach(caledon), Is.EqualTo(240));
+            Assert.That(KeepGateSeal.Reach(berkstead), Is.EqualTo(KeepGateSeal.CrossingHalfWidth));
+
+            // Standing at the gate and walking away, or along it on either side, never crosses.
+            Assert.That(KeepGateSeal.StepBlockedBy(caledon, Door, 0, keep, new(950, 1000, 500), new(400, 1000, 500)), Is.False, "away, outside");
+            Assert.That(KeepGateSeal.StepBlockedBy(caledon, Door, 0, keep, new(1150, 700, 500), new(1150, 1300, 500)), Is.False, "along, inside");
+            Assert.That(KeepGateSeal.StepBlockedBy(caledon, Door, 0, keep, new(850, 700, 500), new(850, 1300, 500)), Is.False, "along, outside");
+            Assert.That(KeepGateSeal.StepBlockedBy(caledon, Door, 0, keep, new(800, 1100, 900), new(1200, 1100, 900)), Is.False, "on the wall top");
+        }
+
+        [Test]
+        public void OnlyACrossingOfTheDoorsOwnLineIsOfferedForPassing()
+        {
+            var door = (GameDoor)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(GameDoor));
+            door.X = 1000; door.Y = 1000; door.Z = 500; door.Heading = 0;
+            Assert.That(KeepGateSeal.StepCrossesOwnLine(door, new(1000, 800, 500), new(1000, 1200, 500)), Is.True);
+            Assert.That(KeepGateSeal.StepCrossesOwnLine(door, new(1200, 800, 500), new(1200, 1200, 500)), Is.False, "200 beside it");
+            Assert.That(KeepGateSeal.StepCrossesOwnLine(door, new(800, 1100, 500), new(1200, 1100, 500)), Is.False, "along it");
         }
 
         /// <summary>A fake mesh: Door polygons on a grid of 32-wide cells, each cell its own polygon id.</summary>

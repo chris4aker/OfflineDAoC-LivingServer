@@ -11,8 +11,12 @@ public sealed class AutonomousKeepApproachNavigation : PathfindingMgrBase
     private readonly IPathfindingMgr _nav;
     private readonly Vector3[] _friendlyDoors;
     private readonly Vector3[] _unregisteredClosedDoors;
-    public AutonomousKeepApproachNavigation(IPathfindingMgr nav, Vector3[] friendlyDoors, Vector3[] unregisteredClosedDoors = null)
-    { _nav = nav; _friendlyDoors = friendlyDoors; _unregisteredClosedDoors = unregisteredClosedDoors ?? []; }
+    private readonly GameDoorBase[] _lineRuleDoors;
+    /// <param name="lineRuleDoors">Shut enemy gates of the #924 Q131 list (KeepGateSeal.CrossingRuleDoorIds): judged with the
+    /// live mover's own line test (KeepGateSeal.StepBlockedBy), so the planner and the mover agree at those gates.</param>
+    public AutonomousKeepApproachNavigation(IPathfindingMgr nav, Vector3[] friendlyDoors, Vector3[] unregisteredClosedDoors = null,
+        GameDoorBase[] lineRuleDoors = null)
+    { _nav = nav; _friendlyDoors = friendlyDoors; _unregisteredClosedDoors = unregisteredClosedDoors ?? []; _lineRuleDoors = lineRuleDoors ?? []; }
 
     public static IPathfindingMgr ForRealm(IPathfindingMgr nav, Region region, eRealm realm)
     {
@@ -29,13 +33,18 @@ public sealed class AutonomousKeepApproachNavigation : PathfindingMgrBase
         // Relic audit 2026-10-31 (B3): the navmesh has no door polygons at the six relic gates (door 02 of each relic
         // keep), so a shut relic gate of an enemy keep did not block a planned walk at all (UT_RelicShrineReach: it lies
         // on the open walk to every shrine). Such doors are checked against the planned walk below.
+        // Doors the navmesh does not know keep the relic audit's 140 disc (AutonomousRelicShrine.WalkPassesDoor, pinned by
+        // UT_RelicShrineReach): a planned walk only needs to avoid them, and the disc is the more careful refusal. The two
+        // registered Q131 gates take the mover's own line test instead (#955 re-review).
         var unregistered = DoorMgr.UnregisteredInNavmesh
-            .Concat(KeepGateSeal.CrossingDoors(region.ID))
             .OfType<DOL.GS.Keeps.GameKeepDoor>()
-            .Distinct()
-            .Where(d => BlocksPlannedWalk(d, region.ID, realm))
+            .Where(d => Array.IndexOf(KeepGateSeal.CrossingRuleDoorIds, d.DoorId) < 0 && BlocksPlannedWalk(d, region.ID, realm))
             .Select(d => new Vector3(d.X,d.Y,d.Z)).ToArray();
-        return new AutonomousKeepApproachNavigation(nav, doors, unregistered);
+        var lineRule = KeepGateSeal.CrossingDoors(region.ID)
+            .OfType<DOL.GS.Keeps.GameKeepDoor>()
+            .Where(d => Array.IndexOf(KeepGateSeal.CrossingRuleDoorIds, d.DoorId) >= 0 && BlocksPlannedWalk(d, region.ID, realm))
+            .ToArray<GameDoorBase>();
+        return new AutonomousKeepApproachNavigation(nav, doors, unregistered, lineRule);
     }
 
     /// <summary>
@@ -76,11 +85,14 @@ public sealed class AutonomousKeepApproachNavigation : PathfindingMgrBase
     /// <summary>Whether a found walk runs through a shut enemy door the navmesh does not know (DoorMgr.UnregisteredInNavmesh).</summary>
     private bool CrossesUnregisteredDoor(Vector3 start, PathfindingResult result, Span<WrappedPathfindingNode> nodes)
     {
-        if (_unregisteredClosedDoors.Length == 0 || result.NodeCount <= 0) return false;
+        if (_unregisteredClosedDoors.Length == 0 && _lineRuleDoors.Length == 0 || result.NodeCount <= 0) return false;
         var walk = new System.Collections.Generic.List<Vector3>(result.NodeCount + 1) { start };
         for (int i = 0; i < Math.Min(result.NodeCount, nodes.Length); i++) walk.Add(nodes[i].Position);
         foreach (var door in _unregisteredClosedDoors)
             if (AutonomousRelicShrine.WalkPassesDoor(walk, door)) return true;
+        foreach (var door in _lineRuleDoors)
+            for (int i = 0; i + 1 < walk.Count; i++)
+                if (KeepGateSeal.StepBlockedBy(door, walk[i], walk[i + 1])) return true;
         return false;
     }
     public override bool IsAvailable => _nav.IsAvailable;

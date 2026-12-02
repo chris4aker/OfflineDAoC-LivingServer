@@ -77,41 +77,55 @@ namespace DOL.GS
         public static readonly int[] CrossingRuleDoorIds = [14078701, 250000301];
 
         /// <summary>
-        /// Gates of the crossing rule whose opening a walk enters from the side, never crossing the door's line: there the
-        /// rule blocks a walk that passes within this radius of the door's spot (2D, within <see cref="CrossingHeight"/>).
-        /// Caer Caledon's outer gate 01: the probe's walks reach the gatehouse along its line, 120-190 from the spot, z 62
-        /// below it, and go in beside it (#924, Q131 A). Caer Berkstead's gate takes the line test.
+        /// Caer Caledon's outer gate 01 (#924, Q131 A). Its door's heading does not face out of the keep: the probe's walks
+        /// reach the gatehouse along the door's own line (120-190 from its spot, z 62 below it) and go in beside it, never
+        /// crossing that line. They do cross the line through the gate's spot square to the keep's centre, 130-160 from the
+        /// spot. So this gate takes the line test on that keep-facing line, <see cref="CaledonHalfWidth"/> each way; every
+        /// other door takes it on its own heading's line, <see cref="CrossingHalfWidth"/> each way. Either way only a step
+        /// that crosses the line is blocked: a walk that stays on one side (standing at the gate, walking away, walking
+        /// along it inside or outside) passes. Caer Berkstead's gate takes its own line.
         /// </summary>
         public const int CaledonOuterGate = 250000301;
-        public const float CaledonGateRadius = 200f;
+        public const float CaledonHalfWidth = 240f;
 
-        /// <summary>The radius of a gate that takes the side-entry test, or 0 for the line test.</summary>
-        public static float SideEntryRadius(int doorId) => doorId == CaledonOuterGate ? CaledonGateRadius : 0f;
+        /// <summary>Whether the door takes the line test on the line square to its keep's centre instead of its heading's.</summary>
+        public static bool FacesKeepCentre(int doorId) => doorId == CaledonOuterGate;
 
-        /// <summary>Whether one step of a walk is blocked by this door of the crossing rule (line test, or the side-entry test
-        /// for the gates that take it). Allocates nothing.</summary>
+        /// <summary>Half the width of the opening a step must cross to be blocked by this door.</summary>
+        public static float HalfWidth(int doorId) => doorId == CaledonOuterGate ? CaledonHalfWidth : CrossingHalfWidth;
+
+        /// <summary>The farthest along the wall from a door's spot the crossing rule can block a step (the path bounding-box
+        /// margin).</summary>
+        public static float Reach(int doorId) => HalfWidth(doorId);
+
+        /// <summary>The direction through the door the rule uses: towards the keep's centre for the doors that face it
+        /// (<see cref="FacesKeepCentre"/>, when the centre is known), else the door's heading.</summary>
+        public static Vector2 RuleAxis(int doorId, Vector3 door, ushort heading, Vector2? keepCentre)
+        {
+            if (FacesKeepCentre(doorId) && keepCentre is Vector2 centre)
+            {
+                Vector2 inward = centre - new Vector2(door.X, door.Y);
+                if (inward.LengthSquared() > 1) return Vector2.Normalize(inward);
+            }
+            return ThroughAxis(heading);
+        }
+
+        /// <summary>The centre of a keep door's keep, if it has one.</summary>
+        public static Vector2? KeepCentreOf(GameDoorBase door) =>
+            door is GameKeepDoor { Component.Keep: { } keep } ? new Vector2(keep.X, keep.Y) : null;
+
+        /// <summary>Whether one step of a walk is blocked by this door of the crossing rule. Allocates nothing.</summary>
         public static bool StepBlockedBy(GameDoorBase door, Vector3 a, Vector3 b) =>
-            StepBlockedBy(door.DoorId, new Vector3(door.X, door.Y, door.Z), door.Heading, a, b);
+            StepBlockedBy(door.DoorId, new Vector3(door.X, door.Y, door.Z), door.Heading, KeepCentreOf(door), a, b);
 
-        public static bool StepBlockedBy(int doorId, Vector3 door, ushort heading, Vector3 a, Vector3 b)
-        {
-            float radius = SideEntryRadius(doorId);
-            return radius > 0 ? SegmentNearDoor(a, b, door, radius, CrossingHeight) : SegmentCrossesDoor(a, b, door, heading);
-        }
+        public static bool StepBlockedBy(int doorId, Vector3 door, ushort heading, Vector2? keepCentre, Vector3 a, Vector3 b) =>
+            SegmentCrossesLine(a, b, door, RuleAxis(doorId, door, heading, keepCentre), HalfWidth(doorId), CrossingHeight);
 
-        /// <summary>Whether a step passes within <paramref name="radius"/> of the door's spot (2D) at a height within
-        /// <paramref name="height"/> of it. Allocates nothing.</summary>
-        public static bool SegmentNearDoor(Vector3 a, Vector3 b, Vector3 door, float radius, float height)
-        {
-            Vector2 p = new(door.X, door.Y), a2 = new(a.X, a.Y), ab = new Vector2(b.X, b.Y) - a2;
-            float t = ab.LengthSquared() < 1 ? 0 : Math.Clamp(Vector2.Dot(p - a2, ab) / ab.LengthSquared(), 0, 1);
-            Vector2 closest = a2 + ab * t;
-            float z = a.Z + (b.Z - a.Z) * t;
-            return Vector2.DistanceSquared(closest, p) <= radius * radius && Math.Abs(z - door.Z) <= height;
-        }
-
-        /// <summary>The farthest from a door's spot the crossing rule can block a step (the path bounding-box margin).</summary>
-        public static float Reach(int doorId) => Math.Max(CrossingHalfWidth, SideEntryRadius(doorId));
+        /// <summary>Whether the step crosses the door's own line (its heading, <see cref="CrossingHalfWidth"/>): only then is
+        /// the door offered for passing by interaction (Pathfinder.TryUsePathDoor). A step the rule blocks without crossing
+        /// that line is held or detoured, never moved through the door.</summary>
+        public static bool StepCrossesOwnLine(GameDoorBase door, Vector3 a, Vector3 b) =>
+            SegmentCrossesDoor(a, b, new Vector3(door.X, door.Y, door.Z), door.Heading);
 
         /// <summary>Whether the crossing rule holds at this door: the navmesh has no polygons for it, or Q131 lists it.</summary>
         public static bool NeedsCrossingRule(GameDoorBase door, bool unregistered) =>
@@ -239,9 +253,15 @@ namespace DOL.GS
 
         /// <summary>One step of <see cref="WalkCrossesDoor"/>; allocates nothing (the live mover calls it per path).</summary>
         public static bool SegmentCrossesDoor(Vector3 a, Vector3 b, Vector3 door, ushort heading,
-            float halfWidth = CrossingHalfWidth, float height = CrossingHeight)
+            float halfWidth = CrossingHalfWidth, float height = CrossingHeight) =>
+            SegmentCrossesLine(a, b, door, ThroughAxis(heading), halfWidth, height);
+
+        /// <summary>Whether a step crosses the line through the door's spot square to <paramref name="through"/> (a unit
+        /// vector), within <paramref name="halfWidth"/> of the spot along the line and <paramref name="height"/> of its
+        /// height. Allocates nothing.</summary>
+        public static bool SegmentCrossesLine(Vector3 a, Vector3 b, Vector3 door, Vector2 through, float halfWidth, float height)
         {
-            Vector2 wall = WallAxis(heading), through = ThroughAxis(heading), at = new(door.X, door.Y);
+            Vector2 wall = new(through.Y, -through.X), at = new(door.X, door.Y);
             float sa = Vector2.Dot(new Vector2(a.X, a.Y) - at, through), sb = Vector2.Dot(new Vector2(b.X, b.Y) - at, through);
             if (sa == 0 && sb == 0 || sa > 0 && sb > 0 || sa < 0 && sb < 0) return false;
             float t = sa == sb ? 0 : sa / (sa - sb);
