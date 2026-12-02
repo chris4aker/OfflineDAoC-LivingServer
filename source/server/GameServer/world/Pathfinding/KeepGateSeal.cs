@@ -89,7 +89,7 @@ namespace DOL.GS
         public const float CaledonHalfWidth = 240f;
 
         /// <summary>Whether the door takes the line test on the line square to its keep's centre instead of its heading's.</summary>
-        public static bool FacesKeepCentre(int doorId) => doorId == CaledonOuterGate;
+        public static bool FacesKeepCentre(int doorId) => false;
 
         /// <summary>Half the width of the opening a step must cross to be blocked by this door.</summary>
         public static float HalfWidth(int doorId) => doorId == CaledonOuterGate ? CaledonHalfWidth : CrossingHalfWidth;
