@@ -355,8 +355,6 @@ public static class RvrCrowdControlPlan
                 bool bestInReach = false;
                 foreach (RvrCombatant subject in pile)
                 {
-                    if (!PileCentreSpares(subject, spared, memberFacts.AoeStunRadius))
-                        continue;
                     int count = InRadius(subject, pile, memberFacts.AoeStunRadius);
                     bool inReach = InReach(member, memberFacts, subject);
                     if (count >= PileMinimum && (inReach && !bestInReach || inReach == bestInReach && count > bestCount))
