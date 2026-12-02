@@ -6,7 +6,7 @@ namespace DOL.GS
 {
     /// <summary>A fight order the player gives his group (#667). <see cref="None"/>: no order, the standing stance rules.
     /// <see cref="Focus"/> (#667 step 3a) is given as an attack on a picked target: it is never the running order.</summary>
-    public enum GroupOrder : byte { None = 0, Attack, Assist, Hold, Regroup, Spread, Stack, Focus, Kite, Bomb, Control, Rez, Sprint }
+    public enum GroupOrder : byte { None = 0, Attack, Assist, Hold, Regroup, Spread, Stack, Focus, Kite, Bomb, Control, Rez, Sprint, Retreat }
 
     /// <summary>
     /// #846 / #898: a call that moves the group rather than ordering its fight: <see cref="Camp"/> (hold this spot),
@@ -23,10 +23,11 @@ namespace DOL.GS
     /// <param name="TargetGone">The attack order's target is dead, gone or out of the player's region.</param>
     /// <param name="AllBack">Every bot that obeys the order is within <see cref="PlayerGroupOrders.RegroupRadius"/> of the player.</param>
     /// <param name="Released">#667 step 3b: the control order's target was held and no longer is.</param>
+    /// <param name="Arrived">#667 step 3e: every obeying bot is at the retreat's keep.</param>
     /// <param name="NoneLeft">#667 step 3c: nobody of the group is left to raise.</param>
     /// <param name="Failed">#667 step 3b: the control order's caster spent its tries without holding the target.</param>
     public readonly record struct GroupOrderFacts(bool SawFight, bool InFight, long QuietMilliseconds, long SinceGivenMilliseconds,
-        bool TargetGone, bool AllBack, bool Released = false, bool Failed = false, bool NoneLeft = false);
+        bool TargetGone, bool AllBack, bool Released = false, bool Failed = false, bool NoneLeft = false, bool Arrived = false);
 
     /// <summary>
     /// #667 step 1: the player orders his group in a fight, as a group leader calls it in group chat (FarmVibes: "there
@@ -94,6 +95,10 @@ namespace DOL.GS
             ["pbae them"] = GroupOrder.Bomb, ["bomb"] = GroupOrder.Bomb, ["bomb them"] = GroupOrder.Bomb,
             // #667 step 3a.
             ["focus"] = GroupOrder.Focus, ["focus healer"] = GroupOrder.Focus, ["focus their healer"] = GroupOrder.Focus,
+            // #667 step 3e (123A).
+            ["retreat"] = GroupOrder.Retreat, ["retreat to the keep"] = GroupOrder.Retreat, ["back to the keep"] = GroupOrder.Retreat,
+            ["fall back"] = GroupOrder.Retreat, ["run"] = GroupOrder.Retreat, ["run to the keep"] = GroupOrder.Retreat,
+            ["to the keep"] = GroupOrder.Retreat,
             // #667 step 3d.
             ["sprint"] = GroupOrder.Sprint, ["sprint on"] = GroupOrder.Sprint, ["sprint now"] = GroupOrder.Sprint,
             ["speed"] = GroupOrder.Sprint, ["run run"] = GroupOrder.Sprint,
@@ -131,6 +136,7 @@ namespace DOL.GS
             ("stack", "stack up: every bot holds close to you, for heals and a bomb run (frontier, battlegrounds, DF)"),
             ("pbaoe", "your PBAoE casters run in on your target and bomb it together, a mezzed pile too (first bomb); the rest attack it"),
             ("kite", "kite back: casters and healers back away from enemy melee and fight between steps; melee screen them (frontier, battlegrounds, DF)"),
+            ("retreat", "they drop the fight and run to the nearest keep or tower your realm holds (else the portal keep)"),
             ("sprint", "they sprint while they move, until the fight ends or their endurance runs low"),
             ("rez", "everyone who can rez raises your dead now, healers first (even mid-fight; they warn if the enemy is near)"),
             ("cc", "one of them mezzes (else stuns, else roots) your target; the rest leave it alone while it is held"),
@@ -172,6 +178,7 @@ namespace DOL.GS
             GroupOrder.Control => "cc",
             GroupOrder.Rez => "rez",
             GroupOrder.Sprint => "sprint",
+            GroupOrder.Retreat => "retreat",
             _ => "none",
         };
 
@@ -214,6 +221,8 @@ namespace DOL.GS
                     if (facts.SawFight && !facts.InFight && facts.QuietMilliseconds >= FightOverQuietMilliseconds) return "fight";
                     if (!facts.SawFight && facts.SinceGivenMilliseconds >= NoFightMilliseconds) return "timeout";
                     return null;
+                case GroupOrder.Retreat:
+                    return RetreatEnds(facts.Arrived, facts.SinceGivenMilliseconds);
                 case GroupOrder.Rez:
                     return RezEnds(facts.NoneLeft, facts.SinceGivenMilliseconds);
                 case GroupOrder.Regroup:
@@ -289,6 +298,7 @@ namespace DOL.GS
             GroupOrder.Spread => "Spreading out.",
             GroupOrder.Stack => "Stacking on you.",
             GroupOrder.Kite => "Backing off, keep them off us.", // promise: true (casters and healers step back, melee screen)
+            GroupOrder.Retreat => $"Falling back to {target}.", // promise: true (they drop the fight and run there)
             GroupOrder.Sprint => "Sprinting.", // promise: true (each obeying bot sprints while it moves)
             GroupOrder.Rez when warn => "Rezzing. They're close, cover us.",
             GroupOrder.Rez => "Rezzing.", // promise: true (each rezzer takes a corpse, healers first)

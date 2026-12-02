@@ -68,7 +68,9 @@ namespace DOL.AI.Brain
         private bool TryHoldRetreat()
         {
             GameBot bot = BotBody;
-            if (bot == null || !BotGroupRetreat.Enabled || !bot.IsAlive)
+            // #667 step 3e: the player's retreat order runs whatever bot_veteran_retreat says (the player called it).
+            BotGroupRetreat.Order ordered = bot?.IsAlive == true ? PlayerGroupOrders.RetreatFor(bot) : null;
+            if (bot == null || !BotGroupRetreat.Enabled && ordered == null || !bot.IsAlive)
             {
                 if (bot?.IsAlive == true)
                     RvrStanceRetreatOrder(null, GameLoop.GameLoopTime);   // 1.2 WP4: stances run without the retreat too
@@ -100,7 +102,21 @@ namespace DOL.AI.Brain
                 ? BotGroupRetreat.Active(bot.Group, now)
                 : null;
             order = RvrStanceRetreatOrder(order, now);   // 1.2 WP4: the open-field stance (BotBrain.RvrTactics.cs)
-            if (order != null && order.Region == bot.CurrentRegionID)
+            if (ordered != null && ordered.Region == bot.CurrentRegionID)
+            {
+                // #667 step 3e: on the way it fights back only when it can't get away (rooted, or below half health and hit).
+                GameLiving attacker = RecentDirectAttacker();
+                if (PlayerGroupOrders.RetreatFightsBack(attacker != null && attacker.IsAlive && bot.IsWithinRadius(attacker, 600),
+                        bot.MaxSpeed <= 0, bot.HealthPercent))
+                {
+                    EndRetreat();
+                    return false;
+                }
+                id = ordered.Id;
+                point = ordered.Point;
+                kind = "party";
+            }
+            else if (order != null && order.Region == bot.CurrentRegionID)
             {
                 id = order.Id;
                 point = order.Point;
