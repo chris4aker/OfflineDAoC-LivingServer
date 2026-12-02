@@ -373,7 +373,7 @@ public static class RvrCrowdControlPlan
                     continue;
                 bool inReach = InReach(member, facts.Member(member), subject);
                 // Controllers are in rank order, so the first of equal kind and reach wins.
-                if (best == null || kind < bestKind || kind == bestKind && inReach && !bestInReach)
+                if (best == null || kind > bestKind || kind == bestKind && inReach && !bestInReach)
                 {
                     best = member;
                     bestKind = kind;
