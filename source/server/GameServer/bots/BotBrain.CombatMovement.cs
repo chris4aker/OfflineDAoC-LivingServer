@@ -159,7 +159,7 @@ namespace DOL.AI.Brain
 
             BotCombatMovement.CircleKind kind = BotCombatMovement.Kind(CombatMovementAllowed(bot, target), true,
                 PrefersCurrentSpellRange(), bot.IsStealthed, holdsAggro, BotPartyRoles.IsTank(bot));
-            _nextCircleTick = now + BotCombatMovement.NextCircleDelay(kind, BotRandom.NextDouble());
+            _nextCircleTick = now + BotCombatMovement.NextCircleDelay(kind, Random.Shared.NextDouble());
             if (kind == BotCombatMovement.CircleKind.None || bot.IsUnderwater)
                 return false;
 
