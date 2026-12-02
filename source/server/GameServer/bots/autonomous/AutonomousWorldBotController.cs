@@ -1036,7 +1036,7 @@ namespace DOL.GS
             catch (Exception exception)
             {
                 AutonomousGoalDiagnostics.End(bot, GoalAttemptEnd.Error, exception.GetType().Name);
-                Log.Error($"Autonomous goal execution failed for {bot?.Name}", exception);
+                Log.Error($"Autonomous goal failed for {bot?.Name}", exception);
                 _camp = null;
                 _nextPlanTick = GameLoop.GameLoopTime + 15_000;
                 if (bot != null)
