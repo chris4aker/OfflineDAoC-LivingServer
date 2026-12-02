@@ -19,7 +19,7 @@ namespace DOL.GS
     public static class RaidHealHold
     {
         /// <summary>Under this a tank's heals still stack: the triage patient line (#860, 90A), above the 40% emergency band.</summary>
-        public const int TankAtOrAbovePercent = RaidHealerPower.TriagePatientBelowPercent;
+        public const int TankAtOrAbovePercent = 40;
 
         /// <summary>The raid reservation's own line: nobody at 80% or more is healed (BotGroupSupport.ReserveHeal).</summary>
         public const int ProjectedEnoughPercent = 80;
