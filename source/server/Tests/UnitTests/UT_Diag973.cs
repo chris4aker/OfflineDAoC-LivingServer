@@ -77,5 +77,100 @@ namespace DOL.UnitTests
             var r = RvrFightRehearsal.PlayerNotice(520);
             return (r.Row, (IReadOnlyList<string>)new[] { r.Row });
         }, Math.Max(2, Runs / 2), false);
+
+        private static Dictionary<string, string> Snapshot()
+        {
+            var result = new Dictionary<string, string>();
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public |
+                                                         System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly;
+            Type[] types;
+            try { types = typeof(DOL.GS.GameServer).Assembly.GetTypes(); }
+            catch (System.Reflection.ReflectionTypeLoadException e) { types = e.Types.Where(t => t != null).ToArray(); }
+            foreach (Type type in types)
+            {
+                if (type.ContainsGenericParameters)
+                    continue;
+                System.Reflection.FieldInfo[] fields;
+                try { fields = type.GetFields(flags); } catch { continue; }
+                foreach (var field in fields)
+                {
+                    if (field.IsLiteral)
+                        continue;
+                    string text;
+                    try { text = Describe(field.GetValue(null)); }
+                    catch { continue; }
+                    if (text != null)
+                        result[type.FullName + "." + field.Name] = text;
+                }
+            }
+            return result;
+        }
+
+        private static string Describe(object value)
+        {
+            switch (value)
+            {
+                case null: return "null";
+                case string s: return s.Length > 120 ? s[..120] : s;
+                case Enum or bool or byte or short or int or long or uint or ulong or ushort or double or float or decimal or DateTime or TimeSpan:
+                    return Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture);
+            }
+            Type t = value.GetType();
+            var count = t.GetProperty("Count", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public);
+            if (count != null && count.GetIndexParameters().Length == 0 && value is System.Collections.IEnumerable items)
+            {
+                string c = Convert.ToString(count.GetValue(value));
+                var keys = new List<string>();
+                int n = 0;
+                foreach (object item in items)
+                {
+                    if (++n > 400)
+                        break;
+                    object key = item;
+                    var kp = item?.GetType().GetProperty("Key");
+                    if (kp != null && item.GetType().IsGenericType && item.GetType().GetGenericTypeDefinition() == typeof(KeyValuePair<,>))
+                    {
+                        key = kp.GetValue(item);
+                        object v = item.GetType().GetProperty("Value").GetValue(item);
+                        keys.Add(KeyText(key) + "=" + KeyText(v));
+                        continue;
+                    }
+                    keys.Add(KeyText(key));
+                }
+                keys.Sort(StringComparer.Ordinal);
+                string joined = string.Join(";", keys);
+                return $"count={c} items={(joined.Length > 300 ? joined[..300] + "..." : joined)}";
+            }
+            return null;
+        }
+
+        private static string KeyText(object k) => k switch
+        {
+            null => "null",
+            string or Enum or bool or byte or short or int or long or uint or ulong or ushort or double or float or DateTime => Convert.ToString(k, System.Globalization.CultureInfo.InvariantCulture),
+            System.Runtime.CompilerServices.ITuple tuple => "(" + string.Join(",", Enumerable.Range(0, tuple.Length).Select(i => KeyText(tuple[i]))) + ")",
+            DOL.GS.GameObject o => "obj:" + o.Name,
+            _ => k.GetType().Name,
+        };
+
+        [Test]
+        public void OpenFieldStaticDrift()
+        {
+            Dictionary<string, string> before = Snapshot();
+            var rows = new List<string>();
+            var traces = new List<IReadOnlyList<string>>();
+            for (int i = 0; i < 6; i++)
+            {
+                var r = RvrFightRehearsal.OpenField(520);
+                rows.Add(r.Row);
+                traces.Add(r.Trace);
+                Dictionary<string, string> after = Snapshot();
+                TestContext.Out.WriteLine($"=== after run {i}: trace vs run0 {(i == 0 ? "-" : RvrFightRecorder.FirstDifference(traces[0], r.Trace) ?? "same")}");
+                foreach (var (key, value) in after.OrderBy(p => p.Key, StringComparer.Ordinal))
+                    if (!before.TryGetValue(key, out string old) || old != value)
+                        TestContext.Out.WriteLine($"  {key}: {(old == null ? "(new)" : old.Length > 200 ? old[..200] : old)}  ->  {(value.Length > 400 ? value[..400] : value)}");
+                before = after;
+            }
+        }
     }
 }
