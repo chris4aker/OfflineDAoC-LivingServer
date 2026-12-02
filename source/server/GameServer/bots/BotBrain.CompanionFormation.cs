@@ -47,9 +47,9 @@ namespace DOL.AI.Brain
 
         /// <summary>Hook: AttackMostWanted, after the gamebots' tactics. True when the formation used the turn to walk. Under the
         /// kite order (#667 step 2b) the kite owns the walks: the formation's place walk would take a caster back toward the enemy.</summary>
-        public bool TryCompanionFormationMove(GameLiving target) =>
+        public bool TryCompanionFormationMove(GameLiving target) => !OrderBombBusy && (
             GroupOrderStackTurn() || GroupOrderKiteTurn(target, support: false) ||
-            !PlayerGroupOrders.Kites(BotBody) && CompanionFormationTurn(target, support: false);
+            !PlayerGroupOrders.Kites(BotBody) && CompanionFormationTurn(target, support: false));
 
         /// <summary>Hook: PerformGroupSupport, after the gamebots' tactics. True when the formation used the turn to walk.</summary>
         public bool TryCompanionFormationSupport() => GroupOrderStackTurn() ||

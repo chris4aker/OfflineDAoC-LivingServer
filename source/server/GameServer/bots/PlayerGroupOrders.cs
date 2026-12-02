@@ -6,7 +6,7 @@ namespace DOL.GS
 {
     /// <summary>A fight order the player gives his group (#667). <see cref="None"/>: no order, the standing stance rules.
     /// <see cref="Focus"/> (#667 step 3a) is given as an attack on a picked target: it is never the running order.</summary>
-    public enum GroupOrder : byte { None = 0, Attack, Assist, Hold, Regroup, Spread, Stack, Focus, Kite }
+    public enum GroupOrder : byte { None = 0, Attack, Assist, Hold, Regroup, Spread, Stack, Focus, Kite, Bomb }
 
     /// <summary>
     /// #846 / #898: a call that moves the group rather than ordering its fight: <see cref="Camp"/> (hold this spot),
@@ -86,6 +86,9 @@ namespace DOL.GS
             // #667 step 2b (120A): kite back.
             ["kite"] = GroupOrder.Kite, ["kite back"] = GroupOrder.Kite, ["kite them"] = GroupOrder.Kite,
             ["back off"] = GroupOrder.Kite, ["back up"] = GroupOrder.Kite,
+            // #667 step 2c (121A): PBAoE.
+            ["pbaoe"] = GroupOrder.Bomb, ["pbae"] = GroupOrder.Bomb, ["pbaoe them"] = GroupOrder.Bomb,
+            ["pbae them"] = GroupOrder.Bomb, ["bomb"] = GroupOrder.Bomb, ["bomb them"] = GroupOrder.Bomb,
             // #667 step 3a.
             ["focus"] = GroupOrder.Focus, ["focus healer"] = GroupOrder.Focus, ["focus their healer"] = GroupOrder.Focus,
             ["focus the healer"] = GroupOrder.Focus, ["kill their healer"] = GroupOrder.Focus, ["kill the healer"] = GroupOrder.Focus,
@@ -112,6 +115,7 @@ namespace DOL.GS
             ("regroup", "break off and come back to you"),
             ("spread", "spread out: healers and casters take their places apart, even before the fight (frontier, battlegrounds, DF)"),
             ("stack", "stack up: every bot holds close to you, for heals and a bomb run (frontier, battlegrounds, DF)"),
+            ("pbaoe", "your PBAoE casters run in on your target and bomb it together, a mezzed pile too (first bomb); the rest attack it"),
             ("kite", "kite back: casters and healers back away from enemy melee and fight between steps; melee screen them (frontier, battlegrounds, DF)"),
             ("focus", "attack their nearest healer in sight (until it falls, your next order or the end of the fight)"),
         ];
@@ -146,6 +150,7 @@ namespace DOL.GS
             GroupOrder.Spread => "spread",
             GroupOrder.Stack => "stack",
             GroupOrder.Kite => "kite",
+            GroupOrder.Bomb => "pbaoe",
             GroupOrder.Focus => "focus",
             _ => "none",
         };
@@ -171,12 +176,13 @@ namespace DOL.GS
             switch (order)
             {
                 case GroupOrder.Attack:
+                case GroupOrder.Bomb:
                 case GroupOrder.Assist:
                 case GroupOrder.Hold:
                 case GroupOrder.Spread:
                 case GroupOrder.Stack:
                 case GroupOrder.Kite:
-                    if (order == GroupOrder.Attack && facts.TargetGone) return "target";
+                    if (OnTarget(order) && facts.TargetGone) return "target";
                     if (facts.SawFight && !facts.InFight && facts.QuietMilliseconds >= FightOverQuietMilliseconds) return "fight";
                     if (!facts.SawFight && facts.SinceGivenMilliseconds >= NoFightMilliseconds) return "timeout";
                     return null;
@@ -215,14 +221,14 @@ namespace DOL.GS
         /// player's fight (so the group follows its main assist wherever he fights). Pure.
         /// </summary>
         public static bool LetsThrough(GroupOrder order, bool orderedTarget, bool playersFight) =>
-            order == GroupOrder.Attack && orderedTarget || order == GroupOrder.Assist && playersFight;
+            OnTarget(order) && orderedTarget || order == GroupOrder.Assist && playersFight;
 
         /// <summary>
         /// The order sets this bot's target: attack and assist, for every fighter, tanks included ("ALL tanks stick to the
         /// ma"); a tank's peel for a groupmate still comes first (BotBrain's protection target), and supports heal. Pure.
         /// </summary>
         public static bool Focuses(GroupOrder order, bool support) =>
-            (order == GroupOrder.Attack || order == GroupOrder.Assist) && !support;
+            (OnTarget(order) || order == GroupOrder.Assist) && !support;
 
         /// <summary>
         /// The group picks nothing of its own (no #664 pick, no /defensive nearby pull, no /raid radar, no shared threat
@@ -235,7 +241,7 @@ namespace DOL.GS
         /// that #664's size-up (the group's line, 0.64) calls a clearly losing fight. Pure.
         /// </summary>
         public static bool Warns(GroupOrder order, bool warZone, RvrSightCall call) =>
-            order == GroupOrder.Attack && warZone && call == RvrSightCall.BackOff;
+            OnTarget(order) && warZone && call == RvrSightCall.BackOff;
 
         /// <summary>One answer per group per <see cref="AnswerCooldownMilliseconds"/>. Pure.</summary>
         public static bool Answers(long now, long lastAnswer) => lastAnswer <= 0 || now - lastAnswer >= AnswerCooldownMilliseconds;
@@ -245,6 +251,8 @@ namespace DOL.GS
         {
             GroupOrder.Attack when warn => $"There are a lot of them around {target}. Going in anyway.",
             GroupOrder.Attack => $"On {target}.",
+            GroupOrder.Bomb when warn => $"There are a lot of them around {target}. Bombing anyway.",
+            GroupOrder.Bomb => $"Bombing {target}.", // promise: true (the bombers walk in and bomb; the rest attack it)
             GroupOrder.Assist => "Assisting you.",
             GroupOrder.Hold => "Holding.",
             GroupOrder.Regroup => "Coming back to you.", // promise: true (regroup drops the fight and the bot walks back)
