@@ -575,7 +575,7 @@ class RunEvent(unittest.TestCase):
         self.assertIn("dequeuePullRequest", gh.calls)
         self.assertIn("disablePullRequestAutoMerge", gh.calls)
         self.assertIn(f"remove {mr.LABEL}", gh.calls)
-        self.assertNotIn("enablePullRequestAutoMerge", gh.calls)
+        self.assertIsNone(gh.comment_markers[-1])  # no record of the new head
 
     def test_disable_leaves_the_queue_and_turns_auto_merge_off(self):
         gh = FakeGitHub(CODE, state={"isInMergeQueue": True, "autoMergeRequest": {"enabledAt": "x"},
@@ -742,6 +742,81 @@ class SynchronizeUpdate(unittest.TestCase):
                              sleep=lambda s: None)
                 self.assertIn("disablePullRequestAutoMerge", gh.calls)
                 self.assertIn(f"remove {mr.LABEL}", gh.calls)
+
+
+def trusted_record(head):
+    return {"user": {"login": mr.BOT_LOGIN}, "performed_via_github_app": None,
+            "body": f"<!-- merge-ready (#969) enabled-head={head} -->\nok"}
+
+
+class SynchronizeAfterMergeNextRecord(unittest.TestCase):
+    """#975, 2026-12-02 (#951 and every pull request after #982): merge-next's update-branch comment, recording the new
+    head, landed before merge-ready's synchronize run for that head read the comments. The run compared the head with
+    itself and took the label off. The new head is checked against the reviewed head before it, in real git."""
+
+    def setUp(self):
+        self.repo = gf.MergeRepo()
+        self.addCleanup(self.repo.close)
+
+    def sync(self, reviewed, head, main, merge_next_first):
+        records = [trusted_record(reviewed)] + ([trusted_record(head)] if merge_next_first else [])
+        gh = FakeGitHub(CODE, comments=records, state={"headRefOid": head, "autoMergeRequest": {"enabledAt": "x"}})
+        gh._history = self.repo.history
+        gh.main_sha = lambda: main
+        ev = {"action": "synchronize", "pull_request": payload([mr.LABEL], auto=True, head=head), "label": None,
+              "sender": {"login": "x"}}
+        self.assertEqual(mr.run_event(ev, gh, GUARD, sleep=lambda s: None), 0)
+        return gh
+
+    def assert_kept(self, gh, head):
+        self.assertNotIn("disablePullRequestAutoMerge", gh.calls)
+        self.assertNotIn(f"remove {mr.LABEL}", gh.calls)
+        self.assertEqual(gh.comment_markers[-1], head)  # the new head is recorded; auto-merge stays on for it
+
+    def assert_removed(self, gh):
+        self.assertIn("disablePullRequestAutoMerge", gh.calls)
+        self.assertIn(f"remove {mr.LABEL}", gh.calls)
+        self.assertIsNone(gh.comment_markers[-1])  # no record of the new head
+
+    def test_an_update_only_merge_keeps_the_label_in_either_order(self):
+        r = self.repo
+        head = r.merge(gf.honest)
+        for first in (True, False):
+            with self.subTest(merge_next_recorded_first=first):
+                self.assert_kept(self.sync(r.reviewed, head, r.main, first), head)
+
+    def test_a_merge_with_an_extra_change_removes_the_label(self):
+        r = self.repo
+        for build in (gf.extra_edit, gf.new_file, gf.ours):
+            head = r.merge(build)
+            for first in (True, False):
+                with self.subTest(build=build.__name__, merge_next_recorded_first=first):
+                    self.assert_removed(self.sync(r.reviewed, head, r.main, first))
+
+    def test_a_hand_resolved_conflict_removes_the_label(self):
+        reviewed, main, head = self.repo.hand_resolved()
+        for first in (True, False):
+            with self.subTest(merge_next_recorded_first=first):
+                self.assert_removed(self.sync(reviewed, head, main, first))
+
+    def test_a_record_of_only_the_new_head_is_not_a_review_of_it(self):
+        r = self.repo
+        head = r.merge(gf.honest)
+        gh = FakeGitHub(CODE, comments=[trusted_record(head)],
+                        state={"headRefOid": head, "autoMergeRequest": {"enabledAt": "x"}})
+        gh._history = r.history
+        gh.main_sha = lambda: r.main
+        ev = {"action": "synchronize", "pull_request": payload([mr.LABEL], auto=True, head=head), "label": None,
+              "sender": {"login": "x"}}
+        mr.run_event(ev, gh, GUARD, sleep=lambda s: None)
+        self.assert_removed(gh)
+
+    def test_reviewed_before(self):
+        self.assertEqual(mr.reviewed_before(["a", "b"], "c"), "b")
+        self.assertEqual(mr.reviewed_before(["a", "b"], "b"), "a")
+        self.assertEqual(mr.reviewed_before(["a", "b", "b"], "b"), "a")
+        self.assertIsNone(mr.reviewed_before(["b"], "b"))
+        self.assertIsNone(mr.reviewed_before([], "b"))
 
 
 class FilesCompleteness(unittest.TestCase):
