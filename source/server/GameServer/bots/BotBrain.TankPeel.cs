@@ -41,6 +41,21 @@ namespace DOL.AI.Brain
         /// <summary>Today's peel: Protect on the healer, Guard and Intercept for the squishiest member being hit.</summary>
         private void PeelSquishies(GameBot bot, bool guard, bool protect, bool intercept, Func<GameLiving, bool> beingHit)
         {
+            // #828 step 3 (Q131 = B): in an autonomous raid fight, Protect goes on the raid healer the boss is on, else the
+            // raid healer nearest him, in any party of the raid; none when the boss's tactic bars this tank from holding him
+            // (RaidProtect). Otherwise today's choice below. Decided before the party check: a raid tank whose own party has
+            // no healer still covers the raid's.
+            RaidProtect.Kind raidProtect = RaidProtect.Kind.None;
+            if (protect)
+            {
+                RaidProtect.Choice raid = RaidProtect.ChooseFor(bot, GameLoop.GameLoopTime);
+                raidProtect = raid.Kind;
+                if (raid.Kind == RaidProtect.Kind.Withhold)
+                    RaidProtect.EndOwn(bot);
+                else if (raid.Kind == RaidProtect.Kind.Protect)
+                    Apply(eEffect.Protect, raid.Target);
+            }
+
             GameLiving[] squishies = bot.Group.GetMembersInTheGroup()
                 .Where(member => member != null && member != bot && member.IsAlive &&
                     member.CurrentRegion == bot.CurrentRegion && bot.IsWithinRadius(member, ProtectAbilityHandler.PROTECT_DISTANCE) &&
@@ -52,7 +67,7 @@ namespace DOL.AI.Brain
             GameLiving healer = squishies.FirstOrDefault(member =>
                 PeelClass(member) is eCharacterClass characterClass && BotPartyRoles.IsHealingClass(characterClass));
 
-            if (protect && (healer ?? threatened) is GameLiving protectTarget)
+            if (protect && raidProtect == RaidProtect.Kind.None && (healer ?? threatened) is GameLiving protectTarget)
                 Apply(eEffect.Protect, protectTarget);
             // #569 step 7: Guard blocks only within 256 of the guarded member, so it goes on a member in
             // reach: the one being hit first, then the healer, then another member being hit, then the most hurt. Only when
