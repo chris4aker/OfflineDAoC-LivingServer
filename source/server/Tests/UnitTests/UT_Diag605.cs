@@ -120,5 +120,66 @@ namespace DOL.UnitTests
 
         [Test]
         public void TwoRepeatable() => Bombs(2, RvrFightRehearsal.Repeatable, "repeatable");
+        private static void Trans(int bombers, IReadOnlyDictionary<string, object> settings, string label)
+        {
+            foreach (int seed in new[] { 520, 521, 522, 524, 525, 526 })
+            {
+                var lines = new List<string>();
+                var last = new Dictionary<GameBot, string>();
+                RvrFightRehearsal.DiagOpen = (w, albion, midgard) =>
+                {
+                    if (lines.Count >= 90)
+                        return;
+                    foreach (GameBot bot in albion.Where(b => b.Spells?.Any(s => s.ID == RvrFightKits.BombId) == true))
+                    {
+                        if (bot.Brain is not BotBrain brain)
+                            continue;
+                        Spell spell = bot.Spells.OfType<Spell>().First(s => s.ID == RvrFightKits.BombId);
+                        string casting = bot.IsCasting ? bot.CurrentSpellHandler?.Spell?.Name ?? "?" : "-";
+                        string key = $"{brain.RvrBombState}|hold={brain.RvrBombHolding}|cast={casting}|alive={bot.IsAlive}";
+                        last.TryGetValue(bot, out string before);
+                        if (key == before)
+                            continue;
+                        last[bot] = key;
+                        string blast = "";
+                        if (bot.IsAlive)
+                        {
+                            var f = typeof(BotBrain).GetField("_rvrBombLiftsMez", Hidden)!;
+                            bool was = (bool)f.GetValue(brain);
+                            f.SetValue(brain, true);
+                            object b = typeof(BotBrain).GetMethod("EvaluateBlast", Hidden)!.Invoke(brain, new object[] { bot, spell, 0 });
+                            f.SetValue(brain, was);
+                            bool ready = (bool)typeof(BotBrain).GetMethod("PointBlankReady", Hidden)!.Invoke(brain, new object[] { spell });
+                            var centre = Field<GameLiving>(brain, "_rvrBombCentre");
+                            var near = bot.GetNPCsInRadius(500).OfType<GameLiving>().Where(l => l != bot && l.IsAlive)
+                                .Select(l => $"{l.Name}:{(int)bot.GetDistanceTo(l)}{(l.IsMezzed ? "z" : "")}{(l.Realm == bot.Realm ? "a" : "")}");
+                            blast = $"blastLift={b} ready={ready} mana={bot.Mana}/{spell.Power} disabled={bot.GetSkillDisabledDuration(spell)} " +
+                                    $"centre={N(centre)}:{(centre == null ? -1 : (int)bot.GetDistanceTo(centre))} byOther={bot.IsBeingInterruptedByOther} " +
+                                    $"onCaster={Call(brain, "EnemyOnCaster")} target={N(bot.TargetObject as GameLiving)} near=[{string.Join(" ", near)}]";
+                        }
+                        lines.Add($"{RvrFightRehearsal.S(w.Now)} {bot.Name} {before} -> {key} {blast}");
+                    }
+                };
+                try
+                {
+                    var r = RvrFightRehearsal.OpenField(seed, albionBombers: bombers, settings: settings);
+                    TestContext.Out.WriteLine($"=== trans{bombers} {label} seed={seed}: " + System.Text.RegularExpressions.Regex.Match(r.Row, @"bomb=Alb:\[[^\]]*\]").Value);
+                    foreach (var b in r.Bombs)
+                        TestContext.Out.WriteLine($"  bomb {RvrFightRehearsal.S(b.At)} {b.Caster.Name} {b.Mezzed}m{b.Free}f");
+                    foreach (string l in lines)
+                        TestContext.Out.WriteLine("  t " + l);
+                }
+                finally
+                {
+                    RvrFightRehearsal.DiagOpen = null;
+                }
+            }
+        }
+
+        [Test]
+        public void TransShipped() => Trans(2, null, "shipped");
+
+        [Test]
+        public void TransRepeatable() => Trans(2, RvrFightRehearsal.Repeatable, "repeatable");
     }
 }

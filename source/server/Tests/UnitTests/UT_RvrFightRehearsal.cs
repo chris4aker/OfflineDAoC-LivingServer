@@ -360,5 +360,32 @@ namespace DOL.UnitTests
                 Assert.That(first.Errors, Is.Zero, "no service threw");
             });
         }
+
+        [Test]
+        public void NoServiceThrewCountsAGoalThatThrew()
+        {
+            // #605 (review of #967): the storm's StartKeepManager NullReferenceException (#966) was caught and logged by the
+            // gamebot goal runner, not by a service, so every "no service threw" check above passed with it. ServiceErrors
+            // now counts the goal runner's line too. The line is logged through the controller's own logger, as its catch
+            // logs it; the source pin keeps the catch's wording and the harness's prefix the same.
+            using var world = new RvrFightWorld(Seed);
+            var log = (DOL.Logging.Logger)typeof(AutonomousWorldBotController)
+                .GetField("Log", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.GetValue(null);
+            Assert.That(world.ServiceErrors, Is.Zero, "a fresh world");
+            log!.Error("a line that says nothing threw");
+            Assert.That(world.ServiceErrors, Is.Zero, "an ordinary error line is not a throw");
+            log.Error($"{RvrFightWorld.GoalFailedPrefix} for S108Minstrel", new System.NullReferenceException("rehearsal"));
+            Assert.That(world.ServiceErrors, Is.EqualTo(1), "the goal runner's line counts as a throw");
+
+            string dir = TestContext.CurrentContext.TestDirectory;
+            while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "docs", "encounters", "epic-encounters.json")))
+                dir = System.IO.Path.GetDirectoryName(dir);
+            if (dir == null)
+                Assert.Ignore("Repository not found beside the tests.");
+            string controller = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "source", "server", "GameServer", "bots",
+                "autonomous", "AutonomousWorldBotController.cs"));
+            Assert.That(controller, Does.Contain($"Log.Error($\"{RvrFightWorld.GoalFailedPrefix} for {{bot?.Name}}\", exception);"),
+                "the goal runner's catch logs the line the harness counts");
+        }
     }
 }
