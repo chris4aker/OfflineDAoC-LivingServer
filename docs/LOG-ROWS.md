@@ -10,7 +10,7 @@ rows marked **ships**, and removes the fields listed under *Dropped* (they could
 bot's, a guild's or an account's name, or free text). How a field is judged: `tools/grafana/privacy.py`;
 the reviewed exceptions: `tools/grafana/row-policy.json`.
 
-- Rows in code: **819**; pending (#625, not on main yet): **0**; shipped by the pipeline: **786**.
+- Rows in code: **820**; pending (#625, not on main yet): **0**; shipped by the pipeline: **787**.
 - *Frequency* is filled where the code or the policy states it; `-` means per event, not stated.
 - *Written in* names the files (search them for the marker); *Meaning* is the comment above the first writing site,
   cut to its first sentence.
@@ -519,7 +519,7 @@ the reviewed exceptions: `tools/grafana/row-policy.json`.
 | `POPULATION_RETIRED` | server.log | **ships** | `bots/autonomous/AutonomousNewcomerStream.cs` | `candidates`, `class`, `excluded`, `friends`, `guild`, `id`, `idle_h`, `level`, `newcomer`, `online`, `order`, `outcome`, `realm`, `score` | - | - | - |
 | `QUEST_XP` | server.log | **ships** | `gameobjects/GamePlayer.cs` | `base`, `capped`, `level`, `paid`, `player`, `quest_xp_by_level`, `rate`, `scaled`, `source` | `player` | - | - |
 | `RAID_ATTEMPT` | server.log | **ships** | `bots/autonomous/AutonomousRealmRaid.cs`<br>`bots/autonomous/LivingRows.Raid.cs` | `attempt`, `boss`, `build`, `classes`, `event`, `gatherS`, `kind`, `n`, `period`, `players`, `prev`, `region`, `roles`, `sf`, `size`, `sizePct`, `wipeToPullS` | - | - | RAID_ATTEMPT attempt= event= kind= region= boss="" n= size= period= sizePct= sf= roles=T:H:B:A classes= players= build= |
-| `RAID_ATTEMPT_END` | server.log | **ships** | `bots/autonomous/LivingRows.Raid.cs` | `attempt`, `deaths`, `died`, `engaged`, `fallen`, `health`, `left`, `lowest`, `outcome`, `secs` | - | - | RAID_ATTEMPT_END attempt= outcome= secs= engaged= fallen= died= left= deaths= health= lowest=. |
+| `RAID_ATTEMPT_END` | server.log | **ships** | `bots/autonomous/LivingRows.Raid.cs` | `attempt`, `deaths`, `died`, `engaged`, `fallen`, `health`, `left`, `lowest`, `outcome`, `rezzed`, `secs` | - | - | RAID_ATTEMPT_END attempt= outcome= secs= engaged= fallen= died= left= deaths= health= lowest= rezzed=. |
 | `RAID_BOTS_DISPERSED` | server.log | **ships** | `bots/CompanionRaidSiege.cs` | `keep`, `mode`, `player`, `raid`, `squads` | `player` | - | - |
 | `RAID_BOTS_REGROUPED` | server.log | **ships** | `bots/CompanionRaidSiege.cs` | `keep`, `minutes`, `mode`, `player`, `reason` | `player` | - | - |
 | `RAID_CURE_MEZZ` | server.log | **ships** | `bots/BotBrain.cs` | `bot`, `class`, `mezzedInReach`, `rank`, `spell`, `target` | `bot`, `target` | - | - |
@@ -534,8 +534,9 @@ the reviewed exceptions: `tools/grafana/row-policy.json`.
 | `RAID_MECHANIC_FIRE` | server.log | **ships** | `bots/autonomous/LivingRows.RaidMechanics.cs` | `attempt`, `avoided`, `boss`, `called`, `damage`, `died`, `exposedAtCall`, `hit`, `leadMs`, `mechanic`, `radius`, `reactMedianMs`, `t`, `within` | - | - | RAID_MECHANIC_FIRE attempt= boss="" mechanic= t= radius= exposedAtCall= within= hit= died= avoided= called= leadMs= |
 | `RAID_MECHANIC_SEEN` | server.log | **ships** | `bots/autonomous/RaidLearning.cs` | `already`, `chance`, `credited`, `firstTime`, `health`, `how`, `level50`, `mechanic`, `raid`, `realm`, `record`, `seeded` | - | - | - |
 | `RAID_PLAYER_INVITE` | server.log | **ships** | `bots/autonomous/AutonomousBotGroupCoordinator.RaidGuest.cs`<br>`bots/autonomous/AutonomousRealmRaid.Players.cs`<br>`bots/autonomous/BotLedGroups.cs` | `bots`, `event`, `group`, `leader`, `level`, `outcome`, `party`, `player`, `reason`, `role`, `steppedOut` | `leader`, `player`, `steppedOut` | - | - |
+| `RAID_RECOVERY` | server.log | **ships** | `bots/autonomous/LivingRows.Raid.cs` | `attempt`, `dead`, `gatherS`, `lastRezS`, `prev`, `released`, `rezzed`, `stillDead`, `wipeToPullS` | - | - | RAID_RECOVERY attempt= prev= wipeToPullS= dead= rezzed= released= stillDead= lastRezS= gatherS=. |
 | `RAID_RELIC_PICKUP` | server.log | **ships** | `bots/CompanionRaidSiege.cs` | `bot`, `keep`, `player`, `relic` | `bot`, `player` | - | - |
-| `RAID_ROLE_TOTALS` | server.log | **ships** | `bots/autonomous/LivingRows.RaidMechanics.cs` | `attempt`, `cc`, `classes`, `dealtAdds`, `dealtBoss`, `deaths`, `healed`, `heldMs`, `interrupts`, `overheal`, `powerOuts`, `raiders`, `role`, `taunts`, `took` | - | - | RAID_ROLE_TOTALS attempt= role= raiders= dealtBoss= dealtAdds= took= healed= overheal= deaths= cc= interrupts= powerOuts= |
+| `RAID_ROLE_TOTALS` | server.log | **ships** | `bots/autonomous/LivingRows.RaidMechanics.cs` | `attempt`, `cc`, `classes`, `dealtAdds`, `dealtBoss`, `deaths`, `healed`, `heldMs`, `interrupts`, `lowMs`, `overheal`, `powerOuts`, `raiders`, `role`, `taunts`, `took` | - | - | RAID_ROLE_TOTALS attempt= role= raiders= dealtBoss= dealtAdds= took= healed= overheal= deaths= cc= interrupts= powerOuts= |
 | `RAID_SIEGE_BLOCKED` | server.log | **ships** | `bots/CompanionRaidSiege.cs` | `bot`, `kind`, `player`, `target` | `bot`, `player`, `target` | - | - |
 | `RAID_SIEGE_FIRING` | server.log | **ships** | `bots/CompanionRaidSiege.cs` | `bot`, `hits`, `kind`, `player`, `shots`, `target`, `targetHp` | `bot`, `player`, `target` | - | - |
 | `RAID_SIEGE_PLACED` | server.log | **ships** | `bots/CompanionRaidSiege.cs` | `at`, `bot`, `kind`, `player`, `range`, `source`, `target` | `bot`, `player`, `target` | - | - |
