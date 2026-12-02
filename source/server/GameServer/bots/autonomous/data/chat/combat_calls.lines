@@ -925,6 +925,7 @@ nice, next
 @kind combat
 @topic bg_inc
 @who *
+@needs bg_chat_lead
 inc {count} {enemy}, form up
 {count} {enemy} inc at {spot}
 {count} {enemy} near {spot}, form up
@@ -933,6 +934,7 @@ heads up, {count} {enemy}
 @kind combat
 @topic bg_assist
 @who *
+@needs bg_chat_lead
 all on the {target}
 everyone assist me, {target}
 {target} first, all on it
@@ -940,6 +942,7 @@ everyone assist me, {target}
 @kind combat
 @topic bg_regroup
 @who *
+@needs bg_chat_lead
 regroup at {spot}
 everyone regroup {spot}
 regroup on me
@@ -948,6 +951,7 @@ regroup, regroup
 @kind combat
 @topic bg_retreat
 @who *
+@needs bg_chat_lead
 fall back
 back, back
 run, regroup after

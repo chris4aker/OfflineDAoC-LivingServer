@@ -330792,7 +330792,9 @@
     1,
     50
    ],
-   "needs": [],
+   "needs": [
+    "bg_chat_lead"
+   ],
    "intent": "",
    "mood": "",
    "weight": 1.0,
@@ -330809,7 +330811,9 @@
     1,
     50
    ],
-   "needs": [],
+   "needs": [
+    "bg_chat_lead"
+   ],
    "intent": "",
    "mood": "",
    "weight": 1.0,
@@ -330826,7 +330830,9 @@
     1,
     50
    ],
-   "needs": [],
+   "needs": [
+    "bg_chat_lead"
+   ],
    "intent": "",
    "mood": "",
    "weight": 1.0,
@@ -330843,7 +330849,9 @@
     1,
     50
    ],
-   "needs": [],
+   "needs": [
+    "bg_chat_lead"
+   ],
    "intent": "",
    "mood": "",
    "weight": 1.0,
@@ -330860,7 +330868,9 @@
     1,
     50
    ],
-   "needs": [],
+   "needs": [
+    "bg_chat_lead"
+   ],
    "intent": "",
    "mood": "",
    "weight": 1.0,
@@ -330877,7 +330887,9 @@
     1,
     50
    ],
-   "needs": [],
+   "needs": [
+    "bg_chat_lead"
+   ],
    "intent": "",
    "mood": "",
    "weight": 1.0,
@@ -330894,7 +330906,9 @@
     1,
     50
    ],
-   "needs": [],
+   "needs": [
+    "bg_chat_lead"
+   ],
    "intent": "",
    "mood": "",
    "weight": 1.0,
@@ -330911,7 +330925,9 @@
     1,
     50
    ],
-   "needs": [],
+   "needs": [
+    "bg_chat_lead"
+   ],
    "intent": "",
    "mood": "",
    "weight": 1.0,
@@ -330928,7 +330944,9 @@
     1,
     50
    ],
-   "needs": [],
+   "needs": [
+    "bg_chat_lead"
+   ],
    "intent": "",
    "mood": "",
    "weight": 1.0,
@@ -330945,7 +330963,9 @@
     1,
     50
    ],
-   "needs": [],
+   "needs": [
+    "bg_chat_lead"
+   ],
    "intent": "",
    "mood": "",
    "weight": 1.0,
@@ -330962,7 +330982,9 @@
     1,
     50
    ],
-   "needs": [],
+   "needs": [
+    "bg_chat_lead"
+   ],
    "intent": "",
    "mood": "",
    "weight": 1.0,
@@ -330979,7 +331001,9 @@
     1,
     50
    ],
-   "needs": [],
+   "needs": [
+    "bg_chat_lead"
+   ],
    "intent": "",
    "mood": "",
    "weight": 1.0,
@@ -330996,7 +331020,9 @@
     1,
     50
    ],
-   "needs": [],
+   "needs": [
+    "bg_chat_lead"
+   ],
    "intent": "",
    "mood": "",
    "weight": 1.0,
@@ -331013,7 +331039,9 @@
     1,
     50
    ],
-   "needs": [],
+   "needs": [
+    "bg_chat_lead"
+   ],
    "intent": "",
    "mood": "",
    "weight": 1.0,
@@ -331030,7 +331058,9 @@
     1,
     50
    ],
-   "needs": [],
+   "needs": [
+    "bg_chat_lead"
+   ],
    "intent": "",
    "mood": "",
    "weight": 1.0,

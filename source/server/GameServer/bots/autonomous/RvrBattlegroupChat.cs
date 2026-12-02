@@ -155,7 +155,8 @@ public static class RvrBattlegroupChat
             if (topic == null || !RvrFightCalls.Allows(entry.Budget, voice, now))
                 continue;
             (Dictionary<string, string> slots, int count) = RvrFightCalls.Slots(voice, Random.Shared.NextDouble());
-            if (!AutonomousBotVoices.TryLine(lead, "combat", out VC.Picked picked, topic: topic, slots: slots, relax: true))
+            if (!AutonomousBotVoices.TryLine(lead, "combat", out VC.Picked picked, topic: topic, slots: slots,
+                    flags: ["bg_chat_lead"], relax: true))
                 continue;
             string text = AutonomousBotVoiceCorpus.ForNow(picked.Text);
             BotSayGate.Say(new BotSayGate.Utterance("chatgroup", lead.Name, lead.Realm, text)
