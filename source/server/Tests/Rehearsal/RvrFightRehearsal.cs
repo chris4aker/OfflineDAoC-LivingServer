@@ -57,10 +57,10 @@ namespace DOL.GS.Tests.Rehearsal
         /// leader first), placed in a loose cluster around (<paramref name="x"/>, <paramref name="y"/>) and formed into a group.
         /// </summary>
         public static List<GameBot> Eight(RvrFightWorld world, Region region, eRealm realm, int x, int y, ushort heading, byte level,
-            string tag, out RvrRoster roster)
+            string tag, out RvrRoster roster, string objective = "RvR")
         {
             eCharacterClass[] classes = realm == eRealm.Albion ? AlbionPool : MidgardPool;
-            List<GameBot> pool = classes.Select((c, i) => world.NewBot(realm, c, level, $"{tag}{i + 1:00}{c}")).ToList();
+            List<GameBot> pool = classes.Select((c, i) => world.NewBot(realm, c, level, $"{tag}{i + 1:00}{c}", objective)).ToList();
             RvrRosterCandidate Candidate(GameBot bot, int index) => new(index, (eCharacterClass)bot.CharacterClass.ID, bot.Level,
                 RvrFightKits.Heals((eCharacterClass)bot.CharacterClass.ID) || (eCharacterClass)bot.CharacterClass.ID is eCharacterClass.Minstrel or eCharacterClass.Skald,
                 bot.BotSpec?.EraRole);
@@ -276,11 +276,16 @@ namespace DOL.GS.Tests.Rehearsal
             lord.Realm = eRealm.Midgard;
             lord.Level = lordLevel;
             world.Place(lord, region, lordX, lordY, 0, 1024);
+            // #966: the battleground goal's turn asks the keep manager for the field's keeps; the stand-in holds none
+            world.StandInKeeps();
             int damageRadius = lord.DamageRadius;
             int maxHealth = lord.MaxHealth;
             var stormers = new List<GameBot>();
             for (int g = 0; g < 3; g++)
-                stormers.AddRange(Eight(world, region, eRealm.Albion, lordX - 650 - g * 60, lordY - 700 + g * 700, 3072, botLevel, $"S{g}", out _));
+                // #966: a level-35 gamebot's RvR share is its battleground's since #857, so the stormers hold the battleground
+                // goal, as in game; built with the RvR goal they redrew a goal each (some went to PvE) and left the storm.
+                stormers.AddRange(Eight(world, region, eRealm.Albion, lordX - 650 - g * 60, lordY - 700 + g * 700, 3072, botLevel, $"S{g}", out _,
+                    objective: "Battleground"));
             var samples = new List<(long At, int Health)>();
             long nextSample = world.Now;
             long nextOrder = world.Now;
