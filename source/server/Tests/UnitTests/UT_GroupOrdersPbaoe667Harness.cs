@@ -219,14 +219,26 @@ namespace DOL.GS.Tests
             int start = sleeper.Health;
             PlayerGroupOrders.Give(scene.Player, GroupOrder.Bomb, "command", out bool given);
             Assert.That(given, Is.True);
-            var (bombs, lowest) = CountBombs(scene, 15, 1);
-            Assert.That(scene.Bombers.All(bot => bombs[bot] >= 1), Is.True, "precondition: both bombers bombed");
-            Assert.That(lowest[sleeper], Is.LessThan(start), "the ordered first bomb hit the mezzed one beside the free ones");
+            // Tick by tick until both first bombs have landed (not longer: the group's attack would finish the free ones).
+            var bombed = scene.Bombers.ToDictionary(bot => bot, _ => false);
+            int lowest = start;
+            for (int tick = 0; tick < 15 * RvrFightWorld.TicksPerSecond; tick++)
+            {
+                scene.World.Tick();
+                sleeper.IsMezzed = sleeper.IsAlive;
+                lowest = Math.Min(lowest, sleeper.Health);
+                foreach (GameBot bot in scene.Bombers)
+                    bombed[bot] |= CastingBomb(bot);
+                if (bombed.Values.All(b => b) && !scene.Bombers.Any(CastingBomb))
+                    break;
+            }
+            Assert.That(bombed.Values.All(b => b), Is.True, "precondition: both bombers bombed");
+            Assert.That(lowest, Is.LessThan(start), "the ordered first bomb hit the mezzed one beside the free ones");
 
             // The same bomber casts the same bomb again, as any blast (no order step, no plan).
             GameBot bomber = scene.Bombers[0];
             bomber.Brain?.Stop();
-            scene.World.Run(3, _ => sleeper.IsMezzed = sleeper.IsAlive); // any cast under way ends
+            scene.World.Run(1, _ => sleeper.IsMezzed = sleeper.IsAlive); // the order's step is out of it now
             GameBot free = scene.Pile[2].IsAlive ? scene.Pile[2] : scene.Pile[0];
             Assert.That(free.IsAlive, Is.True, "precondition: a free one of the pile is still up");
             bomber.TargetObject = free;
