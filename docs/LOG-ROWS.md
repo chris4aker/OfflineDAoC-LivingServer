@@ -10,7 +10,7 @@ rows marked **ships**, and removes the fields listed under *Dropped* (they could
 bot's, a guild's or an account's name, or free text). How a field is judged: `tools/grafana/privacy.py`;
 the reviewed exceptions: `tools/grafana/row-policy.json`.
 
-- Rows in code: **817**; pending (#625, not on main yet): **0**; shipped by the pipeline: **784**.
+- Rows in code: **819**; pending (#625, not on main yet): **0**; shipped by the pipeline: **786**.
 - *Frequency* is filled where the code or the policy states it; `-` means per event, not stated.
 - *Written in* names the files (search them for the marker); *Meaning* is the comment above the first writing site,
   cut to its first sentence.
@@ -721,6 +721,7 @@ the reviewed exceptions: `tools/grafana/row-policy.json`.
 | `RVR_HOUR` | server.log | **ships** | `bots/autonomous/RvrRecord.World.cs` | `botsInWar`, `captures`, `deaths`, `dropped`, `eight`, `fights`, `keepsHeld`, `kills`, `minutes`, `realm`, `small`, `solo`, `stalls`, `t`, `topRules` | - | - | - |
 | `RVR_INTERRUPT` | server.log | **ships** | `bots/BotBrain.RvrTactics.cs` | `action`, `casting`, `group`, `member`, `subject`, `subjectClass`, `tier` | `member`, `subject` | - | - |
 | `RVR_KEEP_ROUTE_FAILED` | server.log | **ships** | `bots/autonomous/AutonomousWorldBotController.KeepTravel.cs` | `bot`, `from`, `id`, `queries`, `realm`, `reason`, `region`, `retryMs`, `target` | `bot` | - | - |
+| `RVR_KEEP_ROUTE_FLOOR_STEP` | server.log | **ships** | `bots/autonomous/AutonomousWorldBotController.KeepTravel.cs` | `bot`, `from`, `how`, `id`, `realm`, `region`, `target`, `to` | `bot` | - | - |
 | `RVR_KEEP_ROUTE_RESTART` | server.log | **ships** | `bots/autonomous/AutonomousWorldBotController.KeepTravel.cs` | `bot`, `failures`, `from`, `id`, `queries`, `realm`, `region`, `target`, `to` | `bot` | - | - |
 | `RVR_KEEP_TAKEN` | server.log | **ships** | `bots/autonomous/AutonomousRvrDashboard.cs` | `battleground`, `id`, `keep`, `realm`, `region` | - | - | - |
 | `RVR_KEEP_TRAVEL_STALL` | server.log | **ships** | `bots/autonomous/AutonomousWorldBotController.KeepTravel.cs` | `bot`, `from`, `id`, `moving`, `next`, `realm`, `region`, `segment`, `stalls`, `target` | `bot` | - | - |
@@ -732,7 +733,7 @@ the reviewed exceptions: `tools/grafana/row-policy.json`.
 | `RVR_LORD_FORMATION` | server.log | **ships** | `bots/autonomous/AutonomousWorldBotController.LordFormation.cs` | `approach`, `bot`, `class`, `dist`, `from`, `id`, `keep`, `kind`, `lord`, `realm`, `region`, `role`, `spot` | `bot` | - | - |
 | `RVR_LORD_STEP_IN` | server.log | **ships** | `bots/autonomous/AutonomousWorldBotController.Relic.cs` | `bot`, `class`, `distance`, `height`, `id`, `keep`, `kind`, `lord`, `ranged`, `reach`, `realm`, `region`, `walk` | `bot` | - | - |
 | `RVR_MARCH_DETOUR` | server.log | **ships** | `bots/autonomous/AutonomousWorldBotController.Rally.cs` | `from`, `leader`, `target`, `via` | `leader` | - | - |
-| `RVR_MARCH_LEADER_REPLACED` | server.log | **ships** | `bots/autonomous/AutonomousRvrEventLayer.cs` | `leader`, `reason`, `target` | `leader` | - | - |
+| `RVR_MARCH_LEADER_REPLACED` | server.log | **ships** | `bots/autonomous/AutonomousRvrEventLayer.cs` | `at`, `leader`, `reason`, `target` | `leader` | - | - |
 | `RVR_MARCH_PUSH` | server.log | **ships** | `bots/autonomous/AutonomousWorldBotController.Rally.cs` | `at`, `column`, `leader`, `stalledSeconds`, `target` | `leader` | - | - |
 | `RVR_MUSTER_EXTENDED` | server.log | **ships** | `bots/autonomous/AutonomousRvrEventLayer.cs` | `minutes`, `mustered`, `needed`, `target` | - | - | - |
 | `RVR_NOTICE` | server.log | **ships** | `bots/autonomous/AutonomousWorldBotController.RvrPerception.cs` | `awareness`, `bot`, `chance`, `delayMs`, `distance`, `id`, `kind`, `look`, `party`, `partyNoticed`, `partyVisible`, `realm`, `reasonFactors`, `region`, `stealthLimit`, `target`, `time_since_first_los_ms` | `bot`, `target` | - | - |
@@ -780,8 +781,9 @@ the reviewed exceptions: `tools/grafana/row-policy.json`.
 | `RVR_SIEGE_STALL` | server.log | **ships** | `bots/autonomous/RvrRecord.World.cs` | `minute`, `stalledMinutes`, `why` | - | - | - |
 | `RVR_SIEGE_STARTED` | server.log | **ships** | `bots/autonomous/AutonomousRvrEventLayer.cs` | `present`, `reason`, `target` | - | - | - |
 | `RVR_SIGHT_BACK_OFF` | server.log | **ships** | `bots/autonomous/AutonomousWorldBotController.SightSizeUp.cs` | `bot`, `called`, `enemies`, `id`, `nearest`, `realm`, `region`, `to`, `waitSeconds` | `bot` | - | - |
-| `RVR_SIGHT_RESUME` | server.log | **ships** | `bots/autonomous/AutonomousWorldBotController.SightSizeUp.cs` | `bot`, `heldSeconds`, `id`, `realm`, `region`, `repeat`, `repeats`, `sinceFreshSeconds`, `why` | `bot` | - | - |
+| `RVR_SIGHT_RESUME` | server.log | **ships** | `bots/autonomous/AutonomousWorldBotController.SightSizeUp.cs` | `bot`, `heldSeconds`, `id`, `next`, `realm`, `region`, `repeat`, `repeats`, `sinceFreshSeconds`, `why` | `bot` | - | - |
 | `RVR_SIGHT_SIZE_UP` | server.log | **ships** | `bots/autonomous/AutonomousWorldBotController.SightSizeUp.cs` | `allies`, `allyLevel`, `boldness`, `bot`, `call`, `enemies`, `enemyLevel`, `enemyTop`, `fighters`, `healers`, `id`, `level`, `line`, `mistake`, `nearest`, `odds`, `realm`, `reason`, `region`, `tier` | `bot`, `line` | - | - |
+| `RVR_SIGHT_TURN_AWAY` | server.log | **ships** | `bots/autonomous/AutonomousWorldBotController.SightSizeUp.cs` | `bot`, `id`, `next`, `realm`, `region`, `toContact` | `bot` | - | - |
 | `RVR_SIZE_UP` | server.log | **ships** | `bots/autonomous/RvrEngagementRuntime.cs` | `bigger`, `contact`, `decision`, `enemy`, `enemyPower`, `friendly`, `friendlyPower`, `group`, `kiteMelee`, `odds`, `read`, `realm`, `reason`, `region`, `skill`, `thirdParty`, `wipes` | - | - | - |
 | `RVR_SPOT` | server.log | **ships** | `bots/autonomous/AutonomousWorldBotController.RvrPerception.cs` | `bot`, `call`, `channel`, `held`, `id`, `kind`, `noticed`, `region`, `relayed`, `target`, `told` | `bot`, `target` | - | - |
 | `RVR_STANCE` | server.log | **ships** | `bots/autonomous/RvrEngagementRuntime.cs` | `contact`, `enemies`, `fight`, `from`, `group`, `members`, `realm`, `reason`, `region`, `skill`, `to`, `unlogged`, `wipes` | - | - | - |
