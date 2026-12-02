@@ -10,7 +10,7 @@ rows marked **ships**, and removes the fields listed under *Dropped* (they could
 bot's, a guild's or an account's name, or free text). How a field is judged: `tools/grafana/privacy.py`;
 the reviewed exceptions: `tools/grafana/row-policy.json`.
 
-- Rows in code: **820**; pending (#625, not on main yet): **0**; shipped by the pipeline: **787**.
+- Rows in code: **821**; pending (#625, not on main yet): **0**; shipped by the pipeline: **788**.
 - *Frequency* is filled where the code or the policy states it; `-` means per event, not stated.
 - *Written in* names the files (search them for the marker); *Meaning* is the comment above the first writing site,
   cut to its first sentence.
@@ -686,6 +686,7 @@ the reviewed exceptions: `tools/grafana/row-policy.json`.
 | `RVR_ASSIST_CALL` | server.log | **ships** | `bots/BotBrain.RvrTactics.cs` | `fight`, `from`, `group`, `hold`, `mainAssist`, `realm`, `region`, `rising`, `role`, `score`, `target`, `targetClass`, `targetRealm`, `tier` | `mainAssist`, `target` | - | - |
 | `RVR_ASSIST_SWITCH` | server.log | **ships** | `bots/BotBrain.RvrTactics.cs` | `delay`, `fight`, `group`, `member`, `result`, `target`, `tier` | `member`, `target` | - | - |
 | `RVR_BACKLINE` | server.log | **ships** | `bots/BotBrain.RvrPositioning.cs` | `class`, `depth`, `group`, `member`, `moved`, `reason`, `region`, `skill` | `member` | - | - |
+| `RVR_BG_CHAT_INVITE` | server.log | **ships** | `bots/autonomous/RvrBattlegroupChat.cs` | `bg`, `lead`, `realm`, `region` | - | at most one per battlegroup per 10 minutes and one per player per 10 minutes, none after the player said no or left (#604, owner 108A) | - |
 | `RVR_BORDER_STAGING` | server.log | **ships** | `bots/autonomous/AutonomousWorldBotController.cs` | `bot`, `from`, `id`, `keep`, `realm` | `bot` | - | - |
 | `RVR_BOT_KILLED` | server.log | **ships** | `bots/autonomous/AutonomousBotRealmPointRewards.cs` | `at`, `by`, `calledTarget`, `fight`, `force`, `goal`, `id`, `killer`, `killerGroup`, `killerRealm`, `killerType`, `player`, `realm`, `region`, `victim`, `victimClass`, `victimGroup`, `victimRole`, `zone` | `killer`, `player`, `victim` | - | - |
 | `RVR_CC_ASSIGN` | server.log | **ships** | `bots/BotBrain.RvrTactics.cs` | `action`, `fight`, `group`, `killTarget`, `kind`, `member`, `subject`, `subjectClass`, `tier` | `killTarget`, `member`, `subject` | - | - |
@@ -794,7 +795,7 @@ the reviewed exceptions: `tools/grafana/row-policy.json`.
 | `RVR_STEALTH_UNCOVER` | server.log | **ships** | `bots/autonomous/RvrRecord.Stealth.cs` | `atKeep`, `by`, `byKind`, `byLevel`, `distance`, `hider`, `realm`, `region`, `sense`, `t` | - | - | - |
 | `RVR_TELEPORT` | server.log | **ships** | `bots/autonomous/RvrRecord.World.cs` | `alive`, `bot`, `by`, `distance`, `from`, `how`, `id`, `inCombat`, `playerFrom`, `playerSaw`, `playerTo`, `realm`, `t`, `to` | `bot`, `by` | - | - |
 | `RVR_TELEPORT_HELD` | server.log | **ships** | `bots/autonomous/AutonomousRvrUnseenMove.cs` | `bot`, `distance`, `from`, `holdMs`, `how`, `id`, `playerFrom`, `playerSaw`, `playerTo`, `realm`, `t`, `to` | `bot` | - | - |
-| `RVR_VOICE_EVENT` | server.log | **ships** | `bots/autonomous/RvrFightVoice.cs` | `caller`, `channel`, `class`, `control`, `count`, `enemyRealm`, `group`, `kind`, `place`, `realm`, `region`, `skipped`, `stance`, `subject`, `subjectId` | - | change-only: one per callable fight event of a bot group's fight board (inc, assist, kill, rez, control, oom, retreat, regroup), at most one per group, region and kind per 5 s; skipped= counts the rest (#604) | - |
+| `RVR_VOICE_EVENT` | server.log | **ships** | `bots/autonomous/RvrFightVoice.cs` | `caller`, `channel`, `class`, `control`, `count`, `enemyRealm`, `group`, `kind`, `place`, `realm`, `region`, `said`, `saidCount`, `skipped`, `speakerId`, `stance`, `subject`, `subjectId` | - | change-only: one per callable fight event of a bot group's fight board (inc, assist, kill, rez, control, oom, retreat, regroup), at most one per group, region and kind per 5 s; skipped= counts the rest (#604); plus one said=1 row per call a player saw (#604 steps 2-4) | - |
 | `RVR_WATCH` | server.log | **ships** | `bots/autonomous/RvrEngagementRuntime.cs` | `distance`, `enemies`, `group`, `odds`, `patience`, `realm`, `region`, `skill`, `thirdParty`, `watchMs` | - | - | - |
 | `SAVAGE_MELEE_PULL_TIMEOUT` | server.log | **ships** | `bots/autonomous/AutonomousWorldBotController.cs` | `bot`, `region`, `target`, `x`, `y`, `z` | `bot`, `target` | - | - |
 | `SCREEN_BURST` | session-chat.log | no: written to session-chat.log, which is not tailed | `bots/autonomous/BotSayGate.cs` | `key`, `n`, `realm`, `seq`, `t`, `text`, `to`, `type`, `window` | - | - | - |
