@@ -64,7 +64,7 @@ public sealed class AutonomousFrontierWaitingSpots
         if (Moves < AutonomousFrontierTransport.WaitingSpotTries && ring(NextAttempt, out Vector3 point, out int used))
         {
             Spot = point;
-            NextAttempt = used + 1;
+            NextAttempt = used;
             return true;
         }
         if (floor(out Vector3 beside))
