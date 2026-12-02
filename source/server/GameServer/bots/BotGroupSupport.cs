@@ -358,7 +358,6 @@ namespace DOL.GS
                     double incoming = state.Heals.Where(p => p.Value.Target == target).Sum(p => Math.Max(0, GameBot.HealAmount(p.Value.Spell, target)));
                     double score = ProjectedHealthPercent(target.Health, target.MaxHealth, incoming);
                     if (score >= 100) continue;
-                    if (RaidHealHold.Holds(holdTanks, BotHealTriage165.IsTank(target), target.HealthPercent, incoming, score)) continue;
                     if (score < bestScore || score == bestScore && target == preferred) { best = target; bestScore = score; }
                 }
                 if (best != null)
