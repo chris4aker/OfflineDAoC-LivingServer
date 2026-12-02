@@ -72,8 +72,8 @@ namespace DOL.UnitTests
             Assert.That(Regex.IsMatch(Body(bomb, "private bool ContinueRvrBomb("), @"!RvrHoldAllows\(centre\)"), Is.True,
                 "the bomb walk in progress");
             Assert.That(Regex.IsMatch(Body(brain, "public BotGroupRetreat.Order RvrStanceRetreatOrder("),
-                @"ownOrder && !RvrBattlegroundProfile\.HeedsStanceRetreat\(RvrTacticsProfileNow\(\),\s*_autonomousWorldController\?\.BattlegroundStorming\(bot\) == true\)\)\s*order = null;"),
-                Is.True, "a stormer drops the stance's own retreat order");
+                @"ownOrder && !RvrDisengage\.Decide\(new RvrDisengageFacts\s*\{\s*Grouped = true, StanceRetreatCalled = true, Profile = RvrTacticsProfileNow\(\),\s*Storming = _autonomousWorldController\?\.BattlegroundStorming\(bot\) == true,\s*\}\)\.Run\)\s*order = null;"),
+                Is.True, "a stormer drops the stance's own retreat order (#533 step 3: through RvrDisengage, which asks HeedsStanceRetreat)");
         });
 
         [Test]

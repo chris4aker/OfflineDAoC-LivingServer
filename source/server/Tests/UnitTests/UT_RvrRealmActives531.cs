@@ -28,7 +28,7 @@ namespace DOL.UnitTests
         [TestCase(RvrStance.Engage, true, 1500.0, 0, ExpectedResult = false, TestName = "SoS: no mate in reach")]
         [TestCase(RvrStance.Observe, true, 1500.0, 3, ExpectedResult = false, TestName = "SoS: still sizing up")]
         [TestCase(RvrStance.Hold, true, 1500.0, 3, ExpectedResult = false, TestName = "SoS: holding")]
-        [TestCase(RvrStance.Retreat, true, 1500.0, 3, ExpectedResult = false, TestName = "SoS: not on a retreat (the plan's engage only)")]
+        [TestCase(RvrStance.Retreat, true, 1500.0, 3, ExpectedResult = false, TestName = "SoS: not on a retreat (the engage trigger; a run's start has its own, #533 step 3)")]
         public bool SpeedOfSoundFiresOnTheEngage(RvrStance stance, bool targeted, double distance, int mates) =>
             SpeedOfSoundWanted(stance, targeted, distance, mates);
 

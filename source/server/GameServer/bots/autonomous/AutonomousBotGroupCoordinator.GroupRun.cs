@@ -57,8 +57,13 @@ public static partial class AutonomousBotGroupCoordinator
             }
             mezzerReady |= MezReady(member);
         }
-        if (!BotGroupRetreat.ShouldRun(board.UncontrolledOnGroup, board.MonstersOnGroup, livingTanks, livingHealers,
-                bestHealerPower, lowestTank, mezzerReady))
+        // #533 step 3: the one disengage decision (party run profile; the M6 rule and its values unchanged)
+        if (!RvrDisengage.Decide(new RvrDisengageFacts
+            {
+                Grouped = true, PveParty = true, UncontrolledOnGroup = board.UncontrolledOnGroup,
+                MonstersOnGroup = board.MonstersOnGroup, LivingTanks = livingTanks, LivingHealers = livingHealers,
+                BestHealerPowerPercent = bestHealerPower, LowestTankHealthPercent = lowestTank, MezzerReady = mezzerReady,
+            }).Run)
             return;
 
         Vector3 fight = new(leader.X, leader.Y, leader.Z);
