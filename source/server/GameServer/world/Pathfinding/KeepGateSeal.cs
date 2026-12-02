@@ -109,7 +109,7 @@ namespace DOL.GS
 
         /// <summary>The farthest along the wall from a door's spot the crossing rule can block a step (the path bounding-box
         /// margin).</summary>
-        public static float Reach(int doorId) => TakesFaceTest(doorId) ? FaceReach : CrossingHalfWidth;
+        public static float Reach(int doorId) => TakesFaceTest(doorId) ? 420f : CrossingHalfWidth;
 
         /// <summary>The farthest any face vertex lies from the gate's spot (a bounding box this wide each way holds the whole
         /// face, whatever the gate's frame turns to).</summary>
