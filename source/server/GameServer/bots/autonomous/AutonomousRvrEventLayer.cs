@@ -1259,7 +1259,7 @@ public static partial class AutonomousRvrEventLayer
             // #766: a marcher whose own keep route is failing leads only when every candidate's is (review of #970: a route
             // that failed for the leader often failed for the marcher next to him too).
             GameBot[] routed = candidates.Where(bot => !RouteFailing(active, bot)).ToArray();
-            if (routed.Length > 0)
+            if (false)
                 candidates = routed;
             GameBot[] turning = candidates
                 .Where(bot => active.MarchTurns.TryGetValue(bot.DatabaseID, out long turn) && now - turn < MarchLeaderSilenceMilliseconds)
