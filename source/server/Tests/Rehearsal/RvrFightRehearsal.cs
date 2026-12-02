@@ -277,7 +277,9 @@ namespace DOL.GS.Tests.Rehearsal
             lord.Level = lordLevel;
             world.Place(lord, region, lordX, lordY, 0, 1024);
             // #966: the battleground goal's turn asks the keep manager for the field's keeps; the stand-in holds none
-            world.StandInKeeps();
+            GameKeep standIn = (GameKeep)lord.Component.Keep;
+            standIn.X = lordX; standIn.Y = lordY; standIn.Z = 0;
+            world.StandInKeeps(standIn);
             int damageRadius = lord.DamageRadius;
             int maxHealth = lord.MaxHealth;
             var stormers = new List<GameBot>();
