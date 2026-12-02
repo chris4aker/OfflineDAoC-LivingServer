@@ -252,6 +252,19 @@ namespace DOL.UnitTests
         }
 
         [Test]
+        public void ThePlannerJudgesTheQ131GatesWithTheMoversLine()
+        {
+            var mesh = UseMesh(registers: true);
+            var door = Caledon();
+            var planner = new AutonomousKeepApproachNavigation(mesh, [], [], [door]);
+            var nodes = new WrappedPathfindingNode[8];
+            PathfindingResult Plan(Vector3 from, Vector3 to) => planner.GetPathStraight(_zone, from, to, mesh.DefaultFilters, nodes);
+            Assert.That(Plan(new(1200, 800, 0), new(1200, 1200, 0)).Status, Is.EqualTo(PathfindingStatus.NoPathFound), "in beside the shut gate");
+            Assert.That(Plan(new(1000, 880, 0), new(1000, 300, 0)).Status, Is.EqualTo(PathfindingStatus.PathFound), "away from it");
+            Assert.That(Plan(new(600, 1150, 0), new(1400, 1150, 0)).Status, Is.EqualTo(PathfindingStatus.PathFound), "inside, along it");
+        }
+
+        [Test]
         public void AShutUnregisteredKeepDoorHoldsTheMover()
         {
             UseMesh();
