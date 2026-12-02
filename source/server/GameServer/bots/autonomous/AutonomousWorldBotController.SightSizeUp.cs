@@ -35,6 +35,16 @@ public sealed partial class AutonomousWorldBotController
     private int _sightFallBackIndex;
     private long _sightFallBackUntil;
     private string _sightResumeNext;
+    // #766 step 2 (review of #970): the RvR objective given up at a cap (its id and place), kept out of the bot's picks for
+    // AutonomousFailedGoalMemory.CooldownMilliseconds, so it doesn't plan the same route again after the fall-back.
+    private string _sightAvoidId;
+    private ushort _sightAvoidRegion;
+    private Vector2 _sightAvoidAt;
+    private long _sightAvoidUntil;
+    // Where a capped bot falls back to (RvrRetreatPoint); a field so a test can stand in for the world's keeps.
+    private Func<GameBot, Vector3, Vector3, RvrRetreatChoice> _sightRetreatChoice = DefaultSightRetreatChoice;
+    private static readonly Func<GameBot, Vector3, Vector3, RvrRetreatChoice> DefaultSightRetreatChoice =
+        (bot, here, enemies) => RvrRetreatPoint.ChooseFor(bot, bot.CurrentRegionID, bot.Realm, here, enemies);
 
     /// <summary>Whether this bot sizes up a fight on sight: an autonomous gamebot (never a companion) in the frontier or a
     /// battleground (keep assaults included), with bot_rvr_sight_size_up on; alone, or a duo the stance machine doesn't
@@ -155,6 +165,13 @@ public sealed partial class AutonomousWorldBotController
         if (_sightCapped && repeat)
         {
             _sightContactTick = now;
+            // Review of #970: the cap ends the wait, never the distance: a bot walking toward them inside the back-off
+            // distance stops where it stands.
+            if (RvrSightSizeUp.ClosesOn(new(bot.X, bot.Y), SightNextPoint(), centre))
+            {
+                bot.StopMovingOnPath();
+                bot.StopMoving();
+            }
             return;
         }
         (long until, bool fresh) = RvrSightSizeUp.Rearm(now, _sightHoldUntil);
@@ -334,15 +351,12 @@ public sealed partial class AutonomousWorldBotController
         Vector3 here = new(bot.X, bot.Y, bot.Z);
         Vector2 centre = _sightContactCentre ?? new Vector2(bot.X, bot.Y);
         string next = "resume";
-        if (_issuedRouteDestination is Vector3 destination &&
-            RvrSightSizeUp.RouteMeetsContact(new(here.X, here.Y), new(destination.X, destination.Y), centre))
+        // Review of #970: the whole remaining route, not only the leg being walked (for keep travel that is one leg).
+        if (RvrSightSizeUp.PathMeetsContact(new(here.X, here.Y), SightRemainingRoute(bot), centre))
         {
-            NoteRouteGiveUp(bot, destination, destination);
-            if (_camp != null)
-                AbandonCamp(bot, "Enemies held the way to this camp past the size-up cap");
+            GiveUpCappedDestination(bot, now);
             next = "new_destination";
-            RvrRetreatChoice choice = RvrRetreatPoint.ChooseFor(bot, bot.CurrentRegionID, bot.Realm, here,
-                new Vector3(centre.X, centre.Y, here.Z));
+            RvrRetreatChoice choice = _sightRetreatChoice(bot, here, new Vector3(centre.X, centre.Y, here.Z));
             if (choice.Kind is RvrRetreatKind.Keep or RvrRetreatKind.Portal or RvrRetreatKind.Milegate)
             {
                 _sightFallBack = choice.Route.IsDefaultOrEmpty ? [choice.Point] : choice.Route.ToArray();
@@ -356,6 +370,65 @@ public sealed partial class AutonomousWorldBotController
         EndSightHold(bot, "cap", now);
         return _sightFallBack != null;
     }
+
+    /// <summary>#766 step 2: the rest of the bot's walk, in order: the keep route's remaining points, else the leg it was
+    /// sent on; then its RvR objective's own place.</summary>
+    private List<Vector2> SightRemainingRoute(GameBot bot)
+    {
+        var route = new List<Vector2>();
+        if (_keepTravelPoints != null && _keepTravelIndex < _keepTravelPoints.Length)
+            for (int i = _keepTravelIndex; i < _keepTravelPoints.Length; i++)
+                route.Add(new(_keepTravelPoints[i].X, _keepTravelPoints[i].Y));
+        else if (_issuedRouteDestination is Vector3 leg)
+            route.Add(new(leg.X, leg.Y));
+        if (_rvrDestination is { } objective && objective.RegionId == bot.CurrentRegionID)
+            route.Add(new(objective.X, objective.Y));
+        return route;
+    }
+
+    /// <summary>Where the bot is walking now: its fall-back waypoint, its keep route's next point, or its issued leg.</summary>
+    private Vector2? SightNextPoint() =>
+        _sightFallBack != null && _sightFallBackIndex < _sightFallBack.Length
+            ? new Vector2(_sightFallBack[_sightFallBackIndex].X, _sightFallBack[_sightFallBackIndex].Y)
+            : _keepTravelPoints != null && _keepTravelIndex < _keepTravelPoints.Length
+                ? new Vector2(_keepTravelPoints[_keepTravelIndex].X, _keepTravelPoints[_keepTravelIndex].Y)
+                : _issuedRouteDestination is Vector3 leg ? new Vector2(leg.X, leg.Y) : null;
+
+    /// <summary>
+    /// #766 step 2 (review of #970): gives up the destination whose way runs through the contact. An RvR objective (a keep
+    /// too, which a route give-up never drops) is dropped, kept out of this bot's picks for the failed-goal cooldown
+    /// (<see cref="SightAvoids"/>), and a lone bot's or warband leader's force leaves that objective's event; the keep
+    /// route is cleared, so the bot plans anew instead of walking the same route after the fall-back. A camp is abandoned.
+    /// </summary>
+    private void GiveUpCappedDestination(GameBot bot, long now)
+    {
+        if (_rvrDestination is { } objective)
+        {
+            Vector3 at = new(objective.X, objective.Y, objective.Z);
+            NoteRouteGiveUp(bot, at, _issuedRouteDestination ?? at);
+            _sightAvoidId = objective.Id;
+            _sightAvoidRegion = objective.RegionId;
+            _sightAvoidAt = new(objective.X, objective.Y);
+            _sightAvoidUntil = now + AutonomousFailedGoalMemory.CooldownMilliseconds;
+            if (IsRvrForceWriter(bot))
+                AutonomousRvrEventLayer.RemoveForce(RvrForceId(bot));
+            _rvrDestination = null;
+            _rvrApproachDestination = null;
+            _keepTravelKey = null; _keepTravelPoints = null; _keepPlanning = null; _keepHop = null;
+            _nextRvrPlanReview = 0;
+        }
+        else if (_issuedRouteDestination is Vector3 destination)
+            NoteRouteGiveUp(bot, destination, destination);
+        if (_camp != null)
+            AbandonCamp(bot, "Enemies held the way to this camp past the size-up cap");
+    }
+
+    /// <summary>#766 step 2: an RvR pick the bot gave up at a cap (the same id, or a pick at its place) while the cooldown
+    /// runs.</summary>
+    private bool SightAvoids(string id, ushort region, int x, int y, long now) =>
+        _sightAvoidId != null && now < _sightAvoidUntil &&
+        (id == _sightAvoidId || region == _sightAvoidRegion &&
+         Vector2.DistanceSquared(new(x, y), _sightAvoidAt) <= AutonomousFailedGoalMemory.Radius * AutonomousFailedGoalMemory.Radius);
 
     /// <summary>
     /// #766 step 2: one turn of the fall-back walk, waypoint by waypoint (RvrRetreatPoint.WaypointReach). It ends at the last

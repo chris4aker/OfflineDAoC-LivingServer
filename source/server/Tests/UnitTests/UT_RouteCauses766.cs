@@ -9,6 +9,7 @@ using System.Runtime.CompilerServices;
 using DOL.AI.Brain;
 using DOL.Database;
 using DOL.GS;
+using DOL.GS.Tests;
 using NUnit.Framework;
 
 namespace DOL.UnitTests;
@@ -85,6 +86,16 @@ public class UT_RouteCauses766
     }
 
     [Test]
+    public void APetAmongTheMembersIsNeverTheMeetingSpot()
+    {
+        // Four heads in a line 1,400 apart, and a pet in the middle of them: the pet has the most within 1,500 of it.
+        var side = ImmutableArray.Create(Head(0, 0, 0), Head(1_400, 0, 0), Head(2_800, 0, 0), Head(4_200, 0, 0),
+            Head(2_100, 0, 77, pet: true));
+        Vector3 body = RvrFightBoard.MainBodySpot(side)!.Value;
+        Assert.That(body.Z, Is.Not.EqualTo(77f), "a member's spot, never its pet's");
+    }
+
+    [Test]
     public void TheBoardCarriesTheMainBody()
     {
         var members = new[] { Head(1_000, 1_000, 10), Head(1_200, 1_000, 12), Head(40_000, 40_000, 900) };
@@ -135,6 +146,90 @@ public class UT_RouteCauses766
             Assert.That(AutonomousRvrEventLayer.LeaderStepsDown(hasRoute: true, failedPlans: 0), Is.False, "walking its route");
             Assert.That(AutonomousRvrEventLayer.StepDownMarchLeader("rvr-keep-none", null, "test"), Is.False);
         });
+    }
+
+    [Test]
+    public void AStrandedLeaderStepsDownForAMarcherWhoCanWalkAndIsNotPickedAgain()
+    {
+        RvrEventTestState.Clear();
+        try
+        {
+            const string target = "rvr-keep-56";
+            Stand a = Marcher(1, 600_379, 350_293), b = Marcher(2, 601_000, 351_000), c = Marcher(3, 602_000, 352_000);
+            Seed(target, a, b, c);
+            GameBot first = AutonomousRvrEventLayer.MarchLeader(target);
+            Assert.That(first, Is.Not.Null);
+            GameBot[] others = new GameBot[] { a, b, c }.Where(bot => bot != first).ToArray();
+            // One other marcher's own route fails too; the third can walk.
+            AutonomousRvrEventLayer.ReportMarchLeading(target, first, routeFailing: true);
+            AutonomousRvrEventLayer.ReportMarchLeading(target, others[0], routeFailing: true);
+            AutonomousRvrEventLayer.ReportMarchLeading(target, others[1], routeFailing: false);
+
+            Assert.That(AutonomousRvrEventLayer.StepDownMarchLeader(target, first, "keep route failed"), Is.True);
+            // Its own route state resets (a key change clears the failures) while it still stands on its island: only the
+            // stale list keeps it from being picked straight back.
+            AutonomousRvrEventLayer.ReportMarchLeading(target, first, routeFailing: false);
+            GameBot next = AutonomousRvrEventLayer.MarchLeader(target);
+            Assert.Multiple(() =>
+            {
+                Assert.That(next, Is.Not.EqualTo(first), "the stranded leader is set aside, not picked again at once");
+                Assert.That(next, Is.EqualTo(others[1]), "the marcher whose route works leads, not the one whose route fails too");
+            });
+        }
+        finally { RvrEventTestState.Clear(); }
+    }
+
+    [Test]
+    public void ALeaderStaysWhenEveryMarchersRouteFails()
+    {
+        RvrEventTestState.Clear();
+        try
+        {
+            const string target = "rvr-keep-56";
+            Stand a = Marcher(1, 600_379, 350_293), b = Marcher(2, 601_000, 351_000);
+            Seed(target, a, b);
+            GameBot first = AutonomousRvrEventLayer.MarchLeader(target);
+            foreach (GameBot bot in new GameBot[] { a, b })
+                AutonomousRvrEventLayer.ReportMarchLeading(target, bot, routeFailing: true);
+            Assert.Multiple(() =>
+            {
+                Assert.That(AutonomousRvrEventLayer.StepDownMarchLeader(target, first, "keep route failed"), Is.False,
+                    "no one to hand over to: the column isn't run through one leader at a time");
+                Assert.That(AutonomousRvrEventLayer.MarchLeader(target), Is.EqualTo(first));
+            });
+        }
+        finally { RvrEventTestState.Clear(); }
+    }
+
+    private static Stand Marcher(long id, int x, int y)
+    {
+        Stand bot = MakeBot(x, y);
+        bot.DatabaseID = id;
+        bot.TempProperties.SetProperty("RvrEventForce", $"rvr-{id}");
+        return bot;
+    }
+
+    private static void Seed(string target, params Stand[] marchers)
+    {
+        Type type = typeof(AutonomousRvrEventLayer).GetNestedType("ActiveEvent", BindingFlags.NonPublic)!;
+        object active = Activator.CreateInstance(type, nonPublic: true)!;
+        void Set(string name, object value) => type.GetField(name)!.SetValue(active, value);
+        Set("TargetId", target);
+        Set("Target", new AutonomousRvrEventLayer.LiveObjective(target, "Caer Berkstead", AutonomousRvrEventLayer.Intent.AssaultKeep,
+            eRealm.Albion, 0, 610_000, 360_000, 0, false, 0, 0, 0, 0));
+        Set("AttackerRealm", eRealm.Hibernia);
+        Set("DefenderRealm", eRealm.Albion);
+        Set("ExpiresTick", long.MaxValue);
+        Set("Marching", true);
+        var mustered = (IDictionary)type.GetField("Mustered")!.GetValue(active)!;
+        var attackers = (IDictionary)type.GetField("Attackers")!.GetValue(active)!;
+        foreach (Stand bot in marchers)
+        {
+            mustered[bot.DatabaseID] = ($"rvr-{bot.DatabaseID}", 0L, (GameBot)bot, new Vector3(bot.X, bot.Y, bot.Z));
+            attackers[$"rvr-{bot.DatabaseID}"] = 1;
+        }
+        var events = (IDictionary)typeof(AutonomousRvrEventLayer).GetField("Events", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
+        events[target] = active;
     }
 
     // ---- cause 3: the keep-route origin ----
@@ -253,6 +348,157 @@ public class UT_RouteCauses766
         });
     }
 
+    [Test]
+    public void TheWholeRemainingRouteIsCheckedLegByLeg()
+    {
+        var contact = new Vector2(440_000, 300_000);
+        var bot = new Vector2(436_000, 300_000);
+        Assert.Multiple(() =>
+        {
+            Assert.That(RvrSightSizeUp.PathMeetsContact(bot, [new(433_000, 300_000), new(450_000, 300_000)], contact), Is.True,
+                "the leg walked now is clear, the next one runs through them");
+            Assert.That(RvrSightSizeUp.PathMeetsContact(bot, [new(433_000, 300_000), new(433_000, 290_000)], contact), Is.False);
+            Assert.That(RvrSightSizeUp.PathMeetsContact(bot, [], contact), Is.False, "no route");
+            Assert.That(RvrSightSizeUp.PathMeetsContact(bot, [new(433_000, 300_000), new(441_000, 296_000)], contact), Is.True,
+                "the objective itself is at them");
+        });
+    }
+
+    [Test]
+    public void ACappedBotClosingOnTheContactIsStopped()
+    {
+        var contact = new Vector2(440_000, 300_000);
+        Assert.Multiple(() =>
+        {
+            Assert.That(RvrSightSizeUp.ClosesOn(new(438_500, 300_000), new(445_000, 300_000), contact), Is.True,
+                "inside the back-off distance, walking toward them");
+            Assert.That(RvrSightSizeUp.ClosesOn(new(438_500, 300_000), new(430_000, 300_000), contact), Is.False, "walking away");
+            Assert.That(RvrSightSizeUp.ClosesOn(new(436_000, 300_000), new(445_000, 300_000), contact), Is.False,
+                "outside the back-off distance (its clear route keeps it there)");
+            Assert.That(RvrSightSizeUp.ClosesOn(new(438_500, 300_000), null, contact), Is.False, "not walking");
+        });
+    }
+
+    [Test]
+    public void AtTheCapAKeepRouteThatCrossesTheEnemiesLaterGivesUpTheKeep()
+    {
+        var controller = new AutonomousWorldBotController();
+        var bot = MakeBot(436_000, 300_000);
+        var contact = new Vector2(440_000, 300_000);
+        long now = 1_200_000;
+        Capped(controller, contact, now);
+        // Keep travel: the leg walked now (west) is clear; the next point lies beyond the enemies, and so does the keep.
+        Field("_keepTravelPoints").SetValue(controller, new[] { new Vector3(433_000, 300_000, 3_000), new Vector3(450_000, 300_000, 3_000) });
+        Field("_keepTravelIndex").SetValue(controller, 0);
+        Field("_issuedRouteDestination").SetValue(controller, (Vector3?)new Vector3(433_000, 300_000, 3_000));
+        Field("_rvrDestination").SetValue(controller, Destination("rvr-keep-51", 0, 452_000, 300_000));
+        Field("_sightRetreatChoice").SetValue(controller, (Func<GameBot, Vector3, Vector3, RvrRetreatChoice>)((_, here, _) =>
+            new RvrRetreatChoice(RvrRetreatKind.Away, here, ImmutableArray<Vector3>.Empty, "", 0)));
+
+        bool owns = Cap(controller, bot, now);
+        Assert.Multiple(() =>
+        {
+            Assert.That(owns, Is.False, "no friendly place in reach: it picks anew");
+            Assert.That(Field("_rvrDestination").GetValue(controller), Is.Null, "the keep itself is given up");
+            Assert.That(Field("_keepTravelPoints").GetValue(controller), Is.Null, "and the route to it, so it isn't walked again");
+            Assert.That(Field("_sightAvoidId").GetValue(controller), Is.EqualTo("rvr-keep-51"));
+            Assert.That(Avoids(controller, "rvr-keep-51", 0, 452_000, 300_000, now + 60_000), Is.True, "kept out of its picks");
+            Assert.That(Avoids(controller, "rvr-roam-51", 0, 452_000, 300_000, now + 60_000), Is.True, "a pick at the same place too");
+            Assert.That(Avoids(controller, "rvr-keep-52", 0, 470_000, 300_000, now + 60_000), Is.False, "another keep is fine");
+            Assert.That(Avoids(controller, "rvr-keep-51", 0, 452_000, 300_000, now + AutonomousFailedGoalMemory.CooldownMilliseconds), Is.False,
+                "for the failed-goal cooldown only");
+        });
+    }
+
+    [Test]
+    public void AtTheCapTheFallBackWalksTowardAFriendlyPlaceWaypointByWaypoint()
+    {
+        var controller = new AutonomousWorldBotController();
+        var bot = MakeBot(436_000, 300_000);
+        var contact = new Vector2(440_000, 300_000);
+        long now = 1_200_000;
+        Capped(controller, contact, now);
+        Field("_issuedRouteDestination").SetValue(controller, (Vector3?)new Vector3(450_000, 300_000, 3_000));
+        var first = new Vector3(430_000, 300_000, 3_000);
+        var keep = new Vector3(424_000, 301_000, 3_000);
+        Field("_sightRetreatChoice").SetValue(controller, (Func<GameBot, Vector3, Vector3, RvrRetreatChoice>)((_, _, _) =>
+            new RvrRetreatChoice(RvrRetreatKind.Keep, keep, ImmutableArray.Create(first, keep), "Dun Bolg", 1)));
+
+        Assert.That(Cap(controller, bot, now), Is.True, "the fall-back owns the turn");
+        Assert.That(Field("_sightFallBack").GetValue(controller), Is.EqualTo(new[] { first, keep }));
+
+        var brain = (BotBrain)bot.Brain;
+        Assert.That(FallBack(controller, bot, brain, now + 1_000), Is.True);
+        Assert.That(bot.Paths, Is.EqualTo(new[] { first }), "to the first waypoint");
+        bot.X = (int)first.X; bot.Y = (int)first.Y;
+        Assert.That(FallBack(controller, bot, brain, now + 30_000), Is.True);
+        Assert.That(bot.Paths[^1], Is.EqualTo(keep), "then on to the keep");
+        bot.X = (int)keep.X; bot.Y = (int)keep.Y;
+        Assert.Multiple(() =>
+        {
+            Assert.That(FallBack(controller, bot, brain, now + 60_000), Is.False, "arrived: it goes back to its own turn");
+            Assert.That(Field("_sightFallBack").GetValue(controller), Is.Null);
+        });
+
+        // A fall-back that runs out of time ends too.
+        Field("_sightFallBack").SetValue(controller, new[] { first, keep });
+        Field("_sightFallBackIndex").SetValue(controller, 0);
+        Field("_sightFallBackUntil").SetValue(controller, now);
+        bot.X = 436_000; bot.Y = 300_000;
+        Assert.That(FallBack(controller, bot, brain, now + 1), Is.False, "timed out");
+    }
+
+    [Test]
+    public void ACappedRepeatStopsABotWalkingIntoThem()
+    {
+        var controller = new AutonomousWorldBotController();
+        var bot = MakeBot(438_500, 300_000);
+        var contact = new Vector2(440_000, 300_000);
+        long now = 1_200_000;
+        Capped(controller, contact, now);
+        Field("_sightCapped").SetValue(controller, true);
+        Field("_issuedRouteDestination").SetValue(controller, (Vector3?)new Vector3(445_000, 300_000, 3_000));
+        var enemies = new GameLiving[] { MakeBot(contact.X, contact.Y) };
+        typeof(AutonomousWorldBotController).GetMethod("StartSightBackOff", Hidden)!.Invoke(controller, [bot, enemies, enemies[0], now + 1_000]);
+        Assert.Multiple(() =>
+        {
+            Assert.That(bot.Stops, Is.EqualTo(1), "stopped: the cap ended the wait, not the distance");
+            Assert.That(Field("_sightHoldUntil").GetValue(controller), Is.EqualTo(0L), "no new hold");
+        });
+    }
+
+    private static void Capped(AutonomousWorldBotController controller, Vector2 contact, long now)
+    {
+        Field("_sightContactCentre").SetValue(controller, (Vector2?)contact);
+        Field("_sightContactEnemies").SetValue(controller, 3);
+        Field("_sightContactTick").SetValue(controller, now - 1_000);
+        Field("_sightFreshTick").SetValue(controller, now - 200_000);
+        Field("_sightHoldStarted").SetValue(controller, now - 20_000);
+        Field("_sightHoldUntil").SetValue(controller, now + 10_000);
+    }
+
+    private static bool Cap(AutonomousWorldBotController controller, GameBot bot, long now) =>
+        (bool)typeof(AutonomousWorldBotController).GetMethod("CapSightHold", Hidden)!.Invoke(controller, [bot, now])!;
+
+    private static bool FallBack(AutonomousWorldBotController controller, GameBot bot, BotBrain brain, long now) =>
+        (bool)typeof(AutonomousWorldBotController).GetMethod("FollowSightFallBack", Hidden)!.Invoke(controller, [bot, brain, now])!;
+
+    private static bool Avoids(AutonomousWorldBotController controller, string id, ushort region, int x, int y, long now) =>
+        (bool)typeof(AutonomousWorldBotController).GetMethod("SightAvoids", Hidden)!.Invoke(controller, [id, region, x, y, now])!;
+
+    private static object Destination(string id, ushort region, int x, int y)
+    {
+        Type type = typeof(AutonomousWorldBotController).GetNestedType("CampDestination", BindingFlags.NonPublic)!;
+        ConstructorInfo ctor = type.GetConstructors().OrderByDescending(c => c.GetParameters().Length).First();
+        object[] args = ctor.GetParameters().Select(p => p.Name switch
+        {
+            "Id" => id, "MonsterName" => id, "ZoneName" => "", "RegionId" => region, "X" => x, "Y" => y, "Z" => 3_000,
+            "LiveMobCount" => 1, "IsDungeon" => false, "IsFrontier" => true,
+            _ => p.HasDefaultValue ? p.DefaultValue : (p.ParameterType.IsValueType ? Activator.CreateInstance(p.ParameterType) : null),
+        }).ToArray();
+        return ctor.Invoke(args);
+    }
+
     // ---- wiring ----
 
     [Test]
@@ -325,6 +571,10 @@ public class UT_RouteCauses766
     {
         public Stand() : base((OfflineWorldBotRecord)null) { }
         public int Stops;
+        public readonly System.Collections.Generic.List<Vector3> Paths = new();
+        public override bool IsAlive => true;
+        public override GameObject.eObjectState ObjectState { get => GameObject.eObjectState.Active; set { } }
+        public override void PathTo(Vector3 position, short speed) => Paths.Add(position);
         public override int X { get; set; }
         public override int Y { get; set; }
         public override int Z { get; set; }

@@ -265,7 +265,9 @@ public sealed partial class AutonomousWorldBotController
     {
         // Any march turn counts as leading, also while the leader is still travelling to the keep's region (run 3:
         // reporting only inside that region replaced every leader of a cross-realm march every 30 seconds).
-        AutonomousRvrEventLayer.ReportMarchLeading(targetId, bot);
+        // #766: with whether this marcher's own keep route is failing, so a new leader is one who can walk.
+        AutonomousRvrEventLayer.ReportMarchLeading(targetId, bot,
+            AutonomousRvrEventLayer.LeaderStepsDown(_keepTravelPoints != null, _keepTravelFailures));
         if (bot.CurrentRegionID != keep.Region) return false;
         Vector2 here = new(bot.X, bot.Y);
         if (Vector2.Distance(here, new(keep.X, keep.Y)) <= AutonomousRvrRally.CampRadius + 2500)

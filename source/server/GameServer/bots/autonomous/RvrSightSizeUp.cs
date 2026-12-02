@@ -179,6 +179,33 @@ public static class RvrSightSizeUp
         return Vector2.DistanceSquared(bot + leg * t, centre) <= radiusSquared;
     }
 
+    /// <summary>
+    /// #766 step 2 (review of #970): whether the rest of the bot's route meets the contact: any leg of the walk from the bot
+    /// through <paramref name="route"/> in order (the keep route's remaining points, then the objective itself) passes within
+    /// <see cref="RepeatRadius"/> of the enemies, or ends there (<see cref="RouteMeetsContact"/> per leg). The leg the bot
+    /// is walking now can be clear while a later one crosses them. Pure.
+    /// </summary>
+    public static bool PathMeetsContact(Vector2 bot, System.Collections.Generic.IReadOnlyList<Vector2> route, Vector2 centre)
+    {
+        Vector2 from = bot;
+        foreach (Vector2 point in route ?? [])
+        {
+            if (RouteMeetsContact(from, point, centre))
+                return true;
+            from = point;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// #766 step 2 (review of #970): a capped bot seeing the same enemies again is stopped when it is closing on them: within
+    /// <see cref="BackOffDistance"/> of their centre and walking toward them (its next point lies on their side of it, on or
+    /// past them). The cap ends the wait, never the distance. Pure.
+    /// </summary>
+    public static bool ClosesOn(Vector2 bot, Vector2? next, Vector2 centre) =>
+        next is Vector2 to && Vector2.DistanceSquared(bot, centre) <= (float)BackOffDistance * BackOffDistance &&
+        Vector2.Dot(to - bot, centre - bot) > 0;
+
     /// <summary>#766 step 2: a fall-back walk toward the bot's own keep, portal keep or milegate ends after this long.</summary>
     public const long FallBackMilliseconds = 120_000;
 
