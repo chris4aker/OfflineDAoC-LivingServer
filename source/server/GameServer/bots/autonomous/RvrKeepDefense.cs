@@ -12,5 +12,5 @@ namespace DOL.GS;
 public static class RvrKeepDefense
 {
     /// <summary>Whether a bot of this profile takes the plan's positioning moves: not a keep defender at its keep.</summary>
-    public static bool TakesPlaceMoves(RvrTacticsProfile profile) => profile != RvrTacticsProfile.KeepDefense;
+    public static bool TakesPlaceMoves(RvrTacticsProfile profile) => true;
 }
