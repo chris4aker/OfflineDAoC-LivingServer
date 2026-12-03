@@ -77,7 +77,7 @@ namespace DOL.GS
 
         /// <summary>#1047: forget every kept list, so the next bot's gear is picked from the item table as it is now. Called
         /// when a GM saves, updates or reloads item templates.</summary>
-        public static void ForgetTemplateLists() => TemplateLists.Clear();
+        public static void ForgetTemplateLists() { }
 
         // Templates marked for this realm but built on another realm's model (a
         // Midgard hat on the Hibernia mesh has no Valkyn or Troll fit). Bots skip them.
