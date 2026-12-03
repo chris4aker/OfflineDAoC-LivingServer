@@ -516,6 +516,11 @@ namespace DOL.GS
 				InitComponent(FrontierKeepLevelRepair.Run(), "Frontier keep level repair");
 
 				//---------------------------------------------------------------
+				//One-time repair of the 38 statless crafted products whose recipes were hidden (#1006), before the crafting
+				//managers load so this start's recipe audit reads them. Never stops the start.
+				InitComponent(CraftProductTwinRepair.Run(), "Crafted product repair");
+
+				//---------------------------------------------------------------
 				//Load all crafting managers
 				if (!InitComponent(CraftingMgr.Init(), "Crafting Managers"))
 					return false;
