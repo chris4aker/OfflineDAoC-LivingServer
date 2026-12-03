@@ -1022,8 +1022,42 @@ public static partial class AutonomousRvrEventLayer
             ActiveEvent attack = Events.Values.FirstOrDefault(active => active.Attackers.ContainsKey(groupId));
             if (attack != null) return HomeDefenseTarget(attack, realm, memberCount) != null;
             ActiveEvent defense = Events.Values.FirstOrDefault(active => active.Defenders.ContainsKey(groupId));
-            return defense != null && OtherDefenseTarget(defense, realm, memberCount) != null;
+            if (defense == null) return false;
+            if (OtherDefenseTarget(defense, realm, memberCount) != null) return true;
+            LogDefenseBreakOffDeclined(groupId, defense, realm, memberCount, null);
+            return false;
         }
+    }
+
+    /// <summary>
+    /// #854 (rc.5: 60 moments when a realm had two keeps under siege, no <c>defenseLeft=</c> breakoff): one budgeted
+    /// <c>RVR_DEFENSE_BREAKOFF_DECLINED</c> row when a warband defending one keep stays although its realm defends another.
+    /// It names the realm's other defence nearest to drawing it (started, not a player-attack reaction, fewest defenders
+    /// first; the target when <paramref name="joinRefused"/>) and the first condition that refused
+    /// (<see cref="RealmEventPolicy.DefenderBreakOffRefusal"/>, or <c>join-refused</c> when the target was found but its
+    /// cap refused the warband), with the numbers. Nothing when the realm has no other defence. Under the lock.
+    /// </summary>
+    private static void LogDefenseBreakOffDeclined(string groupId, ActiveEvent defense, eRealm realm, int memberCount,
+        ActiveEvent joinRefused)
+    {
+        if (!SiegeScheduling || defense == null || defense.DefenderRealm != realm || !Log.IsInfoEnabled) return;
+        ActiveEvent other = joinRefused ?? Events.Values
+            .Where(active => active != defense && active.DefenderRealm == realm)
+            .OrderBy(active => active.DefenseReaction ? 1 : 0)
+            .ThenBy(active => active.BattleStarted ? 0 : 1)
+            .ThenBy(active => active.Defenders.Values.Sum())
+            .FirstOrDefault();
+        if (other == null || !RvrLogBudget.Take("RVR_DEFENSE_BREAKOFF_DECLINED", GameLoop.GameLoopTime, 6)) return;
+        int homeDefenders = other.Defenders.Values.Sum(), homeCap = DefenderCapFor(other);
+        int sourceDefenders = defense.Defenders.Values.Sum(), sourceCap = DefenderCapFor(defense);
+        int relics = MountedRelicsAt(defense.Target);
+        string reason = joinRefused != null ? "join-refused" : RealmEventPolicy.DefenderBreakOffRefusal(defense.DefenseReaction,
+            relics, other.DefenseReaction, other.BattleStarted, homeDefenders, homeCap, sourceDefenders, sourceCap, memberCount);
+        Log.Info($"RVR_DEFENSE_BREAKOFF_DECLINED force={groupId} realm={GlobalConstants.RealmToName(realm)} from={defense.TargetId} " +
+                 $"to={other.TargetId} reason={reason} size={memberCount} targetStarted={(other.BattleStarted ? "yes" : "no")} " +
+                 $"targetDefenders={homeDefenders}/{homeCap} sourceDefenders={sourceDefenders}/{sourceCap} " +
+                 $"sourceNeeds={RealmEventPolicy.SourceKeepsAtLeast(sourceDefenders, sourceCap)} sourceRelics={relics} " +
+                 $"otherDefenses={Events.Values.Count(active => active != defense && active.DefenderRealm == realm)}");
     }
 
     /// <summary>
@@ -1058,7 +1092,12 @@ public static partial class AutonomousRvrEventLayer
         if (attack == null && defense == null) return null;
         ActiveEvent home = attack != null ? HomeDefenseTarget(attack, force.Realm, force.MemberCount)
             : OtherDefenseTarget(defense, force.Realm, force.MemberCount);
-        if (home == null || !TryJoin(home.Defenders, force, DefenderCapFor(home))) return null;
+        if (home == null) return null;
+        if (!TryJoin(home.Defenders, force, DefenderCapFor(home)))
+        {
+            if (defense != null) LogDefenseBreakOffDeclined(force.GroupId, defense, force.Realm, force.MemberCount, home);
+            return null;
+        }
         ActiveEvent source = attack ?? defense;
         (attack != null ? attack.Attackers : defense.Defenders).Remove(force.GroupId);
         source.Slots.Remove(force.GroupId);
