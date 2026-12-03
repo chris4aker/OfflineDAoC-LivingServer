@@ -544,7 +544,7 @@ namespace DOL.AI.Brain
             if (Properties.RVR_BOT_STEALTH_OPENERS && BotStealthArcher.TryOpen(BotBody, target))
                 return true;
             // #600 step 4: a keep defender keeps the post the keep defence gave it (walls, gate, interior).
-            if (Properties.RVR_BOT_POSITIONING && RvrKeepDefense.TakesPlaceMoves(RvrTacticsProfileNow()) && TryRvrPlaceMove(target))
+            if (Properties.RVR_BOT_POSITIONING && TryRvrPlaceMove(target))
                 return true;
             return false;
         }
