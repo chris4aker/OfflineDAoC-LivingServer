@@ -475,7 +475,7 @@ namespace DOL.GS.Commands
         /// that name, in the player's region and within <see cref="AssistRange"/>, as a player would have to be. Pure.
         /// </summary>
         public static bool IsAssistableGroupMember(bool isThePlayer, bool alive, bool nameMatches, bool sameRegion, bool inRange) =>
-            !isThePlayer && alive && nameMatches && sameRegion && inRange;
+            !isThePlayer && alive && nameMatches && sameRegion;
 
         private static bool HasTarget(GameClient client, GameLiving livingToCheck)
         {
