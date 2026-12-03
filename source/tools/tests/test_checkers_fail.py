@@ -53,6 +53,7 @@ class CommandReferenceCheck(unittest.TestCase):
                 copy.write_bytes(data)
                 with mock.patch.object(sys, "argv", ["make_command_reference.py", "--check"]):
                     self.assertEqual(reference.main(), 1, "the entry's hash is stale")
+                copy.write_bytes(b"OFFLINE DAOC 0.3 - SERVER COMMAND REFERENCE\r\n")
                 with mock.patch.object(sys, "argv", ["make_command_reference.py"]):
                     self.assertEqual(reference.main(), 0)
                 written = json.loads(patches.read_text(encoding="utf-8"))

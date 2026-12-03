@@ -200,6 +200,22 @@ class BaseRootFilesTests(unittest.TestCase):
             problems = cb.base_file_problems(root, ("README.md", "EDITION.txt"))
         self.assertEqual(problems, [("EDITION.txt", 0, "", "base file not replaced")], "a byte patch is no replacement")
 
+    def test_the_command_line_fails_on_an_unreplaced_base_file(self):
+        import contextlib
+        import io
+        from unittest import mock
+        problem = [("EDITION.txt", 0, "", "base file not replaced")]
+        with mock.patch.object(cb, "base_file_problems", return_value=problem), contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(cb.main([]), 1)
+        self.assertIn("EDITION.txt", out.getvalue())
+        with mock.patch.object(cb, "base_file_problems", return_value=[]), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(cb.main([]), 0)
+
+    def test_the_root_references_are_read(self):
+        read = {rel for _, rel, _ in cb.surface_files(cb.REPO)}
+        self.assertIn("QUICK COMMANDS.txt", read)
+        self.assertIn("ALL SERVER COMMANDS.txt", read)
+
     def test_the_old_name_fails_in_any_case(self):
         for line in ("OFFLINE DAOC - QUICK COMMANDS AND LAUNCHER SHORTCUTS", "OFFLINE DAOC 0.3 - SERVER COMMAND REFERENCE",
                      "Offline DAoC 0.37 - no custom class", "offline daoc", "OfflineDAoC"):
