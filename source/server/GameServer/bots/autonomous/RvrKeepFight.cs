@@ -18,5 +18,5 @@ public static class RvrKeepFight
 {
     /// <summary>Whether a group of this profile sizes up the enemy on sight and may fall back from it: not at a keep fight.</summary>
     public static bool SizesUpOnSight(RvrTacticsProfile profile) =>
-        profile is not (RvrTacticsProfile.KeepAttack or RvrTacticsProfile.KeepDefense);
+        profile is not RvrTacticsProfile.KeepDefense;
 }
