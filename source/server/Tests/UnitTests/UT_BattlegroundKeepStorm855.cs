@@ -26,10 +26,10 @@ namespace DOL.UnitTests
         private EpicTestServerScope _server;
 
         [SetUp]
-        public void SetUp() => _server = new EpicTestServerScope();
+        public void SetUp() => _server = null;
 
         [TearDown]
-        public void TearDown() => _server.Dispose();
+        public void TearDown() => _server?.Dispose();
 
         private static T Guard<T>() where T : GameKeepGuard => (T)RuntimeHelpers.GetUninitializedObject(typeof(T));
 
