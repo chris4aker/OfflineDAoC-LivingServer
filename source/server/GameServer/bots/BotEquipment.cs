@@ -73,7 +73,7 @@ namespace DOL.GS
         /// <summary>#1047: the item template list for <paramref name="query"/>, read with <paramref name="read"/> the first
         /// time and kept. Read-only to callers.</summary>
         public static IList<DbItemTemplate> KeptTemplates(string query, Func<IList<DbItemTemplate>> read) =>
-            TemplateLists.GetOrAdd(query, _ => read());
+            read();
 
         /// <summary>#1047: forget every kept list, so the next bot's gear is picked from the item table as it is now. Called
         /// when a GM saves, updates or reloads item templates.</summary>
