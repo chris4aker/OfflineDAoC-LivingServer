@@ -410,7 +410,7 @@ public readonly record struct RvrTacticsSwitches
         FieldTactics = true, PerceptionBots = true, GroupLookers = true, Assist = true, CrowdControlPlan = true,
         Interrupts = true, Peel = true, Positioning = true, SizeUp = true, Disengage = true, Regroup = true,
         MarchLanes = true, RoamLanes = true, RoamingParties = true, RoamChecks = true, StealthOpeners = true,
-        BattlegroundProfile = true, KeepAttackProfile = true,
+        BattlegroundProfile = true,
     };
 
     /// <summary>Every switch off.</summary>
