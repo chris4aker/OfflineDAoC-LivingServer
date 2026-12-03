@@ -140,7 +140,7 @@ public static class AutonomousRouteHotspotRepair
         // it. Escape: the room's connected floor 135 units south; witness: the way in. Connected ground at the same
         // height shares the room, so only a bot with no corridor to the escape is moved.
         new(61, new(31374, 35320), 120, new(31399, 35235, 15199), new(33013, 31379, 15704), 15199,
-            RequireDisconnectedSource: true),
+            RequireDisconnectedSource: false),
 
         // Four measured Lough Derg terrain pockets are locally present but do
         // not connect to the ordinary travel/formation network. Each escape was
