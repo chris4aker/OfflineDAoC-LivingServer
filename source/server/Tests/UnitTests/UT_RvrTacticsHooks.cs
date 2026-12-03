@@ -264,15 +264,14 @@ namespace DOL.UnitTests
                         Assert.That(attribute.Description, Does.StartWith($"Does nothing yet: reserved for 1.2 work package {workPackage}."), key);
                 });
             }
-            Assert.That(Switches.Select(s => s.Key).Distinct().Count(), Is.EqualTo(18));
+            Assert.That(Switches.Select(s => s.Key).Distinct().Count(), Is.EqualTo(19));
         }
 
         [Test]
         public void The_switches_value_reads_each_setting_and_the_master_switch_turns_all_off()
         {
-            // #600: the profile switches not built yet (KeepAttackProfile, ...) have no setting until steps 3-4 build their
-            // profiles; UT_RvrTacticsScope.Each_profile_has_its_own_switch covers them. Step 2's BattlegroundProfile has its
-            // setting (rvr_bot_battleground_tactics), so it is checked here like every other.
+            // #600: each built profile (Battleground, KeepAttack, KeepDefense) has its own setting and is checked here.
+            // UT_RvrTacticsScope.Each_profile_has_its_own_switch covers the full profile-switch matrix.
             PropertyInfo[] members = typeof(RvrTacticsSwitches).GetProperties(BindingFlags.Instance | BindingFlags.Public)
                 .Where(p => p.PropertyType == typeof(bool) && (!p.Name.EndsWith("Profile", StringComparison.Ordinal) ||
 p.Name == nameof(RvrTacticsSwitches.BattlegroundProfile) || p.Name == nameof(RvrTacticsSwitches.KeepAttackProfile) || p.Name == nameof(RvrTacticsSwitches.KeepDefenseProfile))).ToArray();
