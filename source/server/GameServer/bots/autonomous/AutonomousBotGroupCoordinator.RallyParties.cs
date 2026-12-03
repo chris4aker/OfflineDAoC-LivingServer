@@ -22,7 +22,7 @@ public static partial class AutonomousBotGroupCoordinator
     /// the muster's <see cref="AutonomousBattlegroundWave.GatheredRadius"/> of the rally point. Pure.
     /// </summary>
     public static bool AtRallyForParty(bool rallying, float toRallyPoint) =>
-        rallying && toRallyPoint <= AutonomousBattlegroundWave.GatheredRadius;
+        rallying && toRallyPoint <= 2 * AutonomousBattlegroundWave.GatheredRadius;
 
     /// <summary>Forms the muster parties at each realm's standing keep rally (called with the wave's muster parties).</summary>
     private static void FormRallyParties(long now, DateTime utcNow, IReadOnlyCollection<GameBot> bots)
