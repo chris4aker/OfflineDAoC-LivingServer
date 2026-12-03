@@ -41,6 +41,8 @@ namespace DOL.UnitTests
             Assert.That(AutonomousGroupLevelSpread.FitsLeader(6, 7), Is.True);
             Assert.That(AutonomousGroupLevelSpread.HasHuntableLevel(50, 50), Is.True, "level 50 keeps its own bracket rule");
             Assert.That(AutonomousGroupLevelSpread.HasHuntableLevel(45, 50), Is.True);
+            Assert.That(AutonomousGroupLevelSpread.HasHuntableLevel(20, 50), Is.True,
+                "any level 50 leaves it to the level-50 bracket rule (LevelsCompatible), not the band");
         });
 
         [Test]
