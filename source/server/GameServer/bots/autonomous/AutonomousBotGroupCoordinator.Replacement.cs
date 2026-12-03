@@ -125,7 +125,7 @@ public static partial class AutonomousBotGroupCoordinator
         // #536 (owner 1A): the party with the recruit must keep a level it can hunt: every bot, the leader (even when not
         // listed) and every real player in the group (a hosted player counts in the band and the pull ceiling too)
         int[] memberLevels = AutonomousGroupLevelSpread.PartyLevels(members.Select(member => (int)member.Level), leader.Level,
-            session.Group?.GetPlayersInTheGroup().Select(player => (int)player.Level));
+            null);
         bool hosting = HostedPlayerPresent(session);
         eDutyLeaseKind kind = hosting ? eDutyLeaseKind.BotLedGroupWithPlayer : eDutyLeaseKind.BotGroupSession;
         // Cheap checks first; the route estimate only for a few of those left, nearest in a straight line first.
