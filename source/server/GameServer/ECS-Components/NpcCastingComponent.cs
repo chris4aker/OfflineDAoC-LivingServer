@@ -68,7 +68,7 @@ namespace DOL.GS
 
             // The ability the spell comes from waits with it: a realm ability that casts a spell starts its reuse from that
             // cast, and a resumed cast without it left the ability ready again at once (#1042).
-            SpellWaitingForLosCheck spellWaitingForLosCheck = new(spell, spellLine, spellCastingAbilityHandler);
+            SpellWaitingForLosCheck spellWaitingForLosCheck = new(spell, spellLine, null);
 
             lock (_spellsWaitingForLosCheckLock)
             {
