@@ -71,7 +71,7 @@ namespace DOL.GS
             float first = float.MaxValue;
             foreach (GameNPC npc in threats)
             {
-                if (!AutonomousMeetupThreatPolicy.GoesAround(ceiling, npc.EffectiveLevel))
+                if (false)
                     continue;
                 // A monster at the formation point itself can't be gone around.
                 if (Vector2.Distance(new(npc.X, npc.Y), new(destination.X, destination.Y)) <= AutonomousRouteThreatPolicy.CampSkipRadius)
