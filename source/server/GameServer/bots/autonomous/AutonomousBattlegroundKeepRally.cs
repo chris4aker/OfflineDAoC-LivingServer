@@ -835,14 +835,26 @@ public static class AutonomousBattlegroundKeepRally
     /// <summary>What a stormer does in the clear: strike the called guard, walk nearer to it, or stand back (a healer).</summary>
     public enum ClearStep { Strike, Approach, StandBack }
 
-    /// <summary>A caster or archer strikes the called guard from this far (a level-20 bolt or bow reaches 1,500).</summary>
-    public const float ClearRangedReach = 1_350f;
+    /// <summary>
+    /// A caster or archer strikes the called guard from this far, and walks nearer from farther. #1001, rc.5 e3e9016370dd
+    /// (Thidranki 2026-12-02): at 1,350 every ranged stormer in the clear's strike step stood 824-1,150 from the called guard
+    /// with attacking=False and casting=False (7 samples), while those that shot it stood 287-690 from it.
+    /// </summary>
+    public const float ClearRangedReach = 750f;
+    /// <summary>
+    /// A melee stormer strikes the called guard from this near, and walks to it from farther. #1001, rc.5 e3e9016370dd: with
+    /// no reach (a melee bot "walks to it in the fight") the strike step stopped the bot every turn, and all 8 melee samples
+    /// of it stood 438-1,180 from the called guard (most on the gate point itself), attacking=False and moving=False; melee
+    /// stormers that hit it stood 24-80 from it.
+    /// </summary>
+    public const float ClearMeleeReach = 200f;
     /// <summary>A healer stands back from the called guard but within this of it (a heal reaches 2,000 on the gate's floor).</summary>
     public const float ClearHealerReach = 1_200f;
 
     /// <summary>
-    /// Each role's step in the clear: melee bots strike the called guard (walking to it in the fight), casters and archers
-    /// strike it from where they stand once within <see cref="ClearRangedReach"/>, healers stand back within
+    /// Each role's step in the clear: melee bots strike the called guard once within <see cref="ClearMeleeReach"/>, casters and
+    /// archers strike it from where they stand once within <see cref="ClearRangedReach"/>, and both walk to it from farther
+    /// (#1001: the strike step stops the bot, so a strike out of reach stood still), healers stand back within
     /// <see cref="ClearHealerReach"/> and heal the stormers (BotBrain's battleground heal). A melee bot, caster or archer whose
     /// called guard stands off its floor (<paramref name="heightGap"/> over <see cref="StrikeFloorHeight"/>) walks to it first:
     /// #855, the stormer's fight turn drops a target off its floor (<see cref="StrikesFromHere"/>), so a strike from there only
@@ -852,7 +864,7 @@ public static class AutonomousBattlegroundKeepRally
     public static ClearStep ClearAction(bool healer, bool ranged, float toGuard, float heightGap = 0) =>
         healer ? toGuard > ClearHealerReach ? ClearStep.Approach : ClearStep.StandBack
         : Math.Abs(heightGap) > StrikeFloorHeight ? ClearStep.Approach
-        : ranged && toGuard > ClearRangedReach ? ClearStep.Approach
+        : toGuard > (ranged ? ClearRangedReach : ClearMeleeReach) ? ClearStep.Approach
         : ClearStep.Strike;
 
     /// <summary>A stormer this much nearer the gate than the middle of its pack waits for the pack on the march...</summary>
