@@ -98,7 +98,7 @@ namespace DOL.GS
             new("GrandSummonerGovannon", "summoner-s-hall/grandsummonergovannon", ["ShadeOfAelfgar"], 1000, null) { SpreadRadius = 300, SpreadWhileModel = 636, StepOutOfCast = "Govannon's Shroud of Agony", MeleeBehind = true, MeleeRing = 3, TanksTaunt = true, RangedAdds = ["SummonedSacrifice", "SummonedDemon"] },
             new("SummonerCunovinda", "summoner-s-hall/summonercunovinda", [], 1000, null),
             new("SummonerLossren", "summoner-s-hall/summonerlossren", [], 1000, null) { RangedAdds = ["ExplodeUndead", "TorturedSouls"], AreaOnClump = true },
-            new("SummonerRoesia", "summoner-s-hall/summonerroesia", [], 1000, null) { TanksTaunt = true },
+            new("SummonerRoesia", "summoner-s-hall/summonerroesia", [], 1000, null),
             new("Nosdoden", "trollheim/nosdoden", ["NosdodenSummonedAdds"], 0, null),
             new("Balor", "tur-suil/balor", [], 0, null),
             new("Otrygg", "tuscaran-glacier/otrygg", [], 0, null),
