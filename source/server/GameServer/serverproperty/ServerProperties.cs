@@ -2753,7 +2753,7 @@ namespace DOL.GS.ServerProperties
 		/// <summary>
 		/// #600 step 3 (owner 106A): the keep-attack fight profile of the RvR group plan.
 		/// </summary>
-		[ServerProperty("bots", "rvr_bot_keep_attack_tactics", "RvR fight profiles (#600): Autonomous gamebots committed to a siege, at the keep they attack, fight with their group's plan, as in the open field: the assist train on the defenders who come out, crowd control with immunity, interrupts, peel, positioning and realm actives. They fight on at the keep instead of retreating (no stance retreat, no size-up fall-back), never chase into the keep's guards, and the plan never calls a guard, door or lord. Siege engine operators, companions and the player's group are not affected. Needs rvr_bot_field_tactics. Log: RVR_FIGHT_BOARD profile=KeepAttack, RVR_ASSIST_CALL, RVR_CC_ASSIGN.", true)]
+		[ServerProperty("bots", "rvr_bot_keep_attack_tactics", "RvR fight profiles (#600): Autonomous gamebots committed to a siege, at the keep they attack, fight with their group's plan, as in the open field: the assist train on the defenders who come out, crowd control with immunity, interrupts, peel, positioning and realm actives. They fight on at the keep instead of retreating (no stance retreat, no size-up fall-back), never chase into the keep's guards, and the plan never calls a guard, door or lord. Siege engine operators, companions and the player's group are not affected. Needs rvr_bot_field_tactics. Log: RVR_FIGHT_BOARD profile=KeepAttack, RVR_ASSIST_CALL, RVR_CC_ASSIGN.", false)]
 		public static bool RVR_BOT_KEEP_ATTACK_TACTICS;
 
 		/// <summary>
