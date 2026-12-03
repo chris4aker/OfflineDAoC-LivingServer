@@ -1187,7 +1187,7 @@ public static class AutonomousBattlegroundKeepRally
         var standing = new List<(ushort, eRealm, int, Vector3)>();
         foreach (Rally rally in Rallies.Values)
             lock (rally)
-                if (rally.Point is { } at && rally.KeepId > 0 && !IsLapsed(rally.LastAsked, now))
+                if (rally.Point is { } at && rally.KeepId > 0)
                     standing.Add((rally.Region, rally.Realm, rally.KeepId, at));
         return standing;
     }
