@@ -145,7 +145,7 @@ namespace DOL.GS
             bool aboveCeiling = !AutonomousGroupCampBand.MayPull(partyPullCeiling, blocker.EffectiveLevel);
             RouteThreatAction action = AutonomousRouteThreatPolicy.Decide(con, grouped, pack, bossLike,
                 detour.HasValue, detours, mayRetarget, cautious: !grouped && now < _routeCautionUntilTick,
-                aboveCeiling: aboveCeiling);
+                aboveCeiling: false);
             if (action == RouteThreatAction.Ignore)
                 return false;
 
