@@ -89,7 +89,7 @@ namespace DOL.GS
             int detours = _routeThreatDetours.GetValueOrDefault(blocker);
             Vector3? detour = FindRouteThreatDetour(nav, zone, corridor, blocker, ((StandardMobBrain)blocker.Brain).AggroRange,
                 margin, destination, threats);
-            if (!AutonomousMeetupThreatPolicy.TakesDetour(detour.HasValue, detours))
+            if (!detour.HasValue)
                 return;
             _routeThreatDetours[blocker] = detours + 1;
             _routeRecoveryWaypoint = detour.Value;
