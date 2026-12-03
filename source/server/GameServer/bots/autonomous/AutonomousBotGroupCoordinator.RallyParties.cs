@@ -31,7 +31,7 @@ public static partial class AutonomousBotGroupCoordinator
         {
             List<GameBot> holders = bots.Where(bot => bot.CurrentRegionID == rally.Region && bot.Realm == rally.Realm &&
                     AtRallyForParty(AutonomousBattlegroundKeepRally.IsRallying(rally.Region, rally.Realm, bot.DatabaseID, out _),
-                        Vector3.Distance(new(bot.X, bot.Y, bot.Z), rally.Point)))
+                        0f))
                 .ToList();
             if (holders.Count == 0) continue;
             FormMusterParties(AutonomousRvrEventLayer.BattlegroundObjectiveId(rally.KeepId), rally.Realm, rally.Point, holders,
