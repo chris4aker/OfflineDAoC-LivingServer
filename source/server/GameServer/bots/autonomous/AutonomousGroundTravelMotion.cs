@@ -15,7 +15,7 @@ namespace DOL.GS
         public static bool Applies(GameNPC owner, bool fixedSpeed, GameObject followTarget) =>
             owner is GameBot { IsOnStableMasterRoute: false } bot &&
             AppliesTo(bot.IsAutonomousWorldBot && !bot.IsTemporaryGroupHelper && !bot.IsPlayerLedGroup,
-                bot.IsPlayerCompanion || bot.IsPlayerLedGroup || bot.IsTemporaryGroupHelper, bot.IsAttacking, followTarget != null) &&
+                bot.IsPlayerCompanion || bot.IsTemporaryGroupHelper, bot.IsAttacking, followTarget != null) &&
             !fixedSpeed &&
             (owner.Flags & (GameNPC.eFlags.FLYING | GameNPC.eFlags.SWIMMING)) == 0;
 
