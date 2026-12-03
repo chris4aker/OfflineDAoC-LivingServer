@@ -407,7 +407,6 @@ public readonly record struct RvrTacticsSwitches
     /// <summary>Every switch on: a default install. The profiles not yet built (#600 steps 3-4) are not in it.</summary>
     public static RvrTacticsSwitches AllOn => new()
     {
-        KeepDefenseProfile = true, // #600 step 4 (106A)
         FieldTactics = true, PerceptionBots = true, GroupLookers = true, Assist = true, CrowdControlPlan = true,
         Interrupts = true, Peel = true, Positioning = true, SizeUp = true, Disengage = true, Regroup = true,
         MarchLanes = true, RoamLanes = true, RoamingParties = true, RoamChecks = true, StealthOpeners = true,
