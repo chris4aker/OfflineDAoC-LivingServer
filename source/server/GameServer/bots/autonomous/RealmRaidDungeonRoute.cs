@@ -2254,7 +2254,8 @@ namespace DOL.GS
             {
                 _nextMusterLog = now + 2 * 60_000;
                 log.Info($"REALM_EXPEDITION_FINAL_MUSTER region={_region} target=\"{_target.Name}\" mustered={mustered} needed={needed} " +
-                         $"living={living} at={(int)_musterPoint.X},{(int)_musterPoint.Y},{(int)_musterPoint.Z} minutes={(now - _musterSince) / 60_000.0:0.0}");
+                         $"living={living} at={(int)_musterPoint.X},{(int)_musterPoint.Y},{(int)_musterPoint.Z} minutes={(now - _musterSince) / 60_000.0:0.0} " +
+                         $"wave={Wave?.Members ?? 0}");
             }
             return true;
         }
