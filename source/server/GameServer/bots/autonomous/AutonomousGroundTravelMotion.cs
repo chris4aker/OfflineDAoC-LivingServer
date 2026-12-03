@@ -30,7 +30,7 @@ namespace DOL.GS
         /// Monsters, guards and pets are not bots and keep their speed along the slope.
         /// </summary>
         public static bool AppliesTo(bool travelsOnItsOwn, bool companionOrPlayerLed, bool attacking, bool follows) =>
-            !attacking && (companionOrPlayerLed || follows || travelsOnItsOwn);
+            !attacking && (companionOrPlayerLed || travelsOnItsOwn);
 
         public static bool TryCalculate(Vector3 direction, short speed, out Motion motion)
         {
