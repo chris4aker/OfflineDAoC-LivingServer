@@ -192,7 +192,7 @@ namespace DOL.GS
                     SpellLine spellLine = spellWaitingForLosCheck.SpellLine;
 
                     if (success && spellLine != null && spell != null)
-                        ResumeCastAfterLosCheck(spell, spellLine, spellWaitingForLosCheck.Ability, target as GameLiving, losChecker);
+                        ResumeCastAfterLosCheck(spell, spellLine, null, target as GameLiving, losChecker);
                     else
                         OnNoLos(target);
                 }
