@@ -4,7 +4,9 @@ epic encounter catalog's is in test_check.py (tools/check.py, issue #615), the C
     python3 -m unittest discover -s source/tools/tests -v
 """
 import contextlib
+import hashlib
 import io
+import json
 import sys
 import tempfile
 import unittest
@@ -33,6 +35,35 @@ class CommandReferenceCheck(unittest.TestCase):
                 out.unlink()
                 self.assertEqual(reference.main(), 1)
 
+
+    def test_a_stale_player_copy_or_patch_entry_fails_and_writing_fixes_both(self):
+        """#847: the game folder's copy (base-docs) and its content-patches.json entry follow the file."""
+        text = reference.render(reference.commands())
+        data = text.replace("\n", "\r\n").encode("utf-8")
+        with tempfile.TemporaryDirectory() as tmp:
+            out, copy, patches = Path(tmp) / "ALL SERVER COMMANDS.txt", Path(tmp) / "base-docs" / "ALL SERVER COMMANDS.txt", Path(tmp) / "content-patches.json"
+            copy.parent.mkdir()
+            entry = {"Path": "ALL SERVER COMMANDS.txt", "Released": "r", "Fixed": "x", "Size": 1, "File": "base-docs/ALL SERVER COMMANDS.txt"}
+            patches.write_text(json.dumps([{"Path": "other"}, entry], indent=1) + "\n", encoding="utf-8")
+            commands = reference.commands()
+            with mock.patch.object(reference, "OUT", out), mock.patch.object(reference, "PLAYER_COPY", copy), \
+                    mock.patch.object(reference, "PATCHES", patches), mock.patch.object(reference, "commands", return_value=commands), \
+                    contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+                out.write_bytes(data)
+                copy.write_bytes(data)
+                with mock.patch.object(sys, "argv", ["make_command_reference.py", "--check"]):
+                    self.assertEqual(reference.main(), 1, "the entry's hash is stale")
+                with mock.patch.object(sys, "argv", ["make_command_reference.py"]):
+                    self.assertEqual(reference.main(), 0)
+                written = json.loads(patches.read_text(encoding="utf-8"))
+                self.assertEqual(written[1]["Fixed"], hashlib.sha256(data).hexdigest())
+                self.assertEqual(written[1]["Size"], len(data))
+                self.assertEqual(written[0], {"Path": "other"})
+                self.assertEqual(copy.read_bytes(), data)
+                with mock.patch.object(sys, "argv", ["make_command_reference.py", "--check"]):
+                    self.assertEqual(reference.main(), 0)
+                    copy.write_bytes(data.replace(b"LIVING SERVER", b"OFFLINE DAOC", 1))
+                    self.assertEqual(reference.main(), 1, "the player's copy is stale")
 
 if __name__ == "__main__":
     unittest.main()

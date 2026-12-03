@@ -74,8 +74,8 @@ class VersionCheckTests(unittest.TestCase):
         lines = ["OFFLINE DAOC 0.37", "the 0.37b edition", "the 0.37c new client", "base files v0.37", "since 0.37-se.2",
                  "VERSION 0.37", "see RELEASE-0.37.md", "(0.37)", "0.37."]
         problems, _ = self.run_on({"docs/README.md": "\n".join(lines) + "\n"})
-        self.assertEqual([p[1] for p in problems], list(range(1, len(lines) + 1)))
-        self.assertEqual({p[3] for p in problems}, {"0.37"})
+        self.assertEqual([p[1] for p in problems if p[3] == "0.37"], list(range(1, len(lines) + 1)))
+        self.assertEqual({p[3] for p in problems if p[1] > 1}, {"0.37"}, "line 1 is also an old name (#847)")
 
     def test_other_numbers_pass(self):
         problems, _ = self.run_on({"docs/README.md": "10.37 seconds, 0.375 of a level, version 0.36 and 1.2.3, 20.37x\n"})
@@ -149,8 +149,12 @@ class BaseDocsTests(unittest.TestCase):
             self.assertEqual((e["Fixed"], e["Size"]), (hashlib.sha256(data).hexdigest(), len(data)), rel)
             self.assertFalse(e.get("Keep"), f"{rel}: rollback must put the base game's file back")
 
+    # EDITION.txt is not in the package: the base game's downloader writes it at install (Get-OfflineDAoC.ps1, Windows
+    # PowerShell's Set-Content -Encoding UTF8 with no BOM in its output: the rc.5 install's 78 bytes, #847).
+    EDITION_WRITTEN = b"Offline DAoC 0.37 - no custom class (Classic + Shrouded Isles classes only).\r\n"
+
     def test_each_replaces_the_released_file(self):
-        released = {}
+        released = {"EDITION.txt": hashlib.sha256(self.EDITION_WRITTEN).hexdigest()}
         for line in self.BASELINE.read_text(encoding="utf-8").splitlines():
             h, _, name = line.partition("  ")
             released[name] = h
@@ -169,8 +173,61 @@ class BaseDocsTests(unittest.TestCase):
             doc.parent.mkdir(parents=True)
             doc.write_text("OFFLINE DAOC 0.37\r\n", encoding="utf-8")
             problems, _ = cb.check(root, {"files": {}, "lines": {}})
-        self.assertEqual([(p[0], p[3]) for p in problems], [("tools/fork-build/content/base-docs/READ ME FIRST.txt", "0.37")])
+        self.assertEqual([(p[0], p[3]) for p in problems if p[3] == "0.37"],
+                         [("tools/fork-build/content/base-docs/READ ME FIRST.txt", "0.37")])
 
+
+class BaseRootFilesTests(unittest.TestCase):
+    """#847, rc.5 install: EDITION.txt, QUICK COMMANDS.txt, ALL SERVER COMMANDS.txt and START OFFLINE DAOC.cmd came from
+    the base game with "Offline DAoC 0.37" / "OFFLINE DAOC" in them. Each is replaced, and the check fails if one isn't."""
+
+    DOCS = cb.REPO / "tools/fork-build/content/base-docs"
+
+    def test_every_base_player_file_is_replaced(self):
+        self.assertEqual(cb.base_file_problems(), [])
+        for name in ("EDITION.txt", "QUICK COMMANDS.txt", "ALL SERVER COMMANDS.txt", "START OFFLINE DAOC.cmd"):
+            self.assertIn(name, cb.BASE_PLAYER_FILES)
+            self.assertTrue((self.DOCS / name).is_file(), name)
+
+    def test_a_base_file_without_a_replacement_fails(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "tools/fork-build").mkdir(parents=True)
+            (root / cb.CONTENT_PATCHES).write_text(json.dumps([
+                {"Path": "README.md", "File": "content/base-docs/README.md"},
+                {"Path": "EDITION.txt", "Ops": []},
+            ]), encoding="utf-8")
+            problems = cb.base_file_problems(root, ("README.md", "EDITION.txt"))
+        self.assertEqual(problems, [("EDITION.txt", 0, "", "base file not replaced")], "a byte patch is no replacement")
+
+    def test_the_old_name_fails_in_any_case(self):
+        for line in ("OFFLINE DAOC - QUICK COMMANDS AND LAUNCHER SHORTCUTS", "OFFLINE DAOC 0.3 - SERVER COMMAND REFERENCE",
+                     "Offline DAoC 0.37 - no custom class", "offline daoc", "OfflineDAoC"):
+            self.assertIn("old name", cb.line_problems("QUICK COMMANDS.txt", "text", line), line)
+        for kept in ("double-click START OFFLINE DAOC.cmd here", "run IMPORT PROGRESS FROM OLD OFFLINE DAOC.cmd",
+                     "START OFFLINE DAOC - NEW CLIENT.cmd", "start \"\" \"%~dp0runtime\\OfflineDAoC.exe\"",
+                     "StartupWMClass=offlinedaoc.exe", "tools\\ProgressImporter\\OfflineDaoc.ProgressImport.exe",
+                     "OFFLINEDAOC_PASSPORT_DESK", "`start-offline-daoc.sh`"):
+            self.assertEqual(cb.line_problems("README.md", "text", kept), [], kept)
+
+    def test_the_replacements_say_living_server(self):
+        edition = (self.DOCS / "EDITION.txt").read_bytes()
+        self.assertTrue(edition.startswith(b"DAoC - Living Server"), "Setup only checks that EDITION.txt exists")
+        quick = (self.DOCS / "QUICK COMMANDS.txt").read_bytes()
+        self.assertTrue(quick.startswith(b"DAoC - LIVING SERVER - QUICK COMMANDS"))
+        root = (cb.REPO / "QUICK COMMANDS.txt").read_text(encoding="utf-8").replace("\r\n", "\n")
+        self.assertEqual(quick, root.replace("\n", "\r\n").encode("utf-8"), "the player's copy is the repository's, CRLF")
+        commands = (self.DOCS / "ALL SERVER COMMANDS.txt").read_bytes()
+        self.assertTrue(commands.startswith(b"DAoC - LIVING SERVER - SERVER COMMAND REFERENCE"))
+
+    def test_the_start_file_changes_only_its_comment(self):
+        released = (cb.REPO / "package-files/START OFFLINE DAOC.cmd").read_bytes().split(b"\r\n")
+        ours = (self.DOCS / "START OFFLINE DAOC.cmd").read_bytes().split(b"\r\n")
+        self.assertEqual(len(ours), len(released))
+        changed = [(a, b) for a, b in zip(released, ours) if a != b]
+        self.assertEqual(len(changed), 1)
+        self.assertTrue(changed[0][0].startswith(b"rem Offline DAoC 0.37") and changed[0][1].startswith(b"rem DAoC - Living Server"))
+        self.assertIn(b'start "" "%~dp0runtime\\OfflineDAoC.exe"', ours, "it still opens the launcher as before")
 
 NAMING = """# Naming
 <!-- naming-allowlist:start -->

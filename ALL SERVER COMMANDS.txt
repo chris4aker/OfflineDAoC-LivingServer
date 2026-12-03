@@ -1,4 +1,4 @@
-OFFLINE DAOC - SERVER COMMAND REFERENCE
+DAoC - LIVING SERVER - SERVER COMMAND REFERENCE
 
 308 command registrations read from the server source (source/tools/make_command_reference.py).
 Normal commands can still have level, realm, cooldown or state requirements.
