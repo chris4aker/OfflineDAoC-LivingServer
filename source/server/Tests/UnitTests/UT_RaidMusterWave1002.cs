@@ -1,3 +1,5 @@
+using System.IO;
+using System.Text.RegularExpressions;
 using DOL.GS;
 using NUnit.Framework;
 using W = DOL.GS.RealmRaidReturnWave;
@@ -47,6 +49,25 @@ namespace DOL.UnitTests
         {
             Assert.That(W.StillBlocks(false, true, 0, true, 300, OgreAggro, raidWaits: true), Is.False);
             Assert.That(W.StillBlocks(false, true, 0, true, 300, OgreAggro, raidWaits: false), Is.False);
+        }
+
+        [Test]
+        public void TheWaveAsksWhetherTheRaidMustersForIt()
+        {
+            // Review of #1013: the flag comes from the route's muster and reaches StillBlocks.
+            string walk = Source("source/server/GameServer/bots/autonomous/AutonomousRealmRaid.ReturnWalk.cs");
+            Assert.That(walk, Does.Contain("bool raidWaits = route.Mustering; GameNPC ahead = InTheWay(raid, walk, middle, region, raidWaits, out bool aheadOnWalk);"));
+            Assert.That(walk, Does.Contain("walk.StepKills, onWalk, distance, aggro, raidWaits)) continue;"));
+        }
+
+        private static string Source(string relative)
+        {
+            string root = TestContext.CurrentContext.TestDirectory;
+            for (int i = 0; i < 10 && root != null && !File.Exists(Path.Combine(root, relative)); i++)
+                root = Path.GetDirectoryName(root);
+            if (root == null || !File.Exists(Path.Combine(root, relative)))
+                Assert.Fail($"{relative} not found above the test folder.");
+            return Regex.Replace(File.ReadAllText(Path.Combine(root, relative)), @"\s+", " ");
         }
 
         [Test]
