@@ -144,6 +144,14 @@ public static class AutonomousFrontierTransport
     public const int WaitingApproachRadius = 1000;
     /// <summary>A bot this long at its porter and still outside the boarding circle gives its waiting spot up (#418).</summary>
     public const long OutsideCircleGiveUpMilliseconds = 30_000;
+
+    /// <summary>
+    /// #1003 part 1: whether a boarding turn counts as a wait at the porter (RVR_FRONTIER_WAIT_LONG's clock). Only within
+    /// <see cref="WaitingApproachRadius"/> of it; a bot farther out with its ticket is still walking to its waiting spot,
+    /// and that walk is not a wait (the watchdog sees a stalled walk). rc.5 (e3e9016): 31 boarding rows with porterDist
+    /// 4,535 to 253,097 (median 50,628), none within 2,000. Pure.
+    /// </summary>
+    public static bool CountsAsPorterWait(int porterDistance) => porterDistance >= 0 && porterDistance <= WaitingApproachRadius;
     /// <summary>Waiting spots on the ring a bot tries before it waits on the floor beside the porter itself (#418).</summary>
     public const int WaitingSpotTries = 3;
 
