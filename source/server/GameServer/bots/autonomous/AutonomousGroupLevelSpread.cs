@@ -42,7 +42,7 @@ namespace DOL.GS
         /// <summary>A recruit for an open seat fits when the party with it still has a level to hunt.</summary>
         public static bool FitsParty(IEnumerable<int> memberLevels, int candidateLevel)
         {
-            int[] levels = (memberLevels ?? Array.Empty<int>()).Append(candidateLevel).ToArray();
+            int[] levels = (memberLevels ?? Array.Empty<int>()).ToArray(); if (levels.Length == 0) return true;
             return HasHuntableLevel(levels.Min(), levels.Max());
         }
     }
