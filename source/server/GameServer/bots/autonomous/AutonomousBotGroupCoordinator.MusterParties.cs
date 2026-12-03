@@ -38,7 +38,6 @@ public static partial class AutonomousBotGroupCoordinator
             byId.TryAdd(bot.DatabaseID, bot);
         DateTime utcNow = DateTime.UtcNow;
         // #600 step 2 (rc.5): with the gates down the realm musters at the keep rally, not the wave (RallyParties.cs).
-        FormRallyParties(now, utcNow, byId.Values);
         List<AutonomousRvrEventLayer.MusterRoster> rosters = AutonomousRvrEventLayer.BattlegroundMusterRosters(now);
         if (rosters.Count == 0) return;
         foreach (AutonomousRvrEventLayer.MusterRoster roster in rosters)
