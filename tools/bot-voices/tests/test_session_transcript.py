@@ -181,5 +181,45 @@ class RvrCallTests(unittest.TestCase):
         self.assertEqual(summary[0]["rvr_calls"]["matched"], 3)
 
 
+
+RC5_CHAT = """\
+12/02 19:11:40 | CHAT_SESSION build=1.2.3 commit=e3e9016370dd rows=say,hear,held,burst,flag gate=pass-through
+12/02 19:11:49 | CHAT_SAY seq=341 t=1950999 ch=faction room="Albion" realm=Albion from="Edenred" id=21 kind=gamebot src=alarm via=AutonomousLivingServer.ObserveEnemies act=? line=? contract=none styled=? rule=pass heard="Chris" text="6 mids at Hlidskialf Faste, who wants to fight"
+12/02 19:11:55 | CHAT_SAY seq=342 t=1956999 ch=faction room="Albion" realm=Albion from="Tragrek" id=1925 kind=gamebot src=thread ex=2049 i=1 role=answerer via=AutonomousBotChatCoordinator.PlayThread~ act=? line=? contract=none styled=? rule=pass heard="Chris" text="heard 6 hibs at breifine, just now, verily"
+"""
+
+# Another Albion group's inc of another realm in the same seconds (what the rc.5 check matched both lines to).
+RC5_OTHER = ("12/02 19:11:44 | INF | DOL.GS.RvrFightCalls | RVR_VOICE_EVENT group=40 realm=Albion region=1 kind=Inc channel=group "
+             "subject=none subjectId=0 class=Unknown caller=none enemyRealm={other} count=5 control=None place=none stance=Engage skipped=0\n")
+
+RC5_OWN = """\
+12/02 19:11:49 | INF | DOL.GS.RvrFightCalls | RVR_VOICE_EVENT group=21 realm=Albion region=100 kind=Inc channel=faction subject=none subjectId=0 class=Unknown caller=none enemyRealm=Midgard count=6 control=None place=none stance=Engage skipped=0 said=1 speakerId=21 saidCount=6
+12/02 19:11:55 | INF | DOL.GS.RvrFightCalls | RVR_VOICE_EVENT group=1925 realm=Albion region=200 kind=Inc channel=faction subject=none subjectId=0 class=Unknown caller=none enemyRealm=Hibernia count=6 control=None place=none stance=Engage skipped=0 said=1 speakerId=1925 saidCount=6
+"""
+
+
+class Rc5FactionIncTests(unittest.TestCase):
+    """#604 after rc.5: the frontier alarm and a thread's sighting answer write their own rows (AutonomousLivingServer.
+    ObserveEnemies, AutonomousBotChatCoordinator.SightingAnswerRow), so another group's inc no longer stands in for them."""
+
+    def check(self, server: str) -> dict:
+        folder = Path(tempfile.mkdtemp())
+        chat, log = folder / "session-chat.log", folder / "server.log"
+        chat.write_text(RC5_CHAT, encoding="utf-8")
+        log.write_text(server, encoding="utf-8")
+        rows = st.read_rows([chat], 2026)
+        return st.check_rvr_calls(st.sections(rows)[0]["rows"], st.read_voice_rows([log], 2026))
+
+    def test_without_their_own_rows_another_groups_inc_contradicts_them(self):
+        result = self.check(RC5_OTHER.format(other="Hibernia") + RC5_OTHER.replace("19:11:44", "19:11:58").format(other="Midgard"))
+        self.assertEqual(result["calls"], 2)
+        self.assertEqual(len(result["contradicting"]), 2, "the rc.5 finding")
+
+    def test_with_their_own_rows_both_match(self):
+        result = self.check(RC5_OWN + RC5_OTHER.format(other="Hibernia") + RC5_OTHER.replace("19:11:44", "19:11:58").format(other="Midgard"))
+        self.assertEqual(result["matched"], 2)
+        self.assertEqual(result["contradicting"], [])
+        self.assertEqual(result["unmatched"], [])
+
 if __name__ == "__main__":
     unittest.main()

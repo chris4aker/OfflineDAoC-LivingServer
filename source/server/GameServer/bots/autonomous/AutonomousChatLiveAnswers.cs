@@ -135,11 +135,19 @@ public static class AutonomousChatLiveAnswers
     /// (frontier bots report what they see), with how long ago; else enemies that a bot or player of the realm can see now;
     /// else that it is quiet. Before, the answer came from where every enemy gamebot really was, seen or not.
     /// </summary>
-    public static string EnemySighting(GameBot bot, Random random)
+    public static string EnemySighting(GameBot bot, Random random) => EnemySighting(bot, random, out _);
+
+    /// <summary>
+    /// <see cref="EnemySighting(GameBot, Random)"/>, with the realm's sighting the answer was made from (#604: its realm and
+    /// count go in the answer's RVR_VOICE_EVENT row), or null when it came from no sighting off the board.
+    /// </summary>
+    public static string EnemySighting(GameBot bot, Random random, out ChatNewsItem from)
     {
+        from = null;
         if (bot == null)
             return null;
         ChatNewsItem latest = AutonomousChatNews.Board.EnemySightings(bot.Realm, DateTime.UtcNow).FirstOrDefault();
+        from = latest;
         // Chat 1.2 (LOG-019, owner's PC 01:55: "saw a couple mids at hadrian's wall just now" from a bot in Avalon City): the board
         // is what the realm heard; only a bot in that zone says it saw them.
         if (latest != null)
@@ -288,6 +296,9 @@ public static class AutonomousChatLiveAnswers
         string zone = AutonomousChatFieldTalk.ShortZone(item.Zone);
         return random.Next(2) == 0 ? $"{size} {enemy} in {zone}, {when}" : saw ? $"saw {size} {enemy} at {zone} {when}" : $"heard {size} {enemy} at {zone}, {when}";
     }
+
+    /// <summary>The count <see cref="SightingText"/> says for a sighting: its size from 3 to 7, else none (0; #604). Pure.</summary>
+    public static int SightingSaidCount(ChatNewsItem item) => item == null ? 0 : item.Size is >= 3 and < 8 ? item.Size : 0;
 
     /// <summary>The levels a battleground is for (Abermenai 15-19, Thidranki 20-24, Murdaigean 25-29, Caledonia 30-35), or null. Pure.</summary>
     public static (int Low, int High)? BattlegroundLevels(string zone) => zone?.Trim().ToLowerInvariant() switch
