@@ -840,7 +840,7 @@ public static class AutonomousBattlegroundKeepRally
     /// (Thidranki 2026-12-02): at 1,350 every ranged stormer in the clear's strike step stood 824-1,150 from the called guard
     /// with attacking=False and casting=False (7 samples), while those that shot it stood 287-690 from it.
     /// </summary>
-    public const float ClearRangedReach = 750f;
+    public const float ClearRangedReach = 1_350f;
     /// <summary>
     /// A melee stormer strikes the called guard from this near, and walks to it from farther. #1001, rc.5 e3e9016370dd: with
     /// no reach (a melee bot "walks to it in the fight") the strike step stopped the bot every turn, and all 8 melee samples
