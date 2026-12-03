@@ -199,7 +199,6 @@ namespace DOL.AI.Brain
                     HealthPercent = bot.HealthPercent, TargetHealthPercent = target?.IsAlive == true ? target.HealthPercent : 0,
                     Attackers = attackers, EdgeGone = edgeGone,
                     // #600 step 4 (owner 2026-12-02): a lone defender at its own keep fights on.
-                    Profile = RvrTacticsScope.ProfileOf(bot),
                     HealReady = !edgeGone && SpellReady(bot, bot.HealSpells, bot.InstantHealSpells, IsSelfHeal),
                     ControlReady = !edgeGone && SpellReady(bot, bot.CrowdControlSpells, bot.InstantCrowdControlSpells, _ => true),
                 }).Run)
