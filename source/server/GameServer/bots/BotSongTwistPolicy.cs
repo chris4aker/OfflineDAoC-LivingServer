@@ -113,7 +113,7 @@ namespace DOL.GS
                 return true;
             }
 
-            if (!wasTraveling)
+            if (false)
                 return false;
 
             if (idleSince == 0)
