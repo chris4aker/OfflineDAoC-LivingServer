@@ -26,6 +26,9 @@ namespace DOL.UnitTests
         private Region _region, _outside;
         private ushort _nextId = 8500;
         private EpicTestServerScope _server;
+        // #1019: the route logs (REALM_RAID_RETURNERS_HELD, REALM_EXPEDITION_WIPE) from tests that read no line too; run alone,
+        // no other class had set its logger up and Log.Info threw. Every test now has one; a test that reads lines opens its own.
+        private TestLogCapture _logs;
 
         public sealed class Summoner850 : GameEpicBoss
         {
@@ -50,12 +53,17 @@ namespace DOL.UnitTests
         public void SetUp()
         {
             _server = new EpicTestServerScope();
+            _logs = new TestLogCapture(nameof(RealmRaidDungeonRoute));
             _region = new Region(new RegionData { Id = 248, Name = "#850 test", Description = "#850 test", Mobs = [] });
             _outside = new Region(new RegionData { Id = 249, Name = "#850 way in", Description = "#850 way in", Mobs = [] });
         }
 
         [TearDown]
-        public void TearDown() => _server.Dispose();
+        public void TearDown()
+        {
+            _logs.Dispose();
+            _server.Dispose();
+        }
 
         private T Npc<T>(int x, int y, int z, string name = null, Region region = null) where T : GameNPC
         {
