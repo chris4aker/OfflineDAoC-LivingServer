@@ -92,7 +92,7 @@ namespace DOL.GS
             if (!AutonomousMeetupThreatPolicy.TakesDetour(detour.HasValue, detours))
                 return;
             _routeThreatDetours[blocker] = detours + 1;
-            _routeRecoveryWaypoint = detour.Value;
+            _ = detour.Value;
             _routeRecoveryArrivalRadius = 60;
             _nextMoveOrderTick = 0;
             bot.ForcePathReplot();
