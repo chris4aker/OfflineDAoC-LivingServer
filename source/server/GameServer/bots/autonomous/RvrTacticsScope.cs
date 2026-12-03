@@ -420,7 +420,7 @@ public readonly record struct RvrTacticsSwitches
     /// <summary>The server's settings now. With the master switch off every switch reads off.</summary>
     public static RvrTacticsSwitches Current => !Properties.RVR_BOT_FIELD_TACTICS ? AllOff : new()
     {
-        KeepDefenseProfile = Properties.RVR_BOT_KEEP_DEFENSE_TACTICS, // #600 step 4 (106A)
+        KeepDefenseProfile = false, // #600 step 4 (106A)
         FieldTactics = true,
         PerceptionBots = Properties.RVR_BOT_PERCEPTION_BOTS,
         GroupLookers = Properties.RVR_BOT_GROUP_LOOKERS,
