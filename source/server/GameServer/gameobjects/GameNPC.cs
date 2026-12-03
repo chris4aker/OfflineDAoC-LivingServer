@@ -2771,6 +2771,14 @@ namespace DOL.GS
 		/// </summary>
 		public const int CHARMED_NOEXP_TIMEOUT = 60000;
 
+		/// <summary>Charmed within the last <see cref="CHARMED_NOEXP_TIMEOUT"/> milliseconds (no experience, and #1043: not
+		/// put back at its spawn when it can't path there).</summary>
+		public bool WasRecentlyCharmed =>
+			WasCharmedWithin(TempProperties.GetProperty<long>(CHARMED_TICK_PROP), CurrentRegion?.Time ?? GameLoop.GameLoopTime);
+
+		/// <summary>Whether a charm at <paramref name="charmedTick"/> (0: never) is recent at <paramref name="now"/> (pure).</summary>
+		public static bool WasCharmedWithin(long charmedTick, long now) => charmedTick != 0 && now < charmedTick + CHARMED_NOEXP_TIMEOUT;
+
 		public virtual void StopAttack()
 		{
 			attackComponent.StopAttack();
@@ -2949,9 +2957,7 @@ namespace DOL.GS
 				if (Brain is IControlledBrain)
 					return RewardEligibility.DeniedInvalid;
 
-				long charmedTick = TempProperties.GetProperty<long>(CHARMED_TICK_PROP);
-
-				if (charmedTick != 0 && CurrentRegion.Time < charmedTick + CHARMED_NOEXP_TIMEOUT)
+				if (WasRecentlyCharmed)
 					return RewardEligibility.DeniedRecentlyCharmed;
 
 				return RewardEligibility.Eligible;

@@ -286,6 +286,15 @@ namespace DOL.GS
             ? AutonomousGroupPace.Apply(bot, CompanionFollowPolicy.SpeedLimit(bot, base.MaxSpeed)) : base.MaxSpeed;
         public bool IsMovingOnPath => IsFlagSet(MovementState.OnPath);
         public bool IsNearSpawn => Owner.IsWithinRadius(Owner.SpawnPoint, 25);
+
+        /// <summary>
+        /// #1043: whether an NPC with no path to its destination is put back at its spawn point: one returning there, not a bot
+        /// (gamebots and companions keep their own handling), and not charmed in the last minute (a released charm pet is not
+        /// sent home out of its fight). Pure.
+        /// </summary>
+        public static bool PutBackAtSpawnWithoutPath(bool isBot, bool returningToSpawn, bool recentlyCharmed) =>
+            !isBot && returningToSpawn && !recentlyCharmed;
+
         public bool IsDestinationValid { get; private set; }
         public bool IsAtDestination => !IsDestinationValid || (_destination - _ownerPosition).LengthSquared() < 1.0f;
         public bool CanRoam => Properties.ALLOW_ROAM && RoamingRange > 0 && !CanMoveOnPath;
@@ -1083,6 +1092,18 @@ namespace DOL.GS
                     {
                         if (JumpToClosestReachableNode(this, destination))
                             break;
+
+                        // #1043: a monster on its way home with no path there is put back at its spawn (it walked in place
+                        // before), unless it was charmed in the last minute. Bots never are.
+                        if (PutBackAtSpawnWithoutPath(Owner is GameBot,
+                                Owner.Brain?.FSM?.GetCurrentState()?.StateType == eFSMStateType.RETURN_TO_SPAWN,
+                                Owner.WasRecentlyCharmed) &&
+                            Owner.MoveInRegion(Owner.CurrentRegionID, Owner.SpawnPoint.X, Owner.SpawnPoint.Y, Owner.SpawnPoint.Z,
+                                Owner.SpawnHeading, false))
+                        {
+                            Owner.Brain.FSM?.SetCurrentState(eFSMStateType.WAKING_UP);
+                            break;
+                        }
                     }
                     else if (!Owner.InCombat && !petBrain.Owner.InCombat && FollowTarget != null && petBrain.Owner == FollowTarget)
                     {
