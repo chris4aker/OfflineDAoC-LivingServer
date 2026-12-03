@@ -294,7 +294,9 @@ public static partial class AutonomousLivingServer
                 });
                 return true;
             case Channel.Faction:
-                return RealmHasPlayer(bot.Realm) && AutonomousBotChatCoordinator.BroadcastFaction(bot.Name, bot.Realm, text);
+                // #604: the speaker goes with the line, so its CHAT_SAY row carries id= (the transcript check matches a call
+                // to the speaker's own RVR_VOICE_EVENT row by it).
+                return RealmHasPlayer(bot.Realm) && AutonomousBotChatCoordinator.BroadcastFaction(bot.Name, bot.Realm, text, speaker: bot);
             case Channel.Guild:
                 if (bot.Guild == null || !AutonomousBotGuildSocial.HasListener(bot.Guild))
                     return false;

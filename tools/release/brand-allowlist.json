@@ -29,7 +29,8 @@
       {"text": "string release = Payload.BaseRelease + (client ? \"c\"", "why": "the base-game downloader's -ReleaseVersion argument, never shown (#847)"}
     ],
     "tools/installer/src/Model.cs": [
-      {"text": "var patch = Fetch(Payload.BaseRelease + \"b\");", "why": "the base-files release tag Setup reads the update's sizes from, never shown (#847)"}
+      {"text": "var patch = Fetch(Payload.BaseRelease + \"b\");", "why": "the base-files release tag Setup reads the update's sizes from, never shown (#847)"},
+      {"text": "name.Contains(\"offline daoc\")", "why": "finds existing game folders by their old names, never shown (#847)"}
     ],
     "tools/installer/src/Pages.cs": [
       {"text": "edition = Program.DemoMode ? Payload.BaseRelease + \"b\"", "why": "a field the done page never shows (#847)"}
