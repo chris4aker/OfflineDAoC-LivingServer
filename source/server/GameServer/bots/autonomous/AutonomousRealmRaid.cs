@@ -2201,8 +2201,8 @@ namespace DOL.GS
                         : raid.ReturningToDragon.Contains(bot.DatabaseID)))
                     return party.RallyView;
                 // Back inside while the attempt's boss stands outside its tether (#850): it waits at the muster for the
-                // regroup, never walks to the fight alone.
-                if (raid.Definition.IsDungeon && raid.Started && raid.Transit == null && raid.DungeonRoute is { } route &&
+                // regroup, never walks to the fight alone. A gate fought on the way (Aidon, #852) holds its own returners.
+                if (raid.Definition.IsDungeon && raid.Started && raid.DungeonRoute != null && ActiveRoute(raid) is { } route &&
                     bot.CurrentRegionID == route.Region && route.HoldsReturner(bot))
                     return ReturnHoldView(raid, route);
                 return raid.HubDeparted && party.CatchingUp.Contains(bot.DatabaseID)
@@ -2270,11 +2270,12 @@ namespace DOL.GS
                 ? RealmRaidReturnWave.NextWalking(outside, fallen, waiting, waited, now < raid.ReturnOpenUntil)
                 : RealmRaidReturnWave.Next(outside, fallen, waiting, waited, now < raid.ReturnOpenUntil);
             // #850: no wave goes in to an attempt whose boss stands outside its tether; they gather at the way in.
-            // Not while a gate on the way is the raid's fight: the dungeon's own route has no turn then.
-            bool held = raid.Transit == null && route.ReturnersHeld;
+            // While a gate on the way is the raid's fight, the gate's attempt decides (#852, Aidon: 2,270 s and 526 deaths
+            // while every release walked back into him); the dungeon's own route has no turn then.
+            bool held = RealmRaidReturnWave.HeldBy(raid.Transit != null, raid.Transit?.ReturnersHeld == true, route.ReturnersHeld);
             step = RealmRaidReturnWave.WhileReturnersHeld(step, outside, fallen, held);
             // The wave already walking in is returners too: it waits at the muster when its walk ends there (#850).
-            if (held && raid.Walk is { } walking)
+            if (held && raid.Transit == null && raid.Walk is { } walking)
                 route.NoteReturning(raid.Support.OfType<GameBot>().Where(b => walking.Members.Contains(b.DatabaseID)));
             switch (step)
             {
