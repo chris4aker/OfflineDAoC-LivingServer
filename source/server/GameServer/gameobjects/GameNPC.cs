@@ -2777,7 +2777,7 @@ namespace DOL.GS
 			WasCharmedWithin(TempProperties.GetProperty<long>(CHARMED_TICK_PROP), CurrentRegion?.Time ?? GameLoop.GameLoopTime);
 
 		/// <summary>Whether a charm at <paramref name="charmedTick"/> (0: never) is recent at <paramref name="now"/> (pure).</summary>
-		public static bool WasCharmedWithin(long charmedTick, long now) => charmedTick != 0 && now < charmedTick + CHARMED_NOEXP_TIMEOUT;
+		public static bool WasCharmedWithin(long charmedTick, long now) => charmedTick != 0 && now <= charmedTick + CHARMED_NOEXP_TIMEOUT;
 
 		public virtual void StopAttack()
 		{
