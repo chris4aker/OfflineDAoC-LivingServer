@@ -184,11 +184,15 @@ public static partial class AutonomousBotGroupCoordinator
         GameBot[] joined = pool;
         int realmDrawn = 0, pveDrawn = 0;
         RvrRosterCandidate leaderCandidate = RosterCandidate(leader, -1);
+        int owedBefore = RvrIceBombOwed.GetValueOrDefault((leader.Realm, keepEvent));
+        bool triesIceBomb = RvrRosterTemplates.TriesIceBomb(leader.Realm, owedBefore, iceBombHit ? 0d : 1d);
+        bool leaderFits = triesIceBomb && RvrRosterTemplates.LeaderFitsIceBomb(leaderCandidate);
+        GameBot[] iceRealmWide = [];
         // The #926 review: the realm-wide scan runs only for a leader who can take one of the eight's slots.
-        if (RvrRosterTemplates.TriesIceBomb(leader.Realm, RvrIceBombOwed.GetValueOrDefault((leader.Realm, keepEvent)), iceBombHit ? 0d : 1d) &&
-            RvrRosterTemplates.LeaderFitsIceBomb(leaderCandidate))
+        if (triesIceBomb && leaderFits)
         {
             GameBot[] realmWide = IceBombRealmCandidates(leader, pool, realmFree, claimed);
+            iceRealmWide = realmWide;
             roster = RvrRosterTemplates.BuildIceBombFromRealm(leaderCandidate, candidates,
                 realmWide.Select((bot, index) => RosterCandidate(bot, index)).ToArray(), size - 1);
             // 132B, 134A: a defence that calls the realm's PvE gamebots may fill the eight from them when its RvR bots fall short.
@@ -198,8 +202,12 @@ public static partial class AutonomousBotGroupCoordinator
             {
                 joined = pool.Concat(realmWide).ToArray();
                 realmDrawn = roster.Picked.Count(index => index >= pool.Length);
+                iceRealmWide = realmWide;
             }
         }
+        if (triesIceBomb)
+            LogIceBombTry(leader, call, iceBombHit, owedBefore, leaderCandidate, leaderFits, candidates, iceRealmWide, size,
+                roster, pveDrawn, now);
         RvrPendingIceBomb[leader] = new PendingIceBomb(iceBombHit, call.Scope, realmDrawn, pveDrawn);
         roster ??= RvrRosterTemplates.Build(leader.Realm, leaderCandidate, candidates, size - 1, cap,
             Properties.RVR_ROSTER_BUILD_ROLES);
@@ -226,6 +234,33 @@ public static partial class AutonomousBotGroupCoordinator
         }
         RvrPendingRoster[leader] = roster;
         return roster.Picked.Select(index => joined[index]).ToArray();
+    }
+
+    /// <summary>
+    /// #603 (rc.5 diagnostic: 0 ice-bomb eights in 70 Albion eights): one <c>RVR_ICE_BOMB_TRY</c> row each time an Albion
+    /// eight tries the ice-bomb make-up (its roll hit, or its scope owes one). It names the roll (<c>hit=</c>), the rolls the
+    /// scope owed before it (<c>owed=</c>), whether the leader fits a slot, the leader's pool and the realm-wide draw
+    /// (<c>realmCandidates=</c>, with PvE bots when a defence called them; 0 when the leader fits none, as the scan is
+    /// skipped), what the two together hold for the eight (<see cref="RvrRosterTemplates.IceBombSupplyOf"/>), whether it was
+    /// built and, when not, the first slot that stayed empty (<see cref="RvrRosterTemplates.IceBombMissing"/>). No names.
+    /// Budgeted. Under the coordinator's lock.
+    /// </summary>
+    private static void LogIceBombTry(GameBot leader, AutonomousRvrEventLayer.RealmCall call, bool hit, int owed,
+        RvrRosterCandidate leaderCandidate, bool leaderFits, RvrRosterCandidate[] candidates, GameBot[] realmWide, int size,
+        RvrRoster roster, int pveDrawn, long now)
+    {
+        if (!Log.IsInfoEnabled || !RvrLogBudget.Take("RVR_ICE_BOMB_TRY", now, 30))
+            return;
+        RvrRosterCandidate[] wide = (realmWide ?? []).Select((bot, index) => RosterCandidate(bot, index)).ToArray();
+        RvrRosterTemplates.IceBombSupply supply = RvrRosterTemplates.IceBombSupplyOf(candidates.Concat(wide));
+        bool built = roster?.Template == RvrRosterTemplates.IceBombTemplate;
+        string missing = built ? "none" : RvrRosterTemplates.IceBombMissing(leaderCandidate, candidates, wide, size - 1);
+        Log.Info($"RVR_ICE_BOMB_TRY realm={GlobalConstants.RealmToName(leader.Realm)} scope={call.Scope} hit={(hit ? "yes" : "no")} " +
+                 $"owed={owed} leaderClass={leaderCandidate.Class} leaderFits={(leaderFits ? "yes" : "no")} size={size} " +
+                 $"pool={candidates.Length} realmCandidates={wide.Length} ice={supply.Ice} fire={supply.Fire} " +
+                 $"wizardsNoBuild={supply.WizardsNoBuild} cleric={supply.Clerics} sorcerer={supply.Sorcerers} " +
+                 $"minstrel={supply.Minstrels} paladin={supply.Paladins} callsPve={(call.CallsPve ? "yes" : "no")} " +
+                 $"pveDrawn={pveDrawn} built={(built ? "yes" : "no")} missing={missing}");
     }
 
     /// <summary>

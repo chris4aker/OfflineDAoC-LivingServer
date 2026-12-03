@@ -138,8 +138,9 @@ namespace DOL.UnitTests
                 Assert.That(tactics, Does.Contain("Dictionary<(eRealm Realm, bool KeepEvent), int> RvrIceBombOwed"), "one owed count per scope");
                 Assert.That(tactics, Does.Contain("AutonomousRvrEventLayer.CallToArms(leader.Realm, now)"));
                 Assert.That(tactics, Does.Contain("RvrRosterTemplates.RollsIceBomb(leader.Realm, call.Scope, Random.Shared.NextDouble())"));
+                Assert.That(tactics, Does.Contain("int owedBefore = RvrIceBombOwed.GetValueOrDefault((leader.Realm, keepEvent));"));
                 Assert.That(tactics, Does.Contain(
-                    "RvrRosterTemplates.TriesIceBomb(leader.Realm, RvrIceBombOwed.GetValueOrDefault((leader.Realm, keepEvent)), iceBombHit ? 0d : 1d)"));
+                    "bool triesIceBomb = RvrRosterTemplates.TriesIceBomb(leader.Realm, owedBefore, iceBombHit ? 0d : 1d);"));
                 Assert.That(tactics, Does.Contain(
                     "RvrIceBombOwed[(leader.Realm, pending.KeepEvent)] = RvrRosterTemplates.IceBombOwedAfter(leader.Realm, " +
                     "RvrIceBombOwed.GetValueOrDefault((leader.Realm, pending.KeepEvent)), pending.Hit,"));
@@ -453,9 +454,11 @@ namespace DOL.UnitTests
                 Assert.That(RvrRosterTemplates.LeaderFitsIceBomb(Bot(-1, C.Infiltrator)), Is.False);
             });
             string tactics = Source("AutonomousBotGroupCoordinator.RvrTactics.cs");
-            int fits = tactics.IndexOf("RvrRosterTemplates.LeaderFitsIceBomb(leaderCandidate))", StringComparison.Ordinal);
+            int fits = tactics.IndexOf("bool leaderFits = triesIceBomb && RvrRosterTemplates.LeaderFitsIceBomb(leaderCandidate);", StringComparison.Ordinal);
+            int gate = tactics.IndexOf("if (triesIceBomb && leaderFits) {", StringComparison.Ordinal);
             int scan = tactics.IndexOf("GameBot[] realmWide = IceBombRealmCandidates(leader, pool, realmFree, claimed);", StringComparison.Ordinal);
-            Assert.That(fits, Is.GreaterThan(0).And.LessThan(scan), "checked before the scan");
+            Assert.That(fits, Is.GreaterThan(0).And.LessThan(gate), "checked before the scan");
+            Assert.That(gate, Is.GreaterThan(0).And.LessThan(scan), "the scan only for a leader who fits");
         }
 
         [Test]
@@ -467,7 +470,7 @@ namespace DOL.UnitTests
                 Assert.That(tactics, Does.Contain("return roster.Picked.Select(index => joined[index]).ToArray();"),
                     "realm-wide members are mapped through the joined list, never the pool");
                 Assert.That(tactics, Does.Contain("joined = pool.Concat(realmWide).ToArray();"));
-                Assert.That(tactics, Does.Contain("if (RvrRosterTemplates.TriesIceBomb("), "the owed roll is tried");
+                Assert.That(tactics, Does.Contain("if (triesIceBomb && leaderFits)"), "the owed roll is tried");
                 Assert.That(tactics, Does.Contain("if (pending != null && kind == RvrPartyKind.Eight) RvrIceBombOwed["),
                     "only a formed eight settles the owed rolls");
             });
