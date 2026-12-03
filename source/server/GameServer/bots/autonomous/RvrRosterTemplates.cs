@@ -487,7 +487,7 @@ public static class RvrRosterTemplates
                 (FitsIceBombSlot(c, cls) || last && RvrKeepFightWizards.IsFireWizard(c.Class, c.EraBuildId)));
             if (found < 0)
                 return role == RvrRosterRole.Bomber ? (last ? "Bomber:IceOrFireWizard" : "Bomber:IceWizard") : $"{role}:{cls}";
-            used.Add(joined[found].Index);
+            // mutation
         }
         return "none";
     }
