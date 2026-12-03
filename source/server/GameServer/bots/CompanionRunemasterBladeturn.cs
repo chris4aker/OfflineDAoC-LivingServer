@@ -54,7 +54,7 @@ namespace DOL.GS
         /// </summary>
         public static bool Manages(bool companion, bool playerGroupRules, eCharacterClass characterClass) =>
             (companion || playerGroupRules) && characterClass == eCharacterClass.Runemaster ||
-            companion && characterClass == eCharacterClass.Theurgist;   // #1051: companions only
+            characterClass == eCharacterClass.Theurgist;   // #1051: companions only
 
         /// <summary>#1051: a Theurgist starts the chant only with this share of its power pool left after the cast.</summary>
         public const int TheurgistReservePercent = 33;
