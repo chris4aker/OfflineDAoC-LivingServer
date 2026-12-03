@@ -10,7 +10,7 @@ rows marked **ships**, and removes the fields listed under *Dropped* (they could
 bot's, a guild's or an account's name, or free text). How a field is judged: `tools/grafana/privacy.py`;
 the reviewed exceptions: `tools/grafana/row-policy.json`.
 
-- Rows in code: **823**; pending (#625, not on main yet): **0**; shipped by the pipeline: **790**.
+- Rows in code: **824**; pending (#625, not on main yet): **0**; shipped by the pipeline: **791**.
 - *Frequency* is filled where the code or the policy states it; `-` means per event, not stated.
 - *Written in* names the files (search them for the marker); *Meaning* is the comment above the first writing site,
   cut to its first sentence.
@@ -340,6 +340,7 @@ the reviewed exceptions: `tools/grafana/row-policy.json`.
 | `CRAFT_FIRST` | server.log | **ships** | `bots/autonomous/crafting/AutonomousBotCrafting.cs` | `bot`, `id`, `order`, `realm`, `title` | `bot` | - | - |
 | `CRAFT_MADE` | server.log | **ships** | `bots/autonomous/crafting/AutonomousBotCrafting.cs` | `bot`, `craft`, `gained`, `id`, `item`, `itemId`, `level`, `quality`, `recipeLevel`, `skill` | `bot` | - | - |
 | `CRAFT_PLAYER_TITLE` | server.log | **ships** | `craft/PlayerCraftingRules.cs` | `player`, `primary`, `realm`, `skill`, `value` | `player` | - | - |
+| `CRAFT_PRODUCT_REPAIRED` | server.log | **ships** | `craft/CraftProductTwinRepair.cs` | `alreadyRight`, `corrected`, `item`, `left`, `missing`, `outcome` | - | - | - |
 | `CRAFT_RECIPE_AUDIT` | server.log | **ships** | `craft/RecipeCatalog.cs` | `albion`, `hibernia`, `hidden`, `match`, `materials`, `midgard`, `norealm`, `recipes`, `skill`, `valid` | - | - | - |
 | `CRAFT_RECIPE_BROKEN` | server.log | **ships** | `craft/RecipeCatalog.cs` | `detail`, `level`, `problem`, `product`, `recipe`, `skill` | - | - | - |
 | `CRAFT_SESSION_END` | server.log | **ships** | `bots/autonomous/crafting/AutonomousBotCrafting.cs` | `attempts`, `best`, `bestQuality`, `bot`, `craft`, `enchant`, `id`, `level`, `made`, `masterpieces`, `realm`, `reason`, `recipe`, `seconds`, `skill` | `best`, `bot` | - | - |
