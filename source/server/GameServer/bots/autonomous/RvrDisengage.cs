@@ -131,7 +131,7 @@ public static class RvrDisengage
     /// #600 step 4 (owner 2026-12-02): a lone bot losing at a keep it defends (its own realm's, the KeepDefense profile)
     /// fights on; a lone attacker (KeepAttack) and everyone else keep the solo bail.
     /// </summary>
-    public static bool DefendsItsKeep(RvrTacticsProfile profile) => profile == RvrTacticsProfile.KeepDefense;
+    public static bool DefendsItsKeep(RvrTacticsProfile profile) => profile is RvrTacticsProfile.KeepDefense or RvrTacticsProfile.KeepAttack;
 
     /// <summary>
     /// Owner 101B: a group fighting at a keep fights on there. A battleground stormer (#600 step 2), and a committed siege
