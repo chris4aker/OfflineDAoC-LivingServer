@@ -17,7 +17,7 @@ namespace DOL.GS
     {
         /// <summary>Whether a monster on the walk is one to go around: a party ceiling applies and the monster is above it.</summary>
         public static bool GoesAround(int partyPullCeiling, int monsterLevel) =>
-            partyPullCeiling >= 0 && !AutonomousGroupCampBand.MayPull(partyPullCeiling, monsterLevel);
+            partyPullCeiling >= 0 && AutonomousGroupCampBand.MayPull(partyPullCeiling, monsterLevel);
 
         /// <summary>A detour is taken when one exists and this monster has not used up its detours.</summary>
         public static bool TakesDetour(bool detourAvailable, int detoursSoFar) =>
