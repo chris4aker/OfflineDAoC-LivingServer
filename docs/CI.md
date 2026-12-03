@@ -219,7 +219,7 @@ branch (merge-next's) carries the same generated-file guard as a push run.
 
 **The nightly repeat check** (`determinism-nightly.yml`). The line trusts one green run per pull request, so the seeded
 tests must give the same result every time. Each night (07:43 UTC) it builds main once and runs `UT_RvrFightRehearsal`,
-`UT_BotRandom605`, `UT_BattlegroundFights617`, `UT_RamCrews572`, `UT_RvrFirstPick531`, `UT_GroupOrders667*`,
+`UT_BotRandom605`, `UT_BattlegroundFights617`, `UT_RamCrews572`, `UT_RvrFirstPick531`, `UT_GroupOrders*` (every 667 group-order class and harness, #972),
 `UT_CompanionRvr*` and `UT_RaidTanking828` three times in one job. Any failure, a test whose outcome differs between
 runs, or a run with no tests opens the issue "Nightly: seeded tests differ" (or comments on the open one) with the run
 link and the tests. Fix the source of the randomness (an unseeded `Random`, the clock, an order that depends on a hash),

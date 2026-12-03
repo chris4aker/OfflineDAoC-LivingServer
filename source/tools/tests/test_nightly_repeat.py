@@ -88,7 +88,7 @@ class NightlyRepeat(unittest.TestCase):
         self.assertIn("tools/ci/nightly_repeat.py TestResults/run1.trx TestResults/run2.trx TestResults/run3.trx", text)
         self.assertIn('ISSUE_TITLE: "Nightly: seeded tests differ"', text)
         for cls in ("UT_RvrFightRehearsal", "UT_BotRandom605", "UT_BattlegroundFights617", "UT_RamCrews572",
-                    "UT_RvrFirstPick531", "UT_GroupOrders667", "UT_CompanionRvr", "UT_RaidTanking828",
+                    "UT_RvrFirstPick531", "UT_GroupOrders", "UT_CompanionRvr", "UT_RaidTanking828",
                     "UT_RvrForceRehearsal599"):
             self.assertIn(f"FullyQualifiedName~{cls}", text)
 
@@ -108,6 +108,19 @@ class NightlyRepeat(unittest.TestCase):
             classes.update(re.findall(r"\bclass (UT_\w+)", path.read_text(encoding="utf-8", errors="replace")))
         for prefix in prefixes:
             self.assertTrue(any(c.startswith(prefix) for c in classes), f"no test class starts with {prefix}")
+
+    def test_every_group_order_class_is_in_the_filter(self):
+        # #972: the filter held UT_GroupOrders667, which misses UT_GroupOrdersKite667Harness and the other harnesses.
+        tests = REPO / "source" / "server" / "Tests"
+        text = (REPO / ".github" / "workflows" / "determinism-nightly.yml").read_text(encoding="utf-8")
+        prefixes = set(re.findall(r"FullyQualifiedName~(UT_\w+)", text))
+        seeded = set()
+        for path in tests.rglob("UT_*.cs"):
+            seeded.update(re.findall(r"\bclass (UT_GroupOrders\w*667\w*)",
+                                     path.read_text(encoding="utf-8", errors="replace")))
+        self.assertGreaterEqual(len(seeded), 10)
+        missed = sorted(c for c in seeded if not any(p in c for p in prefixes))
+        self.assertEqual(missed, [], f"not in SEEDED_FILTER: {missed}")
 
 if __name__ == "__main__":
     unittest.main()

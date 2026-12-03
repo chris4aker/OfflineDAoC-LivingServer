@@ -20,11 +20,12 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # The seeded classes; FullyQualifiedName~ is a substring match, so UT_GroupOrders667 takes UT_GroupOrders667Focus and
-  # the harness classes, and UT_CompanionRvr takes UT_CompanionRvrEngage664, UT_CompanionRvrPeel664 and
+  # The seeded classes; FullyQualifiedName~ is a substring match, so UT_GroupOrders takes every UT_GroupOrders*667* class
+  # (UT_GroupOrders667Focus, UT_GroupOrdersKite667Harness, the Control, Menu, Pbaoe, Retreat, Rez, SpreadStack and Sprint
+  # harnesses; #972), and UT_CompanionRvr takes UT_CompanionRvrEngage664, UT_CompanionRvrPeel664 and
   # UT_CompanionRvrFormation665.
   SEEDED_FILTER: >-
-    FullyQualifiedName~UT_RvrFightRehearsal|FullyQualifiedName~UT_BotRandom605|FullyQualifiedName~UT_BattlegroundFights617|FullyQualifiedName~UT_RamCrews572|FullyQualifiedName~UT_RvrFirstPick531|FullyQualifiedName~UT_GroupOrders667|FullyQualifiedName~UT_CompanionRvr|FullyQualifiedName~UT_RaidTanking828|FullyQualifiedName~UT_RvrForceRehearsal599
+    FullyQualifiedName~UT_RvrFightRehearsal|FullyQualifiedName~UT_BotRandom605|FullyQualifiedName~UT_BattlegroundFights617|FullyQualifiedName~UT_RamCrews572|FullyQualifiedName~UT_RvrFirstPick531|FullyQualifiedName~UT_GroupOrders|FullyQualifiedName~UT_CompanionRvr|FullyQualifiedName~UT_RaidTanking828|FullyQualifiedName~UT_RvrForceRehearsal599
   ISSUE_TITLE: "Nightly: seeded tests differ"
 
 jobs:
