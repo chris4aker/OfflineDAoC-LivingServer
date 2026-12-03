@@ -847,7 +847,7 @@ public static class AutonomousBattlegroundKeepRally
     /// of it stood 438-1,180 from the called guard (most on the gate point itself), attacking=False and moving=False; melee
     /// stormers that hit it stood 24-80 from it.
     /// </summary>
-    public const float ClearMeleeReach = 200f;
+    public const float ClearMeleeReach = 2_000f;
     /// <summary>A healer stands back from the called guard but within this of it (a heal reaches 2,000 on the gate's floor).</summary>
     public const float ClearHealerReach = 1_200f;
 
