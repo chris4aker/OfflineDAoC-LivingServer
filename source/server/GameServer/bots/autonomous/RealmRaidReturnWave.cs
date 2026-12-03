@@ -200,16 +200,6 @@ public static class RealmRaidReturnWave
     public static Step WhileReturnersHeld(Step step, int outside, int fallen, bool held) =>
         held && outside + fallen > 0 ? Step.Gather : step;
 
-    /// <summary>
-    /// Whether the raid's returners are held (#850's tether and no-new-low holds), from the route that is the raid's fight
-    /// now (pure): a gate fought on the way (<paramref name="gateFought"/>: RealmRaidRouteGate, <c>raid.Transit</c>) decides
-    /// by its own attempt; otherwise the dungeon's route, as before. #852, rc.5 PC log (build e3e9016370dd, 2026-12-03):
-    /// Aidon the Archwizard, a gate in the Hall of the Corrupt on the walk to Summoner's Hall, ran one attempt for 2,270 s
-    /// (<c>engaged=64 fallen=64 deaths=526 rezzed=73 lowest=82</c>): the gate's hold was worked out but never read, so every
-    /// release walked back into him and he never left combat.
-    /// </summary>
-    public static bool HeldBy(bool gateFought, bool gateHeld, bool routeHeld) => gateFought ? gateHeld : routeHeld;
-
     // ---- the wave walks in together (owner's decision, 2026-11-17: "Return waves clear together") --------------------------
 
     /// <summary>

@@ -2270,9 +2270,8 @@ namespace DOL.GS
                 ? RealmRaidReturnWave.NextWalking(outside, fallen, waiting, waited, now < raid.ReturnOpenUntil)
                 : RealmRaidReturnWave.Next(outside, fallen, waiting, waited, now < raid.ReturnOpenUntil);
             // #850: no wave goes in to an attempt whose boss stands outside its tether; they gather at the way in.
-            // While a gate on the way is the raid's fight, the gate's attempt decides (#852, Aidon: 2,270 s and 526 deaths
-            // while every release walked back into him); the dungeon's own route has no turn then.
-            bool held = RealmRaidReturnWave.HeldBy(raid.Transit != null, raid.Transit?.ReturnersHeld == true, route.ReturnersHeld);
+            // While a gate on the way is the raid's fight, the gate's attempt decides (#852, Aidon: 526 deaths in one attempt).
+            bool held = RealmRaidGateReturners.HeldBy(raid.Transit != null, raid.Transit?.ReturnersHeld == true, route.ReturnersHeld);
             step = RealmRaidReturnWave.WhileReturnersHeld(step, outside, fallen, held);
             // The wave already walking in is returners too: it waits at the muster when its walk ends there (#850).
             if (held && raid.Transit == null && raid.Walk is { } walking)

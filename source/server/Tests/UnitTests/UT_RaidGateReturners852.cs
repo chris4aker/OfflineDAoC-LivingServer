@@ -2,6 +2,7 @@ using System.IO;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using W = DOL.GS.RealmRaidReturnWave;
+using G = DOL.GS.RealmRaidGateReturners;
 
 namespace DOL.UnitTests
 {
@@ -18,17 +19,17 @@ namespace DOL.UnitTests
         [Test]
         public void OutsideAGateTheDungeonRouteDecidesAsBefore()
         {
-            Assert.That(W.HeldBy(false, false, true), Is.True);
-            Assert.That(W.HeldBy(false, false, false), Is.False);
-            Assert.That(W.HeldBy(false, true, false), Is.False, "no gate: a stale gate hold is never read");
+            Assert.That(G.HeldBy(false, false, true), Is.True);
+            Assert.That(G.HeldBy(false, false, false), Is.False);
+            Assert.That(G.HeldBy(false, true, false), Is.False, "no gate: a stale gate hold is never read");
         }
 
         [Test]
         public void DuringAGateTheGatesAttemptDecides()
         {
-            Assert.That(W.HeldBy(true, true, false), Is.True, "Aidon: no new low for five minutes holds the returners");
-            Assert.That(W.HeldBy(true, false, true), Is.False, "the dungeon route's stale hold is not the gate's");
-            Assert.That(W.HeldBy(true, false, false), Is.False);
+            Assert.That(G.HeldBy(true, true, false), Is.True, "Aidon: no new low for five minutes holds the returners");
+            Assert.That(G.HeldBy(true, false, true), Is.False, "the dungeon route's stale hold is not the gate's");
+            Assert.That(G.HeldBy(true, false, false), Is.False);
         }
 
         [Test]
@@ -37,14 +38,14 @@ namespace DOL.UnitTests
             // His lowest was 82%: with no new low for five minutes inside his tether the gate holds (82A), and the way in reads it.
             bool gateHeld = DOL.GS.RealmRaidDungeonRoute.HoldsReturnersStalled(true, false, false, 5 * 60_000);
             Assert.That(gateHeld, Is.True);
-            Assert.That(W.WhileReturnersHeld(W.Step.Go, 10, 4, W.HeldBy(true, gateHeld, false)), Is.EqualTo(W.Step.Gather));
+            Assert.That(W.WhileReturnersHeld(W.Step.Go, 10, 4, G.HeldBy(true, gateHeld, false)), Is.EqualTo(W.Step.Gather));
         }
 
         [Test]
         public void TheWayInAndTheViewsAskTheActiveRoute()
         {
             string raid = Source("source/server/GameServer/bots/autonomous/AutonomousRealmRaid.cs");
-            Assert.That(raid, Does.Contain("bool held = RealmRaidReturnWave.HeldBy(raid.Transit != null, raid.Transit?.ReturnersHeld == true, route.ReturnersHeld);"));
+            Assert.That(raid, Does.Contain("bool held = RealmRaidGateReturners.HeldBy(raid.Transit != null, raid.Transit?.ReturnersHeld == true, route.ReturnersHeld);"));
             Assert.That(raid, Does.Contain("ActiveRoute(raid) is { } route && bot.CurrentRegionID == route.Region && route.HoldsReturner(bot)) return ReturnHoldView(raid, route);"));
             Assert.That(raid, Does.Not.Contain("bool held = raid.Transit == null && route.ReturnersHeld;"));
         }
