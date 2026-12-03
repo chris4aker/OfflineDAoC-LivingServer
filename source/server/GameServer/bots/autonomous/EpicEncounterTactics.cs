@@ -1718,7 +1718,7 @@ namespace DOL.GS
             DungeonActs(bot, target, live);
             // A rule's crowd control takes the whole turn (the raid's mesmerizer on Lossren's kept soul).
             if (DungeonControls(bot, target, live)) return true;
-            // Tanks taunt him back when his target is not a tank (Govannon's demon, Torst, Myrddraxis, Roesia, Aidon). #860: the
+            // Tanks taunt him back when his target is not a tank (Govannon's demon, Torst, Myrddraxis, Aidon). #860: the
             // nearest tank on him or one of his adds turns to him, and the tactic's move off him or its spread step is dropped
             // for it, so its taunt really swings (rc.3: every taunt row was logged while the tank walked off him).
             bool taunting = false, tauntSpell = false;
