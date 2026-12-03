@@ -13,6 +13,6 @@ namespace DOL.GS
         /// rezzed=73 lowest=82</c>): the gate's hold was worked out but never read, so every release walked back into him and
         /// he never left combat.
         /// </summary>
-        public static bool HeldBy(bool gateFought, bool gateHeld, bool routeHeld) => gateFought ? gateHeld : routeHeld;
+        public static bool HeldBy(bool gateFought, bool gateHeld, bool routeHeld) => routeHeld;
     }
 }
