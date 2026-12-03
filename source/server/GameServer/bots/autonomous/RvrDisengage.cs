@@ -121,8 +121,6 @@ public static class RvrDisengage
         }
         if (f.EdgeGone)
             return new(RvrDisengageProfile.SoloBail, true, "edge");
-        if (DefendsItsKeep(f.Profile))
-            return new(RvrDisengageProfile.KeepHold, false, "defends its keep");
         return new(RvrDisengageProfile.SoloBail, BotGroupRetreat.SoloShouldBail(f.HealthPercent, f.TargetHealthPercent,
             f.Attackers, f.HealReady, f.ControlReady), "losing");
     }
