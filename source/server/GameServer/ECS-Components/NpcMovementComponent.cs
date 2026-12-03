@@ -293,7 +293,7 @@ namespace DOL.GS
         /// sent home out of its fight). Pure.
         /// </summary>
         public static bool PutBackAtSpawnWithoutPath(bool isBot, bool returningToSpawn, bool recentlyCharmed) =>
-            !isBot && returningToSpawn && !recentlyCharmed;
+            returningToSpawn && !recentlyCharmed;
 
         public bool IsDestinationValid { get; private set; }
         public bool IsAtDestination => !IsDestinationValid || (_destination - _ownerPosition).LengthSquared() < 1.0f;
