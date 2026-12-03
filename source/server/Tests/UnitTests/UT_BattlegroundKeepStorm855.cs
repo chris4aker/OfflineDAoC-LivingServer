@@ -20,6 +20,17 @@ namespace DOL.UnitTests
     [TestFixture]
     public class UT_BattlegroundKeepStorm855
     {
+        // #1041: making a guard runs GameObject's type initializer, which reads the data quests from GameServer.Database. Run
+        // alone, no other class had set a server up, the initializer threw and every later GameObject test in the run failed
+        // with it. Every test now has a server with an empty database (as #1019 gave UT_RaidRoesiaLoop850 its logger).
+        private EpicTestServerScope _server;
+
+        [SetUp]
+        public void SetUp() => _server = new EpicTestServerScope();
+
+        [TearDown]
+        public void TearDown() => _server.Dispose();
+
         private static T Guard<T>() where T : GameKeepGuard => (T)RuntimeHelpers.GetUninitializedObject(typeof(T));
 
         [Test]
