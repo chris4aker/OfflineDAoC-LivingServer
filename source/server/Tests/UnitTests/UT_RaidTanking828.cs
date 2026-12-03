@@ -120,11 +120,31 @@ namespace DOL.GS.Tests
             foreach (string own in new[] { "Legion", "LordGildas", "SoulReckoner", "KingTuscar", "QueenKula" })
                 Assert.That(RaidTanking.OwnRule(own, null), Is.True, own);
             foreach (string catalog in new[] { "Myrddraxis", "AidonTheArchwizard", "LurfosHerald", "OFGreenKnight", "GrandSummonerGovannon",
-                         "SummonerRoesia", "Torst" })
+                         "Torst" })
                 Assert.That(RaidTanking.OwnRule(catalog, EpicEncounterTactics.For(catalog)), Is.True, catalog + ": the catalog taunt");
             Assert.That(RaidTanking.OwnRule("HighLordBaelerdoth", EpicEncounterTactics.For("HighLordBaelerdoth")), Is.False,
                 "a catalog boss without a taunt rule gets the raid's tanks");
             Assert.That(RaidTanking.OwnRule("SomeDungeonBoss", null), Is.False, "every other raid boss");
+        }
+
+        /// <summary>
+        /// #860 (rc.5, e3e9016): Summoner Roesia's catalog taunt left her out of the raid tanking (OwnRule), so her tanks held
+        /// her 11.9 s a fight (taunts=12) against Cunovinda's 248.5 s (taunts=132), and 0 of her 78 taunt rows held. She has
+        /// no adds and no spread for a catalog taunt to override, so she gets the raid tanking as Cunovinda does.
+        /// </summary>
+        [Test]
+        public void SummonerRoesiaGetsTheRaidTanksAsCunovindaDoes()
+        {
+            foreach (string summoner in new[] { "SummonerRoesia", "SummonerCunovinda" })
+            {
+                EpicEncounterTactics.Tactic t = EpicEncounterTactics.For(summoner);
+                Assert.That(t, Is.Not.Null, summoner + " keeps her catalog tactic (tether, fight at home)");
+                Assert.That(t.TanksTaunt, Is.False, summoner + ": no catalog taunt");
+                Assert.That(t.FightAtHomeRadius, Is.EqualTo(1000), summoner + ": her home is unchanged");
+                Assert.That(RaidTanking.OwnRule(summoner, t), Is.False, summoner + ": main tank, off-tank, taunt back and protect");
+            }
+            Assert.That(EpicEncounterTactics.TauntOn(EpicEncounterTactics.For("SummonerRoesia"), 0), Is.False,
+                "her taunt rows come from the raid tanking (rule=raid-*), not the catalog");
         }
 
         [Test]
