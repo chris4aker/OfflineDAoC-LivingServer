@@ -2008,5 +2008,33 @@
   "Fixed": "615dba8217c409f4de3fd5ee9dabd8dac0698e4311d253e7fffa779548366774",
   "Size": 726,
   "File": "content/base-docs/docs/TRANSFER-PROGRESS.md"
+ },
+ {
+  "Path": "EDITION.txt",
+  "Released": "5b0993dbf49a253e5251362dc33ff79a53ddabf5a7ee0c944e801d81f90138c2",
+  "Fixed": "6e460ad233c69f3c99a5d80812db50c18170b2d3f04a112617f9c438f1da88ce",
+  "Size": 85,
+  "File": "content/base-docs/EDITION.txt"
+ },
+ {
+  "Path": "QUICK COMMANDS.txt",
+  "Released": "8f157b9a32aff3ee83f37afa7c3a38d5c0598c93c6c07465c92c77dc71c6373a",
+  "Fixed": "f676c2387aa2e0ae442822a2da9fa24b683bcca243eedbb3deccbf1ebd060cee",
+  "Size": 2801,
+  "File": "content/base-docs/QUICK COMMANDS.txt"
+ },
+ {
+  "Path": "ALL SERVER COMMANDS.txt",
+  "Released": "3144c1c544c410349e2a2ec56208622acfe02a11edfdb37f3a57756719f3b13d",
+  "Fixed": "04c6a2ba5bec9f00ea89ef236b62a21a1e027e9efcb3fc27a33a33a6dfabd050",
+  "Size": 85526,
+  "File": "content/base-docs/ALL SERVER COMMANDS.txt"
+ },
+ {
+  "Path": "START OFFLINE DAOC.cmd",
+  "Released": "11f67b07ccf4865e3e4ed4e13fb5c246c31b7b71bca2b299a554e7eb409c82a9",
+  "Fixed": "ce26ac5c4bb315652437d8b99b34f74ea84bfb1c74124f815260a68b281139ce",
+  "Size": 521,
+  "File": "content/base-docs/START OFFLINE DAOC.cmd"
  }
 ]

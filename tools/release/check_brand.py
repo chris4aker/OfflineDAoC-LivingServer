@@ -43,7 +43,8 @@ REPO = Path(__file__).resolve().parents[2]
 ALLOWLIST = Path(__file__).resolve().parent / "brand-allowlist.json"
 NAMING = REPO / "docs" / "NAMING.md"
 INTERNAL = re.compile(r"OfflineDaoc")
-OLD = re.compile(r"Offline DAoC|OfflineDAoC|shadowofze")
+# Any case of "Offline DAoC" (the base game's files wrote "OFFLINE DAOC - QUICK COMMANDS", rc.5 install, #847).
+OLD = re.compile(r"(?i:offline\s*daoc)|shadowofze")
 # The old base-game version (#847): 0.37, 0.37b, 0.37c, v0.37, 0.37-se.N, VERSION 0.37, RELEASE-0.37; not 10.37 or 0.375.
 VERSION = re.compile(r"(?<![\d.])0\.37(?!\d)")
 # Not read for the version: URLs and Markdown link targets (what a player reads is the link text).
@@ -66,6 +67,7 @@ SURFACES: list[tuple[str, str]] = [
     ("ps", "source/tools/DAoCLivingServer.Launcher/Updates/apply-update.ps1"),
     ("text", "README.md"),
     ("text", "QUICK COMMANDS.txt"),
+    ("text", "ALL SERVER COMMANDS.txt"),
     ("text", "docs/PLAY.md"),
     ("text", "docs/KNOWN-ISSUES.md"),
     ("text", "docs/PLAY-WITH-FRIENDS.md"),
@@ -85,15 +87,34 @@ SURFACES: list[tuple[str, str]] = [
     ("text", "tools/fork-build/content/base-docs/**/*"),
 ]
 
+# The base game's files in the game folder's root that players open (#847, rc.5 install check): the base download wrote
+# "OFFLINE DAOC - QUICK COMMANDS", "Offline DAoC 0.37 - no custom class" and "rem Offline DAoC 0.37", which no check read.
+# Each must be replaced by a whole-file content patch of Living Server's own (content-patches.json, content/base-docs/),
+# whose text the SURFACES above check.
+BASE_PLAYER_FILES = (
+    "READ ME FIRST.txt", "README.md", "CHANGELOG.md", "RELEASE VERIFICATION.txt", "EDITION.txt", "QUICK COMMANDS.txt",
+    "ALL SERVER COMMANDS.txt", "START OFFLINE DAOC.cmd", "docs/NEW-CLIENT.md", "docs/PLAY.md", "docs/RELEASE-0.36.md",
+    "docs/RELEASE-0.37.md", "docs/TRANSFER-PROGRESS.md",
+)
+CONTENT_PATCHES = "tools/fork-build/content-patches.json"
+BASE_DOCS = "content/base-docs/"
+
 # Names that must keep their old spelling, and why. They are removed from a line before it is checked.
 COMPATIBILITY: list[tuple[str, str]] = [
     (r"chris4aker/OfflineDAoC-(?:LivingServer|base-files)\b",
      "the GitHub repositories keep their names (renaming them is an owner choice for later)"),
     (r"\bOfflineDAoC-LivingServer-",
      "the package's name up to 1.2.2, still attached to every release for 1.2.x launchers"),
-    (r"\bOfflineDAoC\.(?:exe|dll|pdb|deps\.json|runtimeconfig\.json)\b",
+    (r"(?i:\bOfflineDAoC\.(?:exe|dll|pdb|deps\.json|runtimeconfig\.json)\b)",
      "the launcher's file names in existing installs; OfflineDAoC.exe stays as a copy that opens DAoCLivingServer.exe"),
     (r"\bGet-OfflineDAoC\.ps1\b", "the base game's own downloader, pinned by SHA-256"),
+    (r"(?i:\bSTART OFFLINE DAOC(?: - NEW CLIENT)?\.cmd)",
+     "the game's start file: shortcuts, Setup and old launchers open it (docs/NAMING.md; owner 2026-11-28: the name may stay)"),
+    (r"(?i:\bIMPORT PROGRESS FROM OLD OFFLINE DAOC\.cmd)", "the progress importer's file name in installed games (docs/NAMING.md)"),
+    (r"\bOfflineDaoc\.ProgressImport\b", "the progress importer's exe in installed games (docs/NAMING.md)"),
+    (r"\bOFFLINE_?DAOC_[A-Z0-9_]+\b", "environment switch names (OFFLINE_DAOC_*, OFFLINEDAOC_*) set in existing installs and scripts"),
+    (r"\bstart-offline-daoc\.sh\b|\boffline-daoc-living-server(?:\.desktop|\.png|\.svg)?\b",
+     "existing Linux installs' menu entries point at these names (docs/NAMING.md)"),
     (r"\bOfflineDAoC-v[\w.*-]*", "the base game's release file names"),
     (r"\bOfflineDAoC036\b", "the client display profile name stored in players' settings"),
     (r"(?:zomboden|stefanrows|FelixGagnonB|DetShaft)/OfflineDAoC[\w-]*", "upstream forks' repository names (credits)"),
@@ -221,6 +242,14 @@ def check(repo: Path = REPO, allowlist: dict | None = None, surfaces=SURFACES):
     return problems, allowed
 
 
+def base_file_problems(repo: Path = REPO, names=BASE_PLAYER_FILES) -> list[tuple[str, int, str, str]]:
+    """The base game's player files (BASE_PLAYER_FILES) that no whole-file content patch of base-docs replaces (#847)."""
+    path = repo / CONTENT_PATCHES
+    entries = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+    replaced = {e.get("Path") for e in entries if str(e.get("File", "")).startswith(BASE_DOCS)}
+    return [(name, 0, "", "base file not replaced") for name in names if name not in replaced]
+
+
 def _table(text: str, name: str) -> list[list[str]]:
     """The body rows of the Markdown table between <!-- naming-<name>:start --> and :end -->, as cells."""
     start, end = f"<!-- naming-{name}:start -->", f"<!-- naming-{name}:end -->"
@@ -320,11 +349,13 @@ def main(argv=None) -> int:
         print(f"Internal names: no old OfflineDaoc name ({len(allowed)} allowed by docs/NAMING.md's kept names).")
         return 0
     problems, allowed = check()
+    problems += base_file_problems()
     if a.list:
         for rel, number, line, why in allowed:
             print(f"allowed  {rel}:{number}: {line[:120]}  ({why})")
     labels = {"old name": "player-visible old name", "0.37": "player-visible 0.37",
-              "base release in text": "base release number pasted into player text"}
+              "base release in text": "base release number pasted into player text",
+              "base file not replaced": f"the base game's copy players open, with no {BASE_DOCS} replacement in {CONTENT_PATCHES}"}
     for rel, number, line, what in problems:
         print(f"{rel}:{number}: {labels.get(what, what)}: {line[:160]}")
     if problems:
@@ -333,7 +364,7 @@ def main(argv=None) -> int:
             print(f"\n{sum(p[3] == 'old name' for p in problems)} player-visible use(s) of Offline DAoC / OfflineDAoC / "
                   "shadowofze (issue #641). The product is \"DAoC - Living Server\" (\"Living Server\" for short).")
         if kinds & {"0.37", "base release in text"}:
-            print(f"\n{sum(p[3] != 'old name' for p in problems)} player-visible base-game version(s) (issue #847, owner "
+            print(f"\n{sum(p[3] in ('0.37', 'base release in text') for p in problems)} player-visible base-game version(s) (issue #847, owner "
                   "2026-11-28: \"all the '.37' stuff has got to go\"). Say \"the base game\" or \"the older Sluaghbinder / "
                   "new-client edition\" instead; keep the number in logs, internal names and docs/history.")
         print(f"Fix the text, or, if it must stay (credits, a legacy record, a compatibility name), add it to "

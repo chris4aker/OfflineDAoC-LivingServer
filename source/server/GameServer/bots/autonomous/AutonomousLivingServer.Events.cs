@@ -298,6 +298,9 @@ public static partial class AutonomousLivingServer
     /// <summary>Rough head count as players called it: exact below 10, then 10, 15, 20...</summary>
     public static string AlarmSize(int count) => count < 10 ? count.ToString() : (count / 5 * 5).ToString();
 
+    /// <summary>The count an alarm line says for <paramref name="count"/> enemies (<see cref="AlarmSize"/> as a number; #604). Pure.</summary>
+    public static int AlarmSaidCount(int count) => count < 10 ? count : count / 5 * 5;
+
     /// <summary>Under this many enemies an alarm is a "small group" (flag "few"); from it, "many" (1.2 chat audit, TEXT-020).</summary>
     public const int AlarmManyEnemies = 8;
 
@@ -347,7 +350,9 @@ public static partial class AutonomousLivingServer
         };
         if (AutonomousBotVoices.TryEventLine(bot, "alarm", out string line, slots: slots, flags: AlarmFlags(count)))
         {
-            Speak(bot, Channel.Faction, line);
+            // #604: the alarm's own RVR_VOICE_EVENT row (the realm and count it named), so the transcript check matches it.
+            if (Speak(bot, Channel.Faction, line))
+                RvrFightCalls.LogFactionInc(bot, enemy, count, AlarmSaidCount(count));
             Log.Info($"LIVING_SERVER_ALARM realm={GlobalConstants.RealmToName(bot.Realm)} enemy={enemy} count={count} place=\"{place}\" speaker=\"{bot.Name}\"");
         }
     }
