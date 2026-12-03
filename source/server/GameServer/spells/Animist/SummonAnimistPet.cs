@@ -37,7 +37,7 @@ namespace DOL.GS.Spells
 		/// </summary>
 		public static SummonPoint SummonPointRule(bool playerCaster, float snapMaxDistance, bool zoneKnown, bool pathfinding, bool underwater)
 		{
-			if (!playerCaster || snapMaxDistance <= 0)
+			if (snapMaxDistance <= 0)
 				return SummonPoint.AsSet;
 
 			if (!zoneKnown)
