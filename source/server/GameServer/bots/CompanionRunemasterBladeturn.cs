@@ -92,7 +92,7 @@ namespace DOL.GS
             bool traveling, int mana, int powerCost, int pulseCost, int maxMana, bool theurgist = false,
             bool groupmatePulsesOne = false) =>
             choice != Off && !running && groupmateInReach && !bossFeeds && !busy && (fighting || !traveling) &&
-            !(theurgist && groupmatePulsesOne) &&   // #1051
+            // #1051
             mana >= powerCost + Reserve(choice, pulseCost, maxMana, theurgist);
 
         /// <summary>When to look again after a cast or a try.</summary>
