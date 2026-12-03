@@ -17,7 +17,12 @@ namespace DOL.GS
 	/// one-time repair at start, recorded as <see cref="RepairName"/> in <c>living_server_world_repairs</c>, before the
 	/// crafting managers load, so this same start's recipe audit reads the repaired rows. A row changes only while all six
 	/// fields are still 0 and its twin has the same item type, realm and model and a real object type; anything else is
-	/// left alone and logged. Rollback: the install's database backup (ROLLBACK.cmd) puts the rows back.</para>
+	/// left alone and logged.</para>
+	/// <para>Undoing it: ROLLBACK.cmd does not touch the world database (rollback-server-build.ps1 leaves it as it is and only
+	/// names the copy made before that install). The repair only fills fields that were all 0, from rows the same world holds,
+	/// and an earlier server reads the filled rows as ordinary items, so nothing needs undoing after a rollback. To get the
+	/// old rows back anyway, copy the install's database backup (its backup folder's data\) over runtime\data with the game
+	/// closed; that also undoes all play since that install.</para>
 	/// <para>No copy is held anywhere: the recipes were hidden, and the templates are not loot (CanDropAsLoot 0).</para>
 	/// </summary>
 	public static class CraftProductTwinRepair
