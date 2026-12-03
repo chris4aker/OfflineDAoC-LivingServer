@@ -48,6 +48,8 @@ namespace DOL.UnitTests
             ("RVR_BOT_STEALTH_OPENERS", "rvr_bot_stealth_openers", 6),
             // #600 step 2: the battleground fight profile (7: the profiles, after the six work packages).
             ("RVR_BOT_BATTLEGROUND_TACTICS", "rvr_bot_battleground_tactics", 7),
+            // #600 step 4: the keep-defence profile (106A).
+            ("RVR_BOT_KEEP_DEFENSE_TACTICS", "rvr_bot_keep_defense_tactics", 7),
         ];
 
         private static FieldInfo Field(string name) => typeof(Properties).GetField(name) ?? throw new MissingFieldException(name);
@@ -224,7 +226,12 @@ namespace DOL.UnitTests
 
             (Bot defender, BotBrain defenderBrain) = FieldBot();
             defender.TempProperties.SetProperty("RvrWarbandIntent", (int)AutonomousRvrEventLayer.Intent.DefendEvent);
-            NoOpinion(defenderBrain, "a keep defender");
+            Assert.That(defenderBrain.RvrTacticsActive(), Is.True, "#600 step 4: a keep defender's profile is on (106A)");
+            Properties.RVR_BOT_KEEP_DEFENSE_TACTICS = false;
+            (Bot offDefender, BotBrain offDefenderBrain) = FieldBot(); // a fresh brain: the gate is kept for the tick
+            offDefender.TempProperties.SetProperty("RvrWarbandIntent", (int)AutonomousRvrEventLayer.Intent.DefendEvent);
+            NoOpinion(offDefenderBrain, "a keep defender with rvr_bot_keep_defense_tactics off");
+            Properties.RVR_BOT_KEEP_DEFENSE_TACTICS = true;
 
             Properties.RVR_BOT_FIELD_TACTICS = false;
             NoOpinion(FieldBot().Brain, "the master switch off");
@@ -255,7 +262,7 @@ namespace DOL.UnitTests
                         Assert.That(attribute.Description, Does.StartWith($"Does nothing yet: reserved for 1.2 work package {workPackage}."), key);
                 });
             }
-            Assert.That(Switches.Select(s => s.Key).Distinct().Count(), Is.EqualTo(17));
+            Assert.That(Switches.Select(s => s.Key).Distinct().Count(), Is.EqualTo(18));
         }
 
         [Test]
@@ -266,7 +273,7 @@ namespace DOL.UnitTests
             // setting (rvr_bot_battleground_tactics), so it is checked here like every other.
             PropertyInfo[] members = typeof(RvrTacticsSwitches).GetProperties(BindingFlags.Instance | BindingFlags.Public)
                 .Where(p => p.PropertyType == typeof(bool) && (!p.Name.EndsWith("Profile", StringComparison.Ordinal) ||
-                    p.Name == nameof(RvrTacticsSwitches.BattlegroundProfile))).ToArray();
+                    p.Name == nameof(RvrTacticsSwitches.BattlegroundProfile) || p.Name == nameof(RvrTacticsSwitches.KeepDefenseProfile))).ToArray();
             Assert.That(members, Has.Length.EqualTo(Switches.Length), "one member per setting");
             object allOn = RvrTacticsSwitches.AllOn, allOff = RvrTacticsSwitches.AllOff;
             Assert.That(members.All(p => (bool)p.GetValue(allOn)!), Is.True);

@@ -380,7 +380,7 @@ public readonly record struct RvrTacticsSwitches
     public bool BattlegroundProfile { get; init; }
     /// <summary>The keep-attack profile (#600 step 3).</summary>
     public bool KeepAttackProfile { get; init; }
-    /// <summary>The keep-defence profile (#600 step 3).</summary>
+    /// <summary>rvr_bot_keep_defense_tactics: the keep-defence profile (#600 step 4, owner 106A).</summary>
     public bool KeepDefenseProfile { get; init; }
     /// <summary>The player's-group profile (#600 step 4).</summary>
     public bool PlayerGroupProfile { get; init; }
@@ -407,6 +407,7 @@ public readonly record struct RvrTacticsSwitches
     /// <summary>Every switch on: a default install. The profiles not yet built (#600 steps 3-4) are not in it.</summary>
     public static RvrTacticsSwitches AllOn => new()
     {
+        KeepDefenseProfile = true, // #600 step 4 (106A)
         FieldTactics = true, PerceptionBots = true, GroupLookers = true, Assist = true, CrowdControlPlan = true,
         Interrupts = true, Peel = true, Positioning = true, SizeUp = true, Disengage = true, Regroup = true,
         MarchLanes = true, RoamLanes = true, RoamingParties = true, RoamChecks = true, StealthOpeners = true,
@@ -419,6 +420,7 @@ public readonly record struct RvrTacticsSwitches
     /// <summary>The server's settings now. With the master switch off every switch reads off.</summary>
     public static RvrTacticsSwitches Current => !Properties.RVR_BOT_FIELD_TACTICS ? AllOff : new()
     {
+        KeepDefenseProfile = Properties.RVR_BOT_KEEP_DEFENSE_TACTICS, // #600 step 4 (106A)
         FieldTactics = true,
         PerceptionBots = Properties.RVR_BOT_PERCEPTION_BOTS,
         GroupLookers = Properties.RVR_BOT_GROUP_LOOKERS,
