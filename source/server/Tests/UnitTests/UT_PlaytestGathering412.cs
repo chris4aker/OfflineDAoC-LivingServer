@@ -65,6 +65,8 @@ namespace DOL.UnitTests
             Assert.That(raid, Does.Contain("public bool Clocked => RealmRaidRecruitmentPolicy.BattleClocked(Forced, Playtest);"));
             Assert.That(raid, Does.Contain("bool ready = RealmRaidRecruitmentPolicy.Ready(!raid.StagingClocked, waited, present, DragonLanded(raid), raid.Required);"));
             Assert.That(raid, Does.Contain("GameLoop.GameLoopTime - raid.Created, raid.Required, !raid.StagingClocked);"));
+            // Review of #1017: the staging wait counts from hub departure on the forced path (play tests too).
+            Assert.That(raid, Does.Contain("long waited = !raid.StagingClocked ? raid.HubDeparted ? now - raid.HubDepartedTick : 0 : now - raid.Created;"));
             Assert.That(raid, Does.Contain("GoesInShortAtDeadline(!raid.StagingClocked, present, raid.Required)"));
             Assert.That(raid, Does.Contain("are staged ({RealmRaidRecruitmentPolicy.ForcedGatherRule})"));
             // The stall limit keeps the battle clock.
