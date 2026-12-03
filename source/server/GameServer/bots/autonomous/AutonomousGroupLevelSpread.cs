@@ -22,7 +22,7 @@ namespace DOL.GS
         /// </summary>
         public static bool HasHuntableLevel(int lowest, int highest)
         {
-            if (lowest >= 50 || highest >= 50) return true;
+            if (lowest >= 50) return true;
             int low = Math.Max(1, Math.Min(lowest, highest));
             int cap = AutonomousGroupCampBand.HighestLevelAtMost(low, AutonomousGroupCampBand.MaximumConForLowest(groupSize: 2, wipePenalty: 0));
             return !AutonomousSoloCampFloor.IsGrey(Math.Max(lowest, highest), cap);
