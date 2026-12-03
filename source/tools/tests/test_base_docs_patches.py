@@ -148,6 +148,7 @@ class RuleTests(unittest.TestCase):
         # Only base-docs entries: the loading screen and byte patches are not this check's.
         other = dict(entry(OLD), File="content/pregame-splash.mpk")
         self.assertEqual(bdp.lost_versions([other], [dict(other, Fixed=sha(NEW))]), [])
+        self.assertEqual(bdp.lost_versions([other], [entry(NEW)]), [], "a base entry of another kind is not this file's")
         # A hash in a different case is the same hash.
         self.assertEqual(bdp.lost_versions(base, [entry(NEW, Replaces=[EARLIER.upper(), sha(OLD).upper()])]), [])
 
@@ -159,6 +160,13 @@ class RuleTests(unittest.TestCase):
             fresh = [dict(entry(NEW), Fixed="x")]
             self.assertEqual(bdp.rewrite(fresh, build), ["README.md"])
             self.assertNotIn("Replaces", fresh[0], "a placeholder is no earlier version")
+            listed = [entry(OLD, Replaces=[sha(OLD)])]
+            bdp.rewrite(listed, build)
+            self.assertEqual(listed[0]["Replaces"], [sha(OLD)], "a hash already listed isn't listed twice")
+            sized = [entry(NEW, Size=1)]
+            self.assertEqual(bdp.rewrite(sized, build), ["README.md"])
+            self.assertEqual(sized[0]["Size"], len(NEW), "a stale size alone is rewritten")
+            self.assertNotIn("Replaces", sized[0], "the same text is no earlier version")
 
     def test_the_repository_is_clean(self):
         """Every base-docs entry of the real content-patches.json matches its file."""
