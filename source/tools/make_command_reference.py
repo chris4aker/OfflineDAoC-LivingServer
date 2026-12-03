@@ -221,7 +221,15 @@ def patched_entries(data: bytes, patches: list[dict]) -> list[dict]:
     entry = next((e for e in patches if e.get("File") == rel), None)
     if entry is None:
         raise SystemExit(f"{PATCHES.name} has no entry for {rel}")
-    entry["Fixed"], entry["Size"] = hashlib.sha256(data).hexdigest(), len(data)
+    fixed = hashlib.sha256(data).hexdigest()
+    old = str(entry.get("Fixed", "")).lower()
+    # An installed copy of the previous text is an earlier Living Server version of the file: name it in "Replaces", or
+    # install-server-build.ps1 leaves it alone ("not the released file") and the folder's copy stops updating (#847 review).
+    if old != fixed and re.fullmatch(r"[0-9a-f]{64}", old):
+        replaces = [str(h).lower() for h in entry.get("Replaces") or []]
+        if old not in replaces:
+            entry["Replaces"] = replaces + [old]
+    entry["Fixed"], entry["Size"] = fixed, len(data)
     return patches
 
 

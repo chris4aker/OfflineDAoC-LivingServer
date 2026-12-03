@@ -66,5 +66,20 @@ class CommandReferenceCheck(unittest.TestCase):
                     copy.write_bytes(data.replace(b"LIVING SERVER", b"OFFLINE DAOC", 1))
                     self.assertEqual(reference.main(), 1, "the player's copy is stale")
 
+    def test_a_new_text_keeps_the_old_one_updatable(self):
+        """#847 review: the previous Fixed hash goes into Replaces, so an installed older copy is still updated."""
+        old_fixed, other = "a" * 64, "b" * 64
+        entry = {"Path": "ALL SERVER COMMANDS.txt", "Released": "r", "Fixed": old_fixed, "Size": 1,
+                 "File": "content/base-docs/ALL SERVER COMMANDS.txt", "Replaces": [other]}
+        rel = "content/base-docs/ALL SERVER COMMANDS.txt"
+        with mock.patch.object(reference, "PLAYER_COPY", reference.PATCHES.parent / rel):
+            written = reference.patched_entries(b"new text", [dict(entry)])[0]
+            self.assertEqual(written["Fixed"], hashlib.sha256(b"new text").hexdigest())
+            self.assertEqual(written["Replaces"], [other, old_fixed])
+            again = reference.patched_entries(b"new text", [dict(written)])[0]
+            self.assertEqual(again["Replaces"], [other, old_fixed], "the same text adds nothing")
+            fresh = reference.patched_entries(b"x", [{"Path": "p", "File": rel, "Fixed": "x"}])[0]
+            self.assertNotIn("Replaces", fresh, "a placeholder hash is no earlier version")
+
 if __name__ == "__main__":
     unittest.main()
