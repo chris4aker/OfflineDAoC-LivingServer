@@ -66,6 +66,20 @@ namespace DOL.UnitTests
             Assert.That(AutonomousGroupLevelSpread.FitsParty(null, 12), Is.True, "alone");
         });
 
+        [Test]
+        public void AHostedPlayersLevelCountsForAnOpenSeat() => Assert.Multiple(() =>
+        {
+            // The review's case: player 3 with bots 6 and 7 (leader 7). A recruit 7 fits the bots alone, but orange to the
+            // player's 3 is 4, grey to 7: the party with it would have no level to hunt.
+            int[] withPlayer = AutonomousGroupLevelSpread.PartyLevels(new[] { 6, 7 }, 7, new[] { 3 });
+            int[] botsOnly = AutonomousGroupLevelSpread.PartyLevels(new[] { 6, 7 }, 7, null);
+            Assert.That(withPlayer, Is.EquivalentTo(new[] { 6, 7, 7, 3 }), "every real player is in the level set");
+            Assert.That(AutonomousGroupLevelSpread.FitsParty(botsOnly, 7), Is.True, "without the player the recruit fits");
+            Assert.That(AutonomousGroupLevelSpread.FitsParty(withPlayer, 7), Is.False, "the player's level decides it");
+            Assert.That(AutonomousGroupLevelSpread.FitsParty(AutonomousGroupLevelSpread.PartyLevels(new[] { 6, 7 }, 7, new[] { 6 }), 7),
+                Is.True, "a player inside the band changes nothing");
+        });
+
         private static string Source(string relative)
         {
             string root = TestContext.CurrentContext.TestDirectory;
@@ -86,7 +100,9 @@ namespace DOL.UnitTests
                 Assert.That(coordinator, Does.Contain("LevelsCompatible(leader.Level, candidate.Level) && " +
                     "// #536 (owner 1A): within five levels, only while the party keeps a level it can hunt " +
                     "(!pve || AutonomousGroupLevelSpread.FitsLeader(leader.Level, candidate.Level)) &&"), "the formation pool");
-                Assert.That(replacement, Does.Contain("int[] memberLevels = members.Select(member => (int)member.Level).Append(leader.Level).ToArray();"));
+                Assert.That(replacement, Does.Contain("int[] memberLevels = AutonomousGroupLevelSpread.PartyLevels(members.Select(member => " +
+                    "(int)member.Level), leader.Level, session.Group?.GetPlayersInTheGroup().Select(player => (int)player.Level));"),
+                    "the open-seat level set includes every real player in the group");
                 Assert.That(replacement, Does.Contain("AutonomousPartyReplacement.LevelFits(partyLevel, bot.Level) && " +
                     "AutonomousGroupLevelSpread.FitsParty(memberLevels, bot.Level))"), "the open-seat pool");
             });

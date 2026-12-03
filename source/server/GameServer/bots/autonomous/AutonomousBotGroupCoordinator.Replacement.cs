@@ -122,8 +122,10 @@ public static partial class AutonomousBotGroupCoordinator
     private static GameBot FindRecruit(Session session, GameBot[] members, GameBot leader, BotPveGroupRole role)
     {
         int partyLevel = members.Length == 0 ? leader.Level : (int)Math.Round(members.Average(member => (int)member.Level));
-        // #536 (owner 1A): the party with the recruit must keep a level it can hunt (the leader counts even when not listed)
-        int[] memberLevels = members.Select(member => (int)member.Level).Append(leader.Level).ToArray();
+        // #536 (owner 1A): the party with the recruit must keep a level it can hunt: every bot, the leader (even when not
+        // listed) and every real player in the group (a hosted player counts in the band and the pull ceiling too)
+        int[] memberLevels = AutonomousGroupLevelSpread.PartyLevels(members.Select(member => (int)member.Level), leader.Level,
+            session.Group?.GetPlayersInTheGroup().Select(player => (int)player.Level));
         bool hosting = HostedPlayerPresent(session);
         eDutyLeaseKind kind = hosting ? eDutyLeaseKind.BotLedGroupWithPlayer : eDutyLeaseKind.BotGroupSession;
         // Cheap checks first; the route estimate only for a few of those left, nearest in a straight line first.
