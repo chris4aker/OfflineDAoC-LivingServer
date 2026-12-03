@@ -13,10 +13,30 @@ namespace DOL.GS.Tests;
 /// companion, pet, monster) used it on or near a real player. Tests only.
 /// </summary>
 [TestFixture]
+[NonParallelizable]
 public sealed class UT_LosCheckKeepsAbility1042
 {
-    [OneTimeSetUp]
-    public void Logging() => DOL.Logging.LoggerManager.InitializeWithExplicitLibrary(null, DOL.Logging.LogLibrary.None);
+    // Game objects read the database when their type is first used: an empty one stands in (as in UT_BotQuietSongs).
+    private static readonly IObjectDatabase EmptyDatabase =
+        DispatchProxy.Create<IObjectDatabase, DOL.UnitTests.UT_UnobservedConcentration.EmptyReads>();
+
+    private sealed class Server : GameServer
+    {
+        protected override IObjectDatabase DataBaseImpl => EmptyDatabase;
+    }
+
+    private GameServer _previous;
+
+    [SetUp]
+    public void Setup()
+    {
+        DOL.Logging.LoggerManager.InitializeWithExplicitLibrary(null, DOL.Logging.LogLibrary.None);
+        _previous = GameServer.Instance;
+        GameServer.LoadTestDouble((Server)RuntimeHelpers.GetUninitializedObject(typeof(Server)));
+    }
+
+    [TearDown]
+    public void Cleanup() => GameServer.LoadTestDouble(_previous);
 
     private sealed class Recorder : NpcCastingComponent
     {
