@@ -2274,7 +2274,7 @@ namespace DOL.GS
             bool held = RealmRaidGateReturners.HeldBy(raid.Transit != null, raid.Transit?.ReturnersHeld == true, route.ReturnersHeld);
             step = RealmRaidReturnWave.WhileReturnersHeld(step, outside, fallen, held);
             // The wave already walking in is returners too: it waits at the muster when its walk ends there (#850).
-            if (held && raid.Transit == null && raid.Walk is { } walking)
+            if (held && raid.Walk is { } walking)
                 route.NoteReturning(raid.Support.OfType<GameBot>().Where(b => walking.Members.Contains(b.DatabaseID)));
             switch (step)
             {
