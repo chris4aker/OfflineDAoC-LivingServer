@@ -174,6 +174,13 @@ public sealed partial class AutonomousWorldBotController
         else { bot.StopMovingOnPath(); bot.StopMoving(); }
         AutonomousFrontierTransport.WakeBoardingPorter(bot,
             bot.TempProperties.GetProperty<AutonomousFrontierTransport.Request>(AutonomousFrontierTransport.RequestKey));
+        // #1003 part 1: far from the porter the bot is still walking to its spot; that walk is not a wait at the porter.
+        if (!AutonomousFrontierTransport.CountsAsPorterWait((int)bot.GetDistanceTo(_frontierPorter)))
+        {
+            SetRvrStatus(bot,"Boarding frontier teleporter",destination.MonsterName,
+                $"Walking to {_frontierPorter.Name} for the departure to {passage.Location.Name}");
+            return true;
+        }
         SetRvrStatus(bot,"Boarding frontier teleporter",destination.MonsterName,
             AutonomousFrontierTransport.HasDefenderPriority(bot, passage)
                 ? $"At {_frontierPorter.Name}; priority defense departure to {passage.Location.Name}"

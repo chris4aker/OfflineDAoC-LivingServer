@@ -358,7 +358,8 @@ namespace DOL.GS
             }
             else
             {
-                GameNPC ahead = InTheWay(raid, walk, middle, region);
+                bool raidWaits = route.Mustering;
+                GameNPC ahead = InTheWay(raid, walk, middle, region, raidWaits, out bool aheadOnWalk);
                 if (walk.StepKills >= RealmRaidReturnWave.StepKillCap && ahead == null && !walk.CapLogged)
                 {
                     walk.CapLogged = true;
@@ -392,7 +393,8 @@ namespace DOL.GS
                         int called = CallWave(walk, members, ahead);
                         Log.Info($"REALM_RAID_RETURN_WAVE event={id} step=fighting wave={walk.Number} target=\"{ahead.Name}\" level={ahead.Level} " +
                                  $"at={ahead.X},{ahead.Y},{ahead.Z} respawned={ahead.SpawnTick > 0} " +
-                                 $"living={members.Length} atStep={atStep} called={called} kills={walk.Kills} step_at={walk.Step + 1}/{walk.Steps.Length}");
+                                 $"living={members.Length} atStep={atStep} called={called} kills={walk.Kills} step_at={walk.Step + 1}/{walk.Steps.Length} " +
+                                 $"onWalk={aheadOnWalk} mustering={raidWaits}");
                         break;
                     case RealmRaidReturnWave.WaveMove.CallHelp:
                         if (!bodyComing && SendHelpers(raid, walk, members.Length, stepPoint, now) is var (parties, helpers) && parties > 0)
@@ -507,10 +509,12 @@ namespace DOL.GS
             return called;
         }
 
-        /// <summary>Under the raid lock: the monster in the wave's way nearest its middle (RealmRaidReturnWave.InTheWay), or null.
+        /// <summary>Under the raid lock: the monster in the wave's way nearest its middle (RealmRaidReturnWave.InTheWay), or null;
+        /// <paramref name="bestOnWalk"/>: it stands on the walk. <paramref name="raidWaits"/>: the raid musters for the wave (#1002).
         /// Ordinary monsters only: named, bosses, an encounter's script adds and anything near a living named are the raid's.</summary>
-        private static GameNPC InTheWay(Raid raid, ReturnWalk walk, Vector3 middle, ushort region)
+        private static GameNPC InTheWay(Raid raid, ReturnWalk walk, Vector3 middle, ushort region, bool raidWaits, out bool bestOnWalk)
         {
+            bestOnWalk = false;
             Vector3[] legs = walk.Steps[Math.Max(0, walk.Step - 1)..Math.Min(walk.Steps.Length, walk.Step + 2)];
             float look = RealmRaidReturnWave.LookAheadUnits;
             List<GameNPC> near = WorldMgr.GetNPCsCloseToSpot(region, (int)middle.X, (int)middle.Y, (int)middle.Z,
@@ -531,8 +535,9 @@ namespace DOL.GS
                 if (!RealmRaidReturnWave.InTheWay(byNamed, walk.SetAside.Contains(n), onWalk, aggro > 0, distance, at.Z - middle.Z)) continue;
                 // Clear what blocks the way when the wave reached this step, then go on: no farming what comes back (Tur Suil).
                 bool attacking = n.InCombat && n.TargetObject is GameBot victim && walk.Members.Contains(victim.DatabaseID);
-                if (!RealmRaidReturnWave.StillBlocks(attacking, n.SpawnTick > walk.StepEntered, walk.StepKills, onWalk, distance, aggro)) continue;
-                if (distance < bestDistance) { best = n; bestDistance = distance; }
+                // #1002: while the raid musters for the wave, what stands off its walk holds it only when it attacks.
+                if (!RealmRaidReturnWave.StillBlocks(attacking, n.SpawnTick > walk.StepEntered, walk.StepKills, onWalk, distance, aggro, raidWaits)) continue;
+                if (distance < bestDistance) { best = n; bestDistance = distance; bestOnWalk = onWalk; }
             }
             return best;
         }

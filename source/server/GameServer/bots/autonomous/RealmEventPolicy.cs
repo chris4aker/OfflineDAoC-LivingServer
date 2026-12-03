@@ -127,6 +127,31 @@ namespace DOL.GS
         /// </summary>
         public static bool DefenseSendsHelp(int mountedRelics) => mountedRelics <= 0;
 
+        /// <summary>
+        /// #854 (rc.5 diagnostic: no defence-to-defence breakoff in 60 second-siege moments): the first condition that keeps
+        /// a warband defending one keep from answering another of its realm's defences, in the order the event layer checks
+        /// them, or <c>none</c> when it would move (then exactly when <see cref="DefenderBreaksOffToDefend"/> holds with the
+        /// gates open): <c>source-reaction</c> (the defence it holds answers a player attack), <c>source-holds-relic</c> (89A,
+        /// <see cref="DefenseSendsHelp"/>), <c>target-reaction</c>, <c>target-not-started</c> (that siege's battle hasn't begun),
+        /// <c>target-held</c> (the other defence has at least half its cap) and <c>source-thin</c> (leaving would put the
+        /// source under <see cref="SourceKeepsAtLeast"/>). Pure; changes no threshold.
+        /// </summary>
+        public static string DefenderBreakOffRefusal(bool sourceReaction, int sourceMountedRelics, bool targetReaction,
+            bool targetStarted, int homeDefenders, int homeCap, int sourceDefenders, int sourceCap, int forceSize)
+        {
+            if (sourceReaction) return "source-reaction";
+            if (!DefenseSendsHelp(sourceMountedRelics)) return "source-holds-relic";
+            if (targetReaction) return "target-reaction";
+            if (!targetStarted) return "target-not-started";
+            if (homeDefenders * 2 >= homeCap) return "target-held";
+            if (!DefenderBreaksOffToDefend(homeDefenders, homeCap, sourceDefenders, sourceCap, forceSize)) return "source-thin";
+            return "none";
+        }
+
+        /// <summary>The defenders a defence must keep after a warband leaves it (#854): half of the larger of its defenders and
+        /// its cap, rounded up, the source side of <see cref="BreaksOffToDefend"/>. Pure.</summary>
+        public static int SourceKeepsAtLeast(int sourceDefenders, int sourceCap) => (Math.Max(sourceDefenders, sourceCap) + 1) / 2;
+
         /// <summary>How full a defense is: its defenders over its cap (#854: a free defender answers the emptiest first). Pure.</summary>
         public static double DefenseFill(int defenders, int cap) => defenders / (double)Math.Max(1, cap);
 
