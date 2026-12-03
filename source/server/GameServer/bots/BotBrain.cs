@@ -2854,6 +2854,15 @@ namespace DOL.AI.Brain
                         member.CurrentRegionID == bot.CurrentRegionID &&
                         bot.IsWithinRadius(member, GROUP_DEFENSE_ASSIST_RADIUS) && member.InCombat) == true;
                 bool traveling = bot.IsMoving || bot.IsReturningAfterRelease || bot.Group?.LivingLeader?.IsMoving == true;
+                // #1045: an autonomous Warden keeps its travel chant through short stops (a cast, a turn, a route pause).
+                // Wardens never run the performers' song hold, so its travel fields serve here. Companions and Wardens in a
+                // player's group follow the player's own movement, as before.
+                if (bot.IsAutonomousWorldBot && !bot.IsPlayerLedGroup && !bot.IsPlayerCompanion)
+                {
+                    bool routeIntent = traveling || bot.movementComponent is { IsDestinationValid: true, IsAtDestination: false };
+                    traveling = _songTraveling = BotSongTwistPolicy.KeepWardenTravelAnchor(routeIntent, GameLoop.GameLoopTime,
+                        _songTraveling, ref _songStoppedSince);
+                }
                 eSpellType anchor = BotSongTwistPolicy.WardenAnchor(traveling, combat,
                     bot.Group?.MemberCount > 1, chants.Any(spell => spell.SpellType == eSpellType.Bladeturn));
                 // A faster speed in the group (a performer's song) replaces the
