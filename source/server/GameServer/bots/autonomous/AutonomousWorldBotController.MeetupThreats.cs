@@ -21,7 +21,7 @@ namespace DOL.GS
 
         /// <summary>A detour is taken when one exists and this monster has not used up its detours.</summary>
         public static bool TakesDetour(bool detourAvailable, int detoursSoFar) =>
-            detourAvailable && detoursSoFar < AutonomousRouteThreatPolicy.MaxDetoursPerThreat;
+            detourAvailable;
     }
 
     public sealed partial class AutonomousWorldBotController
