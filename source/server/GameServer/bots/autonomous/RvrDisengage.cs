@@ -119,7 +119,7 @@ public static class RvrDisengage
                 return new(RvrDisengageProfile.SiegeHold, false, "fights on at the keep");
             return new(RvrDisengageProfile.FieldStance, true, "stance");
         }
-        if (f.EdgeGone)
+        if (f.EdgeGone && !DefendsItsKeep(f.Profile))
             return new(RvrDisengageProfile.SoloBail, true, "edge");
         if (DefendsItsKeep(f.Profile))
             return new(RvrDisengageProfile.KeepHold, false, "defends its keep");
