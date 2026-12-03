@@ -108,6 +108,21 @@ jobs:
           args=()
           for sha in $exempt; do args+=(--exempt-head "$sha"); done
           python3 tools/grafana/generated_guard.py --merge-group "$BASE_SHA" "${args[@]}" --strict
+      # #1030: an edited base-docs replacement (content-patches.json "File": content/base-docs/...) keeps its old hash in
+      # Replaces, or a game that installed the earlier Living Server text keeps it for good. Compared with the entries at
+      # the merge base: the pull request's base, the merge group's base, or origin/main on a push run (main itself: no
+      # change). --strict fails if git can't read the base.
+      - name: Edited base-docs replacements keep their old hash in Replaces
+        env:
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        run: |
+          set -euo pipefail
+          case "$GITHUB_EVENT_NAME" in
+            pull_request) base='HEAD^1' ;;
+            merge_group) base="$BASE_SHA" ;;
+            *) base=origin/main ;;
+          esac
+          python3 tools/fork-build/base_docs_patches.py --base "$base" --strict
       - name: Check the Grafana kit
         run: |
           python3 tools/grafana/kit.py --check
