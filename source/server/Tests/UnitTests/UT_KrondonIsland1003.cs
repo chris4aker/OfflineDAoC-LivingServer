@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Numerics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using DOL.GS;
 using NUnit.Framework;
 
@@ -46,12 +47,14 @@ namespace DOL.UnitTests
             }
         }
 
-        private static Region Region(ushort id)
+        private static Region Region(ushort id) => Region(id, out _);
+
+        private static Region Region(ushort id, out Zone zone)
         {
             var region = (Region)RuntimeHelpers.GetUninitializedObject(typeof(Region));
             typeof(Region).GetField("m_regionData", BindingFlags.Instance | BindingFlags.NonPublic)
                 .SetValue(region, new RegionData { Id = id });
-            var zone = new Zone(region, 61, "Krondon", 0, 0, 65536, 65536, 61, true, 0, false, 0, 0, 0, 0, 0);
+            zone = new Zone(region, 61, "Krondon", 0, 0, 65536, 65536, 61, true, 0, false, 0, 0, 0, 0, 0);
             typeof(Region).GetField("m_zones", BindingFlags.Instance | BindingFlags.NonPublic)
                 .SetValue(region, new List<Zone> { zone });
             return region;
@@ -93,6 +96,55 @@ namespace DOL.UnitTests
                 Assert.That(AutonomousRouteHotspotRepair.TryGetImmediateEscape(mesh, Region(1), 1,
                     LoggedSpots[0], out _), Is.False, "the same coordinates in another region");
             });
+        }
+
+        /// <summary>
+        /// The same entry against the real mesh (decision 1003-A: each island is pinned by a probe and a test).
+        /// OFFLINE_DAOC_NAV_ROOT holds navmesh/zone061.nav (navmesh-v1, the copy dfprobe read); OFFLINE_DAOC_TEST_DETOUR
+        /// names the native Detour library. Read-only: the navmesh is loaded, queried and unloaded, never written.
+        /// </summary>
+        [Test, Explicit("Read-only installed-navmesh probe")]
+        public void InstalledMeshTrapsTheLoggedSpotsAndTheEscapeReachesTheWayIn()
+        {
+            string root = Environment.GetEnvironmentVariable("OFFLINE_DAOC_NAV_ROOT");
+            Assert.That(root, Is.Not.Null.And.Not.Empty);
+            string native = Environment.GetEnvironmentVariable("OFFLINE_DAOC_TEST_DETOUR");
+            if (!string.IsNullOrEmpty(native))
+                NativeLibrary.SetDllImportResolver(typeof(LocalPathfindingMgr).Assembly,
+                    (name, assembly, search) => name == "lib/Detour" ? NativeLibrary.Load(native) : IntPtr.Zero);
+            string previous = Environment.CurrentDirectory;
+            Region krondon = Region(61, out Zone zone);
+            try
+            {
+                Environment.CurrentDirectory = root;
+                LocalPathfindingMgr.LoadNavMesh(zone);
+                var nav = PathfindingProvider.LocalPathfindingMgr;
+                Assert.That(nav.HasNavmesh(zone), Is.True);
+                Vector3 wayIn = nav.GetClosestPoint(zone, WayIn, 96, 96, 512, nav.DefaultFilters).Value;
+                Vector3 escapeFloor = nav.GetClosestPoint(zone, Escape, 96, 96, 512, nav.DefaultFilters).Value;
+                TestContext.WriteLine($"WAYIN {wayIn} ESCAPE {escapeFloor}");
+                Assert.Multiple(() =>
+                {
+                    Assert.That(AutonomousZoneItinerary.HasCompleteCorridor(nav, zone, escapeFloor, wayIn), Is.True,
+                        "the escape has a full corridor to the way in");
+                    foreach (Vector3 spot in LoggedSpots)
+                    {
+                        Assert.That(AutonomousZoneItinerary.HasCompleteCorridor(nav, zone, spot, wayIn), Is.False,
+                            $"{spot} has no corridor to the way in");
+                        Assert.That(AutonomousRouteHotspotRepair.TryGetImmediateEscape(nav, krondon, 61, spot,
+                            out Vector3 escape), Is.True, $"{spot} is moved");
+                        Assert.That(Vector3.Distance(escape, Escape), Is.LessThan(16), $"{spot} is moved to the escape");
+                    }
+                    // Connected floor of the same room at the same height, inside the 120-unit circle.
+                    Assert.That(AutonomousRouteHotspotRepair.TryGetImmediateEscape(nav, krondon, 61,
+                        new(31450, 35370, 15199), out _), Is.False, "connected floor inside the circle stays put");
+                });
+            }
+            finally
+            {
+                LocalPathfindingMgr.UnloadNavMesh(zone);
+                Environment.CurrentDirectory = previous;
+            }
         }
     }
 }
