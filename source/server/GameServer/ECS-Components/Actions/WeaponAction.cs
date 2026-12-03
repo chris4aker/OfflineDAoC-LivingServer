@@ -380,7 +380,7 @@ namespace DOL.GS
         /// no extra swing without a left-hand weapon. Pure.
         /// </summary>
         public static DbInventoryItem ExtraSwingWeapon(int swing, DbInventoryItem mainWeapon, DbInventoryItem leftWeapon) =>
-            swing % 2 == 0 ? leftWeapon ?? mainWeapon : mainWeapon;
+            swing % 2 == 0 ? leftWeapon : mainWeapon;
 
         private void MakeAttack(AttackData attackData)
         {
