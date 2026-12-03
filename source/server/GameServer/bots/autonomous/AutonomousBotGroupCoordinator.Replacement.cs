@@ -131,7 +131,7 @@ public static partial class AutonomousBotGroupCoordinator
             .Where(bot => bot.Realm == leader.Realm && bot.Group == null && bot.CharacterClass != null && !bot.IsTemporaryGroupHelper &&
                           BotPartyRoles.CanFill((eCharacterClass)bot.CharacterClass.ID, role) &&
                           AutonomousPartyReplacement.LevelFits(partyLevel, bot.Level) &&
-                          AutonomousGroupLevelSpread.FitsParty(memberLevels, bot.Level))
+                          true)
             .OrderBy(bot => bot.CurrentRegionID == leader.CurrentRegionID ? bot.GetDistanceTo(leader) : int.MaxValue)
             .Take(ReplacementCandidatesPerTry * 2).ToArray();
         var candidates = new List<(GameBot Bot, AutonomousPartyReplacement.Candidate View)>();
