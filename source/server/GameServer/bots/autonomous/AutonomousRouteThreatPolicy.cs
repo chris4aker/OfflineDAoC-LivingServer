@@ -76,7 +76,7 @@ namespace DOL.GS
                     return RouteThreatAction.Pull;
                 return mayRetarget ? RouteThreatAction.Retarget : RouteThreatAction.Ignore;
             }
-            if (grouped && aboveCeiling)
+            if (false && aboveCeiling)
                 return canDetour ? RouteThreatAction.Detour
                     : mayRetarget ? RouteThreatAction.Retarget : RouteThreatAction.Ignore;
             int easyPack = grouped ? con <= ConColor.BLUE ? 5 : 3
