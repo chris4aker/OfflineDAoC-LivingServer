@@ -27,27 +27,42 @@ namespace DOL.GS.Tests
         [Test]
         public void AWarbandHoldIsOneHoldOnlyWhileItIsRenewed()
         {
-            const long gap = F.WarbandHoldGapMilliseconds;
-            Assert.That(gap, Is.EqualTo(180_000));
-            Assert.That(F.HoldSince(0, 0, 50_000), Is.EqualTo(50_000), "the first hold starts now");
-            Assert.That(F.HoldSince(50_000, 120_000, 122_000), Is.EqualTo(50_000), "renewed: the same hold");
-            Assert.That(F.HoldSince(50_000, 120_000, 120_000 + gap), Is.EqualTo(50_000), "at the gap: still the same");
-            Assert.That(F.HoldSince(50_000, 120_000, 120_001 + gap), Is.EqualTo(120_001 + gap), "past the gap: a new hold");
-            Assert.That(F.HoldSince(1_000, 2_000, 11_011_000), Is.EqualTo(11_011_000), "rc.5's Ogg: a hold from hours ago is over");
-            Assert.That(F.HoldSince(50_000, 0, 60_000), Is.EqualTo(60_000), "no renewal time: a new hold");
-            Assert.That(F.PartialDepartureDue(F.HoldSince(1_000, 2_000, 11_011_000), 11_011_000), Is.False,
+            Assert.That(F.WarbandHoldGap(120), Is.EqualTo(180_000), "of_teleport_interval's default 120 s: 180 s");
+            Assert.That(F.WarbandHoldGap(300), Is.EqualTo(450_000), "a longer interval: a longer gap");
+            Assert.That(F.WarbandHoldGap(0), Is.EqualTo(1_500), "never 0");
+            long gap = F.WarbandHoldGap(120);
+            Assert.That(F.HoldSince(0, 0, 50_000, gap), Is.EqualTo(50_000), "the first hold starts now");
+            Assert.That(F.HoldSince(50_000, 120_000, 122_000, gap), Is.EqualTo(50_000), "renewed: the same hold");
+            Assert.That(F.HoldSince(50_000, 120_000, 120_000 + gap, gap), Is.EqualTo(50_000), "at the gap: still the same");
+            Assert.That(F.HoldSince(50_000, 120_000, 120_001 + gap, gap), Is.EqualTo(120_001 + gap), "past the gap: a new hold");
+            Assert.That(F.HoldSince(1_000, 2_000, 11_011_000, gap), Is.EqualTo(11_011_000), "rc.5's Ogg: a hold from hours ago is over");
+            Assert.That(F.HoldSince(50_000, 0, 60_000, gap), Is.EqualTo(60_000), "no renewal time: a new hold");
+            Assert.That(F.PartialDepartureDue(F.HoldSince(1_000, 2_000, 11_011_000, gap), 11_011_000), Is.False,
                 "a new hold waits its minute for the warband again");
+        }
+
+        [Test]
+        public void ALongTeleportIntervalStillReachesThePartialDeparture()
+        {
+            // of_teleport_interval 300: the held bot is seen again only at the next ceremony, 300 s on. With a fixed 180-s gap the
+            // hold would restart there every time and the warband's 60-s partial departure would never come.
+            long gap = F.WarbandHoldGap(300);
+            long since = F.HoldSince(0, 0, 10_000, gap);
+            long next = F.HoldSince(since, 10_000, 310_000, gap);
+            Assert.That(next, Is.EqualTo(10_000), "renewed at the next ceremony");
+            Assert.That(F.PartialDepartureDue(next, 310_000), Is.True, "so the ready members leave");
+            Assert.That(F.HoldSince(since, 10_000, 310_000, 180_000), Is.EqualTo(310_000), "a fixed 180 s would have restarted it");
         }
 
         [Test]
         public void TheHeldSecondsReadZeroForAStaleHold()
         {
-            const long gap = F.WarbandHoldGapMilliseconds;
-            Assert.That(F.HeldSeconds(0, 0, 100_000), Is.Zero, "no hold");
-            Assert.That(F.HeldSeconds(40_000, 95_000, 100_000), Is.EqualTo(60), "a live hold of 60 s");
-            Assert.That(F.HeldSeconds(40_000, 95_000, 95_000 + gap), Is.EqualTo((95_000 + gap - 40_000) / 1000));
-            Assert.That(F.HeldSeconds(1_000, 2_000, 11_011_000), Is.Zero, "rc.5's 11,010 s: not renewed, so no hold");
-            Assert.That(F.HeldSeconds(40_000, 0, 100_000), Is.Zero);
+            long gap = F.WarbandHoldGap(120);
+            Assert.That(F.HeldSeconds(0, 0, 100_000, gap), Is.Zero, "no hold");
+            Assert.That(F.HeldSeconds(40_000, 95_000, 100_000, gap), Is.EqualTo(60), "a live hold of 60 s");
+            Assert.That(F.HeldSeconds(40_000, 95_000, 95_000 + gap, gap), Is.EqualTo((95_000 + gap - 40_000) / 1000));
+            Assert.That(F.HeldSeconds(1_000, 2_000, 11_011_000, gap), Is.Zero, "rc.5's 11,010 s: not renewed, so no hold");
+            Assert.That(F.HeldSeconds(40_000, 0, 100_000, gap), Is.Zero);
         }
 
         private static string Read(string rel)
@@ -75,6 +90,8 @@ namespace DOL.GS.Tests
             Assert.Multiple(() =>
             {
                 Assert.That(slice, Does.Contain("long since = HoldSince(bot.TempProperties.GetProperty<long>(BlockedSinceKey, 0L),"));
+                Assert.That(slice, Does.Contain("bot.TempProperties.GetProperty<long>(BlockedLastKey, 0L), now, WarbandHoldGapMilliseconds);"),
+                    "the server's interval sets the gap");
                 Assert.That(slice, Does.Contain("bot.TempProperties.SetProperty(BlockedSinceKey, since);"));
                 Assert.That(slice, Does.Contain("bot.TempProperties.SetProperty(BlockedLastKey, now);"), "the hold is renewed");
                 Assert.That(slice, Does.Contain("member.TempProperties.RemoveProperty(BlockedLastKey);"), "a departure ends it");
@@ -82,6 +99,9 @@ namespace DOL.GS.Tests
             });
             string held = Between(src, "public static long SecondsHeldForWarband(", "public static bool CanBoardForObjective(");
             Assert.That(held, Does.Contain("return HeldSeconds(bot.TempProperties.GetProperty<long>(BlockedSinceKey, 0L),"));
+            Assert.That(held, Does.Contain("GameLoop.GameLoopTime, WarbandHoldGapMilliseconds);"));
+            Assert.That(src, Does.Contain("public static long WarbandHoldGapMilliseconds => WarbandHoldGap(ServerProperties.Properties.OF_REPORT_INTERVAL);"),
+                "of_teleport_interval (the property is OF_REPORT_INTERVAL in code)");
         }
 
         [Test]

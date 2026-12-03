@@ -83,19 +83,24 @@ public static class AutonomousFrontierTransport
     /// #1003 part 3 (rc.5, e3e9016: <c>heldForWarband=11010s</c>, Ogg): the hold's stamp was removed only on a departure, so
     /// a bot held once that then left the porter without boarding kept it, and a later visit read hours of "hold" (and its
     /// warband's 60-s wait was skipped at once). A hold renewed within this long is one hold; after it a new one starts.
-    /// One and a half of the porters' default 120-s ceremony interval: a held bot is seen again at every ceremony.
+    /// The gap is one and a half of the porters' ceremony interval (<c>of_teleport_interval</c>, 120 s by default: 180 s), so
+    /// a held bot, seen again at every ceremony, renews its hold before the gap ends at any interval; a fixed gap shorter
+    /// than the interval would restart the hold at every ceremony and its partial departure would never come.
     /// </summary>
-    public const long WarbandHoldGapMilliseconds = 180_000;
+    public static long WarbandHoldGap(int teleportIntervalSeconds) => Math.Max(1, teleportIntervalSeconds) * 1_500L;
+
+    /// <summary><see cref="WarbandHoldGap"/> for the server's <c>of_teleport_interval</c>.</summary>
+    public static long WarbandHoldGapMilliseconds => WarbandHoldGap(ServerProperties.Properties.OF_REPORT_INTERVAL);
 
     /// <summary>When the warband hold seen at <paramref name="now"/> started (pure): the old start while the hold was renewed
-    /// within <see cref="WarbandHoldGapMilliseconds"/>, else now.</summary>
-    public static long HoldSince(long since, long lastHeld, long now) =>
-        since > 0 && lastHeld > 0 && now >= lastHeld && now - lastHeld <= WarbandHoldGapMilliseconds ? since : now;
+    /// within <paramref name="gap"/>, else now.</summary>
+    public static long HoldSince(long since, long lastHeld, long now, long gap) =>
+        since > 0 && lastHeld > 0 && now >= lastHeld && now - lastHeld <= gap ? since : now;
 
     /// <summary>The seconds of the current warband hold (pure): 0 with none, or when it was not renewed within
-    /// <see cref="WarbandHoldGapMilliseconds"/>.</summary>
-    public static long HeldSeconds(long since, long lastHeld, long now) =>
-        since <= 0 || lastHeld <= 0 || now < lastHeld || now - lastHeld > WarbandHoldGapMilliseconds ? 0 : Math.Max(0, now - since) / 1000;
+    /// <paramref name="gap"/>.</summary>
+    public static long HeldSeconds(long since, long lastHeld, long now, long gap) =>
+        since <= 0 || lastHeld <= 0 || now < lastHeld || now - lastHeld > gap ? 0 : Math.Max(0, now - since) / 1000;
 
     /// <summary>
     /// #1003 part 2 (pure): a bot inside a dungeon (outside the three frontier regions) with no route to its frontier leaves
@@ -390,7 +395,7 @@ public static class AutonomousFrontierTransport
     {
         if (bot == null) return 0;
         return HeldSeconds(bot.TempProperties.GetProperty<long>(BlockedSinceKey, 0L),
-            bot.TempProperties.GetProperty<long>(BlockedLastKey, 0L), GameLoop.GameLoopTime);
+            bot.TempProperties.GetProperty<long>(BlockedLastKey, 0L), GameLoop.GameLoopTime, WarbandHoldGapMilliseconds);
     }
 
     public static bool CanBoardForObjective(eRealm realm, eAutonomousObjectiveKind objective, Passage passage)
@@ -455,7 +460,7 @@ public static class AutonomousFrontierTransport
                 long now = GameLoop.GameLoopTime;
                 // #1003 part 3: a hold not renewed within the gap is over; this one starts now.
                 long since = HoldSince(bot.TempProperties.GetProperty<long>(BlockedSinceKey, 0L),
-                    bot.TempProperties.GetProperty<long>(BlockedLastKey, 0L), now);
+                    bot.TempProperties.GetProperty<long>(BlockedLastKey, 0L), now, WarbandHoldGapMilliseconds);
                 bot.TempProperties.SetProperty(BlockedSinceKey, since);
                 bot.TempProperties.SetProperty(BlockedLastKey, now);
                 if (!PartialDepartureDue(since, now)) continue;
