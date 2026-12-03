@@ -397,7 +397,7 @@ public static class RealmRaidRecruitmentPolicy
     /// play tests held Caer Sidi at 79 of 80 for an hour and Marfoirwort at 15 of 32 for 55 minutes on the automatic path,
     /// while their status line already promised the forced one. (pure)
     /// </summary>
-    public static bool StagingClocked(bool forced, bool playtest) => !forced;
+    public static bool StagingClocked(bool forced, bool playtest) => !forced || playtest;
 
     /// <summary>The raid's battle runs on the automatic raid's clock (the 60-minute stall rule): automatic raids and play
     /// tests, which end the way a real raid does; a raid forced from the launcher has the forced limit. Unchanged by #412.
