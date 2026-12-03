@@ -141,11 +141,11 @@ namespace DOL.GS
             public int ProgressRetries;
             public bool ProgressLowRearmed;
             public bool Forced;
-            /// <summary>A play test's raid (/epictest): forced recruiting, but the automatic raid's clocks (late and short
-            /// starts at the staging deadline, the stall rule in battle), so it ends the way a real raid does.</summary>
+            /// <summary>A play test's raid (/epictest): forced recruiting and gathering (#412 A), the automatic raid's battle clock.</summary>
             public bool Playtest;
-            /// <summary>The raid's staging and battle run on the automatic raid's clocks.</summary>
-            public bool Clocked => !Forced || Playtest;
+            /// <summary>The raid's battle (Clocked) and its hub and staging gathering (StagingClocked) run on the automatic clocks.</summary>
+            public bool Clocked => RealmRaidRecruitmentPolicy.BattleClocked(Forced, Playtest);
+            public bool StagingClocked => RealmRaidRecruitmentPolicy.StagingClocked(Forced, Playtest);
             public long Created;
             public RealmRaidMuster.Hub Hub;
             public bool HubDeparted;
@@ -674,7 +674,7 @@ namespace DOL.GS
                     ObserveFunnelLives(raid);
                     int presentAtHub = raid.Parties.Values.Sum(p => PresentAtHub(raid, p));
                     bool departing = !raid.HubDeparted && RealmRaidRecruitmentPolicy.DepartHub(false, presentAtHub,
-                        GameLoop.GameLoopTime - raid.Created, raid.Required, !raid.Clocked);
+                        GameLoop.GameLoopTime - raid.Created, raid.Required, !raid.StagingClocked);
                     raid.Funnel.Observe(raid.Parties.Count, presentAtHub, !raid.HubDeparted);
                     raid.HubDeparted |= departing;
                     if (departing) raid.HubDepartedTick = GameLoop.GameLoopTime;
@@ -730,15 +730,15 @@ namespace DOL.GS
                             raid.StagingArrivalTick = now;
                         }
                         // A forced raid's staging patience counts from when it left the hub (it has no staging before that).
-                        long waited = !raid.Clocked ? raid.HubDeparted ? now - raid.HubDepartedTick : 0 : now - raid.Created;
-                        bool ready = RealmRaidRecruitmentPolicy.Ready(!raid.Clocked, waited, present, DragonLanded(raid), raid.Required);
-                        if (ready && !raid.Clocked && present < raid.Required)
+                        long waited = !raid.StagingClocked ? raid.HubDeparted ? now - raid.HubDepartedTick : 0 : now - raid.Created;
+                        bool ready = RealmRaidRecruitmentPolicy.Ready(!raid.StagingClocked, waited, present, DragonLanded(raid), raid.Required);
+                        if (ready && !raid.StagingClocked && present < raid.Required)
                             Log.Info($"REALM_RAID_FORCED_PATIENCE event={raid.Definition.Id} step=staging present={present} required={raid.Required} " +
                                      $"recruited={raid.Support.Length} minutes={waited / 60_000} reason=\"the rest follow as late members\"");
-                        bool expired = !ready && RealmRaidRecruitmentPolicy.StagingExpired(!raid.Clocked, now, raid.Created, raid.HubDepartedTick,
+                        bool expired = !ready && RealmRaidRecruitmentPolicy.StagingExpired(!raid.StagingClocked, now, raid.Created, raid.HubDepartedTick,
                             present, DragonLanded(raid), raid.Required, raid.StagingArrivalTick);
                         // Out of time with at least half the raid there: it goes in short, and the rest follow it in.
-                        if (expired && DragonLanded(raid) && RealmRaidRecruitmentPolicy.GoesInShortAtDeadline(!raid.Clocked, present, raid.Required))
+                        if (expired && DragonLanded(raid) && RealmRaidRecruitmentPolicy.GoesInShortAtDeadline(!raid.StagingClocked, present, raid.Required))
                         {
                             ready = true;
                             Log.Info($"REALM_RAID_SHORT_START event={raid.Definition.Id} present={present} required={raid.Required} " +
@@ -1029,7 +1029,7 @@ namespace DOL.GS
                 raid.ForcedParties.AddRange(recruits);
                 foreach (GameBot bot in recruits.SelectMany(p => p)) Reserve(bot, raid);
                 string startCondition = playtestSize > 0
-                    ? $"At least {raid.Required} must arrive{(definition.IsDungeon ? " before the dungeon assault" : " and the dragon must land")}."
+                    ? $"At least {raid.Required} must arrive{(definition.IsDungeon ? " before the dungeon assault" : " and the dragon must land")} ({RealmRaidRecruitmentPolicy.ForcedGatherRule})."
                     : ForcedStartCondition(definition.IsDungeon);
                 // One quiet top-of-screen line for the realm's players (automatic and launcher-forced alike),
                 // so a player can join the bots at the rally point.
@@ -3178,7 +3178,7 @@ namespace DOL.GS
                 if (Raids.TryGetValue(d.Id, out var r)) return new Summary(d.Id, d.Name, GlobalConstants.RealmToName(d.Realm),
                     r.Started ? "RAID — " + ((r.Transit ?? r.DungeonRoute)?.Status ?? r.DragonFight?.Status ?? (DragonLanded(r) ? "underway" : "waiting for dragon landing")) :
                     $"Raid rally — {(r.Forced ? "forced" : "automatic")} — {(r.HubDeparted ? "travel/final staging" : r.Hub.Name)}" +
-                        (r.Forced ? $" — starts when {r.Required} are staged (fewer after {RealmRaidRecruitmentPolicy.ForcedPatienceMilliseconds / 60_000} minutes)" + (!DragonLanded(r) ? " and the dragon lands" : "") :
+                        (r.Forced ? $" — starts when {r.Required} are staged ({RealmRaidRecruitmentPolicy.ForcedGatherRule})" + (!DragonLanded(r) ? " and the dragon lands" : "") :
                         GameLoop.GameLoopTime >= r.Deadline ? !DragonLanded(r) ? " — waiting for dragon landing" : " — waiting for arrivals" : ""),
                     r.Support.Length + r.ForcedParties.Sum(p => p.Count(IsEligible)),
                     !r.HubDeparted ? r.Parties.Values.Sum(p => PresentAtHub(r,p)) : !r.Started ? PresentAtStaging(r) :
