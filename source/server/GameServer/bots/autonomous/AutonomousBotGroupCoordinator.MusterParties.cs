@@ -33,12 +33,14 @@ public static partial class AutonomousBotGroupCoordinator
         long now = GameLoop.GameLoopTime;
         if (now < _nextMusterPartyTick) return;
         _nextMusterPartyTick = now + 10_000;
-        List<AutonomousRvrEventLayer.MusterRoster> rosters = AutonomousRvrEventLayer.BattlegroundMusterRosters(now);
-        if (rosters.Count == 0) return;
         var byId = new Dictionary<long, GameBot>();
         foreach (GameBot bot in AutonomousBotRegistry.Snapshot())
             byId.TryAdd(bot.DatabaseID, bot);
         DateTime utcNow = DateTime.UtcNow;
+        // #600 step 2 (rc.5): with the gates down the realm musters at the keep rally, not the wave (RallyParties.cs).
+        FormRallyParties(now, utcNow, byId.Values);
+        List<AutonomousRvrEventLayer.MusterRoster> rosters = AutonomousRvrEventLayer.BattlegroundMusterRosters(now);
+        if (rosters.Count == 0) return;
         foreach (AutonomousRvrEventLayer.MusterRoster roster in rosters)
             foreach (var side in roster.MemberIds.Select(id => byId.GetValueOrDefault(id)).Where(bot => bot != null)
                          .GroupBy(bot => (bot.CurrentRegionID, bot.Realm)))
