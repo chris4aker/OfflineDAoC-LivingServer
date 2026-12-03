@@ -142,7 +142,7 @@ namespace DOL.GS
             // #536 (rc.5): a party below 50 never pulls a route monster above its pull ceiling (orange to its lowest member, red
             // for eight), the same cap as at the camp; con above is to the leader
             int partyPullCeiling = grouped ? PartyPullCeiling(bot) : -1;
-            bool aboveCeiling = !AutonomousGroupCampBand.MayPull(partyPullCeiling, blocker.EffectiveLevel);
+            bool aboveCeiling = false;
             RouteThreatAction action = AutonomousRouteThreatPolicy.Decide(con, grouped, pack, bossLike,
                 detour.HasValue, detours, mayRetarget, cautious: !grouped && now < _routeCautionUntilTick,
                 aboveCeiling: aboveCeiling);
