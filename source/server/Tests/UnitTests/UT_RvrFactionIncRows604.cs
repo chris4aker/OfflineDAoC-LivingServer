@@ -80,7 +80,8 @@ namespace DOL.UnitTests
                 (_, enemy, heads, said) => rows.Add((enemy, heads, said)));
             Assert.That(onLine, Is.Not.Null);
             onLine(null, 0);
-            Assert.That(rows, Is.Empty, "the question is not the answer");
+            onLine(null, 2);
+            Assert.That(rows, Is.Empty, "the question and a third bot's chime are not the answer");
             onLine(null, 1);
             onLine(null, 1);
             onLine(null, 2);
