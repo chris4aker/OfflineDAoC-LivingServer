@@ -390,6 +390,24 @@ public static class RealmRaidRecruitmentPolicy
     /// (<see cref="DeadlineStartPercent"/>, at least <see cref="MinimumRaidBots"/>): a forced raid never waits forever.</summary>
     public const long ForcedLastCallMilliseconds = HubPatienceMilliseconds;
 
+    /// <summary>
+    /// #412, owner decision A (2026-12-03 09:09 ET): a raid gathers at its hub and its staging by the forced rule
+    /// (<see cref="ForcedGoesNow"/>, counted from when it left the hub) when it was forced, play tests (/epictest) included;
+    /// otherwise by the automatic clocks (late start at 75 minutes, the staging deadline). rc.5 PC log (build e3e9016370dd):
+    /// play tests held Caer Sidi at 79 of 80 for an hour and Marfoirwort at 15 of 32 for 55 minutes on the automatic path,
+    /// while their status line already promised the forced one. (pure)
+    /// </summary>
+    public static bool StagingClocked(bool forced, bool playtest) => !forced;
+
+    /// <summary>The raid's battle runs on the automatic raid's clock (the 60-minute stall rule): automatic raids and play
+    /// tests, which end the way a real raid does; a raid forced from the launcher has the forced limit. Unchanged by #412.
+    /// (pure)</summary>
+    public static bool BattleClocked(bool forced, bool playtest) => !forced || playtest;
+
+    /// <summary>The forced gathering rule in words, for the status line and the start notice (#412).</summary>
+    public static string ForcedGatherRule =>
+        $"fewer after {ForcedPatienceMilliseconds / 60_000} minutes, half (at least {MinimumRaidBots}) after {ForcedLastCallMilliseconds / 60_000}";
+
     /// <summary>A forced raid goes on (leaves its hub, or goes in from its staging) when everyone it needs is there, after
     /// <see cref="ForcedPatienceMilliseconds"/> with the late-start share, or after <see cref="ForcedLastCallMilliseconds"/>
     /// with half. <paramref name="waited"/>: how long it has waited at this step.</summary>
