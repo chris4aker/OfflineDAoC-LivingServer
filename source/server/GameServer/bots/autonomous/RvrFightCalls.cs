@@ -339,9 +339,31 @@ public static class RvrFightCalls
     {
         if (speaker == null || sight == null || !Log.IsInfoEnabled)
             return;
-        RvrFightBoard board = RvrFightBoard.Build(GameLoop.GameLoopTime, speaker.CurrentRegionID, speaker.Realm, null, null);
-        var voice = new RvrVoiceEvent(RvrVoiceKind.Inc) { Realm = sight.Realm, Count = sight.Heads, Place = sight.Spot };
-        Log.Info(RvrFightVoice.Describe(speaker.DatabaseID, board, voice, 0, "faction", speaker.DatabaseID, sight.SaidCount));
+        Log.Info(FactionIncRow(GameLoop.GameLoopTime, speaker.DatabaseID, speaker.CurrentRegionID, speaker.Realm, sight.Realm, sight.Heads,
+            sight.SaidCount, sight.Spot));
+    }
+
+    /// <summary>
+    /// #604 (rc.5 transcript, 19:11:49 and 22:29:15): the RVR_VOICE_EVENT row of any other /faction line that names an enemy
+    /// realm and a count, said by <paramref name="speaker"/>: the frontier alarm ("6 mids at Hlidskialf Faste, who wants to
+    /// fight") and a thread's answer off the realm's sightings ("heard 6 hibs at breifine, just now"). Without their own row the
+    /// transcript check matched them to any inc of the speaker's realm in the same 5 s, another group's sighting of another
+    /// realm, and listed them as contradicting. The row carries the realm and count the line was made from. Logs only.
+    /// </summary>
+    internal static void LogFactionInc(GameBot speaker, eRealm enemy, int heads, int saidCount)
+    {
+        if (speaker == null || !Log.IsInfoEnabled)
+            return;
+        Log.Info(FactionIncRow(GameLoop.GameLoopTime, speaker.DatabaseID, speaker.CurrentRegionID, speaker.Realm, enemy, heads, saidCount, null));
+    }
+
+    /// <summary>The RVR_VOICE_EVENT row of an inc said in /faction (kind=Inc channel=faction said=1), group id = the speaker's. Pure.</summary>
+    public static string FactionIncRow(long now, long speakerId, ushort region, eRealm speakerRealm, eRealm enemy, int heads, int saidCount,
+        RvrFrontierPoi place)
+    {
+        RvrFightBoard board = RvrFightBoard.Build(now, region, speakerRealm, null, null);
+        var voice = new RvrVoiceEvent(RvrVoiceKind.Inc) { Realm = enemy, Count = heads, Place = place };
+        return RvrFightVoice.Describe(speakerId, board, voice, 0, "faction", speakerId, saidCount);
     }
 
     /// <summary>Step 4: the row of a battlegroup lead's call said in its chat group. Logs only.</summary>
