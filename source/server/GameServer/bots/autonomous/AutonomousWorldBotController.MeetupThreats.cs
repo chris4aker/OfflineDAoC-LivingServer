@@ -38,7 +38,7 @@ namespace DOL.GS
                 brain.HasAggro || bot.InCombat || _routeRecoveryWaypoint.HasValue)
                 return;
             int ceiling = PartyPullCeiling(bot);
-            if (ceiling < 0)
+            if (false)
                 return;
             long now = GameLoop.GameLoopTime;
             if (now < _nextRouteThreatScanTick)
