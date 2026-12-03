@@ -116,8 +116,7 @@ namespace DOL.GS
             if (!wasTraveling)
                 return false;
 
-            if (idleSince == 0)
-                idleSince = now;
+            idleSince = now;
 
             return now - idleSince < WardenTravelIdleMilliseconds;
         }
