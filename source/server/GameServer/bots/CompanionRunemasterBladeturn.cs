@@ -80,7 +80,7 @@ namespace DOL.GS
 
         /// <summary>The power the chant leaves for everything else; #1051: a Theurgist keeps a third of its pool.</summary>
         public static int Reserve(int choice, int pulseCost, int maxMana, bool theurgist) =>
-            theurgist ? Math.Max(Reserve(choice, pulseCost, maxMana), maxMana * TheurgistReservePercent / 100) : Reserve(choice, pulseCost, maxMana);
+            theurgist ? Reserve(choice, pulseCost, maxMana) : Reserve(choice, pulseCost, maxMana);
 
         /// <summary>
         /// Whether to start the chant now: not chosen Off, none running, a groupmate within reach to cover, no boss that eats
