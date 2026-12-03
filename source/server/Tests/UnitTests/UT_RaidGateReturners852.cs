@@ -48,6 +48,8 @@ namespace DOL.UnitTests
             Assert.That(raid, Does.Contain("bool held = RealmRaidGateReturners.HeldBy(raid.Transit != null, raid.Transit?.ReturnersHeld == true, route.ReturnersHeld);"));
             Assert.That(raid, Does.Contain("ActiveRoute(raid) is { } route && bot.CurrentRegionID == route.Region && route.HoldsReturner(bot)) return ReturnHoldView(raid, route);"));
             Assert.That(raid, Does.Not.Contain("bool held = raid.Transit == null && route.ReturnersHeld;"));
+            // Review of #1015: a gate's hold never notes the dungeon route's walking wave as its returners.
+            Assert.That(raid, Does.Contain("if (held && raid.Transit == null && raid.Walk is { } walking) route.NoteReturning("));
         }
 
         private static string Source(string relative)
