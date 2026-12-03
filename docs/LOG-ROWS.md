@@ -10,7 +10,7 @@ rows marked **ships**, and removes the fields listed under *Dropped* (they could
 bot's, a guild's or an account's name, or free text). How a field is judged: `tools/grafana/privacy.py`;
 the reviewed exceptions: `tools/grafana/row-policy.json`.
 
-- Rows in code: **824**; pending (#625, not on main yet): **0**; shipped by the pipeline: **791**.
+- Rows in code: **825**; pending (#625, not on main yet): **0**; shipped by the pipeline: **792**.
 - *Frequency* is filled where the code or the policy states it; `-` means per event, not stated.
 - *Written in* names the files (search them for the marker); *Meaning* is the comment above the first writing site,
   cut to its first sentence.
@@ -122,6 +122,7 @@ the reviewed exceptions: `tools/grafana/row-policy.json`.
 | `AUTONOMOUS_LOGIN_MOVED_FROM_BOSS` | server.log | **ships** | `bots/autonomous/AutonomousPopulationController.cs` | `at`, `bot`, `region` | `bot` | - | Morning 2026-10-19: level 50s saved inside the Hall of the Corrupt logged in beside Aidon the Archwizard and his illusions and died within seconds, 41 times in 41 minutes. |
 | `AUTONOMOUS_LOOT_APPRAISAL_FAILED` | server.log | **ships** | `bots/GameBot.cs` | `bot`, `id`, `item`, `retainedInInventory` | `bot` | - | - |
 | `AUTONOMOUS_LOOT_REJECTED` | server.log | **ships** | `bots/GameBot.cs` | `bot`, `dropRetained`, `id`, `item`, `level`, `reason` | `bot` | - | - |
+| `AUTONOMOUS_MEETUP_THREAT_DETOUR` | server.log | **ships** | `bots/autonomous/AutonomousWorldBotController.MeetupThreats.cs` | `along`, `at`, `bot`, `ceiling`, `detours`, `group`, `id`, `level`, `target`, `targetLevel`, `zone` | `bot`, `target` | - | - |
 | `AUTONOMOUS_NEAR_MISS_DEAD_END` | server.log | **ships** | `bots/autonomous/AutonomousWorldBotController.cs` | `bot`, `gap`, `id`, `position`, `region`, `target`, `zone` | `bot` | one when a gamebot first stalls at a new near-miss dead end (a partial path ending within 256 of its target; #570) | - |
 | `AUTONOMOUS_NEAR_MISS_ROAD_RECOVERY` | server.log | **ships** | `bots/autonomous/AutonomousWorldBotController.cs` | `anchors`, `bot`, `id`, `position`, `region`, `target` | `bot` | one per first stall at a near-miss dead end whose zone roads have a way to the target (#570) | - |
 | `AUTONOMOUS_NECRO_PET_RELEASE` | server.log | **ships** | `spells/Necromancer/SummonNecromancerPet.cs` | `bot`, `distance`, `hp`, `id`, `level`, `pet`, `petLevel`, `petObjectId`, `reason`, `region`, `spellId` | `bot` | - | - |
@@ -144,7 +145,7 @@ the reviewed exceptions: `tools/grafana/row-policy.json`.
 | `AUTONOMOUS_ROUTE_POCKET_ESCAPE_LOOP` | server.log | **ships** | `bots/autonomous/AutonomousWorldBotController.cs` | `activity`, `bot`, `camp`, `campAt`, `escapes`, `from`, `goal`, `goalKey`, `id`, `level`, `minutes`, `outcome`, `realm`, `region`, `target`, `terminalFailures`, `to`, `zone` | `bot` | - | - |
 | `AUTONOMOUS_ROUTE_RECOVERY` | server.log | **ships** | `bots/autonomous/AutonomousWorldBotController.cs` | `bot`, `class`, `destination`, `failedDestination`, `goal`, `id`, `level`, `pathStatus`, `position`, `realm`, `reason`, `region`, `target` | `bot`, `target` | - | - |
 | `AUTONOMOUS_ROUTE_STALL_TRACE` | server.log | **ships** | `bots/autonomous/AutonomousWorldBotController.cs` | `bot`, `destination`, `id`, `position`, `realm`, `region` | `bot` | - | - |
-| `AUTONOMOUS_ROUTE_THREAT` | detail.log | **ships** | `bots/autonomous/AutonomousWorldBotController.RouteThreats.cs` | `action`, `aggro`, `along`, `at`, `bot`, `class`, `con`, `detours`, `group`, `id`, `level`, `pack`, `target`, `targetLevel`, `zone` | `bot`, `target` | - | - |
+| `AUTONOMOUS_ROUTE_THREAT` | detail.log | **ships** | `bots/autonomous/AutonomousWorldBotController.RouteThreats.cs` | `aboveCeiling`, `action`, `aggro`, `along`, `at`, `bot`, `class`, `con`, `detours`, `group`, `id`, `level`, `pack`, `target`, `targetLevel`, `zone` | `bot`, `target` | - | - |
 | `AUTONOMOUS_ROUTE_THREAT_HOLD_EXPIRED` | detail.log | **ships** | `bots/autonomous/AutonomousWorldBotController.RouteThreats.cs` | `at`, `bot`, `group`, `id`, `puller`, `seconds`, `target`, `then`, `zone` | `bot`, `puller`, `target` | - | - |
 | `AUTONOMOUS_ROUTE_THREAT_PULL_FAILED` | detail.log | **ships** | `bots/autonomous/AutonomousWorldBotController.RouteThreats.cs` | `at`, `attempts`, `bot`, `id`, `target`, `zone` | `bot`, `target` | - | - |
 | `AUTONOMOUS_ROUTE_THREAT_UNREACHABLE` | detail.log | **ships** | `bots/autonomous/AutonomousWorldBotController.RouteThreats.cs` | `at`, `bot`, `id`, `target`, `zone` | `bot`, `target` | - | - |
