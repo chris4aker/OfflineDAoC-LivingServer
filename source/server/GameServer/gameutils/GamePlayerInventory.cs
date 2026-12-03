@@ -727,7 +727,7 @@ namespace DOL.GS
                 if (!int.TryParse(allowed, out int allowedId))
                 {
                     invalid ??= allowed;
-                    continue;
+                    return false;
                 }
 
                 if (allowedId == classId)
