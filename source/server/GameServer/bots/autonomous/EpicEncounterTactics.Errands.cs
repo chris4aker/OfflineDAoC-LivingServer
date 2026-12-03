@@ -70,6 +70,14 @@ namespace DOL.GS
         /// driving its walk back in from the bind.</summary>
         public static bool ErrandAlive(bool isAlive, bool returningAfterRelease) => isAlive && !returningAfterRelease;
 
+        /// <summary>A member's distance to the boss for <see cref="JoinsErrand"/> (pure): unreachable in another region.</summary>
+        public static float ErrandDistance(bool sameRegion, float distance) => sameRegion ? distance : float.MaxValue;
+
+        /// <summary>The errand's walk turn orders its path (again) (pure): a replot is due, a melee follow was just ended (its
+        /// tick had replaced the path with a walk back to the old target), the bot is not on a path, or the goal moved.</summary>
+        public static bool ErrandOrdersPath(bool replot, bool followEnded, bool movingOnPath, float lastWalkToGoal) =>
+            replot || followEnded || !movingOnPath || lastWalkToGoal > 200;
+
         /// <summary>The errand's budget for a walk of <paramref name="distance"/> units (as a displaced bot's walk back).</summary>
         public static long ErrandBudget(float distance) => EncounterDisplacementRecovery.WalkBudget(distance);
 
@@ -178,7 +186,7 @@ namespace DOL.GS
             foreach (GameLiving member in party.GetMembersInTheGroup())
             {
                 if (member is not GameBot bot || !JoinsErrand(bot.IsAlive, bot.IsAutonomousWorldBot, bot.IsPlayerLedGroup,
-                        bot.CurrentRegionID == boss.CurrentRegionID, bot.CurrentRegionID == boss.CurrentRegionID ? bot.GetDistanceTo(boss) : float.MaxValue,
+                        bot.CurrentRegionID == boss.CurrentRegionID, ErrandDistance(bot.CurrentRegionID == boss.CurrentRegionID, bot.GetDistanceTo(boss)),
                         bot.IsReturningAfterRelease, Errands.ContainsKey(bot)))
                     continue;
                 Errands[bot] = StartErrandPlan(job, boss, new Vector3(bot.X, bot.Y, bot.Z), now);
@@ -225,7 +233,7 @@ namespace DOL.GS
                             Log.Info($"EPIC_TACTIC_ERRAND replot job={p.Job.Name} bot=\"{bot.Name}\" stage={p.Stage} at={bot.X},{bot.Y},{bot.Z} " +
                                      $"to={(int)to.X},{(int)to.Y},{(int)to.Z} dist={(int)Vector2.Distance(new(bot.X, bot.Y), new(to.X, to.Y))}");
                     }
-                    if (replot || followed || !bot.IsMovingOnPath || Vector3.Distance(p.LastWalk, to) > 200)
+                    if (ErrandOrdersPath(replot, followed, bot.IsMovingOnPath, Vector3.Distance(p.LastWalk, to)))
                     {
                         p.LastWalk = to;
                         bot.PathTo(new Point3D((int)to.X, (int)to.Y, (int)to.Z), bot.MaxSpeed);

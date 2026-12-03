@@ -37,6 +37,20 @@ namespace DOL.GS.Tests
         }
 
         [Test]
+        public void TheWalkTurnOrdersItsPathAgainAfterEndingAFollow()
+        {
+            Assert.That(T.ErrandOrdersPath(false, true, true, 0), Is.True,
+                "a follow just ended: its tick had replaced the path, so the path is ordered again although the bot is moving on one");
+            Assert.That(T.ErrandOrdersPath(true, false, true, 0), Is.True, "a replot");
+            Assert.That(T.ErrandOrdersPath(false, false, false, 0), Is.True, "not on a path");
+            Assert.That(T.ErrandOrdersPath(false, false, true, 201), Is.True, "the goal moved");
+            Assert.That(T.ErrandOrdersPath(false, false, true, 200), Is.False, "already walking there: no new order");
+            Assert.That(T.ErrandDistance(true, 111), Is.EqualTo(111f));
+            Assert.That(T.ErrandDistance(false, 111), Is.EqualTo(float.MaxValue), "another region is never in reach");
+            Assert.That(T.JoinsErrand(true, true, false, true, T.ErrandDistance(true, 26_000), false, false), Is.False);
+        }
+
+        [Test]
         public void ABotWalkingBackAfterAReleaseEndsItsErrandAsDied()
         {
             Assert.That(T.ErrandAlive(true, false), Is.True);
@@ -76,6 +90,9 @@ namespace DOL.GS.Tests
             {
                 Assert.That(start, Does.Contain("JoinsErrand(bot.IsAlive, bot.IsAutonomousWorldBot, bot.IsPlayerLedGroup,"), "who goes");
                 Assert.That(start, Does.Contain("bot.IsReturningAfterRelease, Errands.ContainsKey(bot)))"), "who goes");
+                Assert.That(start, Does.Contain(
+                    "bot.CurrentRegionID == boss.CurrentRegionID, ErrandDistance(bot.CurrentRegionID == boss.CurrentRegionID, bot.GetDistanceTo(boss)),"),
+                    "the member's real distance to the boss decides");
                 Assert.That(start, Does.Contain("if (bot.FollowTarget != null) bot.StopFollowing();"), "the start ends the follow");
             });
             string think = Between(src, "public static bool ThinkErrand(", "private static bool ErrandUnderAttack(");
@@ -87,7 +104,10 @@ namespace DOL.GS.Tests
                 int path = walk.IndexOf("bot.PathTo(", StringComparison.Ordinal);
                 Assert.That(walk, Does.Contain("bool followed = bot.FollowTarget != null;"));
                 Assert.That(stop, Is.GreaterThanOrEqualTo(0).And.LessThan(path), "every walk turn ends the follow before its path order");
-                Assert.That(walk, Does.Contain("if (replot || followed || !bot.IsMovingOnPath"), "and orders the path again after it");
+                Assert.That(walk, Does.Contain("if (ErrandOrdersPath(replot, followed, bot.IsMovingOnPath, Vector3.Distance(p.LastWalk, to)))"),
+                    "and orders the path again after it");
+                Assert.That(System.Text.RegularExpressions.Regex.Matches(walk, @"\bfollowed\s*=[^=]").Count, Is.EqualTo(1),
+                    "followed is set once, from the follow it ends");
             });
         }
     }
