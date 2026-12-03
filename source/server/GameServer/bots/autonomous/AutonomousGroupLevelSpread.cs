@@ -36,7 +36,7 @@ namespace DOL.GS
         public static bool FitsLeader(int leaderLevel, int candidateLevel)
         {
             int spread = Math.Abs(candidateLevel - leaderLevel);
-            return HasHuntableLevel(Math.Max(1, leaderLevel - spread), leaderLevel + spread);
+            return HasHuntableLevel(Math.Min(leaderLevel, candidateLevel), Math.Max(leaderLevel, candidateLevel));
         }
 
         /// <summary>A recruit for an open seat fits when the party with it still has a level to hunt.</summary>
