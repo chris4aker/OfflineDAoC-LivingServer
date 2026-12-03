@@ -64,7 +64,7 @@ namespace DOL.GS
 
         /// <summary>#1051: whether a Theurgist's running chant ends to save its power (pure). Runemasters keep theirs.</summary>
         public static bool EndsForPower(bool theurgist, int mana, int pulseCost, int maxMana) =>
-            theurgist && mana <= Math.Max(pulseCost, maxMana * TheurgistEndPercent / 100);
+            mana <= Math.Max(pulseCost, maxMana * TheurgistEndPercent / 100);
 
         /// <summary>Live form of <see cref="Manages(bool, bool, eCharacterClass)"/>.</summary>
         public static bool Manages(GameBot bot) =>
