@@ -415,6 +415,83 @@ public static class RvrRosterTemplates
         return BuildIceBomb(leader, joined, take);
     }
 
+    /// <summary>
+    /// #603 (rc.5 diagnostic): what a pool holds for the ice-bomb eight, for <c>RVR_ICE_BOMB_TRY</c>. Ice and Fire Wizards as
+    /// the build counts them (<see cref="RvrKeepFightWizards"/>: the era build's role or id), Wizards with no era build at all
+    /// (never counted as either), and the support classes. Pure.
+    /// </summary>
+    public readonly record struct IceBombSupply(int Ice, int Fire, int WizardsNoBuild, int Clerics, int Sorcerers, int Minstrels,
+        int Paladins);
+
+    /// <summary>Counts <paramref name="pool"/> for <see cref="IceBombSupply"/>. Pure.</summary>
+    public static IceBombSupply IceBombSupplyOf(IEnumerable<RvrRosterCandidate> pool)
+    {
+        int ice = 0, fire = 0, noBuild = 0, clerics = 0, sorcerers = 0, minstrels = 0, paladins = 0;
+        foreach (RvrRosterCandidate c in pool ?? [])
+        {
+            switch (c.Class)
+            {
+                case eCharacterClass.Wizard when RvrKeepFightWizards.IsIceWizard(c.Class, c.EraRole):
+                    ice++;
+                    break;
+                case eCharacterClass.Wizard when RvrKeepFightWizards.IsFireWizard(c.Class, c.EraBuildId):
+                    fire++;
+                    break;
+                case eCharacterClass.Wizard when string.IsNullOrEmpty(c.EraRole) && string.IsNullOrEmpty(c.EraBuildId):
+                    noBuild++;
+                    break;
+                case eCharacterClass.Cleric:
+                    clerics++;
+                    break;
+                case eCharacterClass.Sorcerer:
+                    sorcerers++;
+                    break;
+                case eCharacterClass.Minstrel:
+                    minstrels++;
+                    break;
+                case eCharacterClass.Paladin:
+                    paladins++;
+                    break;
+            }
+        }
+        return new IceBombSupply(ice, fire, noBuild, clerics, sorcerers, minstrels, paladins);
+    }
+
+    /// <summary>
+    /// #603 (rc.5 diagnostic): why <see cref="BuildIceBombFromRealm"/> gave no eight, for <c>RVR_ICE_BOMB_TRY missing=</c>:
+    /// <c>none</c> (it fills), <c>size</c> (fewer than 7 places besides the leader), <c>leader</c> (the leader fits no slot),
+    /// or the first slot it could not fill, as <c>Role:Class</c> (the bombers as <c>Bomber:IceWizard</c>, the last one
+    /// <c>Bomber:IceOrFireWizard</c>). Fills the slots in the build's own order, so it names the slot the build stopped at. Pure.
+    /// </summary>
+    public static string IceBombMissing(RvrRosterCandidate leader, IReadOnlyList<RvrRosterCandidate> pool,
+        IReadOnlyList<RvrRosterCandidate> realmWide, int take)
+    {
+        if (take < IceBombSlots.Length - 1)
+            return "size";
+        int leaderSlot = Array.FindIndex(IceBombSlots, slot => FitsIceBombSlot(leader, slot.Class));
+        if (leaderSlot < 0)
+            return "leader";
+        var joined = new List<RvrRosterCandidate>();
+        foreach (RvrRosterCandidate c in pool ?? [])
+            joined.Add(c with { Index = joined.Count });
+        foreach (RvrRosterCandidate c in realmWide ?? [])
+            joined.Add(c with { Index = joined.Count });
+        var used = new HashSet<int>();
+        for (int i = 0; i < IceBombSlots.Length; i++)
+        {
+            if (i == leaderSlot)
+                continue;
+            (RvrRosterRole role, eCharacterClass cls) = IceBombSlots[i];
+            bool last = i == IceBombSlots.Length - 1 && role == RvrRosterRole.Bomber;
+            int found = joined.FindIndex(c => !used.Contains(c.Index) &&
+                (FitsIceBombSlot(c, cls) || last && RvrKeepFightWizards.IsFireWizard(c.Class, c.EraBuildId)));
+            if (found < 0)
+                return role == RvrRosterRole.Bomber ? (last ? "Bomber:IceOrFireWizard" : "Bomber:IceWizard") : $"{role}:{cls}";
+            used.Add(joined[found].Index);
+        }
+        return "none";
+    }
+
     /// <summary>The ice-bomb eight's slots, in fill order: 2 Clerics, a Sorcerer, a Minstrel, a Paladin and 3 Ice Wizards
     /// (the last of them a Fire Wizard when no third Ice Wizard is free, 97B).</summary>
     private static readonly (RvrRosterRole Role, eCharacterClass Class)[] IceBombSlots =
