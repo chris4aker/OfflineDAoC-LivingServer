@@ -91,7 +91,7 @@ namespace DOL.GS.Tests
             string travel = Between(src, "private bool TravelRvrObjective(", "private bool TryResolveKeepTravelApproach(");
             int leave = travel.IndexOf("if (AutonomousFrontierTransport.LeavesDungeonFirst(bot.CurrentRegionID, bot.CurrentZone?.IsDungeon == true))",
                 StringComparison.Ordinal);
-            int wait = travel.IndexOf("\"Waiting for a frontier teleporter\"", StringComparison.Ordinal);
+            int wait = travel.IndexOf("SetRvrStatus(bot, \"Waiting for a frontier teleporter\"", StringComparison.Ordinal);
             int home = travel.IndexOf("if (HomeFrontierLeg(bot, destination) is { } leg)", StringComparison.Ordinal);
             Assert.Multiple(() =>
             {
