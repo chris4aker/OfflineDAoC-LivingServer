@@ -44,7 +44,7 @@ namespace DOL.GS
         /// (a hosted player is in the party's band and pull ceiling like any member, so a recruit must keep its level huntable).
         /// </summary>
         public static int[] PartyLevels(IEnumerable<int> botLevels, int leaderLevel, IEnumerable<int> playerLevels) =>
-            (botLevels ?? Array.Empty<int>()).Append(leaderLevel).Concat(playerLevels ?? Array.Empty<int>()).ToArray();
+            (botLevels ?? Array.Empty<int>()).Append(leaderLevel).ToArray();
 
         /// <summary>A recruit for an open seat fits when the party with it still has a level to hunt.</summary>
         public static bool FitsParty(IEnumerable<int> memberLevels, int candidateLevel)
