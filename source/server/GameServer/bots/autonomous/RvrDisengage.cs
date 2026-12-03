@@ -18,6 +18,11 @@ public enum RvrDisengageProfile : byte
     /// stance's retreat and fights on at the keep until it dies (owner 101B, 2026-12-01: no fall-back to the siege camp).
     /// </summary>
     SiegeHold,
+    /// <summary>
+    /// #600 step 4 (owner 2026-12-02, #1000): a lone gamebot defending its own realm's keep, at that keep, that is losing
+    /// fights on, like a group under 101B. A lone attacker at a keep still takes the solo bail.
+    /// </summary>
+    KeepHold,
 }
 
 /// <summary>What <see cref="RvrDisengage.Decide"/> decided: the profile it applied, whether the bot runs, and why.</summary>
@@ -116,9 +121,17 @@ public static class RvrDisengage
         }
         if (f.EdgeGone)
             return new(RvrDisengageProfile.SoloBail, true, "edge");
+        if (DefendsItsKeep(f.Profile))
+            return new(RvrDisengageProfile.KeepHold, false, "defends its keep");
         return new(RvrDisengageProfile.SoloBail, BotGroupRetreat.SoloShouldBail(f.HealthPercent, f.TargetHealthPercent,
             f.Attackers, f.HealReady, f.ControlReady), "losing");
     }
+
+    /// <summary>
+    /// #600 step 4 (owner 2026-12-02): a lone bot losing at a keep it defends (its own realm's, the KeepDefense profile)
+    /// fights on; a lone attacker (KeepAttack) and everyone else keep the solo bail.
+    /// </summary>
+    public static bool DefendsItsKeep(RvrTacticsProfile profile) => profile == RvrTacticsProfile.KeepDefense;
 
     /// <summary>
     /// Owner 101B: a group fighting at a keep fights on there. A battleground stormer (#600 step 2), and a committed siege

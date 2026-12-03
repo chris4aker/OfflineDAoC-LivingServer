@@ -22,7 +22,7 @@ namespace DOL.UnitTests
     {
         private const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
 
-        private bool _fieldTactics, _battlegroundTactics, _keepAttackTactics;
+        private bool _fieldTactics, _battlegroundTactics, _keepAttackTactics, _keepDefenseTactics;
 
         /// <summary>A default install: the master switch and the battleground profile on (#600 step 2, 105A).</summary>
         [SetUp]
@@ -33,6 +33,8 @@ namespace DOL.UnitTests
             Properties.RVR_BOT_FIELD_TACTICS = Properties.RVR_BOT_BATTLEGROUND_TACTICS = true;
             _keepAttackTactics = Properties.RVR_BOT_KEEP_ATTACK_TACTICS;
             Properties.RVR_BOT_KEEP_ATTACK_TACTICS = true; // #600 step 3 (106A)
+            _keepDefenseTactics = Properties.RVR_BOT_KEEP_DEFENSE_TACTICS;
+            Properties.RVR_BOT_KEEP_DEFENSE_TACTICS = true; // #600 step 4 (106A)
         }
 
         [TearDown]
@@ -41,6 +43,7 @@ namespace DOL.UnitTests
             BotDutyLeases.Clear();
             (Properties.RVR_BOT_FIELD_TACTICS, Properties.RVR_BOT_BATTLEGROUND_TACTICS) = (_fieldTactics, _battlegroundTactics);
             Properties.RVR_BOT_KEEP_ATTACK_TACTICS = _keepAttackTactics;
+            Properties.RVR_BOT_KEEP_DEFENSE_TACTICS = _keepDefenseTactics;
         }
 
         // ---- the pure rule ---------------------------------------------------------------------------------------------
@@ -169,12 +172,14 @@ namespace DOL.UnitTests
             {
                 RvrTacticsProfile profile = RvrTacticsScope.ProfileOf(facts);
                 bool today = RvrTacticsScope.Refusal(facts) == RvrScopeRefusal.None;
-                bool battleground = profile is RvrTacticsProfile.Battleground or RvrTacticsProfile.KeepAttack;
+                bool battleground = profile is RvrTacticsProfile.Battleground or RvrTacticsProfile.KeepAttack or
+                    RvrTacticsProfile.KeepDefense;
                 Assert.That(profile == RvrTacticsProfile.Field, Is.EqualTo(today), facts.ToString());
                 Assert.That(RvrTacticsScope.AllowsField(facts), Is.EqualTo(today), "the field readers are unchanged: " + facts);
                 Assert.That(RvrTacticsScope.Allows(facts), Is.EqualTo(today || battleground), facts.ToString());
                 Assert.That(RvrTacticsScope.Acts(profile, current), Is.EqualTo(today || battleground), facts.ToString());
-                Assert.That(RvrTacticsScope.Acts(profile, current with { BattlegroundProfile = false, KeepAttackProfile = false }), Is.EqualTo(today),
+                Assert.That(RvrTacticsScope.Acts(profile, current with { BattlegroundProfile = false, KeepAttackProfile = false,
+                    KeepDefenseProfile = false }), Is.EqualTo(today),
                     "switched off: the scope before #600 step 2: " + facts);
             }
         }
@@ -235,7 +240,12 @@ namespace DOL.UnitTests
             Properties.RVR_BOT_KEEP_ATTACK_TACTICS = false;
             Assert.That(RvrTacticsSwitches.Current.ProfileOn(RvrTacticsProfile.KeepAttack), Is.False, "the setting turns it off");
             Properties.RVR_BOT_KEEP_ATTACK_TACTICS = true;
-            foreach (RvrTacticsProfile profile in new[] { RvrTacticsProfile.KeepDefense,
+            Assert.That(on.ProfileOn(RvrTacticsProfile.KeepDefense), Is.True, "#600 step 4: built and on in a default install (106A)");
+            Assert.That(RvrTacticsSwitches.Current.ProfileOn(RvrTacticsProfile.KeepDefense), Is.True, "rvr_bot_keep_defense_tactics");
+            Properties.RVR_BOT_KEEP_DEFENSE_TACTICS = false;
+            Assert.That(RvrTacticsSwitches.Current.ProfileOn(RvrTacticsProfile.KeepDefense), Is.False, "the setting turns it off");
+            Properties.RVR_BOT_KEEP_DEFENSE_TACTICS = true;
+            foreach (RvrTacticsProfile profile in new[] {
                          RvrTacticsProfile.PlayerGroup })
             {
                 Assert.That(on.ProfileOn(profile), Is.False, profile + ": not built yet, so not in a default install");
@@ -282,6 +292,8 @@ namespace DOL.UnitTests
         private static readonly Dictionary<string, int> ProfileReaders = new()
         {
             ["bots/BotBrain.RvrTactics.cs"] = 1,
+            // #600 step 4: the solo bail asks the profile (a lone defender at its own keep fights on; owner 2026-12-02).
+            ["bots/BotBrain.Retreat.cs"] = 1,
             ["bots/autonomous/RvrFightBoards.cs"] = 1,
         };
 
@@ -418,7 +430,10 @@ namespace DOL.UnitTests
             defender.TempProperties.SetProperty("RvrWarbandIntent", (int)AutonomousRvrEventLayer.Intent.DefendEvent);
             Assert.That(RvrTacticsScope.Refusal(defender), Is.EqualTo(RvrScopeRefusal.AtObjective));
             Assert.That(RvrTacticsScope.ProfileOf(defender), Is.EqualTo(RvrTacticsProfile.KeepDefense));
-            Assert.That(RvrTacticsScope.Allows(defender), Is.False, "the keep profiles are off until #600 step 3");
+            Assert.That(RvrTacticsScope.Allows(defender), Is.True, "#600 step 4: the keep-defence profile is on (106A)");
+            Properties.RVR_BOT_KEEP_DEFENSE_TACTICS = false;
+            Assert.That(RvrTacticsScope.Allows(defender), Is.False, "rvr_bot_keep_defense_tactics off: today's rules");
+            Properties.RVR_BOT_KEEP_DEFENSE_TACTICS = true;
 
             Bot attacker = Gamebot(objective: "RvR");
             attacker.TempProperties.SetProperty("RvrWarbandIntent", (int)AutonomousRvrEventLayer.Intent.AssaultKeep);

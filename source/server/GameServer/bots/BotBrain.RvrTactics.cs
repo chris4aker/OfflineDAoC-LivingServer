@@ -543,7 +543,8 @@ namespace DOL.AI.Brain
             // #522: a hidden archer opens from bow range (a Critical Shot from stealth; BotStealthArcher).
             if (Properties.RVR_BOT_STEALTH_OPENERS && BotStealthArcher.TryOpen(BotBody, target))
                 return true;
-            if (Properties.RVR_BOT_POSITIONING && TryRvrPlaceMove(target))
+            // #600 step 4: a keep defender keeps the post the keep defence gave it (walls, gate, interior).
+            if (Properties.RVR_BOT_POSITIONING && RvrKeepDefense.TakesPlaceMoves(RvrTacticsProfileNow()) && TryRvrPlaceMove(target))
                 return true;
             return false;
         }
