@@ -512,10 +512,11 @@ namespace DOL.UnitTests
         // ---- #860: tactics that logged without acting (rc.3 PC log) ------------------------------------------------------
 
         [Test]
-        public void ATauntNeedsNoSpreadAndIsOnForMyrddraxisRoesiaAndAidon()
+        public void ATauntNeedsNoSpreadAndIsOnForMyrddraxisAndAidon()
         {
-            foreach (string boss in new[] { "Myrddraxis", "SummonerRoesia", "AidonTheArchwizard", "Torst", "LurfosHerald" })
+            foreach (string boss in new[] { "Myrddraxis", "AidonTheArchwizard", "Torst", "LurfosHerald" })
                 Assert.That(T.TauntOn(T.For(boss), 0), Is.True, boss);
+            Assert.That(T.TauntOn(T.For("SummonerRoesia"), 0), Is.False, "rc.6 (#860): Roesia is held by the raid tanking (#828)");
             Assert.That(T.For("Myrddraxis").SpreadRadius, Is.Zero, "no spread, and still a taunt");
             Assert.That(T.TauntOn(T.For("GrandSummonerGovannon"), 0), Is.False, "Govannon in his own form: no taunt");
             Assert.That(T.TauntOn(T.For("GrandSummonerGovannon"), 636), Is.True, "his demon form");

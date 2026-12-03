@@ -1603,6 +1603,27 @@ namespace DOL.GS
             return null;
         }
 
+        /// <summary>#1003 part 2: a bot in a dungeon with no route to its frontier walks out by the dungeon's real exit toward
+        /// its realm's safe capital (the same egress as <see cref="LeaveDungeonForGroupMatchmaking"/>); the next review sends it
+        /// on to the frontier from there.</summary>
+        private bool LeaveDungeonForFrontier(GameBot bot, CampDestination destination)
+        {
+            AutonomousStuckWatchdog.CapitalLocation capital = AutonomousStuckWatchdog.SafeCapitalFor(bot.Realm);
+            if (capital.RegionId == 0)
+                return false;
+            CampDestination previous = _camp;
+            _camp = new("rvr-dungeon-egress", "dungeon exit", capital.Name,
+                capital.RegionId, capital.X, capital.Y, capital.Z, 1, false, false);
+            bool handled;
+            try { handled = TravelAcrossRegions(bot); }
+            finally { _camp = previous; }
+            _nextRvrPlanReview = Math.Min(_nextRvrPlanReview, GameLoop.GameLoopTime + 20_000);
+            if (bot.CurrentZone?.IsDungeon == true)
+                SetRvrStatus(bot, "Leaving dungeon for the frontier", destination.MonsterName,
+                    $"No porter reaches {destination.ZoneName} from a dungeon; using the dungeon's real exit first");
+            return handled;
+        }
+
         private bool LeaveDungeonForGroupMatchmaking(GameBot bot)
         {
             AutonomousStuckWatchdog.CapitalLocation capital = AutonomousStuckWatchdog.SafeCapitalFor(bot.Realm);
@@ -2612,6 +2633,10 @@ namespace DOL.GS
                     try { return TravelAcrossRegions(bot); }
                     finally { _camp = previous; }
                 }
+                // #1003 part 2: in a dungeon no porter ever comes. Leave it by its real exit first (as the group-matchmaking
+                // leave does); with no route out the pocket escape and the recovery behind it take over.
+                if (AutonomousFrontierTransport.LeavesDungeonFirst(bot.CurrentRegionID, bot.CurrentZone?.IsDungeon == true))
+                    return LeaveDungeonForFrontier(bot, destination);
                 // Only a porter reaches that frontier and it is not available yet (search cooling down, or no
                 // ticket). Wait here and let the next review choose again rather than abandoning a PvE camp.
                 _rvrFrontierCommittedUntil = 0;
