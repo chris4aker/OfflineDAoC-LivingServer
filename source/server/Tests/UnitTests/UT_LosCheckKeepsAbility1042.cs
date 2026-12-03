@@ -15,6 +15,9 @@ namespace DOL.GS.Tests;
 [TestFixture]
 public sealed class UT_LosCheckKeepsAbility1042
 {
+    [OneTimeSetUp]
+    public void Logging() => DOL.Logging.LoggerManager.InitializeWithExplicitLibrary(null, DOL.Logging.LogLibrary.None);
+
     private sealed class Recorder : NpcCastingComponent
     {
         public Recorder(GameNPC owner) : base(owner) { }
