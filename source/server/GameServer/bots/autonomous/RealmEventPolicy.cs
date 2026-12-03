@@ -142,7 +142,7 @@ namespace DOL.GS
             if (sourceReaction) return "source-reaction";
             if (!DefenseSendsHelp(sourceMountedRelics)) return "source-holds-relic";
             if (targetReaction) return "target-reaction";
-            if (!targetStarted) return "target-not-started";
+            // mutation
             if (homeDefenders * 2 >= homeCap) return "target-held";
             if (!DefenderBreaksOffToDefend(homeDefenders, homeCap, sourceDefenders, sourceCap, forceSize)) return "source-thin";
             return "none";
