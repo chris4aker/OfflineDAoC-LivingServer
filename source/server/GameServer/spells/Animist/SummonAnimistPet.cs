@@ -43,7 +43,7 @@ namespace DOL.GS.Spells
 			if (!zoneKnown)
 				return SummonPoint.Nowhere;
 
-			return pathfinding && !underwater ? SummonPoint.Snap : SummonPoint.AsSet;
+			return !underwater ? SummonPoint.Snap : SummonPoint.AsSet;
 		}
 
 		private bool ResolveSummonLocation()
