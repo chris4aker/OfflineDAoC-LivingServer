@@ -1177,6 +1177,21 @@ public static class AutonomousBattlegroundKeepRally
         }
     }
 
+    /// <summary>
+    /// #600 step 2 (rc.5): every realm's keep rally that stands now (placed and asked about within
+    /// <see cref="LapseMilliseconds"/>), with its keep and point, for the muster parties formed at the rally
+    /// (AutonomousBotGroupCoordinator.FormRallyParties).
+    /// </summary>
+    public static List<(ushort Region, eRealm Realm, int KeepId, Vector3 Point)> StandingRallies(long now)
+    {
+        var standing = new List<(ushort, eRealm, int, Vector3)>();
+        foreach (Rally rally in Rallies.Values)
+            lock (rally)
+                if (rally.Point is { } at && rally.KeepId > 0 && !IsLapsed(rally.LastAsked, now))
+                    standing.Add((rally.Region, rally.Realm, rally.KeepId, at));
+        return standing;
+    }
+
     /// <summary>This bot is one of its realm's stormers on the way up to the lord.</summary>
     public static bool IsStorming(ushort region, eRealm realm, long botId)
     {
