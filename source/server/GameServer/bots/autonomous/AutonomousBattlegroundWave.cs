@@ -128,7 +128,7 @@ public static class AutonomousBattlegroundWave
     {
         double gap = guardLevel - StrengthLevelMargin - gatheredAverageLevel;
         // Within the margin no strength is asked: the wave's own sizes (WaveSize, PatienceWaveSize) decide, as before 44A.
-        return gap <= 0 ? 0 : Math.Min(StrongWaveCap, MinimumWave + (int)Math.Ceiling(gap) * StrengthBotsPerLevel);
+        return gap <= 0 ? MinimumWave : Math.Min(StrongWaveCap, MinimumWave + (int)Math.Ceiling(gap) * StrengthBotsPerLevel);
     }
 
     /// <summary>
