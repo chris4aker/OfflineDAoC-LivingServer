@@ -104,7 +104,7 @@ public static class BotWordsWithActs
     }
 
     /// <summary>The kind of time away a bot has: follow only in a group with a real player, else stand still. Pure.</summary>
-    public static AwayKind KindFor(bool inPlayersGroup) => inPlayersGroup ? AwayKind.FollowOnly : AwayKind.StandStill;
+    public static AwayKind KindFor(bool inPlayersGroup) => AwayKind.StandStill;
 
     /// <summary>
     /// The brain's question each think: whether the bot is away now, and how (<see cref="AwayKind"/>). Ends the time away when
