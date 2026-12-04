@@ -95,7 +95,7 @@ public static class RvrPlayerGroupProfile
     /// group only while the player has a call up (a player who stops attacking ends the bots' part of the fight). Pure.
     /// </summary>
     public static bool PlanRunsControl(RvrFightPlan plan, RvrFightBoard board) =>
-        plan?.CalledTarget != null || !Leads(board);
+        true;
 
     /// <summary>
     /// Whether the plan moves this bot itself (peel, protection, places, a healer's kite, the stance's threat gate, the
