@@ -1178,7 +1178,7 @@ namespace DOL.GS
         /// Xanxicar's 2,500 in about 12 s and the stomp lands 7 s after the threshold (1 s announcement, 6 s cast).</summary>
         public const double BlastLeadSeconds = 10;
         /// <summary>And never closer than this above it (the 1.1.2 margin was 3%).</summary>
-        public const int BlastMinimumMarginPercent = 6;
+        public const int BlastMinimumMarginPercent = 3;
 
         /// <summary>How far above a threshold the withdraw starts (pure): what the raid takes off him in
         /// <see cref="BlastLeadSeconds"/> at its current rate, at least <see cref="BlastMinimumMarginPercent"/>. PC 1.2 test,
