@@ -10,7 +10,7 @@ rows marked **ships**, and removes the fields listed under *Dropped* (they could
 bot's, a guild's or an account's name, or free text). How a field is judged: `tools/grafana/privacy.py`;
 the reviewed exceptions: `tools/grafana/row-policy.json`.
 
-- Rows in code: **825**; pending (#625, not on main yet): **0**; shipped by the pipeline: **792**.
+- Rows in code: **827**; pending (#625, not on main yet): **0**; shipped by the pipeline: **793**.
 - *Frequency* is filled where the code or the policy states it; `-` means per event, not stated.
 - *Written in* names the files (search them for the marker); *Meaning* is the comment above the first writing site,
   cut to its first sentence.
@@ -272,6 +272,7 @@ the reviewed exceptions: `tools/grafana/row-policy.json`.
 | `BOT_MOVE_STICK_LOST` | server.log | **ships** | `bots/autonomous/AutonomousGroupFormationFollow.cs` | `ahead`, `bot`, `gap`, `id`, `leader`, `lost_ms`, `region` | `ahead`, `bot`, `leader` | - | - |
 | `BOT_MOVE_STRAFE` | server.log | **ships** | `bots/BotBrain.MovementHabits.cs` | `attacker`, `attackerKind`, `bot`, `class`, `id`, `kind`, `legs`, `refuge`, `region`, `skill`, `sweep`, `target`, `targetKind` | `attacker`, `bot`, `target` | - | - |
 | `BOT_MOVE_WALL` | server.log | **ships** | `bots/autonomous/BotMovementHabitsRuntime.cs` | `bot`, `id`, `keep`, `region`, `waited_s`, `where`, `x`, `y`, `z` | `bot` | - | - |
+| `BOT_NECRO_PETLESS_FLEE` | server.log | **ships** | `bots/BotBrain.Retreat.cs` | `attackers`, `bot`, `canSummon`, `health`, `level`, `mana`, `shelter`, `sinceLoss`, `summonCost`, `to` | `bot` | - | - |
 | `BOT_PEOPLE_SUMMARY` | server.log | **ships** | `bots/autonomous/BotPeopleStore.cs` | `logouts`, `rows`, `seconds` | - | - | - |
 | `BOT_PET_FOCUS_SHIELD` | server.log | **ships** | `bots/BotBrain.PetFocusShield.cs` | `bot`, `class`, `companion`, `pet`, `power`, `spell`, `target` | `bot`, `target` | - | - |
 | `BOT_PET_STUCK_RECOVERY` | server.log | **ships** | `ECS-Components/NpcMovementComponent.cs` | `from`, `owner`, `pet`, `region`, `to` | `owner`, `pet` | - | - |
@@ -316,6 +317,7 @@ the reviewed exceptions: `tools/grafana/row-policy.json`.
 | `CHAT_SAY` | session-chat.log | no: written to session-chat.log, which is not tailed | `bots/autonomous/BotSayGate.cs` | `act`, `ch`, `contract`, `from`, `heard`, `id`, `kind`, `line`, `re`, `realm`, `room`, `seq`, `styled`, `t`, `text`, `to`, `via` | - | - | - |
 | `CHAT_SCREEN` | server.log | **ships** | `bots/autonomous/BotChatTranscript.cs` | `kind`, `realm`, `text`, `to` | `text` | - | - |
 | `CHAT_SESSION` | session-chat.log | no: written to session-chat.log, which is not tailed | `bots/autonomous/BotSayGate.cs` | `build`, `commit`, `gate`, `rows` | - | - | - |
+| `CHAT_STYLE` | session-chat.log | no: written to session-chat.log, which is not tailed | `bots/autonomous/BotSayGate.cs` | `ch`, `from`, `kind`, `reason`, `seq`, `shadow`, `t`, `text` | - | - | - |
 | `CLASSIC_QUESTS` | server.log | **ships** | `quests/QuestsMgr/ClassicQuests.cs` | `questMonsters`, `quests` | - | - | - |
 | `CLASSIC_QUEST_EVENT_SPAWN` | server.log | **ships** | `quests/QuestsMgr/ClassicQuests.cs` | `at`, `count`, `for`, `level`, `npc`, `quest`, `region`, `step` | `for` | - | - |
 | `CLIENT_HANDSHAKE` | server.log | no: addr= is the client's network address | `packets/Client/168/CryptKeyRequestHandler.cs` | `addr`, `build`, `client`, `type`, `version` | - | - | - |
