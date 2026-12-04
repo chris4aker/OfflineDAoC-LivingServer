@@ -118,9 +118,15 @@ namespace DOL.GS.Tests
             // Risk on #664 (planning, step 3): the player's group gets the pure peel rules, not the whole field-tactics set.
             string tactics = System.IO.File.ReadAllText(Source("bots", "BotBrain.RvrTactics.cs"));
             // #600 step 2: the gate is RvrTacticsProfileOf now (it serves the battleground profile too); it still turns away
-            // the player's group, helpers and hired companions before any profile is read.
-            Assert.That(tactics, Does.Contain("if (!Properties.RVR_BOT_FIELD_TACTICS || bot?.IsAutonomousWorldBot != true || bot.IsPlayerLedGroup ||"));
+            // helpers and hired companions before any profile is read. #600 step 5 (107A): a gamebot in the player's group
+            // gets the PlayerGroup profile (the player's call, crowd control, interrupts), but the plan's peel, protection and
+            // places stay off for it, so this group keeps the pure peel rules (RvrPlayerGroupProfile.PlanMoves).
+            Assert.That(tactics, Does.Contain("if (!Properties.RVR_BOT_FIELD_TACTICS || bot?.IsAutonomousWorldBot != true ||"));
             Assert.That(tactics, Does.Contain("bot.IsTemporaryGroupHelper || bot.IsHiredCompanion || !AutonomousWorldBotController.IsBattleground(bot))"));
+            Assert.That(System.Text.RegularExpressions.Regex.Matches(tactics,
+                @"!RvrPlayerGroupProfile\.PlanMoves\(RvrTacticsProfileNow\(\)\)").Count, Is.EqualTo(4),
+                "peel, protection target, place moves and the healer's kite are off in the player's group");
+            Assert.That(DOL.GS.RvrPlayerGroupProfile.PlanMoves(DOL.GS.RvrTacticsProfile.PlayerGroup), Is.False);
         }
 
         private static string Source(params string[] parts)
