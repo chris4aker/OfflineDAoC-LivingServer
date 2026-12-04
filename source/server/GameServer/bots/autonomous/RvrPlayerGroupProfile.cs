@@ -56,7 +56,7 @@ public static class RvrPlayerGroupProfile
     /// </summary>
     public static RvrCombatant Call(RvrCombatant player, RvrFightBoard board)
     {
-        if (player?.Target == null || board == null || !(player.Attacking || player.Casting))
+        if (player?.Target == null || board == null )
             return null;
         foreach (RvrCombatant enemy in board.Enemies)
             if (enemy != null && ReferenceEquals(enemy.Living, player.Target))
