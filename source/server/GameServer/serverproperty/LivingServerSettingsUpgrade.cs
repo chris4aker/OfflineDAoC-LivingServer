@@ -162,7 +162,7 @@ namespace DOL.GS.ServerProperties
 		public static Lock[] PlanLocks(string doneVersion, IReadOnlyDictionary<string, (string Value, string DefaultValue)> rows)
 		{
 			System.Version done = Parse(doneVersion);
-			return Locks.Where(entry => Parse(entry.Since) > done && rows.TryGetValue(entry.Key, out var row) &&
+			return Locks.Where(entry => rows.TryGetValue(entry.Key, out var row) &&
 			                            !SameStoredValue(row.Value, entry.Value)).ToArray();
 		}
 
