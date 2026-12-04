@@ -268,5 +268,5 @@ if (Test-Path -LiteralPath (Join-Path $record.BackupFolder 'data\opendaoc.sqlite
     Write-Host "Your world database was left as it is. Its copy from before that install: $(Join-Path $record.BackupFolder 'data')"
 }
 Write-Host 'Settings it switched on stay in the database, where the original server ignores them. To clear them, turn'
-Write-Host 'everything off in the Living Server tab before you roll back.'
+Write-Host 'everything off in the launcher's Settings tab before you roll back.'
 exit 0
