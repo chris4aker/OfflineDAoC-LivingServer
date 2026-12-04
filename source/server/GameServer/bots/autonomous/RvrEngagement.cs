@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using DOL.GS.ServerProperties;
 
@@ -67,6 +68,14 @@ public readonly record struct RvrEngagementOptions(bool SizeUp, bool Kite, bool 
 public readonly record struct RvrSizeUp
 {
     public RvrStrength Friendly { get; init; }
+    /// <summary>
+    /// #605 Q1: the group with its battlegroup or zerg partners on the board (<see cref="RvrFightBoard.Partners"/>): what the
+    /// power, the odds (the lost fight's odds too) and "enemy bigger" read. The group's own <see cref="Friendly"/> still decides
+    /// rest and the lost fight's healer test.
+    /// </summary>
+    public RvrStrength Side { get; init; }
+    /// <summary>#605 Q1: the partners counted in <see cref="Side"/> (heads).</summary>
+    public int Partners { get; init; }
     /// <summary>The side the group would fight: every enemy in view, or the stronger realm of a fight between two others.</summary>
     public RvrStrength Enemy { get; init; }
     public double FriendlyPower { get; init; }
@@ -346,14 +355,30 @@ public static class RvrEngagement
     }
 
     /// <summary>
+    /// #605 Q1 (owner, 2026-12-04, A): the strength a group sizes a fight up with: its own members, plus its battlegroup or
+    /// zerg partners on the board (<see cref="RvrFightBoard.Partners"/>). Fourteen standing together read as fourteen. Pure.
+    /// </summary>
+    public static RvrStrength SideStrength(RvrFightBoard board)
+    {
+        if (board == null)
+            return RvrStrength.None;
+        if (board.Partners.IsDefaultOrEmpty)
+            return board.Friendly;
+        return RvrStrength.Of(board.Members.Concat(board.Partners));
+    }
+
+    /// <summary>
     /// Sizes up a board: both strengths and powers, the odds as they are and as the group reads them, the fight's shape
     /// and the group's spread. With a fight between the other two realms in view, the side the group would face is the
-    /// stronger of the two. Pure.
+    /// stronger of the two. Pure. #605 Q1: the power, the
+    /// odds and "enemy bigger" read <see cref="SideStrength"/> (partners included); the lost fight's healer test and rest
+    /// read the group's own members.
     /// </summary>
     public static RvrSizeUp SizeUp(RvrFightBoard board, RvrEngagementFacts facts, RvrSkillTier tier)
     {
         facts ??= RvrEngagementFacts.Empty;
         RvrStrength friendly = board?.Friendly ?? RvrStrength.None;
+        RvrStrength sideStrength = SideStrength(board);
         RvrStrength enemy = board?.Enemy ?? RvrStrength.None;
         bool thirdParty = board?.ThirdPartyFight == true;
         double enemyPower = Power(enemy);
@@ -379,7 +404,7 @@ public static class RvrEngagement
                 enemyPower = best;
             }
         }
-        double friendlyPower = Power(friendly);
+        double friendlyPower = Power(sideStrength);
         double odds = Odds(friendlyPower, enemyPower);
         double misread = (2 * Roll(facts.GroupKey, facts.EncounterSince, MisreadSalt) - 1) * Misread(tier);
 
@@ -399,6 +424,8 @@ public static class RvrEngagement
         return new RvrSizeUp
         {
             Friendly = friendly,
+            Side = sideStrength,
+            Partners = board == null || board.Partners.IsDefault ? 0 : board.Partners.Length,
             Enemy = enemy,
             FriendlyPower = friendlyPower,
             EnemyPower = enemyPower,
@@ -407,7 +434,7 @@ public static class RvrEngagement
             EnemyInView = enemy.Count + enemy.Pets > 0,
             InContact = board?.InContact == true,
             ThirdParty = thirdParty,
-            EnemyBigger = enemy.Count > friendly.Count,
+            EnemyBigger = enemy.Count > sideStrength.Count,
             KiteMelee = enemy.Count >= MeleeHeavyMinHeads && enemy.MeleeShare >= MeleeHeavyShare && friendly.RangedShare >= KiteRangedShare,
             Cohesion = cohesion,
             StrungOut = heads >= HoldMinMembers && cohesion < HoldCohesion,
