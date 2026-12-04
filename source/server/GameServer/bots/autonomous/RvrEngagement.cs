@@ -404,7 +404,7 @@ public static class RvrEngagement
                 enemyPower = best;
             }
         }
-        double friendlyPower = Power(sideStrength);
+        double friendlyPower = Power(friendly);
         double odds = Odds(friendlyPower, enemyPower);
         double misread = (2 * Roll(facts.GroupKey, facts.EncounterSince, MisreadSalt) - 1) * Misread(tier);
 
