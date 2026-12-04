@@ -70,6 +70,8 @@ public static partial class AutonomousLivingServer
         // Rows of characters that were deleted are forgotten too (audit 2026-10-17). Once, at start-up.
         if (MemoryOn && Memories.Count > 0 || NemesisOn && Nemeses.Count > 0)
             Load("rows of deleted characters", PruneDeletedCharacters);
+        // #1084: the gamebots' roster rows (personality and skill tier for the launcher), so a save updates its row.
+        Load("bot roster profiles", () => BotRosterProfile.Load(GameServer.Database.SelectAllObjects<OfflineBotRosterProfileRecord>()));
         // A seam (Crafting 2.0 WP0): the economy packages' stores load here (none registered by default).
         DOL.GS.CraftingEconomy.EconomyLifecycle.LoadAll(Load);
         GameEventMgr.AddHandler(GamePlayerEvent.LevelUp, new DOLEventHandler(OnPlayerLevelUp));
@@ -135,6 +137,7 @@ public static partial class AutonomousLivingServer
         Memories.Flush(wait);
         Nemeses.Flush(wait);
         Firsts.Flush(wait);
+        BotRosterProfile.Flush(wait);
         DOL.GS.CraftingEconomy.EconomyLifecycle.FlushAll(wait);
     }
 

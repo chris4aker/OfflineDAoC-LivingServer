@@ -4511,6 +4511,7 @@ namespace DOL.GS
             record.SerializedAbilities = $"trained-level|{_lastAutonomousTrainedLevel}|realm-points|{AutonomousBotRealmAbilities.TrainedPoints(this)}" +
                                          AutonomousStarterGear.MarkerSuffix(_starterGearGiven);
             record.UnspentSpecPoints = m_leftOverSpecPoints;
+            BotRosterProfile.Write(this); // #1084: personality and skill tier into offline_bot_roster_profile, for the launcher's roster
             record.LastSavedUtc = DateTime.UtcNow.ToString("O");
             record.LastUpdateUtc = record.LastSavedUtc;
             record.PersistedStateVersion = 1;
