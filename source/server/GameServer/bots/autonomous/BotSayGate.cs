@@ -167,8 +167,48 @@ public static partial class BotSayGate
     private static Verdict Grounding(Utterance line) => Verdict.Pass;
     // 5. Meter, ceiling, speaker share, repeat windows.
     private static Verdict Pacing(Utterance line) => Verdict.Pass;
-    // 6. Voice, idiolect, time of day, roleplayer voice, knowing the act. Changes no text yet.
-    private static Verdict Style(Utterance line) => Verdict.Pass;
+    // 6. Voice, idiolect, time of day, roleplayer voice, knowing the act. Changes no text yet. #481: the style check
+    //    (BotChatStyleCheck) holds a line whose contract names its act when it breaks that act's rules, and only counts
+    //    the rest in shadow (CHAT_STYLE rows), so no line without a contract is held on a guess.
+    private static Verdict Style(Utterance line) => StyleVerdict(line, out _);
+
+    private static long _styleShadow;
+
+    /// <summary>#481: lines with no contract the style check would have held, had they carried one (the shadow count).</summary>
+    public static long StyleShadow => Interlocked.Read(ref _styleShadow);
+
+    /// <summary>
+    /// #481: the style step's verdict. A line whose <see cref="Utterance.Act"/> names a kind is checked against it and held
+    /// when it fails (rule=style). A line with no known act is checked against the kind <see cref="BotChatStyleCheck.Infer"/>
+    /// guesses, in shadow only: it passes, and <paramref name="shadowReason"/> says what the check found (a CHAT_STYLE row).
+    /// </summary>
+    public static Verdict StyleVerdict(Utterance line, out string shadowReason)
+    {
+        shadowReason = null;
+        if (line == null || string.IsNullOrWhiteSpace(line.Text))
+            return Verdict.Pass;
+        if (BotChatStyleCheck.KindOfAct(line.Act) is { } kind)
+        {
+            string reason = BotChatStyleCheck.Check(line.Text, kind);
+            return reason == null ? Verdict.Pass : new Verdict(true, "style", reason);
+        }
+        BotChatStyleCheck.LineKind guess = BotChatStyleCheck.Infer(line.Text);
+        shadowReason = BotChatStyleCheck.Check(line.Text, guess);
+        if (shadowReason != null)
+        {
+            Interlocked.Increment(ref _styleShadow);
+            try
+            {
+                Write($"CHAT_STYLE seq={Next()} t={Now()} ch={line.Channel} from={Quote(line.Speaker)} kind={guess} " +
+                      $"shadow=yes reason={Quote(shadowReason)} text={Quote(line.Text)}");
+            }
+            catch (Exception)
+            {
+                // The shadow record never stops a line.
+            }
+        }
+        return Verdict.Pass;
+    }
 
     // 7. The record of a line sent: the CHAT_LINE row as before (server.log), and the gate's CHAT_SAY row.
     private static void Record(Utterance line, string shown)
@@ -499,6 +539,7 @@ public static partial class BotSayGate
     /// <summary>Forgets the rows and counts (tests).</summary>
     public static void ResetForTests()
     {
+        Interlocked.Exchange(ref _styleShadow, 0);
         lock (Recent)
         {
             Recent.Clear();
