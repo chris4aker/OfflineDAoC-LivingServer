@@ -86,9 +86,9 @@ internal static class RosterQuery
 }
 
 /// <summary>
-/// The words for a bot's personality, traits and skill tier. Type, traits and tier come from the server's columns on
-/// offline_world_bots (PersonalityType, PersonalityTraits "c,r,s,p,ch", SkillTier; the #1084 server change); a world
-/// without them, or a NULL, shows "—".
+/// The words for a bot's personality, traits and skill tier. Type, traits and tier come from the server's
+/// offline_bot_roster_profile table (PersonalityType, PersonalityTraits "c,r,s,p,ch", SkillTier; the #1087 server change),
+/// joined on BotId; a world without the table, a bot without a row, or a NULL shows "—".
 /// </summary>
 internal static class BotProfileText
 {

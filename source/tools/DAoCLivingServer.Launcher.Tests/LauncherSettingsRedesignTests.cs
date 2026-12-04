@@ -520,16 +520,18 @@ public class LauncherSettingsRedesignTests
         Assert.That(full.PersonalityText, Is.Not.Empty);
     }
 
-    /// <summary>The launcher reads the roster from a world with and without the #1084 columns (NULL or missing: "—").</summary>
+    /// <summary>
+    /// The launcher reads the roster from a world with and without offline_bot_roster_profile (#1087): no table, no row or a
+    /// NULL shows "—". offline_world_bots keeps its columns (the launcher's own INSERT into it is unchanged).
+    /// </summary>
     [TestCase(false)]
     [TestCase(true)]
-    public void TheRosterReadsAWorldWithOrWithoutThePersonalityColumns(bool withColumns)
+    public void TheRosterReadsAWorldWithOrWithoutTheProfileTable(bool withTable)
     {
-        string extra = withColumns ? ", PersonalityType TEXT, PersonalityTraits TEXT, SkillTier TEXT" : "";
         Exec($"""
             CREATE TABLE offline_world_bots (BotId INTEGER PRIMARY KEY, Name TEXT, Realm INTEGER, RaceName TEXT, Gender INTEGER, ClassName TEXT,
                 Level INTEGER, ZoneName TEXT, Activity TEXT, CurrentGoal TEXT, TargetName TEXT, TravelDestination TEXT, ObjectiveProgress TEXT,
-                IsOnline INTEGER, IsRetired INTEGER, ItineraryJson TEXT, MoneyCopper INTEGER, RealmPoints INTEGER, DeathCount INTEGER{extra});
+                IsOnline INTEGER, IsRetired INTEGER, ItineraryJson TEXT, MoneyCopper INTEGER, RealmPoints INTEGER, DeathCount INTEGER);
             INSERT INTO offline_world_bots (BotId, Name, Realm, RaceName, Gender, ClassName, Level, ZoneName, Activity, CurrentGoal, TargetName,
                 TravelDestination, ObjectiveProgress, IsOnline, IsRetired, ItineraryJson, MoneyCopper, RealmPoints, DeathCount)
                 VALUES (7, 'Brannoc', 1, 'Briton', 0, 'Armsman', 34, 'Avalon Marsh', 'Solo PvE', '', '', '', '', 0, 0, '', 184000, 1240, 17),
@@ -539,7 +541,12 @@ public class LauncherSettingsRedesignTests
             INSERT INTO Guild VALUES ('g1', 'Knights of Lyonesse');
             INSERT INTO offline_world_bot_guild VALUES (7, 'g1', 'Brannoc', '', '');
             """);
-        if (withColumns) Exec("UPDATE offline_world_bots SET PersonalityType='Daredevil', PersonalityTraits='5,8,4,2,6', SkillTier='Veteran' WHERE BotId=7");
+        if (withTable)
+            Exec("""
+                CREATE TABLE offline_bot_roster_profile (BotId INTEGER PRIMARY KEY, PersonalityType TEXT, PersonalityTraits TEXT, SkillTier TEXT, UpdatedUtc TEXT);
+                INSERT INTO offline_bot_roster_profile VALUES (7, 'No Lifer', '5,8,4,2,6', 'Veteran', '2026-12-04T14:00:00Z');
+                INSERT INTO offline_bot_roster_profile VALUES (9, 'Leveler', NULL, NULL, '');
+                """);
         var launcher = typeof(SettingsControl).Assembly;
         Type mainForm = launcher.GetType("DAoCLivingServer.Launcher.MainForm")!;
         using var form = (Form)Activator.CreateInstance(mainForm)!;
@@ -549,8 +556,9 @@ public class LauncherSettingsRedesignTests
         IRosterRow brannoc = bots.Single(bot => bot.Name == "Brannoc"), eadric = bots.Single(bot => bot.Name == "Eadric");
         Assert.That(brannoc.Guild, Is.EqualTo("Knights of Lyonesse"));
         Assert.That(eadric.Guild, Is.EqualTo("—"));
-        Assert.That((eadric.Personality, eadric.Skill), Is.EqualTo(("—", "—")), "NULL or no column: a dash");
-        Assert.That((brannoc.Personality, brannoc.Skill), Is.EqualTo(withColumns ? ("Daredevil", "Veteran") : ("—", "—")));
+        Assert.That((eadric.Personality, eadric.Skill), Is.EqualTo(("—", "—")), "no table or no row: a dash");
+        Assert.That((brannoc.Personality, brannoc.Skill), Is.EqualTo(withTable ? ("No Lifer", "Veteran") : ("—", "—")));
+        Assert.That(brannoc.GetType().GetProperty("PersonalityTraits")!.GetValue(brannoc), Is.EqualTo(withTable ? "5,8,4,2,6" : ""));
         Assert.That(brannoc.GetType().GetProperty("MoneyCopper")!.GetValue(brannoc), Is.EqualTo(184000L));
         Assert.That(brannoc.GetType().GetProperty("Deaths")!.GetValue(brannoc), Is.EqualTo(17));
     }

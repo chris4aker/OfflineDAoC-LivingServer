@@ -1658,12 +1658,12 @@ internal sealed partial class MainForm : Form
                 : "'' AS ObjectiveKind, '' AS ObjectiveAssignmentId, '' AS ObjectiveAssignedUtc, '' AS ObjectivePhase";
             objectiveColumns += ColumnExists(connection, "offline_world_bots", "ObjectiveExpiresUtc")
                 ? ", COALESCE(ObjectiveExpiresUtc, '')" : ", '' AS ObjectiveExpiresUtc";
-            // #1084: the personality, traits and skill tier (nullable columns the server adds) and the standing columns. A
-            // world without a column reads NULL, shown as "—".
+            // #1084: the standing columns (read only; a world without one reads NULL). The personality, traits and skill tier
+            // come from offline_bot_roster_profile (the #1087 server change), never from new columns on this table.
             string Optional(string column) => ColumnExists(connection, "offline_world_bots", column) ? column : "NULL AS " + column;
-            string profileColumns = string.Join(", ", new[] { "PersonalityType", "PersonalityTraits", "SkillTier", "MoneyCopper", "RealmPoints", "DeathCount" }
-                .Select(Optional));
+            string profileColumns = string.Join(", ", new[] { "MoneyCopper", "RealmPoints", "DeathCount" }.Select(Optional));
             Dictionary<long, string> guilds = ReadBotGuildNames(connection);
+            Dictionary<long, (string? Type, string? Traits, string? Tier)> profiles = ReadBotRosterProfiles(connection);
             command.CommandText = $"SELECT BotId, Name, Realm, RaceName, Gender, ClassName, Level, COALESCE(ZoneName, '—'), Activity, CurrentGoal, TargetName, TravelDestination, ObjectiveProgress, IsOnline, IsRetired, COALESCE(ItineraryJson, ''), {objectiveColumns}, {profileColumns} FROM offline_world_bots ORDER BY Realm, Level DESC, Name";
             using var reader = command.ExecuteReader();
             while (reader.Read())
@@ -1706,12 +1706,12 @@ internal sealed partial class MainForm : Form
                     GroupRendezvousName = group?.RendezvousName ?? string.Empty,
                     GroupPullerName = group?.PullerName ?? string.Empty
                     ,GroupRole = group?.MemberRole ?? string.Empty,
-                    Personality = BotProfileText.Personality(reader.IsDBNull(21) ? null : Convert.ToString(reader.GetValue(21), System.Globalization.CultureInfo.InvariantCulture)),
-                    PersonalityTraits = reader.IsDBNull(22) ? "" : Convert.ToString(reader.GetValue(22), System.Globalization.CultureInfo.InvariantCulture) ?? "",
-                    Skill = BotProfileText.Skill(reader.IsDBNull(23) ? null : Convert.ToString(reader.GetValue(23), System.Globalization.CultureInfo.InvariantCulture)),
-                    MoneyCopper = reader.IsDBNull(24) ? 0 : Convert.ToInt64(reader.GetValue(24), System.Globalization.CultureInfo.InvariantCulture),
-                    RealmPoints = reader.IsDBNull(25) ? 0 : Convert.ToInt64(reader.GetValue(25), System.Globalization.CultureInfo.InvariantCulture),
-                    Deaths = reader.IsDBNull(26) ? 0 : Convert.ToInt32(reader.GetValue(26), System.Globalization.CultureInfo.InvariantCulture),
+                    Personality = BotProfileText.Personality(profiles.GetValueOrDefault(botId).Type),
+                    PersonalityTraits = profiles.GetValueOrDefault(botId).Traits ?? "",
+                    Skill = BotProfileText.Skill(profiles.GetValueOrDefault(botId).Tier),
+                    MoneyCopper = reader.IsDBNull(21) ? 0 : Convert.ToInt64(reader.GetValue(21), System.Globalization.CultureInfo.InvariantCulture),
+                    RealmPoints = reader.IsDBNull(22) ? 0 : Convert.ToInt64(reader.GetValue(22), System.Globalization.CultureInfo.InvariantCulture),
+                    Deaths = reader.IsDBNull(23) ? 0 : Convert.ToInt32(reader.GetValue(23), System.Globalization.CultureInfo.InvariantCulture),
                     Guild = guilds.TryGetValue(botId, out string? guild) && guild.Length > 0 ? guild : BotProfileText.Missing,
                 });
             }
@@ -1765,6 +1765,26 @@ internal sealed partial class MainForm : Form
         bool pveAnnouncements = ReadSwitch(connection, "pve_realm_event_announcements");
         return new DashboardSnapshot(serverState, bots, groups, active, memoryMb, botAiDelay, playerXpRate, botXpRate, makeMeGm, ReadRvrWorld(),
             rvrAnnouncements, pveAnnouncements, LeanServerMemory.Read(connection));
+    }
+
+    /// <summary>
+    /// Each gamebot's personality type, traits ("c,r,s,p,ch") and skill tier from offline_bot_roster_profile (the #1087 server
+    /// change; one row per gamebot, keyed by BotId as offline_world_bots). No table, no row or a NULL: "—". Read only.
+    /// </summary>
+    private static Dictionary<long, (string? Type, string? Traits, string? Tier)> ReadBotRosterProfiles(SQLiteConnection connection)
+    {
+        var profiles = new Dictionary<long, (string?, string?, string?)>();
+        const string table = "offline_bot_roster_profile";
+        if (!TableExists(connection, table) || !ColumnExists(connection, table, "BotId"))
+            return profiles;
+        string Column(string name) => ColumnExists(connection, table, name) ? name : "NULL AS " + name;
+        using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT BotId, {Column("PersonalityType")}, {Column("PersonalityTraits")}, {Column("SkillTier")} FROM {table}";
+        using var reader = command.ExecuteReader();
+        string? Text(int index) => reader.IsDBNull(index) ? null : Convert.ToString(reader.GetValue(index), System.Globalization.CultureInfo.InvariantCulture);
+        while (reader.Read())
+            profiles[reader.GetInt64(0)] = (Text(1), Text(2), Text(3));
+        return profiles;
     }
 
     /// <summary>Each guilded gamebot's guild name (offline_world_bot_guild joined to Guild), read only.</summary>
@@ -3144,7 +3164,7 @@ internal sealed partial class MainForm : Form
         string GroupId, string GroupPhase, string GroupGoal, string GroupStatus, string ObjectiveKind, string ObjectiveAssignmentId, string ObjectiveAssignedUtc, string ObjectivePhase)
         : IRosterRow
     {
-        // #1084: the personality, traits and skill tier the server writes on offline_world_bots (NULL or missing: "—"), the
+        // #1084: the personality, traits and skill tier the server writes in offline_bot_roster_profile (no row: "—"), the
         // guild (offline_world_bot_guild), and the standing columns the roster table already had.
         public string Personality { get; init; } = BotProfileText.Missing;
         public string PersonalityTraits { get; init; } = "";
