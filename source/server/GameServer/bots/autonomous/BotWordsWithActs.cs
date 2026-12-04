@@ -68,10 +68,10 @@ public static class BotWordsWithActs
             if (IdleUntil.Count > 2_048)
                 IdleUntil.Clear();
             IdleUntil[botId] = now + idle;
-            Log.Info($"BOT_BRB_IDLE id={botId} seconds={idle / 1000}");
+            if (Log.IsInfoEnabled) Log.Info($"BOT_BRB_IDLE id={botId} seconds={idle / 1000}");
         }
         else if (AutonomousChatEngagement.SaysBack(text) && IdleUntil.TryRemove(botId, out _))
-            Log.Info($"BOT_BRB_RESUME id={botId} reason=back");
+            if (Log.IsInfoEnabled) Log.Info($"BOT_BRB_RESUME id={botId} reason=back");
     }
 
     /// <summary>Whether the bot's own "brb" holds it now, from plain values. Pure.</summary>
@@ -102,7 +102,7 @@ public static class BotWordsWithActs
                 bot.StopMoving();
             return true;
         }
-        if (IdleUntil.TryRemove(bot.DatabaseID, out _))
+        if (IdleUntil.TryRemove(bot.DatabaseID, out _) && Log.IsInfoEnabled)
             Log.Info($"BOT_BRB_RESUME id={bot.DatabaseID} reason={(now >= until ? "time" : !applies ? "duty" : "fight")}");
         return false;
     }
