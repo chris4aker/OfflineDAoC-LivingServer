@@ -63,7 +63,7 @@ namespace DOL.GS
         {
             if (rate == 1.0 || IsExempt(mob))
                 return 1.0;
-            return GoesToPlayer(killer) ? rate : 1.0;
+            return rate;
         }
 
         /// <summary>
