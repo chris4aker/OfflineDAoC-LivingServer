@@ -40,6 +40,9 @@ public class SocialExpansionSettingsTests
         command.ExecuteNonQuery();
     }
 
+    /// <summary>The Settings tab (#1084), which holds what the Living Server tab did.</summary>
+    private SettingsControl Panel() => new(_database, () => _stopped, Path.Combine(_folder, DAoCLivingServer.Configuration.BotGoalSettings.FileName), () => "offline");
+
     private Dictionary<string, string> Rows()
     {
         using var c = new SQLiteConnection($"Data Source={_database};Pooling=False");
@@ -227,13 +230,12 @@ public class SocialExpansionSettingsTests
             Assert.That(problems, Is.Empty, "SAVE SETTINGS repaired " + stored);
         }
 
-        var type = Assembly.Load("DAoCLivingServer").GetType("DAoCLivingServer.Launcher.SocialExpansionSettingsControl")!;
         Exec("UPDATE ServerProperty SET Value='2.5' WHERE `Key`='endurance_regen_amount_modifier'");
-        using var panel = (Control)Activator.CreateInstance(type, _database, (Func<bool>)(() => _stopped))!;
-        var rate = (NumericUpDown)type.GetField("_enduranceRate", Hidden)!.GetValue(panel)!;
+        using var panel = Panel();
+        var rate = (NumericUpDown)panel.EditorOf("endurance_regen_amount_modifier");
         Assert.That(rate.Value, Is.EqualTo(2.5m));
         rate.Value = 3m;
-        type.GetMethod("SaveSettings", Hidden)!.Invoke(panel, null);
+        panel.SaveSettings();
         Assert.That(Rows()["endurance_regen_amount_modifier"], Is.EqualTo("3"));
     }
 
@@ -623,21 +625,20 @@ public class SocialExpansionSettingsTests
     [Test] public void AFailedLoadNeverSavesOverTheRealSettings()
     {
         Exec("DROP TABLE ServerProperty");
-        var type = Assembly.Load("DAoCLivingServer").GetType("DAoCLivingServer.Launcher.SocialExpansionSettingsControl")!;
-        using var panel = (Control)Activator.CreateInstance(type, _database, (Func<bool>)(() => _stopped))!;
-        var save = (Button)type.GetField("_save", Hidden)!.GetValue(panel)!;
-        ((CheckBox)type.GetField("_guilds", Hidden)!.GetValue(panel)!).Checked = true;
-        Assert.That(save.Enabled, Is.False, "nothing can be saved over settings that couldn't be read");
-        Assert.That(type.GetProperty("HasUnsavedChanges")!.GetValue(panel), Is.False, "the start guard isn't blocked by a failed read");
+        using var panel = Panel();
+        panel.Edit("bot_guilds_enabled", "False");
+        Assert.That(panel.CanSave, Is.False, "nothing can be saved over settings that couldn't be read");
+        Assert.That(panel.HasUnsavedChanges, Is.False, "the start guard isn't blocked by a failed read");
         Exec("""
             CREATE TABLE ServerProperty (Category TEXT NOT NULL, `Key` TEXT NOT NULL PRIMARY KEY, Description TEXT NOT NULL,
                 DefaultValue TEXT NOT NULL, Value TEXT NOT NULL, LastTimeRowUpdated TEXT, ServerProperty_ID TEXT NOT NULL UNIQUE);
             INSERT INTO ServerProperty VALUES ('guild', 'bot_personalities_enabled', 'd', '', 'True', '', 'bot_personalities_enabled');
             """);
-        type.GetMethod("SaveSettings", Hidden)!.Invoke(panel, null);
+        panel.SaveSettings();
         Assert.That(Rows().Keys, Is.EquivalentTo(new[] { "bot_personalities_enabled" }), "SaveSettings refuses after a failed read");
-        ((Button)type.GetField("_undo", Hidden)!.GetValue(panel)!).PerformClick();
-        Assert.That(((CheckBox)type.GetField("_personalities", Hidden)!.GetValue(panel)!).Checked, Is.True, "UNDO EDITS reads them again");
+        panel.LoadSettings();   // UNDO EDITS
+        Assert.That(((CheckBox)panel.EditorOf("bot_personalities_enabled")).Checked, Is.True, "UNDO EDITS reads them again");
+        Assert.That(panel.Value("bot_guilds_enabled"), Is.EqualTo("True"), "the edit made while unreadable is gone");
     }
 
     /// <summary>Living Server 1.1.2 (owner 2026-11-03, a r/daoc report): bots in your guild, and the power regeneration rate.</summary>
@@ -669,18 +670,17 @@ public class SocialExpansionSettingsTests
         Exec("UPDATE ServerProperty SET Value='25' WHERE `Key`='mana_regen_amount_modifier'");
         Assert.That(SocialExpansionSettings.Load(_database, new List<string>()).ManaRegenModifier, Is.EqualTo(SocialExpansionSettings.MaxManaRegenModifier));
 
-        // The tab shows and saves them.
-        var type = Assembly.Load("DAoCLivingServer").GetType("DAoCLivingServer.Launcher.SocialExpansionSettingsControl")!;
+        // The Settings tab shows and saves them.
         Exec("UPDATE ServerProperty SET Value='1.5' WHERE `Key`='mana_regen_amount_modifier'");
-        using var panel = (Control)Activator.CreateInstance(type, _database, (Func<bool>)(() => _stopped))!;
-        var rate = (NumericUpDown)type.GetField("_manaRate", Hidden)!.GetValue(panel)!;
-        var halved = (CheckBox)type.GetField("_manaHalved", Hidden)!.GetValue(panel)!;
-        var inYourGuild = (CheckBox)type.GetField("_playerGuildEconomy", Hidden)!.GetValue(panel)!;
+        using var panel = Panel();
+        var rate = (NumericUpDown)panel.EditorOf("mana_regen_amount_modifier");
+        var halved = (CheckBox)panel.EditorOf("mana_regen_amount_halved_below_50_percent");
+        var inYourGuild = (CheckBox)panel.EditorOf("bot_player_guild_economy");
         Assert.That((rate.Value, halved.Checked, inYourGuild.Checked), Is.EqualTo((1.5m, true, false)));
         rate.Value = 2m;
         halved.Checked = false;
         inYourGuild.Checked = true;
-        type.GetMethod("SaveSettings", Hidden)!.Invoke(panel, null);
+        panel.SaveSettings();
         rows = Rows();
         Assert.That((rows["bot_player_guild_economy"], rows["mana_regen_amount_modifier"], rows["mana_regen_amount_halved_below_50_percent"]),
             Is.EqualTo(("True", "2", "False")));
@@ -747,18 +747,17 @@ public class SocialExpansionSettingsTests
             UPDATE ServerProperty SET Value='2' WHERE `Key`='crafting_skill_rate';
             UPDATE ServerProperty SET Value='free' WHERE `Key`='player_upkeep';
             """);
-        var type = Assembly.Load("DAoCLivingServer").GetType("DAoCLivingServer.Launcher.SocialExpansionSettingsControl")!;
-        using var panel = (Control)Activator.CreateInstance(type, _database, (Func<bool>)(() => _stopped))!;
-        T Field<T>(string name) => (T)type.GetField(name, Hidden)!.GetValue(panel)!;
-        Assert.That((Field<CheckBox>("_craftEraStart").Checked, Field<NumericUpDown>("_craftPace").Value, Field<ComboBox>("_upkeep").SelectedIndex,
-                Field<CheckBox>("_craftSecondaryCaps").Checked, Field<CheckBox>("_coinByLevel").Checked),
+        using var panel = Panel();
+        T Field<T>(string id) where T : Control => (T)panel.EditorOf(id);
+        Assert.That((Field<CheckBox>("crafting_era_start").Checked, Field<NumericUpDown>("crafting_skill_rate").Value, Field<ComboBox>("player_upkeep").SelectedIndex,
+                Field<CheckBox>("crafting_secondary_caps").Checked, Field<CheckBox>("player_coin_by_level").Checked),
             Is.EqualTo((true, 2m, 2, true, false)));
-        Field<CheckBox>("_craftEraStart").Checked = false;
-        Field<NumericUpDown>("_craftPace").Value = 4m;
-        Field<ComboBox>("_upkeep").SelectedIndex = 1;
-        Field<CheckBox>("_coinByLevel").Checked = true;
-        Field<CheckBox>("_classicQuality").Checked = false;
-        type.GetMethod("SaveSettings", Hidden)!.Invoke(panel, null);
+        Field<CheckBox>("crafting_era_start").Checked = false;
+        Field<NumericUpDown>("crafting_skill_rate").Value = 4m;
+        Field<ComboBox>("player_upkeep").SelectedIndex = 1;
+        Field<CheckBox>("player_coin_by_level").Checked = true;
+        Field<CheckBox>("crafting_classic_quality").Checked = false;
+        panel.SaveSettings();
         rows = Rows();
         Assert.That((rows["crafting_era_start"], rows["crafting_skill_rate"], rows["player_upkeep"], rows["player_coin_by_level"], rows["crafting_classic_quality"]),
             Is.EqualTo(("False", "4", "light", "True", "False")));
@@ -834,25 +833,26 @@ public class SocialExpansionSettingsTests
         Assert.That(problems, Is.Empty, "SAVE SETTINGS repaired the rows");
 
         // The tab shows and saves them.
-        var type = Assembly.Load("DAoCLivingServer").GetType("DAoCLivingServer.Launcher.SocialExpansionSettingsControl")!;
-        using var panel = (Control)Activator.CreateInstance(type, _database, (Func<bool>)(() => _stopped))!;
-        T Field<T>(string name) => (T)type.GetField(name, Hidden)!.GetValue(panel)!;
-        Assert.That((Field<CheckBox>("_botCrafters").Checked, Field<NumericUpDown>("_crafterShare").Value, Field<ComboBox>("_commissions").SelectedIndex,
-                Field<NumericUpDown>("_exchangeTax").Value, Field<CheckBox>("_level50Kit").Checked, Field<NumericUpDown>("_buffBotPercent").Value),
+        using var panel = Panel();
+        T Field<T>(string id) where T : Control => (T)panel.EditorOf(id);
+        Assert.That((Field<CheckBox>("bot_crafters").Checked, Field<NumericUpDown>("bot_crafter_share_percent").Value, Field<ComboBox>("realm_commissions").SelectedIndex,
+                Field<NumericUpDown>("exchange_tax_percent").Value, Field<CheckBox>("launcher_level50_kit").Checked, Field<NumericUpDown>("bot_nolifer_buffbot_percent").Value),
             Is.EqualTo((true, 7m, 2, 50m, false, 30m)));
-        Color muted = Color.FromArgb(166, 154, 128), parchment = Color.FromArgb(215, 199, 157);
-        Assert.That(Field<CheckBox>("_craftOrders").ForeColor, Is.EqualTo(parchment), "craft orders are bright while bot crafters are on");
-        Field<CheckBox>("_botCrafters").Checked = false;
-        Assert.That(Field<CheckBox>("_craftOrders").ForeColor, Is.EqualTo(muted), "craft orders are dimmed while bot crafters are off");
-        Field<CheckBox>("_botCrafters").Checked = true;
-        Assert.That(Field<CheckBox>("_craftOrders").ForeColor, Is.EqualTo(parchment));
-        Field<CheckBox>("_craftOrders").Checked = true;
-        Field<NumericUpDown>("_exchangeTax").Value = 5m;
-        Field<ComboBox>("_botCraftPace").SelectedIndex = 1;
-        Field<NumericUpDown>("_crafterChat").Value = 2.5m;
-        Field<CheckBox>("_level50Kit").Checked = true;
-        Field<NumericUpDown>("_buffBotPercent").Value = 30m;
-        type.GetMethod("SaveSettings", Hidden)!.Invoke(panel, null);
+        // Since #1084 a setting that needs bot crafters hangs under it and is hidden while it is off (it was dimmed).
+        panel.ShowSection("craft");
+        panel.ShowMore(true);
+        Assert.That(panel.IsShown("bot_craft_orders"), Is.True, "craft orders are shown while bot crafters are on");
+        Field<CheckBox>("bot_crafters").Checked = false;
+        Assert.That(panel.IsShown("bot_craft_orders"), Is.False, "craft orders are hidden while bot crafters are off");
+        Field<CheckBox>("bot_crafters").Checked = true;
+        Assert.That(panel.IsShown("bot_craft_orders"), Is.True);
+        Field<CheckBox>("bot_craft_orders").Checked = true;
+        Field<NumericUpDown>("exchange_tax_percent").Value = 5m;
+        Field<ComboBox>("bot_crafting_pace").SelectedIndex = 1;
+        Field<NumericUpDown>("bot_crafter_chat_rate").Value = 2.5m;
+        Field<CheckBox>("launcher_level50_kit").Checked = true;
+        Field<NumericUpDown>("bot_nolifer_buffbot_percent").Value = 30m;
+        panel.SaveSettings();
         rows = Rows();
         Assert.That((rows["bot_crafters"], rows["bot_craft_orders"], rows["exchange_tax_percent"], rows["bot_crafting_pace"], rows["bot_crafter_chat_rate"],
                 rows["launcher_level50_kit"], rows["bot_nolifer_buffbot_percent"]),
@@ -894,66 +894,59 @@ public class SocialExpansionSettingsTests
 
     [Test] public void TheTabFollowsTheServerStateAndDependencies()
     {
-        var type = Assembly.Load("DAoCLivingServer").GetType("DAoCLivingServer.Launcher.SocialExpansionSettingsControl")!;
-        using var panel = (Control)Activator.CreateInstance(type, _database, (Func<bool>)(() => _stopped))!;
-        T Field<T>(string name) => (T)type.GetField(name, Hidden)!.GetValue(panel)!;
-        void Call(string name) => type.GetMethod(name, Hidden | BindingFlags.Public)!.Invoke(panel, null);
+        using var panel = Panel();
+        // Since 1.2 bot guilds are on by default, so their parts are shown and hide when bot guilds are switched off (#1084:
+        // hidden, no longer dimmed). Since Beta 1.1 voices are on by default, and debates hide when voices are switched off.
+        panel.ShowSection("guild");
+        panel.ShowMore(true);
+        Assert.That(panel.Value("bot_guilds_enabled"), Is.EqualTo("True"), "bot guilds are on by default");
+        Assert.That(panel.IsShown("bot_guild_claims_keeps"), Is.True);
+        Assert.That(panel.CanSave, Is.False, "nothing to save yet");
+        panel.Edit("bot_guilds_enabled", "False");
+        Assert.That(panel.IsShown("bot_guild_claims_keeps"), Is.False, "guild parts are hidden until bot guilds are on");
+        panel.ShowSection("chat");
+        Assert.That(panel.Value("bot_voices_enabled"), Is.EqualTo("True"), "bot voices are on by default");
+        Assert.That(panel.IsShown("bot_voices_debates"), Is.True);
+        panel.Edit("bot_voices_enabled", "False");
+        Assert.That(panel.IsShown("bot_voices_debates"), Is.False, "debates are hidden until voices are on");
 
-        var guilds = Field<CheckBox>("_guilds");
-        var claims = Field<CheckBox>("_guildClaims");
-        var voices = Field<CheckBox>("_voices");
-        var debates = Field<CheckBox>("_debates");
-        var save = Field<Button>("_save");
-        Color muted = Color.FromArgb(166, 154, 128), parchment = Color.FromArgb(215, 199, 157);
-        // Since 1.2 bot guilds are on by default, so their parts start bright and dim when bot guilds are switched off.
-        // Since Beta 1.1 voices are on by default, so debates start bright and dim when voices are switched off.
-        Assert.That(guilds.Checked, Is.True, "bot guilds are on by default");
-        Assert.That(claims.ForeColor, Is.EqualTo(parchment));
-        Assert.That(voices.Checked, Is.True, "bot voices are on by default");
-        Assert.That(debates.ForeColor, Is.EqualTo(parchment));
-        Assert.That(save.Enabled, Is.False, "nothing to save yet");
-        guilds.Checked = false;
-        Assert.That(claims.ForeColor, Is.EqualTo(muted), "guild parts are dimmed until bot guilds are on");
-        voices.Checked = false;
-        Assert.That(debates.ForeColor, Is.EqualTo(muted), "debates are dimmed until voices are on");
+        panel.Edit("bot_guilds_enabled", "True");
+        panel.Edit("bot_voices_enabled", "True");
+        Assert.That(panel.IsShown("bot_voices_debates"), Is.True);
+        Assert.That(panel.CanSave, Is.False, "back on the defaults: nothing to save");
+        panel.Edit("bot_personalities_enabled", "False");
+        Assert.That(panel.CanSave, Is.True);
+        Assert.That(new[] { "bot_guilds_enabled", "bot_guild_claims_keeps", "bot_voices_enabled", "bot_voices_debates" }.All(id => panel.EditorOf(id).Enabled),
+            Is.True, "switches are never disabled (unreadable on the dark theme)");
 
-        guilds.Checked = true;
-        voices.Checked = true;
-        Assert.That(claims.ForeColor, Is.EqualTo(parchment));
-        Assert.That(debates.ForeColor, Is.EqualTo(parchment));
-        Assert.That(save.Enabled, Is.False, "back on the defaults: nothing to save");
-        Field<CheckBox>("_personalities").Checked = false;
-        Assert.That(save.Enabled, Is.True);
-        Assert.That(new[] { guilds, claims, voices, debates }.All(box => box.Enabled), Is.True, "switches are never disabled (unreadable on the dark theme)");
-
-        var playerXp = type.GetField("_playerXp", Hidden)!.GetValue(panel)!;
-        var mode = (ComboBox)playerXp.GetType().GetField("_mode", Hidden)!.GetValue(playerXp)!;
-        var text = (TextBox)playerXp.GetType().GetField("_text", Hidden)!.GetValue(playerXp)!;
+        var xp = panel.EditorOf("xp_rate_by_level");
+        var mode = (ComboBox)xp.Controls[0];
+        var text = (TextBox)xp.Controls[1];
         mode.SelectedIndex = 2;
         text.Text = "1-19:3;15-30:2";
-        Assert.That(save.Enabled, Is.False, "overlapping ranges can't be saved");
+        Assert.That(panel.CanSave, Is.False, "overlapping ranges can't be saved");
         mode.SelectedIndex = 1;
         Assert.That(text.Text, Is.EqualTo(SocialExpansionSettings.SuggestedPlayerXp));
 
         _stopped = false;
-        Call("UpdateState");
-        Assert.That(save.Enabled, Is.False, "nothing is saved while the server runs");
-        Assert.That(Field<Label>("_status").Text, Does.StartWith("SERVER RUNNING"));
-        Call("SaveSettings");
+        panel.UpdateState();
+        Assert.That(panel.CanSave, Is.False, "nothing is saved while the server runs");
+        Assert.That(panel.StatusText, Does.StartWith("SERVER RUNNING"));
+        panel.SaveSettings();
         Assert.That(Rows().ContainsKey("bot_personalities_enabled"), Is.False);
 
         _stopped = true;
-        Call("UpdateState");
-        Call("SaveSettings");
+        panel.UpdateState();
+        panel.SaveSettings();
         var rows = Rows();
         Assert.That(rows["bot_personalities_enabled"], Is.EqualTo("False"));
         // Guilds and voices were switched off and on again: still the default (on since 1.2 and Beta 1.1), so nothing is written.
         Assert.That(rows.ContainsKey("bot_guilds_enabled") || rows.ContainsKey("bot_voices_enabled"), Is.False);
         Assert.That(rows["xp_rate_by_level"], Is.EqualTo(SocialExpansionSettings.SuggestedPlayerXp));
-        Assert.That(type.GetProperty("HasUnsavedChanges")!.GetValue(panel), Is.False);
+        Assert.That(panel.HasUnsavedChanges, Is.False);
 
-        Field<Button>("_allOff").PerformClick();
-        Call("SaveSettings");
+        panel.ClickAction("action.all_off").GetAwaiter().GetResult();
+        panel.SaveSettings();
         rows = Rows();
         Assert.That(rows["bot_guilds_enabled"], Is.EqualTo("False"));
         Assert.That(rows["bot_voices_enabled"], Is.EqualTo("False"), "ALL OFF switches the new default off too");
@@ -961,9 +954,9 @@ public class SocialExpansionSettingsTests
     }
 
     /// <summary>
-    /// Renders the real launcher (Options, Bot Goals Setting and Living Server tabs) and the tab in several
-    /// states to PNG files in TestResults' work folder (ui-preview\), so the look can be checked against the
-    /// other settings screens. CI uploads them as an artifact.
+    /// Renders the real launcher (the Active Population and Settings tabs) and the Settings tab in several states and sections
+    /// to PNG files in TestResults' work folder (ui-preview\), so the look can be checked against the other screens. CI uploads
+    /// them as an artifact (#1084: the Settings tab replaced the Options, Bot Goals Setting and Living Server tabs).
     /// </summary>
     [Test] public void RendersPreviewsBesideTheOtherSettingsTabs()
     {
@@ -979,8 +972,9 @@ public class SocialExpansionSettingsTests
             form.Location = new Point(-20_000, -20_000);
             form.Show();
             Application.DoEvents();
-            TabControl tabs = All(form).OfType<TabControl>().First(t => t.TabPages.Cast<TabPage>().Any(p => p.Text == "Living Server"));
-            foreach (var (tab, file) in new[] { ("Options", "1-options.png"), ("Bot Goals Setting", "2-bot-goals.png"), ("Living Server", "3-living-server-in-launcher.png") })
+            TabControl tabs = All(form).OfType<TabControl>().First(t => t.TabPages.Cast<TabPage>().Any(p => p.Text == "Settings"));
+            Assert.That(tabs.SelectedTab!.Text, Is.EqualTo("Active Population"), "the roster is the default tab");
+            foreach (var (tab, file) in new[] { ("Active Population", "1-active-population.png"), ("World", "2-world.png"), ("Settings", "3-settings-in-launcher.png") })
             {
                 tabs.SelectedTab = tabs.TabPages.Cast<TabPage>().First(p => p.Text == tab);
                 Application.DoEvents();
@@ -994,74 +988,52 @@ public class SocialExpansionSettingsTests
             DisposeWhenSettled(form, TimeSpan.FromSeconds(30));
         }
 
-        var type = launcher.GetType("DAoCLivingServer.Launcher.SocialExpansionSettingsControl")!;
-        void Render(string file, Action<Control> setup, bool bottom = false, int scroll = 0)
+        void Render(string file, Action<SettingsControl> setup)
         {
             using var host = new Form { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new Point(-20_000, -20_000),
-                ClientSize = new Size(1180, 1060), BackColor = Color.FromArgb(35, 31, 26) };
-            var panel = (Control)Activator.CreateInstance(type, _database, (Func<bool>)(() => _stopped))!;
+                ClientSize = new Size(1180, 900), BackColor = Color.FromArgb(35, 31, 26) };
+            var panel = Panel();
             host.Controls.Add(panel);
             host.Show();
             setup(panel);
-            type.GetMethod("UpdateState")!.Invoke(panel, null);
+            panel.UpdateState();
             Application.DoEvents();
-            if (scroll > 0)
-            {
-                var scroller = panel.Controls.OfType<Panel>().First(c => c.AutoScroll);
-                scroller.AutoScrollPosition = new Point(0, scroll);
-                Application.DoEvents();
-            }
-            if (bottom)
-            {
-                // The CI desktop is small: show the XP card by scrolling the cards to the end.
-                var scroller = panel.Controls.OfType<Panel>().First(c => c.AutoScroll);
-                scroller.AutoScrollPosition = new Point(0, 10_000);
-                Application.DoEvents();
-            }
             using var image = new Bitmap(host.ClientSize.Width, host.ClientSize.Height);
             panel.DrawToBitmap(image, new Rectangle(Point.Empty, image.Size));
             image.Save(Path.Combine(folder, file));
         }
-        T F<T>(Control panel, string name) => (T)type.GetField(name, Hidden)!.GetValue(panel)!;
-        void Xp(Control panel, string row, int mode, string? text = null)
-        {
-            var xp = type.GetField(row, Hidden)!.GetValue(panel)!;
-            ((ComboBox)xp.GetType().GetField("_mode", Hidden)!.GetValue(xp)!).SelectedIndex = mode;
-            if (text != null) ((TextBox)xp.GetType().GetField("_text", Hidden)!.GetValue(xp)!).Text = text;
-        }
 
-        Render("4-tab-all-off.png", _ => { });
-        Render("5-tab-editing.png", panel =>
+        Render("4-settings-pace.png", _ => { });
+        Render("5-settings-loot-editing.png", panel =>
         {
-            F<CheckBox>(panel, "_guilds").Checked = true;
-            F<CheckBox>(panel, "_voices").Checked = true;
-            F<CheckBox>(panel, "_personalities").Checked = true;
-            Xp(panel, "_playerXp", 1);
-            Xp(panel, "_botXp", 2, "1-19:1.5;15-34:2.5");
+            panel.ShowSection("loot");
+            panel.Edit("item_drop_rate", "0.5");
+            panel.Edit("money_drop", "1.5");
         });
-        Render("5b-tab-editing-xp.png", panel =>
+        Render("5b-settings-pace-xp-ranges.png", panel =>
         {
-            Xp(panel, "_playerXp", 1);
-            Xp(panel, "_botXp", 2, "1-19:1.5;15-34:2.5");
-        }, bottom: true);
-        Render("5c-tab-editing-living.png", panel =>
+            panel.Edit("xp_rate_by_level", SocialExpansionSettings.SuggestedPlayerXp);
+            var xp = panel.EditorOf("bot_xp_rate_by_level");
+            ((ComboBox)xp.Controls[0]).SelectedIndex = 2;
+            ((TextBox)xp.Controls[1]).Text = "1-19:1.5;15-34:2.5";
+        });
+        Render("5c-settings-chat-more.png", panel =>
         {
-            F<CheckBox>(panel, "_memory").Checked = true;
-            F<CheckBox>(panel, "_death").Checked = true;
-            F<ComboBox>(panel, "_schedule").SelectedIndex = 2;
-        }, scroll: 600);
-        // Crafting 2.0 (WP9): the bot crafters and economy card, below the crafting card.
-        Render("5d-tab-editing-economy.png", panel =>
+            panel.ShowSection("chat");
+            panel.ShowMore(true);
+            panel.Edit("bot_living_memory", "False");
+        });
+        Render("5d-settings-crafting-explained.png", panel =>
         {
-            F<CheckBox>(panel, "_botCrafters").Checked = true;
-            F<NumericUpDown>(panel, "_exchangeTax").Value = 5m;
-        }, scroll: 2400);
+            panel.ShowSection("craft");
+            panel.Edit("exchange_tax_percent", "5");
+        });
+        Render("5e-settings-population-goals.png", panel => panel.ShowSection("pop"));
+        Render("5f-settings-search.png", panel => panel.SetSearch("guild"));
         AllOn.Save(_database, null, () => true);
-        Render("6-tab-saved-on.png", _ => { });
-        Render("6c-tab-saved-on-living.png", _ => { }, scroll: 600);
-        Render("6b-tab-saved-on-xp.png", _ => { }, bottom: true);
+        Render("6-settings-saved-on.png", panel => panel.ShowSection("guild"));
         _stopped = false;
-        Render("7-tab-server-running.png", _ => { });
+        Render("7-settings-server-running.png", _ => { });
         TestContext.Progress.WriteLine("UI previews: " + folder);
     }
 

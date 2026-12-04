@@ -165,7 +165,7 @@ internal sealed class SettingsControl : UserControl
 
     internal void SetSearch(string text) => _search.Text = text;
 
-    internal void ClickAction(string id) => ((Button)RowOf(id).Editor).PerformClick();
+    internal Task ClickAction(string id) => RunAction(id);
 
     internal void RestoreSection()
     {
