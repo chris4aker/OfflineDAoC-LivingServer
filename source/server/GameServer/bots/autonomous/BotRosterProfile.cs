@@ -66,8 +66,7 @@ public static class BotRosterProfile
         if (row == null)
             return false;
         (string type, string traits, string tierText) = Values(personality, tier);
-        if (row.PersonalityType == type && row.PersonalityTraits == traits && row.SkillTier == tierText)
-            return false;
+
         row.PersonalityType = type;
         row.PersonalityTraits = traits;
         row.SkillTier = tierText;
