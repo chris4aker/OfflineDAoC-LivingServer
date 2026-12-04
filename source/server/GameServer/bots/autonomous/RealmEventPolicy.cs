@@ -52,10 +52,11 @@ namespace DOL.GS
         public const int StrikeThinDefenders = 8;
 
         /// <summary>
-        /// The share of new automatic keep sieges on a thinly held keep that open as a strike. 0 until the owner answers
-        /// question 138 on #530 (recommended there: a 1-in-3 roll), so no strike opens in play yet.
+        /// The share of new automatic keep sieges on a thinly held keep (<see cref="StrikeThinDefenders"/>: at most eight of the
+        /// keep realm's gamebots inside its fighting ring) that open as a strike: a 1-in-3 roll (owner 138A, 2026-12-04, #530).
+        /// Strikes stay out of the siege balance (139A): their ledger kind is "Keep strike".
         /// </summary>
-        public const double StrikeShare = 0;
+        public const double StrikeShare = 1.0 / 3.0;
 
         /// <summary>Whether a new automatic siege opens as a strike: never a relic keep; a thinly held keep on a passing roll. Pure.</summary>
         public static bool OpensStrike(bool relic, int defendersNear, double roll, double share) =>

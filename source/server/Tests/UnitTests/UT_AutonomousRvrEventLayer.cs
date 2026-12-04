@@ -7,7 +7,14 @@ namespace DOL.GS.Tests;
 [TestFixture, NonParallelizable]
 public sealed class UT_AutonomousRvrEventLayer
 {
-    [SetUp] public void ResetEvents() => RvrEventTestState.Clear();
+    // These tests document full sieges: the strike roll (#530 138A, a 1-in-3 on a thinly held keep) is pinned off here.
+    // UT_KeepStrike530 covers strikes.
+    [SetUp] public void ResetEvents()
+    {
+        RvrEventTestState.Clear();
+        typeof(AutonomousRvrEventLayer).GetField("StrikeShareNow", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!
+            .SetValue(null, 0d);
+    }
     [TearDown] public void ClearEvents() => RvrEventTestState.Clear();
     [Test]
     public void SmallForcesFavorHuntOrRoamWhileLargeHighLevelForcesCanAssault()

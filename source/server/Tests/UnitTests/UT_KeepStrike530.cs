@@ -14,7 +14,7 @@ namespace DOL.GS.Tests;
 /// <summary>
 /// #530 step 5c, the small strike: a keep-strike of up to three eights on a thinly held keep, a four-minute muster with no
 /// extension, no reinforcement draw once the battle is on, its own log kind and ledger kind, and no say in the siege balance
-/// (question 139). The live share is 0 until the owner answers question 138, so these tests set it through the seam.
+/// (139A). The live share is the owner's 1-in-3 (138A); most tests set it through the seam.
 /// </summary>
 [TestFixture, NonParallelizable]
 public sealed class UT_KeepStrike530
@@ -94,22 +94,88 @@ public sealed class UT_KeepStrike530
     }
 
     [Test]
-    public void TheLiveShareIsZeroUntilQuestion138()
+    public void TheLiveShareIsTheOwnersOneInThree()
     {
-        Assert.That(P.StrikeShare, Is.Zero);
-        Assert.That(_share, Is.EqualTo(0d));
+        // Owner 138A (2026-12-04): a 1-in-3 roll when at most eight of the keep realm's gamebots are inside the ring.
+        Assert.That(P.StrikeShare, Is.EqualTo(1.0 / 3.0));
+        Assert.That(System.IO.File.ReadAllText(SourceFile("AutonomousRvrEventLayer.cs")),
+            Does.Contain("private static double StrikeShareNow = RealmEventPolicy.StrikeShare;"), "the live field reads the policy");
+        Assert.That(P.StrikeThinDefenders, Is.EqualTo(8));
+        Assert.That(P.OpensStrike(false, 8, 0.33, P.StrikeShare), Is.True, "eight inside, the roll passes");
+        Assert.That(P.OpensStrike(false, 8, 0.34, P.StrikeShare), Is.False, "the roll fails: a full siege");
+        Assert.That(P.OpensStrike(false, 9, 0.0, P.StrikeShare), Is.False, "nine inside: a full siege");
+        Assert.That(P.OpensStrike(true, 0, 0.0, P.StrikeShare), Is.False, "never a relic keep");
     }
 
     [Test]
-    public void WithTheLiveShareAThinKeepStillDrawsAFullSiege()
+    public void WithTheLiveShareAThinKeepOnAFailedRollDrawsAFullSiege()
     {
-        Seams(P.StrikeShare, 0);
+        Seams(P.StrikeShare, 0, roll: 0.5);
         L.Plan plan = Open();
         Assert.That(plan?.IsSharedEvent, Is.True, plan?.Reason);
         object active = Event(HibKeep().Id);
         Assert.That(Get<bool>(active, "Strike"), Is.False);
         Assert.That(Get<long>(active, "MusterDeadlineTick"), Is.EqualTo(1_000 + L.HomeMusterMilliseconds));
-        Assert.That(_nearCalls, Is.Zero, "the near count is not read when no strike can open");
+        Assert.That(_nearCalls, Is.EqualTo(1), "the near count is read once a strike can open");
+    }
+
+    // ---- the pins owed from the #989 re-review before the share went above 0 ----------------------------------------
+
+    [Test]
+    public void AStrikeIsNeverRecordedAsAKeepOrRelicKeepSiege()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(L.LedgerKind(strike: true, relic: false), Is.EqualTo("Keep strike"));
+            Assert.That(L.LedgerKind(strike: true, relic: true), Is.EqualTo("Keep strike"));
+            Assert.That(L.LedgerKind(false, false), Is.EqualTo("Keep"));
+            Assert.That(L.LedgerKind(false, true), Is.EqualTo("Relic keep"));
+        });
+        // The start-up balance replay reads the ledger: a strike row stays out of it, a full siege's row is in it.
+        string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "strike-ledger-" + Guid.NewGuid().ToString("N") + ".sqlite3");
+        try
+        {
+            RealmEventRecord Row(string id, string kind, string outcome) => new(id, id, "Dun Crauchon", kind, "Midgard",
+                "2026-12-04T10:00:00Z", "2026-12-04T10:20:00Z", "Ended", outcome, "Automatic continuous siege; defender: Hibernia", 20, 20);
+            RealmEventRecordStore.Save(path, [Row("s1", L.LedgerKind(true, false), "Captured"), Row("k1", L.LedgerKind(false, false), "Defended")]);
+            var replay = RealmEventRecordStore.SiegeResultsWithDetails(path, 50);
+            Assert.That(replay, Has.Count.EqualTo(1), "only the full siege counts in the balance (139A)");
+            Assert.That(replay[0].Captured, Is.False);
+        }
+        finally
+        {
+            System.Data.SQLite.SQLiteConnection.ClearAllPools();
+            if (System.IO.File.Exists(path)) System.IO.File.Delete(path);
+        }
+        string source = System.IO.File.ReadAllText(SourceFile("AutonomousRvrEventLayer.cs"));
+        Assert.That(source, Does.Contain("RealmEventRecords.Begin(selected.Id, selected.Name, LedgerKind(strike, selected.IsRelicKeep),"),
+            "the automatic siege records its ledger kind through LedgerKind");
+    }
+
+    [Test]
+    public void OnlyTheKeepRealmsOwnGamebotsInsideTheRingCountAsDefenders()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(L.CountsAsDefender(true, eRealm.Hibernia, eRealm.Hibernia, insideRing: true), Is.True);
+            Assert.That(L.CountsAsDefender(true, eRealm.Midgard, eRealm.Hibernia, insideRing: true), Is.False, "the attacker's own bots at the keep");
+            Assert.That(L.CountsAsDefender(true, eRealm.Albion, eRealm.Hibernia, insideRing: true), Is.False, "a third realm's");
+            Assert.That(L.CountsAsDefender(false, eRealm.Hibernia, eRealm.Hibernia, insideRing: true), Is.False, "a companion");
+            Assert.That(L.CountsAsDefender(true, eRealm.Hibernia, eRealm.Hibernia, insideRing: false), Is.False, "outside the ring");
+        });
+        string source = System.IO.File.ReadAllText(SourceFile("AutonomousRvrEventLayer.cs"));
+        int count = source.IndexOf("private static int CountDefendersNearKeep(", StringComparison.Ordinal);
+        Assert.That(source.Substring(count, 700), Does.Contain("CountsAsDefender(bot.IsAutonomousWorldBot, bot.Realm, keep.OwningRealm,"),
+            "the real count asks it, not only the test seam");
+    }
+
+    private static string SourceFile(string name)
+    {
+        string dir = NUnit.Framework.TestContext.CurrentContext.TestDirectory;
+        while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "GameServer", "bots", "autonomous", name)))
+            dir = System.IO.Path.GetDirectoryName(dir);
+        Assume.That(dir, Is.Not.Null, "the sources are next to the tests");
+        return System.IO.Path.Combine(dir!, "GameServer", "bots", "autonomous", name);
     }
 
     [Test]
