@@ -114,8 +114,11 @@ namespace DOL.GS.ServerProperties
 			new("1.2.3.1", "realm_raid_smallest_size_percent", "70", "100"),
 		];
 
-		/// <summary>#1096: a core living-world setting locked on since a build, and the value it is locked at.</summary>
-		public sealed record Lock(string Since, string Key, string Value);
+		/// <summary>
+		/// #1096: a core living-world setting locked on: since which build, the key and its locked value. With <paramref name="OnlyFrom"/> set (a switch with more
+		/// than one "on" value), only a row holding that value moves (owner 2A: only what was turned off comes back on).
+		/// </summary>
+		public sealed record Lock(string Since, string Key, string Value, string OnlyFrom = null);
 
 		/// <summary>
 		/// #1096 (owner 2026-12-04, 1A/2A): the core living world, always on. Each runs once, on a world that recorded an older
@@ -150,7 +153,8 @@ namespace DOL.GS.ServerProperties
 			new("1.2.3.2", "bot_player_guild_economy", "True"),
 			new("1.2.3.2", "bot_crafters", "True"),
 			new("1.2.3.2", "bot_craft_orders", "True"),
-			new("1.2.3.2", "realm_commissions", "doubled"),
+			// Classic and Doubled are both "on" and stay a choice; only Off comes back on, to the default (owner review of #1101).
+			new("1.2.3.2", "realm_commissions", "doubled", OnlyFrom: "off"),
 			new("1.2.3.2", "bot_death_animation", "True"),
 		];
 
@@ -158,13 +162,18 @@ namespace DOL.GS.ServerProperties
 		public static readonly string[] LockedOn = Locks.Select(entry => entry.Key).Distinct().ToArray();
 
 		/// <summary>The locks to apply on a world that recorded <paramref name="doneVersion"/>: each key whose stored row holds anything
-		/// but its locked value. A key with no row already reads its (on) default. Pure.</summary>
+		/// but its locked value (or, for a lock with <see cref="Lock.OnlyFrom"/>, holds that value). A key with no row already reads
+		/// its (on) default. Pure.</summary>
 		public static Lock[] PlanLocks(string doneVersion, IReadOnlyDictionary<string, (string Value, string DefaultValue)> rows)
 		{
 			System.Version done = Parse(doneVersion);
 			return Locks.Where(entry => Parse(entry.Since) > done && rows.TryGetValue(entry.Key, out var row) &&
-			                            !SameStoredValue(row.Value, entry.Value)).ToArray();
+			                            Moves(entry, row.Value)).ToArray();
 		}
+
+		/// <summary>Whether a lock moves a row holding <paramref name="stored"/>. Pure.</summary>
+		public static bool Moves(Lock entry, string stored) =>
+			entry.OnlyFrom != null ? SameStoredValue(stored, entry.OnlyFrom) : !SameStoredValue(stored, entry.Value);
 
 		/// <summary>A changed default kept in a settings file rather than a database row: since which build, and the file.</summary>
 		public sealed record FileChange(string Since, string File, string Description);

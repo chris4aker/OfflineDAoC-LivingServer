@@ -137,11 +137,23 @@ internal static class LauncherSettingsCatalog
         // Guilds (the Bot guilds switch stays)
         "bot_guild_social", "bot_guild_recruit_player", "bot_guild_claims_keeps", "bot_guild_economy", "bot_guild_alliances",
         "bot_player_guild_economy",
-        // Economy
-        "bot_crafters", "bot_craft_orders", "realm_commissions",
+        // Economy (realm commissions: only Off is taken away, NoOff)
+        "bot_crafters", "bot_craft_orders",
         // Other
         "bot_death_animation",
     ];
+
+    /// <summary>
+    /// #1096 (owner 2A, review of #1101): a choice with more than one "on" value keeps its row, without Off. A world holding the
+    /// off value loads at the default (LockOn), and the server moves only that value (LivingServerSettingsUpgrade.Locks, OnlyFrom).
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> NoOff = new Dictionary<string, string>
+    {
+        ["realm_commissions"] = "off",
+    };
+
+    /// <summary>Every key the server's #1096 locks cover, written by every save: <see cref="LockedOn"/> and <see cref="NoOff"/>.</summary>
+    public static readonly IReadOnlyList<string> ServerLocked = LockedOn.Concat(NoOff.Keys).ToList();
 
     /// <summary>#1096: taken out of the player's view, kept as read: the guild and crafter numbers, and the diagnostics.</summary>
     public static readonly IReadOnlyList<string> HiddenKeys =
@@ -154,7 +166,8 @@ internal static class LauncherSettingsCatalog
         .Select(item => LockedOn.Contains(item.Key) ? item with { Locked = true }
             : HiddenKeys.Contains(item.Key) ? item with { Hidden = true } : item).ToList();
 
-    /// <summary>The values with every locked setting at its default (on). Pure.</summary>
+    /// <summary>The values with every locked setting at its default (on), and a <see cref="NoOff"/> choice at its default only when
+    /// it holds its off value. Pure.</summary>
     public static SettingsDraft LockOn(SettingsDraft draft)
     {
         foreach (SettingInfo item in Items.Where(item => item.Locked && item.HasValue))
@@ -163,6 +176,9 @@ internal static class LauncherSettingsCatalog
             if (item.Get!(draft) != on)
                 draft = item.Set!(draft, on);
         }
+        foreach (SettingInfo item in Items.Where(item => item.HasValue && NoOff.ContainsKey(item.Key)))
+            if (string.Equals(item.Get!(draft), NoOff[item.Key], StringComparison.OrdinalIgnoreCase))
+                draft = item.Set!(draft, item.Get!(SettingsDraft.Defaults));
         return draft;
     }
 
@@ -561,8 +577,8 @@ internal static class LauncherSettingsCatalog
             "Gamebots pay a crafter of their realm to make an upgrade; the coin is held until the piece is handed over.",
             s => s.BotCraftOrders, (s, v) => s with { BotCraftOrders = v }) with { Parent = "bot_crafters" },
         C("realm_commissions", "craft", "Realm commissions", "The quartermaster's paid orders to crafter bots.",
-            "Paid for their time. Classic: 30 a realm an hour. Doubled (the default): 60. Off: none.",
-            [("classic", "Classic"), ("doubled", "Doubled"), ("off", "Off")],
+            "Paid for their time. Classic: 30 a realm an hour. Doubled (the default): 60.",
+            [("classic", "Classic"), ("doubled", "Doubled")],
             s => s.RealmCommissions, (s, v) => s with { RealmCommissions = v }) with { Parent = "bot_crafters" },
         Num("bot_crafter_exchange_listings", "craft", "A crafter's Exchange posts", "Posts a crafter bot may hold for its own work.",
             "Other bots hold 3.",

@@ -67,5 +67,19 @@ namespace DOL.UnitTests
             Assert.That(Upgrade.PlanLocks("1.2.3.1", new Dictionary<string, (string, string)>()), Is.Empty, "no row: the on default");
             Assert.That(Upgrade.Plan("1.2.3.1", rows), Is.Empty, "the ordinary changes don't touch them");
         }
+
+        [TestCase("off", true, TestName = "Realm_commissions_off_comes_back_on_at_doubled")]
+        [TestCase("OFF", true, TestName = "Realm_commissions_off_in_any_case_comes_back_on")]
+        [TestCase("classic", false, TestName = "Realm_commissions_classic_is_the_players_choice_and_stays")]
+        [TestCase("doubled", false, TestName = "Realm_commissions_doubled_stays")]
+        public void Realm_commissions_move_only_from_off(string stored, bool moves)
+        {
+            // Owner 2A (review of #1101): only what was turned off comes back on. Classic and Doubled are both on.
+            var rows = new Dictionary<string, (string Value, string DefaultValue)> { ["realm_commissions"] = (stored, "") };
+            Upgrade.Lock[] planned = Upgrade.PlanLocks("1.2.3.1", rows);
+            Assert.That(planned.Select(l => l.Key), moves ? Is.EqualTo(new[] { "realm_commissions" }) : Is.Empty, stored);
+            if (moves)
+                Assert.That(planned.Single().Value, Is.EqualTo("doubled"), "to the default");
+        }
     }
 }

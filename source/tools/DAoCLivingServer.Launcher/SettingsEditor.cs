@@ -41,6 +41,8 @@ internal sealed class SettingsEditor
     {
         if (!item.HasValue) throw new InvalidOperationException(item.Id + " has no value.");
         if (item.Locked) return; // #1096: always on
+        if (LauncherSettingsCatalog.NoOff.TryGetValue(item.Key, out string? off) &&
+            string.Equals(value, off, StringComparison.OrdinalIgnoreCase)) return; // #1096: no Off
         if (item.Get!(Draft) != value) Draft = item.Set!(Draft, value);
     }
 

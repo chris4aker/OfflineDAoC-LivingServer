@@ -431,6 +431,7 @@ public class LauncherSettingsRedesignTests
         var rows = Rows();
         foreach (SettingInfo item in locked)
             Assert.That(rows[item.Key].Value, Is.EqualTo(item.Get!(SettingsDraft.Defaults)), item.Key + " written, locked on");
+        Assert.That(rows["realm_commissions"].Value, Is.EqualTo("doubled"), "realm commissions saved off: written on, at doubled");
     }
 
     [Test] public void AllOffKeepsTheLockedFeaturesOnAndTheHiddenOnesAreKeptAsRead()
@@ -462,7 +463,31 @@ public class LauncherSettingsRedesignTests
         Assert.That(start, Is.GreaterThan(0));
         string block = upgrade.Substring(start, upgrade.IndexOf("];", start, StringComparison.Ordinal) - start);
         var server = System.Text.RegularExpressions.Regex.Matches(block, "new\\(\"[0-9.]+\", \"(\\w+)\"").Select(m => m.Groups[1].Value);
-        Assert.That(server, Is.EquivalentTo(LauncherSettingsCatalog.LockedOn));
+        Assert.That(server, Is.EquivalentTo(LauncherSettingsCatalog.ServerLocked));
+        Assert.That(block, Does.Contain("new(\"1.2.3.2\", \"realm_commissions\", \"doubled\", OnlyFrom: \"off\")"),
+            "the server moves realm commissions only from off, as the launcher does");
+    }
+
+    [TestCase("off", "doubled", TestName = "RealmCommissionsSavedOffLoadAndSaveAtDoubled")]
+    [TestCase("classic", "classic", TestName = "RealmCommissionsSavedClassicStayClassic")]
+    [TestCase("doubled", "doubled", TestName = "RealmCommissionsSavedDoubledStayDoubled")]
+    public void RealmCommissionsLoseOnlyTheirOff(string stored, string expected)
+    {
+        // Owner 2A (review of #1101): only what was turned off comes back on; Classic or Doubled stays the player's choice.
+        Exec("INSERT INTO ServerProperty (Category, `Key`, Description, DefaultValue, Value, LastTimeRowUpdated, ServerProperty_ID) " +
+             $"VALUES ('autonomous', 'realm_commissions', '', '', '{stored}', '', 'realm_commissions')");
+        using var panel = Panel();
+        Assert.That(panel.Value("realm_commissions"), Is.EqualTo(expected), "loaded");
+        Assert.That(LauncherSettingsCatalog.Find("realm_commissions").Locked, Is.False, "shown, not locked");
+        Assert.That(LauncherSettingsCatalog.Find("realm_commissions").Choices.Select(c => c.Value), Is.EqualTo(new[] { "classic", "doubled" }));
+        panel.Edit("realm_commissions", "off");
+        Assert.That(panel.Value("realm_commissions"), Is.EqualTo(expected), "Off can't be chosen");
+        panel.Editor.Replace(panel.Editor.Draft with { Social = panel.Editor.Draft.Social.AllOff() });
+        Assert.That(panel.Value("realm_commissions"), Is.EqualTo(expected), "ALL OFF keeps the choice");
+        panel.Edit("money_drop", "2");
+        panel.SaveSettings();
+        Assert.That(panel.StatusText, Does.StartWith("SAVED"), panel.StatusText);
+        Assert.That(Rows()["realm_commissions"].Value, Is.EqualTo(expected), "written");
     }
 
     [Test] public void XpRatesOnlyChangeWhileTheServerIsStoppedAndNothingSavesWhileItRuns()

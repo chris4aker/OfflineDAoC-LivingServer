@@ -217,7 +217,7 @@ internal sealed class SettingsControl : UserControl
             if (!_serverStopped()) throw new InvalidOperationException("Stop the server first. Settings can only change while it is stopped.");
             // The Living Server settings: what changed, plus the rows being repaired (SocialExpansionSettings.Save, as before).
             // #1096: every save also writes the locked core features, on (a world that held one off gets it back on here too).
-            draft.Social.Save(_database, saved.Social, _serverStopped, _repairKeys.Concat(LauncherSettingsCatalog.LockedOn));
+            draft.Social.Save(_database, saved.Social, _serverStopped, _repairKeys.Concat(LauncherSettingsCatalog.ServerLocked));
             saved = saved with { Social = draft.Social };
             _repairKeys.Clear();
             _editor.MarkSaved(saved);

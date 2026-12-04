@@ -837,12 +837,14 @@ public class SocialExpansionSettingsTests
         T Field<T>(string id) where T : Control => (T)panel.EditorOf(id);
         Assert.That((Field<CheckBox>("bot_crafters").Checked, Field<NumericUpDown>("bot_crafter_share_percent").Value, Field<ComboBox>("realm_commissions").SelectedIndex,
                 Field<NumericUpDown>("exchange_tax_percent").Value, Field<CheckBox>("launcher_level50_kit").Checked, Field<NumericUpDown>("bot_nolifer_buffbot_percent").Value),
-            Is.EqualTo((true, 7m, 1, 50m, false, 30m)), "#1096: realm commissions are locked at doubled (index 1)");
-        // #1096: bot crafters, craft orders and realm commissions are locked on and never shown; the crafting pace that hangs
-        // under bot crafters is always shown, and the crafters' numbers are out of view.
+            Is.EqualTo((true, 7m, 1, 50m, false, 30m)), "#1096: realm commissions saved off load at doubled (index 1)");
+        // #1096: bot crafters and craft orders are locked on and never shown; realm commissions stay a Classic/Doubled choice; the
+        // crafting pace that hangs under bot crafters is always shown, and the crafters' numbers are out of view.
         panel.ShowSection("craft");
         panel.ShowMore(true);
-        Assert.That(panel.IsShown("bot_crafters") || panel.IsShown("bot_craft_orders") || panel.IsShown("realm_commissions"), Is.False);
+        Assert.That(panel.IsShown("bot_crafters") || panel.IsShown("bot_craft_orders"), Is.False);
+        Assert.That(panel.IsShown("realm_commissions"), Is.True, "Classic or Doubled is still the player's choice");
+        Assert.That(Field<ComboBox>("realm_commissions").Items.Count, Is.EqualTo(2), "no Off");
         Assert.That(panel.IsShown("bot_crafting_pace"), Is.True, "its parent is locked on");
         Assert.That(panel.IsShown("bot_crafter_share_percent") || panel.IsShown("bot_crafter_chat_rate"), Is.False, "out of view");
         Field<NumericUpDown>("exchange_tax_percent").Value = 5m;
