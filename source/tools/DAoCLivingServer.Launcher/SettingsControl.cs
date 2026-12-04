@@ -146,7 +146,8 @@ internal sealed class SettingsControl : UserControl
     /// <summary>The setting's row is on screen (its section is open, it isn't hidden under a parent that is off).</summary>
     internal bool IsShown(string id) => RowOf(id).Root.Visible;
 
-    internal bool HasChangedDot(string id) => RowOf(id).Dot.Visible;
+    /// <summary>The row's gold dot is set (whether or not the row is on screen).</summary>
+    internal bool HasChangedDot(string id) => RowOf(id).Changed;
 
     internal string SectionButtonText(string section) => _sectionButtons[section].Text;
 
@@ -276,7 +277,8 @@ internal sealed class SettingsControl : UserControl
         _undo.Enabled = needsSave || _loadFailed;
         foreach (Row row in _rows)
         {
-            row.Dot.Visible = _editor.IsChangedFromDefault(row.Info);
+            row.Changed = _editor.IsChangedFromDefault(row.Info);
+            if (row.Dot.Visible != row.Changed) row.Dot.Visible = row.Changed;
             if (row.Info.StoppedOnly) row.Editor.Enabled = stopped && !_loadFailed;
             if (row.Info.Id == "action.all_off") row.Editor.Enabled = !_loadFailed && !_editor.Draft.Social.IsAllOff;
             if (row.Info.Id == "action.reset_keeps") row.Editor.Enabled = _resetKeepsRelics != null && _canResetKeepsRelics();
@@ -479,7 +481,7 @@ internal sealed class SettingsControl : UserControl
     private void AddRow(SettingInfo item)
     {
         var row = new Row(item, Depth(item), _goals);
-        row.Changed += value =>
+        row.Edited += value =>
         {
             if (_loading || !item.HasValue) return;
             _editor.Edit(item, value);
@@ -575,7 +577,9 @@ internal sealed class SettingsControl : UserControl
         public readonly XpRangeEditor? XpRange;
         private readonly Label _title;
         private readonly Control? _goals;
-        public event Action<string>? Changed;
+        /// <summary>Changed from its default (the gold dot).</summary>
+        public bool Changed;
+        public event Action<string>? Edited;
 
         public Row(SettingInfo info, int depth, BotGoalsSettingsControl goals)
         {
@@ -623,7 +627,7 @@ internal sealed class SettingsControl : UserControl
                 case SettingKind.Toggle:
                 {
                     var box = new CheckBox { AutoSize = true, Text = "On", Font = LabelFont, ForeColor = DaocTheme.Parchment, AccessibleName = info.Label, Margin = new Padding(0, 4, 10, 0) };
-                    box.CheckedChanged += (_, _) => { box.Text = box.Checked ? "On" : "Off"; Changed?.Invoke(box.Checked ? "True" : "False"); };
+                    box.CheckedChanged += (_, _) => { box.Text = box.Checked ? "On" : "Off"; Edited?.Invoke(box.Checked ? "True" : "False"); };
                     Editor = box;
                     break;
                 }
@@ -632,7 +636,7 @@ internal sealed class SettingsControl : UserControl
                     var combo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 150, AccessibleName = info.Label };
                     StyleInput(combo);
                     foreach (var (value, label) in info.Choices) combo.Items.Add(new Choice(value, label));
-                    combo.SelectedIndexChanged += (_, _) => { if (combo.SelectedItem is Choice choice) Changed?.Invoke(choice.Value); };
+                    combo.SelectedIndexChanged += (_, _) => { if (combo.SelectedItem is Choice choice) Edited?.Invoke(choice.Value); };
                     Editor = combo;
                     break;
                 }
@@ -644,7 +648,7 @@ internal sealed class SettingsControl : UserControl
                         TextAlign = HorizontalAlignment.Right, AccessibleName = info.Label,
                     };
                     StyleInput(number);
-                    number.ValueChanged += (_, _) => Changed?.Invoke(number.Value.ToString("0.##", CultureInfo.InvariantCulture));
+                    number.ValueChanged += (_, _) => Edited?.Invoke(number.Value.ToString("0.##", CultureInfo.InvariantCulture));
                     Editor = number;
                     break;
                 }
@@ -653,7 +657,7 @@ internal sealed class SettingsControl : UserControl
                     bool player = info.Id == "xp_rate_by_level";
                     XpRange = new XpRangeEditor(info.Label, player ? SocialExpansionSettings.SuggestedPlayerXp : SocialExpansionSettings.SuggestedBotXp,
                         player ? "3× · 5× · 12×" : "1.5× · 2.5× · 6×");
-                    XpRange.Changed += () => Changed?.Invoke(XpRange.Value);
+                    XpRange.Changed += () => Edited?.Invoke(XpRange.Value);
                     Editor = XpRange.Root;
                     break;
                 }

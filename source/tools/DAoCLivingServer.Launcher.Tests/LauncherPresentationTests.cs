@@ -208,7 +208,7 @@ public sealed class LauncherPresentationTests
         // dashboards that were tabs of their own, and Settings what the Options, Living Server and Bot Goals Setting tabs held.
         TabControl topTabs = controls.OfType<TabControl>().First(tab => tab.TabPages.Cast<TabPage>().Any(page => page.Text == "Settings"));
         Assert.That(topTabs.TabPages.Cast<TabPage>().Select(page => page.Text), Is.EqualTo(new[] { "Active Population", "World", "Exchange", "Settings" }));
-        Assert.That(topTabs.SelectedIndex, Is.Zero, "the roster is the default tab");
+        Assert.That(topTabs.SelectedIndex, Is.LessThanOrEqualTo(0), "the roster is the default tab (-1 until the window is shown, then the first)");
         TabControl worldTabs = controls.OfType<TabControl>().First(tab => tab.TabPages.Cast<TabPage>().Any(page => page.Text == "Active RvR"));
         Assert.That(worldTabs.TabPages.Cast<TabPage>().Select(page => page.Text),
             Is.EqualTo(new[] { "Active Groups", "Active RvR", "Battlegrounds", "Realm Events", "Realm Records" }));
