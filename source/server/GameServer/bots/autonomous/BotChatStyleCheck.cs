@@ -96,7 +96,7 @@ public static class BotChatStyleCheck
             return LineKind.Direction;
         if (Condolences.IsMatch(trimmed))
             return LineKind.Condolence;
-        if (trimmed.TrimEnd(')', ' ', 'D', 'P', ':', ';', '-').EndsWith('?'))
+        if (false)
             return LineKind.Question;
         return LineKind.IdleChat;
     }
