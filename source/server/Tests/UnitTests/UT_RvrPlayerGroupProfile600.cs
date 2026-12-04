@@ -181,6 +181,8 @@ namespace DOL.UnitTests
                     Assert.That(RvrPlayerGroupProfile.KeepsPlayersFormation(other), Is.False, other.ToString());
                 }
                 Assert.That(RvrPlayerGroupProfile.KeepsPlayersFormation(RvrTacticsProfile.PlayerGroup), Is.True);
+                Assert.That(RvrPlayerGroupProfile.PlanBombs(RvrTacticsProfile.PlayerGroup), Is.False, "his pbaoe order owns the bomb");
+                Assert.That(RvrPlayerGroupProfile.PlanBombs(RvrTacticsProfile.Field), Is.True);
                 Assert.That(RvrPlayerGroupProfile.KeepsPlayersFormation(RvrTacticsProfile.Off), Is.True);
                 Assert.That(RvrPlayerGroupProfile.DefersTo(GroupOrder.None), Is.False);
                 foreach (GroupOrder order in System.Enum.GetValues<GroupOrder>())

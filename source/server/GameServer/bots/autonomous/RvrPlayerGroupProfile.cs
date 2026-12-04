@@ -17,7 +17,7 @@ namespace DOL.GS;
 /// the player retreats with the "retreat" order. No opener either (<see cref="RvrOpener"/>).</item>
 /// <item>Peel, places, the companion formation, the first pick and the threat gate stay with the player's group's own
 /// code (#663, #664, #665, #667: peel guards the player first, formation around him, his orders): <see cref="PlanMoves"/>
-/// is false for this profile.</item>
+/// is false for this profile. The plan's own bomb too: the player's "pbaoe" order owns it (<see cref="PlanBombs"/>).</item>
 /// <item>A group order the player gave (attack, focus, cc, kite, retreat ...) owns the targets while it lasts
 /// (<see cref="DefersTo"/>).</item>
 /// </list>
@@ -102,6 +102,12 @@ public static class RvrPlayerGroupProfile
     /// sight size-up, the first pick): every profile but the player's group, whose own code moves the bots. Pure.
     /// </summary>
     public static bool PlanMoves(RvrTacticsProfile profile) => profile != RvrTacticsProfile.PlayerGroup;
+
+    /// <summary>
+    /// Whether the plan's own point-blank bomb (BotBrain.RvrBomb: the bomber walks in as the first mez wears off) runs:
+    /// every profile but the player's group, where the player's "pbaoe" order (#667 step 2c) owns the bomb and its veto. Pure.
+    /// </summary>
+    public static bool PlanBombs(RvrTacticsProfile profile) => profile != RvrTacticsProfile.PlayerGroup;
 
     /// <summary>Whether the player's-group formation (#665) places this bot: when the plan is off for it, or it is in the player's group. Pure.</summary>
     public static bool KeepsPlayersFormation(RvrTacticsProfile profile) =>
