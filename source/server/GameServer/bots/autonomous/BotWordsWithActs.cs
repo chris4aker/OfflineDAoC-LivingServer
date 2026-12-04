@@ -49,7 +49,7 @@ public static class BotWordsWithActs
             return 0;
         Match named = NamedMinutes.Match(text);
         if (named.Success && int.TryParse(named.Groups[1].Value, out int minutes) && minutes > 0)
-            return Math.Min(MaxIdleMs, minutes * 60_000L);
+            return MinIdleMs;
         ulong mixed = AutonomousBotPersonality.Mix(botId, (ulong)now);
         double roll = (mixed >> 11) / (double)(1UL << 53);
         return MinIdleMs + (long)(roll * (MaxUnnamedIdleMs - MinIdleMs));
