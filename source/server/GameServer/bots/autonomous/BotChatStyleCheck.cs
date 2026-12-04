@@ -1,13 +1,14 @@
 using System;
 using System.Text.RegularExpressions;
-using log4net;
 
 namespace DOL.GS;
 
 /// <summary>
 /// Realism 2d (#481): every bot chat line goes through a style check that knows what kind of line it is.
-/// The style check enforces the channel's rules: no game terms in lore channels (fourth_wall.py enforces
-/// this in CI for the corpus; this gate catches lines at runtime).
+/// The say gate's Style step (BotSayGate, step 6) runs it: a line whose contract names its act is held when it breaks
+/// the act's rules (a CHAT_HELD row, rule=style); a line with no contract yet is only checked in shadow (a CHAT_STYLE row,
+/// the count in BotSayGate.StyleShadow) so the labels can be inferred and reviewed before the check enforces on them.
+/// fourth_wall.py enforces the lore rules in CI for the corpus; this catches lines at runtime.
 ///
 /// Line kinds: greeting, farewell, combat_call, idle_chat, lore, advice, group_talk, trade.
 /// Channel rules:
@@ -18,8 +19,6 @@ namespace DOL.GS;
 /// </summary>
 public static class BotChatStyleCheck
 {
-    private static readonly ILog Log = LogManager.GetLogger(typeof(BotChatStyleCheck));
-
     /// <summary>What kind of line this is.</summary>
     public enum LineKind
     {
@@ -41,6 +40,65 @@ public static class BotChatStyleCheck
         Trade,
         /// <summary>How-to answers (game_guide.json) — game terms allowed.</summary>
         HowTo,
+        /// <summary>A question ("anyone seen the tank?").</summary>
+        Question,
+        /// <summary>A direction ("pull to the hallway", "wait here").</summary>
+        Direction,
+        /// <summary>A condolence ("sorry for your loss", "rip").</summary>
+        Condolence,
+        /// <summary>A plain fact ("the boat leaves at the dock").</summary>
+        Fact,
+    }
+
+    /// <summary>
+    /// The kinds that never carry a laugh or an emoticon (#481: "no laugh or emoticon on a question, a call, a direction,
+    /// a condolence or a fact"). Pure.
+    /// </summary>
+    public static bool Serious(LineKind kind) =>
+        kind is LineKind.CombatCall or LineKind.Question or LineKind.Direction or LineKind.Condolence or LineKind.Fact;
+
+    /// <summary>
+    /// The kind a line's contract act names (<see cref="BotSayGate.Utterance.Act"/>), or null when the act names none the
+    /// check knows (the line then goes through the shadow check only). Pure.
+    /// </summary>
+    public static LineKind? KindOfAct(string act) => act?.Trim().ToLowerInvariant() switch
+    {
+        "rvr_call" or "call" or "combat_call" => LineKind.CombatCall,
+        "question" => LineKind.Question,
+        "direction" or "order" => LineKind.Direction,
+        "condolence" => LineKind.Condolence,
+        "fact" => LineKind.Fact,
+        "lore" => LineKind.Lore,
+        "advice" => LineKind.Advice,
+        "howto" or "how_to" or "guide" => LineKind.HowTo,
+        "greeting" => LineKind.Greeting,
+        "farewell" => LineKind.Farewell,
+        "trade" => LineKind.Trade,
+        "remark" or "idle" or "banter" => LineKind.IdleChat,
+        _ => null,
+    };
+
+    private static readonly Regex Condolences = new(
+        @"(?:sorry for your loss|rip|condolences|my sympathies|sorry to hear)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// The shadow check's guess at a line with no contract: a question (ends with "?"), a direction or call (starts with
+    /// one), a condolence, else idle chat. Only for counting what the contract will hold once lines carry it; never
+    /// used to hold a line. Pure.
+    /// </summary>
+    public static LineKind Infer(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return LineKind.IdleChat;
+        string trimmed = text.Trim();
+        if (DirectionOrCall.IsMatch(trimmed))
+            return LineKind.Direction;
+        if (Condolences.IsMatch(trimmed))
+            return LineKind.Condolence;
+        if (trimmed.TrimEnd(')', ' ', 'D', 'P', ':', ';', '-').EndsWith('?'))
+            return LineKind.Question;
+        return LineKind.IdleChat;
     }
 
     // Game terms that must not appear in lore or advice lines (a subset of fourth_wall.py's EVERYWHERE).
@@ -77,30 +135,15 @@ public static class BotChatStyleCheck
                 return $"game term '{m.Value}' in {kind} line";
         }
 
-        // Combat calls: no laughs or emoticons.
-        if (kind == LineKind.CombatCall && LaughOrEmoticon.IsMatch(text))
-            return "laugh or emoticon in combat call";
+        // Questions, calls, directions, condolences and facts: no laughs or emoticons.
+        if (Serious(kind) && LaughOrEmoticon.IsMatch(text))
+            return $"laugh or emoticon on a {kind}";
 
-        // Directions and calls: no laughs (applies to any kind that starts with a direction word).
+        // Any line that starts with a direction word: no laughs either.
         if (DirectionOrCall.IsMatch(text) && LaughOrEmoticon.IsMatch(text))
             return "laugh or emoticon on a direction";
 
         return null;
     }
 
-    /// <summary>
-    /// The runtime gate: check a line before it reaches a channel. If it fails, log it and return false.
-    /// The caller should drop the line.
-    /// </summary>
-    public static bool Gate(string text, LineKind kind, string channel, string botName)
-    {
-        string reason = Check(text, kind);
-        if (reason == null)
-            return true;
-        Log.Info($"CHAT_HELD bot=\"{botName}\" channel={channel} kind={kind} reason=\"{reason}\" text=\"{Truncate(text, 60)}\"");
-        return false;
-    }
-
-    private static string Truncate(string text, int max) =>
-        text.Length <= max ? text : text[..max] + "...";
 }
