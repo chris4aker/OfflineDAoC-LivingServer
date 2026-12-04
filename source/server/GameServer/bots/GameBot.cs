@@ -2493,7 +2493,7 @@ namespace DOL.GS
                 necromancerPetDied = CharacterClass?.ID == (int)eCharacterClass.Necromancer &&
                                       petBody != null && !petBody.IsAlive;
                 if (necromancerPetDied)
-                    petDeathSpot = new Vector3(petBody.X, petBody.Y, petBody.Z);
+                    petDeathSpot = PositionOf(petBody);
                 bool syntheticCharm = petBody?.TempProperties.GetProperty<bool>(AutonomousPetSupport.SyntheticCharmPetProperty) == true;
                 // Let the summon effect perform its normal release cleanup.
                 // This removes caster/pet effects and, for a Bonedancer
@@ -2527,10 +2527,15 @@ namespace DOL.GS
         public Vector3 NecromancerPetLostSpot { get; private set; }
         public ushort NecromancerPetLostRegion { get; private set; }
 
+        /// <summary>Where an NPC stands, read without its movement component when it has none (a body not in the world).</summary>
+        private static Vector3 PositionOf(GameNPC npc) => npc.movementComponent != null
+            ? new Vector3(npc.X, npc.Y, npc.Z)
+            : new Vector3(npc.RealX, npc.RealY, npc.RealZ);
+
         private void NotePetlessNecromancer(Vector3? spot)
         {
             NecromancerPetLostAt = GameLoop.GameLoopTime;
-            NecromancerPetLostSpot = spot ?? new Vector3(X, Y, Z);
+            NecromancerPetLostSpot = spot ?? PositionOf(this);
             NecromancerPetLostRegion = CurrentRegionID;
         }
 
@@ -2552,7 +2557,7 @@ namespace DOL.GS
             if (deadNecromancerPet && IsAlive)
                 Health = 1;
             if (deadNecromancerPet)
-                NotePetlessNecromancer(new Vector3(controlledBrain.Body.X, controlledBrain.Body.Y, controlledBrain.Body.Z));
+                NotePetlessNecromancer(PositionOf(controlledBrain.Body));
             return true;
         }
 
