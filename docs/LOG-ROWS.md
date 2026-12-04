@@ -10,7 +10,7 @@ rows marked **ships**, and removes the fields listed under *Dropped* (they could
 bot's, a guild's or an account's name, or free text). How a field is judged: `tools/grafana/privacy.py`;
 the reviewed exceptions: `tools/grafana/row-policy.json`.
 
-- Rows in code: **827**; pending (#625, not on main yet): **0**; shipped by the pipeline: **793**.
+- Rows in code: **834**; pending (#625, not on main yet): **0**; shipped by the pipeline: **800**.
 - *Frequency* is filled where the code or the policy states it; `-` means per event, not stated.
 - *Written in* names the files (search them for the marker); *Meaning* is the comment above the first writing site,
   cut to its first sentence.
@@ -226,6 +226,8 @@ the reviewed exceptions: `tools/grafana/row-policy.json`.
 | `BOT_ADD_CONTROL` | server.log | **ships** | `bots/BotBrain.PveAddControl.cs` | `add`, `adds`, `bot`, `class`, `companion`, `radius`, `region`, `spell`, `type` | `bot` | - | - |
 | `BOT_AREA_SPELL` | detail.log | **ships** | `bots/BotBrain.AreaSpells.cs`<br>`bots/BotBrain.RvrBomb.cs` | `at`, `bot`, `class`, `companion`, `hits`, `kind`, `radius`, `region`, `spell` | `bot` | - | - |
 | `BOT_BODY_LANGUAGE` | server.log | **ships** | `bots/autonomous/AutonomousBotBodyLanguage.cs` | `cheers`, `emotes`, `greets`, `killEmotes`, `looks`, `minutes`, `steps` | - | - | - |
+| `BOT_BRB_IDLE` | server.log | **ships** | `bots/autonomous/BotWordsWithActs.cs` | `id`, `seconds` | - | - | - |
+| `BOT_BRB_RESUME` | server.log | **ships** | `bots/autonomous/BotWordsWithActs.cs` | `id`, `reason` | - | - | - |
 | `BOT_BUFFBOT_COPIES` | server.log | **ships** | `bots/autonomous/BuffBotCopyRetirement.cs` | `found`, `mains`, `retired`, `suspected` | - | - | - |
 | `BOT_BUFFBOT_COPY_RETIRED` | server.log | **ships** | `bots/autonomous/BuffBotCopyRetirement.cs` | `bot`, `class`, `id`, `level`, `main`, `mainId`, `realm` | `bot`, `main` | - | - |
 | `BOT_BUFFBOT_COPY_SUSPECTED` | server.log | **ships** | `bots/autonomous/BuffBotCopyRetirement.cs` | `bot`, `class`, `id`, `level`, `realm` | `bot` | - | - |
@@ -506,6 +508,11 @@ the reviewed exceptions: `tools/grafana/row-policy.json`.
 | `MERCHANT_ITEMS_MISSING` | server.log | **ships** | `gameutils/MerchantTradeItems.cs` | `examples`, `lists`, `note`, `rows`, `this_run` | `examples`, `note` | - | - |
 | `MERCHANT_LIST_TIDIED` | server.log | **ships** | `gameutils/MerchantTradeItems.cs` | `copies_dropped`, `list`, `moved_to_free_slots`, `no_room` | - | - | Was "two merchant items on same page/slot" at error level for every slot on every page view (2,000+ a day). |
 | `MERCHANT_REALM_AMMO` | server.log | no: free text, no key=value fields | `gameutils/MerchantTradeItems.cs` | - | - | - | - |
+| `MINSTREL_LISTENER` | server.log | **ships** | `bots/autonomous/RealmMinstrelsRuntime.cs` | `botId`, `event`, `listeners`, `realm`, `reason`, `seconds`, `song`, `town` | - | - | Places the realm performers at start-up and runs their performances (#1098). |
+| `MINSTREL_PERFORMANCE` | server.log | **ships** | `bots/autonomous/RealmMinstrelsRuntime.cs` | `audience`, `cap`, `crowd`, `realm`, `song`, `town`, `verses` | - | - | Places the realm performers at start-up and runs their performances (#1098). |
+| `MINSTREL_PERFORMANCE_END` | server.log | **ships** | `bots/autonomous/RealmMinstrelsRuntime.cs` | `listeners`, `peak`, `realm`, `song`, `town` | - | - | Places the realm performers at start-up and runs their performances (#1098). |
+| `MINSTREL_PLACED` | server.log | **ships** | `bots/autonomous/RealmMinstrelsRuntime.cs` | `firstInSeconds`, `realm`, `region`, `score`, `source`, `spots`, `town`, `x`, `y`, `z` | - | - | Places the realm performers at start-up and runs their performances (#1098). |
+| `MINSTREL_UNPLACED` | server.log | **ships** | `bots/autonomous/RealmMinstrelsRuntime.cs` | `realm`, `reason`, `town` | - | - | - |
 | `MORGANA_QUEST_HELP` | server.log | **ships** | `bots/MorganaQuestHelp.cs` | `companions`, `demon`, `engaged`, `gamebots`, `helpers`, `region`, `support` | `demon` | - | - |
 | `NAV_LINK_LANDING` | server.log | **ships** | `ECS-Components/NpcMovementComponent.cs` | `bot`, `from`, `kind`, `region`, `to`, `zone` | `bot` | - | - |
 | `NECRO_SERVANT_COMMAND_DROPPED` | server.log | **ships** | `ai/brain/Necromancer/NecromancerPetBrain.cs` | `after`, `bot`, `region`, `servant` | `bot` | - | - |
