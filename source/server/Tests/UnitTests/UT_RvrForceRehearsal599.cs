@@ -29,6 +29,11 @@ namespace DOL.UnitTests
             TestContext.Progress.WriteLine(first.Row);
             RvrForceRehearsal.ZergVsBattlegroupResult again = RvrForceRehearsal.ZergVsBattlegroup(Seed);
             string parted = RvrFightRecorder.FirstDifference(first.Trace, again.Trace);
+            {
+                int d = 0; while (d < first.Trace.Count && d < again.Trace.Count && first.Trace[d] == again.Trace[d]) d++;
+                for (int k = System.Math.Max(0, d - 150); k < System.Math.Min(d + 5, first.Trace.Count); k++) TestContext.Out.WriteLine("TA " + k + " " + first.Trace[k]);
+                for (int k = System.Math.Max(0, d - 150); k < System.Math.Min(d + 5, again.Trace.Count); k++) TestContext.Out.WriteLine("TB " + k + " " + again.Trace[k]);
+            }
             TestContext.Out.WriteLine(again.Row == first.Row ? "  repeat (same seed): same row" : "  repeat (same seed): differs:\n" + again.Row);
             TestContext.Out.WriteLine("  repeat (same seed): " + (parted ?? $"same trace ({first.Trace.Count} lines)"));
             TestContext.Progress.WriteLine(again.Row == first.Row ? "  repeat: same row" : "  repeat: " + again.Row);
