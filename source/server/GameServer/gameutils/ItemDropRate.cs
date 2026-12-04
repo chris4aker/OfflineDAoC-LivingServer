@@ -75,7 +75,7 @@ namespace DOL.GS
                 return true;
             if (chancePercent <= 0)
                 return false;
-            return Util.RandomDouble() * 100 < Scale(chancePercent, rate);
+            return Util.Random(1, 100) <= Math.Max(1, (int)Math.Round(Scale(chancePercent, rate)));
         }
 
         /// <summary>The rate for this kill: the setting when the loot goes to a player or a player's group, else 1.</summary>
