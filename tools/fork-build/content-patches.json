@@ -1956,9 +1956,12 @@
  {
   "Path": "READ ME FIRST.txt",
   "Released": "1438931200d0a9d1d127301ea25a454b5a57dfe26c930ad64e452b86a13aa1ef",
-  "Fixed": "c1fd8b41985467e11c57113bf7995ed9599c0546d599788523c204d00c5289f4",
-  "Size": 2186,
-  "File": "content/base-docs/READ ME FIRST.txt"
+  "Fixed": "ccc260915ae9cbfe7fee99511366205953e3cf7d9eb892c4fd3f17fd321e4952",
+  "Size": 2242,
+  "File": "content/base-docs/READ ME FIRST.txt",
+  "Replaces": [
+   "c1fd8b41985467e11c57113bf7995ed9599c0546d599788523c204d00c5289f4"
+  ]
  },
  {
   "Path": "README.md",
