@@ -76,7 +76,7 @@ public static class BotWordsWithActs
 
     /// <summary>Whether the bot's own "brb" holds it now, from plain values. Pure.</summary>
     public static bool Holds(long until, long now, bool groupFighting, bool hit) =>
-        until > 0 && now < until && !groupFighting && !hit;
+        until > 0 && now < until;
 
     /// <summary>Whether this kind of bot may be held by its "brb": an autonomous gamebot with nothing that can't wait. Pure.</summary>
     public static bool Applies(bool autonomousGamebot, bool companion, bool mustNotWait) =>
