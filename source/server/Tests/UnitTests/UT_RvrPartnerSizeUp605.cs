@@ -59,7 +59,9 @@ namespace DOL.UnitTests
                 Assert.That(together.FriendlyPower, Is.GreaterThan(alone.FriendlyPower * 1.9));
                 Assert.That(together.Odds, Is.GreaterThan(alone.Odds + 0.15), $"odds {alone.Odds:0.00} -> {together.Odds:0.00}");
                 Assert.That(together.Odds, Is.GreaterThan(0.5), "the battlegroup outnumbers the eight");
-                Assert.That(together.Friendly.Count, Is.EqualTo(7), "rest and the lost fight still read the party's own members");
+                Assert.That(together.PerceivedOdds, Is.GreaterThan(alone.PerceivedOdds),
+                    "the read odds (what the retreat and the lost fight's odds test use) count the partners");
+                Assert.That(together.Friendly.Count, Is.EqualTo(7), "rest and the lost fight's healer test read the party's own members");
             });
         }
 

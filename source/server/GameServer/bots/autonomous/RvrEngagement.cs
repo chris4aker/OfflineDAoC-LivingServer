@@ -70,7 +70,8 @@ public readonly record struct RvrSizeUp
     public RvrStrength Friendly { get; init; }
     /// <summary>
     /// #605 Q1: the group with its battlegroup or zerg partners on the board (<see cref="RvrFightBoard.Partners"/>): what the
-    /// power, the odds and "enemy bigger" read. The group's own <see cref="Friendly"/> still decides rest and the lost fight.
+    /// power, the odds (the lost fight's odds too) and "enemy bigger" read. The group's own <see cref="Friendly"/> still decides
+    /// rest and the lost fight's healer test.
     /// </summary>
     public RvrStrength Side { get; init; }
     /// <summary>#605 Q1: the partners counted in <see cref="Side"/> (heads).</summary>
@@ -354,11 +355,6 @@ public static class RvrEngagement
     }
 
     /// <summary>
-    /// Sizes up a board: both strengths and powers, the odds as they are and as the group reads them, the fight's shape
-    /// and the group's spread. With a fight between the other two realms in view, the side the group would face is the
-    /// stronger of the two. Pure.
-    /// </summary>
-    /// <summary>
     /// #605 Q1 (owner, 2026-12-04, A): the strength a group sizes a fight up with: its own members, plus its battlegroup or
     /// zerg partners on the board (<see cref="RvrFightBoard.Partners"/>). Fourteen standing together read as fourteen. Pure.
     /// </summary>
@@ -371,6 +367,13 @@ public static class RvrEngagement
         return RvrStrength.Of(board.Members.Concat(board.Partners));
     }
 
+    /// <summary>
+    /// Sizes up a board: both strengths and powers, the odds as they are and as the group reads them, the fight's shape
+    /// and the group's spread. With a fight between the other two realms in view, the side the group would face is the
+    /// stronger of the two. Pure. #605 Q1: the power, the
+    /// odds and "enemy bigger" read <see cref="SideStrength"/> (partners included); the lost fight's healer test and rest
+    /// read the group's own members.
+    /// </summary>
     public static RvrSizeUp SizeUp(RvrFightBoard board, RvrEngagementFacts facts, RvrSkillTier tier)
     {
         facts ??= RvrEngagementFacts.Empty;
