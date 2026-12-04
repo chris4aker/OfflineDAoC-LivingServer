@@ -435,7 +435,7 @@ public static class AutonomousBotGroupChatter
             });
             AutonomousChatEngagement.NoteGroupLine(bot.DatabaseID, text, GameLoop.GameLoopTime);
             // #486: its "brb" to the player's group is an act: it holds still until its "back" or its time (BotWordsWithActs).
-            BotWordsWithActs.NoteOwnLine(bot, text, GameLoop.GameLoopTime);
+
             AutonomousChatBudget.Meter.Count(AutonomousChatBudget.Channel.Group, KeyOf(bot.Group), GameLoop.GameLoopTime);
             if (remember)
             {
