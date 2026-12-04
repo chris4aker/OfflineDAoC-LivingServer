@@ -1682,7 +1682,7 @@ namespace DOL.GS.ServerRules
         /// ItemDropRate.ForLoot), not the killing blow.
         /// </summary>
         public static DbItemTemplate[] LootFor(GameNPC killedNpc, GameObject killer, IEnumerable<ItemOwnerTotalDamagePair> itemOwners) =>
-            LootMgr.GetLoot(killedNpc, killer, ItemDropRate.ForLoot(killedNpc, itemOwners));
+            LootMgr.GetLoot(killedNpc, killer, ItemDropRate.ForLoot(killedNpc, new[] { new ItemOwnerTotalDamagePair(killer as IGameStaticItemOwner, 0) }));
 
         public virtual void DropLoot(GameNPC killedNpc, GameObject killer, SortedSet<ItemOwnerTotalDamagePair> itemOwners)
         {
