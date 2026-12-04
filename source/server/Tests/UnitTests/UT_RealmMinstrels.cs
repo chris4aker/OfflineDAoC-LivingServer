@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Reflection;
 using System.Threading.Tasks;
+using DOL.Database;
 using DOL.GS;
 using DOL.GS.PacketHandler;
 using NUnit.Framework;
@@ -20,8 +22,25 @@ namespace DOL.UnitTests
     /// check the verse in tools/lore/tests/test_songs.py and CI's lore steps.
     /// </summary>
     [TestFixture]
+    [NonParallelizable]
     public sealed class UT_RealmMinstrels
     {
+        // GameObject's type initializer reads the database: a test double with empty reads (UT_BotQuietSongs's pattern).
+        private static readonly IObjectDatabase EmptyDatabase = DispatchProxy.Create<IObjectDatabase, UT_UnobservedConcentration.EmptyReads>();
+        private sealed class Server : GameServer
+        {
+            protected override IObjectDatabase DataBaseImpl => EmptyDatabase;
+        }
+        private GameServer _previous;
+
+        [SetUp] public void Setup()
+        {
+            _previous = GameServer.Instance;
+            GameServer.LoadTestDouble((Server)RuntimeHelpers.GetUninitializedObject(typeof(Server)));
+        }
+
+        [TearDown] public void Cleanup() => GameServer.LoadTestDouble(_previous);
+
         private static readonly BotPersonality Plain = new(BotPersonalityType.Leveler, new BotPersonalityTraits(3, 3, 3, 3, 3));
         private static readonly BotPersonality Social = new(BotPersonalityType.Socialite, new BotPersonalityTraits(4, 3, 8, 4, 8));
         private static readonly BotPersonality Patient = new(BotPersonalityType.Crafter, new BotPersonalityTraits(3, 1, 5, 8, 4));
@@ -33,7 +52,7 @@ namespace DOL.UnitTests
         private static string RepoRoot()
         {
             string dir = TestContext.CurrentContext.TestDirectory;
-            while (dir != null && !File.Exists(Path.Combine(dir, "AGENTS.md")))
+            while (dir != null && !File.Exists(Path.Combine(dir, "docs", "encounters", "epic-encounters.json")))
                 dir = Path.GetDirectoryName(dir);
             if (dir == null)
                 Assert.Ignore("Repository not found beside the tests.");
