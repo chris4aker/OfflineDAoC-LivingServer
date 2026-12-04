@@ -97,7 +97,7 @@ public static class RealmMinstrels
     /// audience a performance reports (MINSTREL_PERFORMANCE audience=). The bot registry, the roster table and the
     /// population controller only ever hold GameBots, which a performer never is. Pure.
     /// </summary>
-    public static bool CountsInPopulation(GameObject living) => living is GamePlayer or GameBot && living is not RealmPerformer;
+    public static bool CountsInPopulation(GameObject living) => living is GamePlayer or GameNPC;
 
     /// <summary>The people among <paramref name="near"/> (<see cref="CountsInPopulation"/>). Pure.</summary>
     public static int Census(IEnumerable<GameObject> near) => near?.Count(CountsInPopulation) ?? 0;
