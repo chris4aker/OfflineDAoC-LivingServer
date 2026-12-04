@@ -75,7 +75,7 @@ namespace DOL.AI.Brain
         {
             // #600 step 5 (107A): a gamebot in a group a player leads is no longer left out here; the scope gives it the
             // player's-group profile (rvr_bot_player_group_tactics). Companions stay out.
-            if (!Properties.RVR_BOT_FIELD_TACTICS || bot?.IsAutonomousWorldBot != true ||
+            if (!Properties.RVR_BOT_FIELD_TACTICS || bot?.IsAutonomousWorldBot != true || bot.IsPlayerLedGroup ||
                 bot.IsTemporaryGroupHelper || bot.IsHiredCompanion || !AutonomousWorldBotController.IsBattleground(bot))
                 return RvrTacticsProfile.Off;
             RvrTacticsProfile profile = RvrTacticsScope.ProfileOf(bot);
