@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using DOL.AI.Brain;
@@ -475,6 +476,7 @@ public static class RvrFightBoards
 
         RvrFightBoard board = RvrFightBoard.Build(now, asker.CurrentRegionID, asker.Realm, friendly, hostile) with
         {
+            Partners = PartnersOf(asker, side),
             State = state, MainBody = mainBody, BattlegroupCall = BattlegroupCallOf(asker, now), FromContacts = fromContacts,
             Profile = asker is GameBot bot ? RvrTacticsScope.ProfileOf(bot) : RvrTacticsProfile.Off,
         };
@@ -484,6 +486,30 @@ public static class RvrFightBoards
         {
             Voice = RvrFightVoice.Events(previous, board, RvrFightVoice.DeadOn(previous), SpotsOf(board.RegionId)),
         };
+    }
+
+    /// <summary>
+    /// #605 Q1 (owner, 2026-12-04, A): the living members of the asker's battlegroup or zerg roster
+    /// (<see cref="RealmWarbandSupport"/>) outside its own group, in its region and within the scan
+    /// radius. Empty for a group with no roster (a player's group, a lone party).
+    /// </summary>
+    private static ImmutableArray<RvrCombatant> PartnersOf(GameLiving asker, HashSet<GameLiving> side)
+    {
+        GameLiving[] roster = asker is GameBot bot ? RealmWarbandSupport.Get(bot)?.Members : null;
+        if (roster == null || roster.Length == 0)
+            return ImmutableArray<RvrCombatant>.Empty;
+        var partners = ImmutableArray.CreateBuilder<RvrCombatant>();
+        foreach (GameLiving member in roster)
+        {
+            if (member == null)
+                continue;
+            bool inOwnGroup = side.Contains(member) || asker.Group != null && member.Group == asker.Group;
+            bool sameRegion = member.CurrentRegionID == asker.CurrentRegionID;
+            if (RvrFightBoard.CountsAsPartner(member.IsAlive, sameRegion, inOwnGroup,
+                    sameRegion && asker.IsWithinRadius(member, RvrFightBoard.ScanRadius)))
+                partners.Add(Snapshot(member, null, null));
+        }
+        return partners.ToImmutable();
     }
 
     /// <summary>#604: the check spots of a region (none outside the old frontiers, or without the catalog).</summary>
