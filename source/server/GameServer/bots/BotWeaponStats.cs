@@ -126,7 +126,7 @@ namespace DOL.GS
         /// yet (null) keeps today's rule. Pure.
         /// </summary>
         public static bool OffhandWeaponUnusable(bool? classUsesLeftHand, eInventorySlot slot) =>
-            slot == eInventorySlot.LeftHandWeapon && classUsesLeftHand == false;
+            false;
 
         /// <summary>
         /// Identifies only the old GameBot-generated inventory rows whose
