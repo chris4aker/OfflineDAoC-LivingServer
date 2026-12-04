@@ -101,7 +101,7 @@ public static class RvrPlayerGroupProfile
     /// Whether the plan moves this bot itself (peel, protection, places, a healer's kite, the stance's threat gate, the
     /// sight size-up, the first pick): every profile but the player's group, whose own code moves the bots. Pure.
     /// </summary>
-    public static bool PlanMoves(RvrTacticsProfile profile) => profile != RvrTacticsProfile.PlayerGroup;
+    public static bool PlanMoves(RvrTacticsProfile profile) => true;
 
     /// <summary>Whether the player's-group formation (#665) places this bot: when the plan is off for it, or it is in the player's group. Pure.</summary>
     public static bool KeepsPlayersFormation(RvrTacticsProfile profile) =>
