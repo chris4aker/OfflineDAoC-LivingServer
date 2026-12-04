@@ -257,9 +257,11 @@ internal static class LauncherSettingsCatalog
             s => s.EnduranceRegenModifier, (s, v) => s with { EnduranceRegenModifier = v }) with { Affects = Everyone },
 
         // ---- Loot and money (#1083) -------------------------------------------------------------------------------------
-        Rate(LauncherOptions.ItemDropRateKey, "loot", "Item drops", "How often monsters drop items for you and your group.",
-            "Scales the chance of every random item roll on kills whose loot goes to you or your group. A gamebot's own kills, " +
-            "named and boss loot, and guaranteed drops never change.",
+        Rate(LauncherOptions.ItemDropRateKey, "loot", "Item drops", "How often monsters drop items when the loot goes to you or your group.",
+            "Scales the chance of every random item drop when the loot goes to you or your group (whoever did the most damage, " +
+            "not who landed the last hit): loot-table items, generated items, Atlantean Glass, Aurulite, dragon scales, Glowing " +
+            "Dreaded Seals and random drops. Low chances scale exactly. Unchanged: guaranteed drops, named monsters, epic and " +
+            "raid bosses, one-time and timed drops, keep lords' seals, lore books, coin and money chests, and a gamebot's own loot.",
             [("0.25", "¼×"), ("0.5", "½×"), ("0.75", "¾×"), ("1", "1×"), ("1.5", "1½×"), ("2", "2×")],
             o => o.ItemDropRate, (o, v) => o with { ItemDropRate = v }) with { Essential = true, IsNew = true, Affects = "You and your group" },
         Rate(LauncherOptions.CoinDropRateKey, "loot", "Coin drops", "How much coin monsters drop.",
