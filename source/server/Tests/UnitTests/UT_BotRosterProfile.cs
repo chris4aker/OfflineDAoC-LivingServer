@@ -9,6 +9,7 @@ using DOL.Database;
 using DOL.Database.Handlers;
 using DOL.GS;
 using DOL.GS.ServerProperties;
+using DOL.GS.ServerRules;
 using NUnit.Framework;
 
 namespace DOL.UnitTests
@@ -26,13 +27,45 @@ namespace DOL.UnitTests
             public override eRealm Realm { get; set; }
         }
 
+        private sealed class RosterServer : GameServer
+        {
+            protected override IServerRules ServerRulesImpl => new NormalServerRules();
+            protected override IObjectDatabase DataBaseImpl => Empty;
+        }
+
+        /// <summary>Reads only: GameObject's static set-up reads the quest cache; nothing here writes.</summary>
+        public class EmptyRead : DispatchProxy
+        {
+            protected override object Invoke(MethodInfo method, object[] args)
+            {
+                if (!method.Name.StartsWith("Select") && !method.Name.StartsWith("Find"))
+                    throw new InvalidOperationException("roster profile test attempted a database write: " + method.Name);
+                Type result = method.ReturnType;
+                if (result.IsGenericType && typeof(IEnumerable).IsAssignableFrom(result))
+                    return Activator.CreateInstance(typeof(System.Collections.Generic.List<>).MakeGenericType(result.GetGenericArguments()[0]));
+                return null;
+            }
+        }
+
+        private static readonly IObjectDatabase Empty = DispatchProxy.Create<IObjectDatabase, EmptyRead>();
+
         private bool _profiles;
+        private GameServer _previousServer;
 
         [SetUp]
-        public void SetUp() => _profiles = Properties.BOT_SKILL_PROFILES;
+        public void SetUp()
+        {
+            _profiles = Properties.BOT_SKILL_PROFILES;
+            _previousServer = GameServer.Instance;
+            GameServer.LoadTestDouble((RosterServer)RuntimeHelpers.GetUninitializedObject(typeof(RosterServer)));
+        }
 
         [TearDown]
-        public void TearDown() => Properties.BOT_SKILL_PROFILES = _profiles;
+        public void TearDown()
+        {
+            Properties.BOT_SKILL_PROFILES = _profiles;
+            GameServer.LoadTestDouble(_previousServer);
+        }
 
         private static RosterBot Bot(long id, bool helper = false)
         {
