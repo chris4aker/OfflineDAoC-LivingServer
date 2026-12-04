@@ -1,0 +1,88 @@
+{
+  "id": "hibernia",
+  "realm": "Hibernia",
+  "intro": "Come in close, and the strings will tell you {title}, the way the bards of Tir na Nog keep it.",
+  "outro": "That is the end of it, for tonight. The story is yours now. Carry it gently.",
+  "greetings": [
+    "There is a song coming, and you are welcome to it.",
+    "I keep the old stories the way the Fianna kept the coast: on my feet, and out loud.",
+    "Wait a little. The strings are still deciding which story it is."
+  ],
+  "songs": [
+    {
+      "id": "the-smiths-hound",
+      "title": "The Smith's Hound",
+      "era": "hib-the-old-families",
+      "provenance": "original",
+      "source": "Original verse retelling the history/hibernia fact of Setanta and the hound of Culann (the Ulster Cycle).",
+      "verses": [
+        "Culann the smith gave a feast for the king of Ulster, and the king's young foster-son was late, / still at his hurling on the green, and the smith let loose his hound at nightfall.",
+        "The hound of Culann was the size of a calf and needed three chains to hold it, / and the boy Setanta came up the road alone with his hurley and his ball.",
+        "The hound came at him, and he drove the ball down its throat with one stroke, / and took it by the hind legs and broke it against a standing stone.",
+        "Culann stood in his door and grieved for the guard of his house and his herds, / and the boy said: 'Give me a whelp of its blood to rear, and until it is grown I will be your hound.'",
+        "Cathbad the druid laughed and named him, and the name held to him till he died: / Cú Chulainn, the Hound of Culann, who kept the smith's gate that winter.",
+        "Hear it, little ones at the gate: the smallest at the feast was the one who kept the door. / Play it out, strings. A bard's song is a door kept too."
+      ]
+    },
+    {
+      "id": "the-ford",
+      "title": "The Ford",
+      "era": "hib-the-old-families",
+      "provenance": "original",
+      "source": "Original verse retelling the history/hibernia facts of the fords held against Medb and the fight with Ferdiad (the Táin Bó Cúailnge).",
+      "verses": [
+        "When the men of Ulster lay weak under Macha's curse, one alone stood at the fords, / and Medb's army of four provinces came down to the river and could not cross it.",
+        "Each day she sent a champion to the ford, and each day the river ran red, / and each night the Hound sat on the far bank and did not sleep.",
+        "Then Medb sent Ferdiad, his foster-brother, who had learned the same feats from the same woman, / and the two of them embraced at the water before they fought.",
+        "Three days they fought, and at dusk they sent each other healing herbs across the river; / on the fourth day there was no more sending, and the Hound called for the gae bolga.",
+        "He carried Ferdiad over the ford to the Ulster side, so that he would lie among friends, / and sang over him; that lament is older than this song, and I will not sing it in the street.",
+        "The town of Ardee keeps the ford, and its name is his: Ferdiad's ford. / Step softly at the water there, and the river is only a river."
+      ]
+    },
+    {
+      "id": "the-salmon-of-knowledge",
+      "title": "The Salmon of Knowledge",
+      "era": "hib-the-old-families",
+      "provenance": "original",
+      "source": "Original verse retelling the history/hibernia fact of the poet Finnegas, the Salmon of Knowledge and the burned thumb (the Fenian Cycle).",
+      "verses": [
+        "Seven years the poet Finnegas fished one pool of the Boyne for one salmon, / the one that ate the nuts of the nine hazels that drop into the well where wisdom rises.",
+        "At the end of the seventh year it took his line, and he gave it to his serving-boy to cook: / 'Turn it on the spit, and do not taste so much as a flake of it.'",
+        "The boy was Cumhall's son, hidden from the men who had killed his father, and he did as he was told, / but a blister rose on the skin of the fish, and he pressed it down with his thumb.",
+        "He burned the thumb and put it in his mouth, and when he carried the salmon in, / the old poet looked at him a long while and said: 'You have eaten it, then. Your eyes have changed.'",
+        "So the knowledge went into the boy, and ever after, when he stood in doubt, / he set his thumb between his teeth and the answer came, and by it he led the Fianna.",
+        "Finnegas ate the rest of the fish and was no wiser, and he laughed about it till he died. / Seven years of waiting, and the wisdom went to the one who burned his hand."
+      ]
+    },
+    {
+      "id": "the-white-horse",
+      "title": "The White Horse",
+      "era": "hib-the-old-families",
+      "provenance": "original",
+      "source": "Original verse retelling the history/hibernia facts of Niamh of the Golden Hair, Tir na nOg and the broken girth (the Fenian ballads).",
+      "verses": [
+        "Out of the west, on a white horse that ran upon the sea, came Niamh of the Golden Hair, / and she chose a poet of the Fianna, the chief's own son, and asked him to ride with her.",
+        "He rode behind her over the waves to Tir na nOg, where no one grows old, / and lived there what felt like three years, in feasting and in love, and he was happy.",
+        "But he longed to see his father and the Fianna again, and she lent him the white horse: / 'Ride home and come back, and never set your foot on the ground of that country.'",
+        "He came home and found the old forts grown over with briars and small men in the fields, / and they told him the Fianna were old stories; three hundred years had gone.",
+        "Men were struggling with a stone, and he leaned from the saddle to lift it, and the girth broke, / and Oisín touched the ground, and was old and blind before he could stand.",
+        "He spent his last years telling the deeds of the Fianna to anyone who would sit with him. / So do I. Sit, then, and the song lasts a little longer than the singer."
+      ]
+    },
+    {
+      "id": "the-eye-of-balor",
+      "title": "The Eye of Balor",
+      "era": "hib-age-of-the-fomorians",
+      "provenance": "original",
+      "source": "Original verse retelling the history/hibernia facts of the second battle of Mag Tuired, Lugh's sling-stone and the eye carried west (Cath Maige Tuired).",
+      "verses": [
+        "When the Fomorians held the land, Balor of the evil eye was their champion, / and the eye was kept shut under a lid that four men lifted with a polished handle.",
+        "Where the lid rose, the eye looked, and what it looked on burned, an army as easily as a field, / and every Samhain the tribute went to the sea-folk: two parts of the corn, the milk and the children.",
+        "Then Lugh came to Tara, master of every art, and the king of the Tuatha Dé gave him the war, / and at the second battle of Mag Tuired the two hosts met on the plain.",
+        "Balor's men set their hooks to the lid, and the eye began to open on the Dé Danann lines, / and Lugh, his own daughter's son, set a stone in his sling.",
+        "The stone went through the eye and out at the back of the skull, and the eye looked behind him / on his own Fomorian host, and burned them where they stood.",
+        "So the grandson killed the grandfather, as it had been foretold, and the Fomorians broke. / And that is not the end of the eye: ask the druids of Hy Brasil what came ashore in the west."
+      ]
+    }
+  ]
+}
