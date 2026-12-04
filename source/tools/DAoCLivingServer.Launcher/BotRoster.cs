@@ -97,16 +97,16 @@ internal static class BotProfileText
     public static readonly string[] TraitNames = ["Curiosity", "Risk", "Sociability", "Patience", "Chattiness"];
 
     /// <summary>
-    /// The hover line of each trait. PLACEHOLDERS: the server builder of #1084 posts the checked lines on the issue (each
-    /// checked against the code that reads the trait); until then these only name the trait.
+    /// The hover line of each trait, as the #1084 server change posted them after checking each against the code that reads
+    /// the trait (issue #1084, comment 7413469761, main 94792d13e). Every effect needs bot_personalities_enabled on.
     /// </summary>
     public static readonly string[] TraitHints =
     [
-        "Curiosity (0–9). What it changes: to come from the #1084 server change.",
-        "Risk (0–9). What it changes: to come from the #1084 server change.",
-        "Sociability (0–9). What it changes: to come from the #1084 server change.",
-        "Patience (0–9). What it changes: to come from the #1084 server change.",
-        "Chattiness (0–9). What it changes: to come from the #1084 server change.",
+        "Higher curiosity makes the bot prefer hunting grounds it hasn't visited lately.",
+        "Higher risk makes the bot pick tougher camps, react faster when attacked and stand its ground longer in realm fights, but stand in harmful areas and miss raid calls more often.",
+        "Higher sociability makes the bot take town breaks more often and more willing to come and help when asked.",
+        "Higher patience makes the bot better at positioning, pulling and managing its power, makes a realm-war group it leads watch longer before it commits, and helps it answer raid calls sooner.",
+        "Higher chattiness makes the bot talk more and share its milestones more often, but more likely to let a buff run out.",
     ];
 
     private static readonly string[] Types = ["Leveler", "Socialite", "Daredevil", "Explorer", "Crafter", "No Lifer"];

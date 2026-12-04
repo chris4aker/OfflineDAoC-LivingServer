@@ -494,6 +494,10 @@ public class LauncherSettingsRedesignTests
         Assert.That(BotProfileText.Traits("2,5,4,8,3"), Is.EqualTo(new[] { 2, 5, 4, 8, 3 }));
         Assert.That((BotProfileText.Personality("NoLifer"), BotProfileText.Personality("5"), BotProfileText.Skill("2")), Is.EqualTo(("No Lifer", "No Lifer", "Veteran")));
         Assert.That(BotProfileText.Money(184_002), Is.EqualTo("18g 40s 2c"));
+        // The server writes "No Lifer" with a space (#1087); the hover lines are the ones checked against the code on #1084.
+        Assert.That(BotProfileText.Personality("No Lifer"), Is.EqualTo("No Lifer"));
+        Assert.That(BotProfileText.TraitHints, Has.Length.EqualTo(5));
+        Assert.That(BotProfileText.TraitHints[0], Is.EqualTo("Higher curiosity makes the bot prefer hunting grounds it hasn't visited lately."));
 
         var details = BotDetails.For(new Bot("Muirne", "Hibernia", 31, "—", "—", "—"), "—", "", "", "", null!, 0, 0, 0, null);
         using var panel = new BotDetailsPanel((_, _) => { });
