@@ -413,6 +413,11 @@ namespace DOL.GS
 				InitComponent(MailMgr.Init(), "Mail Manager Initialization");
 
 				//---------------------------------------------------------------
+				//One-time addition of the battleground spawn keep guards the world lacks (#866); before the world reads its
+				//mobs. Never stops the start.
+				InitComponent(BattlegroundPortalGuards.Run(), "Battleground spawn keep guards");
+
+				//---------------------------------------------------------------
 				//Try to initialize the WorldMgr in early state
 				RegionData[] regionsData;
 				if (!InitComponent(WorldMgr.EarlyInit(out regionsData), "World Manager PreInitialization"))
