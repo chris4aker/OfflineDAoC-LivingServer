@@ -437,7 +437,7 @@ public static class RvrEngagementRuntime
                      $"friendly=\"{s.Friendly}\" enemy=\"{s.Enemy}\" friendlyPower={s.FriendlyPower:0.00} enemyPower={s.EnemyPower:0.00} " +
                      $"odds={s.Odds:0.00} read={s.PerceivedOdds:0.00} thirdParty={s.ThirdParty} bigger={s.EnemyBigger} " +
                      $"kiteMelee={s.KiteMelee} contact={s.InContact} decision={plan.Stance} reason=\"{reason}\" skill={plan.SkillTier} " +
-                     $"wipes={board.State.WipesWithin(now)}");
+                     $"wipes={board.State.WipesWithin(now)} partners={s.Partners}");
     }
 
     private static void LogWatch(Runtime runtime, string groupName, RvrFightBoard board, in RvrSizeUp s, RvrFightPlan plan, long now)

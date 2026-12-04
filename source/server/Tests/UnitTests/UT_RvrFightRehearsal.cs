@@ -282,13 +282,11 @@ namespace DOL.UnitTests
             // #599 step 4: the realm's two muster parties at one keep share one roster (14) and one lead's call; the other
             // realm's lone party is not linked. The fight's outcome is printed, not asserted.
             var clock = Stopwatch.StartNew();
-            // #605: still on the settings of before (perception and habits off). With the shipped settings the lead party sizes
-            // up its own seven against the eight (RvrEngagement.SizeUp reads only its board's members, not the battlegroup's
-            // other party beside it) and, on the misread roll the encounter's timing gives it, retreats at contact, so it
-            // calls nothing for the follower to take (battlegroup_call 0s). Whether a battlegroup's party counts its partner
-            // parties is an owner question on #605, not a threshold to loosen.
-            RvrFightRehearsal.BattlegroundBattlegroupResult result = RvrFightRehearsal.BattlegroundBattlegroup(Seed,
-                settings: RvrFightRehearsal.Repeatable);
+            // #605 Q1 (owner, 2026-12-04, A): on the shipped settings. Each party sizes up with its battlegroup partners on its
+            // board (RvrEngagement.SideStrength), so the lead party reads fourteen against eight, not its own seven, holds at
+            // contact and calls the target the follower takes. Before Q1 it retreated at contact on the misread roll the
+            // encounter's timing gave it (battlegroup_call 0s) and this case ran on RvrFightRehearsal.Repeatable.
+            RvrFightRehearsal.BattlegroundBattlegroupResult result = RvrFightRehearsal.BattlegroundBattlegroup(Seed);
             Print(result.Row, result.Detail, clock);
             Assert.Multiple(() =>
             {

@@ -216,7 +216,8 @@ internal sealed class SettingsControl : UserControl
             if (Invalid() is { } invalid) throw new InvalidOperationException(invalid);
             if (!_serverStopped()) throw new InvalidOperationException("Stop the server first. Settings can only change while it is stopped.");
             // The Living Server settings: what changed, plus the rows being repaired (SocialExpansionSettings.Save, as before).
-            draft.Social.Save(_database, saved.Social, _serverStopped, _repairKeys);
+            // #1096: every save also writes the locked core features, on (a world that held one off gets it back on here too).
+            draft.Social.Save(_database, saved.Social, _serverStopped, _repairKeys.Concat(LauncherSettingsCatalog.ServerLocked));
             saved = saved with { Social = draft.Social };
             _repairKeys.Clear();
             _editor.MarkSaved(saved);
@@ -280,7 +281,7 @@ internal sealed class SettingsControl : UserControl
             row.Changed = _editor.IsChangedFromDefault(row.Info);
             if (row.Dot.Visible != row.Changed) row.Dot.Visible = row.Changed;
             if (row.Info.StoppedOnly) row.Editor.Enabled = stopped && !_loadFailed;
-            if (row.Info.Id == "action.all_off") row.Editor.Enabled = !_loadFailed && !_editor.Draft.Social.IsAllOff;
+            if (row.Info.Id == "action.all_off") row.Editor.Enabled = !_loadFailed && _editor.AllOffChangesSomething;
             if (row.Info.Id == "action.reset_keeps") row.Editor.Enabled = _resetKeepsRelics != null && _canResetKeepsRelics();
             if (row.Info.Kind == SettingKind.XpRange) row.XpRange!.ShowError(SocialExpansionSettings.XpError("NOT VALID", row.XpRange.Value));
         }
@@ -496,7 +497,9 @@ internal sealed class SettingsControl : UserControl
     private static int Depth(SettingInfo item)
     {
         int depth = 0;
-        for (string? parent = item.Parent; parent != null; parent = LauncherSettingsCatalog.Find(parent).Parent) depth++;
+        // #1096: a locked or hidden parent isn't shown, so a row under it isn't indented for it.
+        for (string? parent = item.Parent; parent != null; parent = LauncherSettingsCatalog.Find(parent).Parent)
+            if (LauncherSettingsCatalog.Find(parent).Shown) depth++;
         return depth;
     }
 
