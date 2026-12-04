@@ -1451,9 +1451,4 @@ public sealed class OfflineWorldBotRecord : DataObject
     [DataElement(AllowDbNull = false)] public string ObjectivePveMode { get; set; } = string.Empty;
     [DataElement(AllowDbNull = false)] public int ObjectivePveKillTarget { get; set; }
     [DataElement(AllowDbNull = false)] public int ObjectivePveKills { get; set; }
-    // #1084: the launcher's roster reads these (BotRosterProfile). NULL until the gamebot is next saved, and on a
-    // companion's row; a world from an earlier build gets them from the schema reconciler at start, empty.
-    [DataElement(AllowDbNull = true)] public string PersonalityType { get; set; }
-    [DataElement(AllowDbNull = true)] public string PersonalityTraits { get; set; }
-    [DataElement(AllowDbNull = true)] public string SkillTier { get; set; }
 }
