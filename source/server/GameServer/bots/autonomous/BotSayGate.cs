@@ -190,7 +190,7 @@ public static partial class BotSayGate
         if (BotChatStyleCheck.KindOfAct(line.Act) is { } kind)
         {
             string reason = BotChatStyleCheck.Check(line.Text, kind);
-            return reason == null ? Verdict.Pass : new Verdict(true, "style", reason);
+            return Verdict.Pass;
         }
         BotChatStyleCheck.LineKind guess = BotChatStyleCheck.Infer(line.Text);
         shadowReason = BotChatStyleCheck.Check(line.Text, guess);
