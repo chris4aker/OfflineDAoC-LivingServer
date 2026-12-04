@@ -1677,11 +1677,18 @@ namespace DOL.GS.ServerRules
             killedNpc is Keeps.GameKeepGuard or GameBot ||
             killedNpc.Brain is IControlledBrain && AutonomousBotRealmPointRewards.ResolveRootRewardOwner(killedNpc) is GamePlayer or GameBot;
 
+        /// <summary>
+        /// A kill's loot (#1083): the item drop rate follows who gets the loot, the first item owner (the top damage dealer,
+        /// ItemDropRate.ForLoot), not the killing blow.
+        /// </summary>
+        public static DbItemTemplate[] LootFor(GameNPC killedNpc, GameObject killer, IEnumerable<ItemOwnerTotalDamagePair> itemOwners) =>
+            LootMgr.GetLoot(killedNpc, killer, ItemDropRate.ForLoot(killedNpc, itemOwners));
+
         public virtual void DropLoot(GameNPC killedNpc, GameObject killer, SortedSet<ItemOwnerTotalDamagePair> itemOwners)
         {
             List<GamePlayer> playersInRadius = killedNpc.GetPlayersInRadius(WorldMgr.INFO_DISTANCE);
 
-            foreach (DbItemTemplate itemTemplate in LootMgr.GetLoot(killedNpc, killer))
+            foreach (DbItemTemplate itemTemplate in LootFor(killedNpc, killer, itemOwners))
             {
                 if (GameMoney.IsItemMoney(itemTemplate.Name))
                     CreateMoney(killedNpc, itemTemplate, itemOwners, playersInRadius);

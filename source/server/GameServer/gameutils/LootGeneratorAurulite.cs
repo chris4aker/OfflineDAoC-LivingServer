@@ -40,7 +40,10 @@ namespace DOL.GS
 		/// <param name="mob"></param>
 		/// <param name="killer"></param>
 		/// <returns>Lootlist with Aurulite drops</returns>
-		public override LootList GenerateLoot(GameNPC mob, GameObject killer)
+		public override LootList GenerateLoot(GameNPC mob, GameObject killer) => GenerateLoot(mob, killer, 1.0);
+
+		/// <summary>The loot, its chance roll scaled by the kill's item drop rate (#1083, ItemDropRate; 1.0 rolls as before).</summary>
+		public override LootList GenerateLoot(GameNPC mob, GameObject killer, double itemDropRate)
 		{
 			LootList loot = base.GenerateLoot(mob, killer);
 			
@@ -110,7 +113,9 @@ namespace DOL.GS
 				}
 				
 				// add to loot
-				if(maxcount > 0 && Util.Chance(ServerProperties.Properties.LOOTGENERATOR_AURULITE_BASE_CHANCE+Math.Max(10, killedcon))) {
+				if(maxcount > 0 && (itemDropRate == 1.0
+					? Util.Chance(ServerProperties.Properties.LOOTGENERATOR_AURULITE_BASE_CHANCE+Math.Max(10, killedcon))
+					: ItemDropRate.Roll(ServerProperties.Properties.LOOTGENERATOR_AURULITE_BASE_CHANCE+Math.Max(10, killedcon), itemDropRate))) {
 					// Add to fixed to prevent overrides with loottemplate
 					loot.AddFixed(aurulite, (int)Math.Ceiling(maxcount*ServerProperties.Properties.LOOTGENERATOR_AURULITE_AMOUNT_RATIO));
 				}

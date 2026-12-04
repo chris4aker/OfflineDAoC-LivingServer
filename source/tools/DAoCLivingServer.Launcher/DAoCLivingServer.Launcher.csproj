@@ -21,6 +21,8 @@
   </PropertyGroup>
   <ItemGroup>
     <AssemblyMetadata Include="LivingServerBuild" Value="$(LivingServerBuild)" />
+    <!-- The Settings tab's catalog, editor and roster rules are tested directly (#1084). -->
+    <InternalsVisibleTo Include="DAoCLivingServer.Launcher.Tests" />
     <!-- Written to runtime\updates when an update is applied: it runs INSTALL.cmd once the launcher has closed. -->
     <EmbeddedResource Include="Updates\apply-update.ps1" LogicalName="DAoCLivingServer.Updates.apply-update.ps1" />
     <!-- The launcher's About (#641) shows the repository's CREDITS.md. -->
