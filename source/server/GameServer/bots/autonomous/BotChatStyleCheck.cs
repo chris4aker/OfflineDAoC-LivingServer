@@ -55,7 +55,7 @@ public static class BotChatStyleCheck
     /// a condolence or a fact"). Pure.
     /// </summary>
     public static bool Serious(LineKind kind) =>
-        kind is LineKind.CombatCall or LineKind.Question or LineKind.Direction or LineKind.Condolence or LineKind.Fact;
+        kind is LineKind.CombatCall;
 
     /// <summary>
     /// The kind a line's contract act names (<see cref="BotSayGate.Utterance.Act"/>), or null when the act names none the
