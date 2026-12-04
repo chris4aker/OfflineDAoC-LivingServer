@@ -714,6 +714,29 @@ namespace DOL.GS
             return false;
         }
 
+        /// <summary>
+        /// #1050: whether an <paramref name="allowedClasses"/> list ("1;2;5-8") names <paramref name="classId"/>. An entry
+        /// that isn't a number is skipped; the first such entry comes back in <paramref name="invalid"/> (null if none). Pure.
+        /// </summary>
+        public static bool AllowsClass(string allowedClasses, int classId, out string invalid)
+        {
+            invalid = null;
+
+            foreach (string allowed in Util.SplitCSV(allowedClasses, true) ?? [])
+            {
+                if (!int.TryParse(allowed, out int allowedId))
+                {
+                    invalid ??= allowed;
+                    continue;
+                }
+
+                if (allowedId == classId)
+                    return true;
+            }
+
+            return false;
+        }
+
         private bool CheckItemClassRestriction(DbInventoryItem item, eInventorySlot slot)
         {
             if (item == null || string.IsNullOrEmpty(item.AllowedClasses) || m_player.Client.Account.PrivLevel > 1)
@@ -722,11 +745,12 @@ namespace DOL.GS
             if (slot is > eInventorySlot.MaxEquipable or (>= eInventorySlot.FirstBackpack and <= eInventorySlot.LastBackpack))
                 return true;
 
-            foreach (string allowed in Util.SplitCSV(item.AllowedClasses, true))
-            {
-                if (m_player.CharacterClass.ID == int.Parse(allowed))
-                    return true;
-            }
+            // #1050: a badly written class id is logged and skipped; int.Parse threw while the player equipped the item.
+            if (AllowsClass(item.AllowedClasses, m_player.CharacterClass.ID, out string invalid))
+                return true;
+
+            if (invalid != null && Log.IsErrorEnabled)
+                Log.Error($"Invalid class id '{invalid}' in {nameof(item.AllowedClasses)} of item {item.Id_nb}");
 
             m_player.Out.SendMessage("Your class cannot use this item!", eChatType.CT_System, eChatLoc.CL_SystemWindow);
             return false;
