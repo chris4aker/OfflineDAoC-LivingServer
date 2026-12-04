@@ -406,7 +406,7 @@ namespace DOL.AI.Brain
         /// object id. No sort, no allocation. Pure.
         /// </summary>
         public static bool BeatsThreat(long effective, int objectId, long bestEffective, int bestObjectId) =>
-            effective > bestEffective || effective == bestEffective && objectId < bestObjectId;
+            effective > bestEffective;
 
         private static int IdOf(GameLiving living) => living?.ObjectID ?? int.MaxValue;
 
