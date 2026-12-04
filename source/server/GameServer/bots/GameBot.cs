@@ -5712,6 +5712,8 @@ namespace DOL.GS
 
         private bool EnsureConfiguredMeleeOffhand()
         {
+            if (StowStrayOffhandWeapon())
+                return true;
             if (!RequiresMeleeOffhand || PreferredOffhandWeaponType == 0)
                 return false;
 
@@ -5731,6 +5733,23 @@ namespace DOL.GS
 
             return TryCreateConfiguredStarterWeapon(
                 eInventorySlot.LeftHandWeapon, PreferredOffhandWeaponType);
+        }
+
+        /// <summary>
+        /// #997: a gamebot whose class has no left-hand weapon line and that holds a melee weapon in its left hand (a sword
+        /// a Hero took as loot before the slot rule, BotWeaponStats.OffhandWeaponUnusable) puts it in its backpack, so the
+        /// hand is free for its shield. A hired companion's hands are its player's choice (AutonomousBotEconomy
+        /// .MoveStrayOffhandWeapon moves such a weapon to its empty main hand instead).
+        /// </summary>
+        private bool StowStrayOffhandWeapon()
+        {
+            if (IsHiredCompanion || CharacterClass == null)
+                return false;
+            DbInventoryItem left = Inventory?.GetItem(eInventorySlot.LeftHandWeapon);
+            if (left == null || !BotWeaponStats.IsMeleeWeapon((eObjectType)left.Object_Type) ||
+                !BotWeaponStats.OffhandWeaponUnusable(CharacterClass.CanUseLefthandedWeapon, eInventorySlot.LeftHandWeapon))
+                return false;
+            return TryMoveEquippedItemToBackpack(eInventorySlot.LeftHandWeapon);
         }
 
         private bool StowInvalidInactiveWeaponSlots(eInventorySlot primarySlot)
