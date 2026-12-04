@@ -18,10 +18,41 @@ namespace DOL.UnitTests
         [Test]
         public void Near_the_guards_level_the_usual_wave_is_enough()
         {
-            Assert.That(W.StrongEnoughCount(gatheredAverageLevel: 26, guardLevel: 28), Is.EqualTo(W.MinimumWave));
-            Assert.That(W.StrongEnoughCount(25, 28), Is.EqualTo(W.MinimumWave), "exactly the margin below");
+            Assert.That(W.StrongEnoughCount(gatheredAverageLevel: 26, guardLevel: 28), Is.Zero, "no strength asked");
+            Assert.That(W.StrongEnoughCount(25, 28), Is.Zero, "exactly the margin below");
             Assert.That(W.StrongEnough(8, 26, 28), Is.True);
-            Assert.That(W.StrongEnough(7, 26, 28), Is.False, "never fewer than a group");
+            // Review of #1103: the patience wave (half the realm, at least four; build 3d67b6f) still goes near the guards' level.
+            Assert.That(W.WaveGoes(W.PatienceWaveSize(12), 12, W.GatherPatienceMilliseconds), Is.True);
+            Assert.That(W.StrongEnough(W.PatienceWaveSize(12), 26, 28), Is.True, "six of twelve, after the patience time");
+            Assert.That(W.StrongEnough(W.MinimumPatienceWave, 25, 28), Is.True);
+        }
+
+        [Test]
+        public void At_Thidranki_a_realm_that_can_never_be_strong_enough_fights_in_the_field()
+        {
+            // Review of #1103: guards 28, the bracket tops out at 24. A realm of 8-17 bots averaging 22 needs 14 together.
+            int guards = W.GuardLevelOf(Thidranki);
+            Assert.That(guards, Is.EqualTo(28));
+            Assert.That(W.StrongEnoughCount(22, guards), Is.EqualTo(14));
+            for (int inside = 8; inside <= 17; inside++)
+            {
+                bool field = inside < 14;
+                Assert.That(W.FightsInTheField(inside, 22, guards), Is.EqualTo(field), $"{inside} inside at 22");
+                Assert.That(W.CanReachStrength(inside, 22, guards), Is.EqualTo(!field), $"{inside} inside at 22");
+            }
+            Assert.That(W.FightsInTheField(9, 24, guards), Is.True, "nine at the bracket top: ten needed");
+            Assert.That(W.FightsInTheField(10, 24, guards), Is.False, "ten at the bracket top can gather");
+            Assert.That(W.FightsInTheField(W.MinimumWave - 1, 30, guards), Is.True, "too few for any wave, as before");
+            Assert.That(W.FightsInTheField(8, 30, 0), Is.False, "no known guard level: today's rule");
+        }
+
+        [Test]
+        public void A_realm_that_can_reach_strength_still_gathers_and_its_patience_wave_goes_once_strong()
+        {
+            // Seventeen at 22 can reach fourteen: they gather; after the patience time the wave goes once fourteen stand together.
+            Assert.That(W.FightsInTheField(17, 22, 28), Is.False);
+            Assert.That(W.WaveGoes(14, 17, W.GatherPatienceMilliseconds) && W.StrongEnough(14, 22, 28), Is.True);
+            Assert.That(W.WaveGoes(9, 17, W.GatherPatienceMilliseconds) && W.StrongEnough(9, 22, 28), Is.False, "nine is a patience wave, not a strong one");
         }
 
         [Test]
@@ -60,6 +91,8 @@ namespace DOL.UnitTests
             Assume.That(dir, Is.Not.Null, "the sources are next to the tests");
             string wave = File.ReadAllText(Path.Combine(dir!, "GameServer", "bots", "autonomous", "AutonomousBattlegroundWave.cs"));
             Assert.That(wave, Does.Contain("StrongEnough(wave.Gathered, wave.GatheredLevel, guardLevel))"));
+            Assert.That(wave, Does.Contain("return FightsInTheField(wave.Total, wave.InsideLevel, GuardLevelOf(bracket));"),
+                "the field branch asks it");
         }
     }
 }

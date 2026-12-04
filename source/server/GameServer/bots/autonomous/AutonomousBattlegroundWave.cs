@@ -50,6 +50,8 @@ public static class AutonomousBattlegroundWave
         public int Total, Gathered, NearKeep, GatheredInCombat, HolderNearKeep;
         /// <summary>#530 44A: the gathered bots' average level (0: none gathered).</summary>
         public double GatheredLevel;
+        /// <summary>#530 44A: the average level of all the realm's bots inside (0: none).</summary>
+        public double InsideLevel;
         // Fights a gatherer did not pick (TryEngageFrontierThreat) or dropped (a chase away from the staging point).
         public int Refused, Dropped;
         // The realm's bots that died in this battleground while the wave was going: to the keep's guards, and to anything else.
@@ -59,7 +61,8 @@ public static class AutonomousBattlegroundWave
     private static readonly ConcurrentDictionary<(ushort Region, eRealm Realm), Wave> Waves = new();
 
     /// <summary>
-    /// Too few of the realm's bots in the battleground for any wave (fewer than <see cref="MinimumWave"/>): they roam the
+    /// Too few of the realm's bots in the battleground for any wave (fewer than <see cref="MinimumWave"/>), or (#530 44A) too
+    /// few to ever make a wave strong enough for the keep's guards (<see cref="FightsInTheField"/>): they roam the
     /// field instead of the keep. The owner's 2026-10-17 session: Thidranki held 1-2 bots per realm (the roster has 47
     /// bots of levels 20-24); they waited at the staging point for a wave of eight that never came, and single bots
     /// that strayed into the keep's guards announced sieges that went nowhere.
@@ -74,10 +77,12 @@ public static class AutonomousBattlegroundWave
             if (now >= wave.NextTotalCount)
             {
                 wave.NextTotalCount = now + 5_000;
-                wave.Total = AutonomousBotRegistry.Snapshot().Count(other => other.IsAlive && other.Realm == realm &&
-                    other.CurrentRegionID == bracket.RegionId);
+                GameBot[] realmBots = AutonomousBotRegistry.Snapshot().Where(other => other.IsAlive && other.Realm == realm &&
+                    other.CurrentRegionID == bracket.RegionId).ToArray();
+                wave.Total = realmBots.Length;
+                wave.InsideLevel = realmBots.Length == 0 ? 0 : realmBots.Average(other => (double)other.Level);
             }
-            return IsTooFew(wave.Total);
+            return FightsInTheField(wave.Total, wave.InsideLevel, GuardLevelOf(bracket));
         }
     }
 
@@ -114,15 +119,33 @@ public static class AutonomousBattlegroundWave
 
     /// <summary>
     /// #530 44A (owner 2026-11-27, again 2026-12-04): how many gathered bots a wave needs to be strong enough for the keep's
-    /// guards: <see cref="MinimumWave"/> while the gathered average is within <see cref="StrengthLevelMargin"/> of the guards'
-    /// level, and <see cref="StrengthBotsPerLevel"/> more for each level below that, never more than
+    /// guards: none extra (0) while the gathered average is within <see cref="StrengthLevelMargin"/> of the guards' level, so
+    /// the patience wave still goes; below that <see cref="MinimumWave"/> and <see cref="StrengthBotsPerLevel"/> more for each
+    /// level, never more than
     /// <see cref="StrongWaveCap"/>. The guards and lord are unchanged. Pure.
     /// </summary>
     public static int StrongEnoughCount(double gatheredAverageLevel, int guardLevel)
     {
         double gap = guardLevel - StrengthLevelMargin - gatheredAverageLevel;
-        return gap <= 0 ? MinimumWave : Math.Min(StrongWaveCap, MinimumWave + (int)Math.Ceiling(gap) * StrengthBotsPerLevel);
+        // Within the margin no strength is asked: the wave's own sizes (WaveSize, PatienceWaveSize) decide, as before 44A.
+        return gap <= 0 ? 0 : Math.Min(StrongWaveCap, MinimumWave + (int)Math.Ceiling(gap) * StrengthBotsPerLevel);
     }
+
+    /// <summary>
+    /// #530 44A (review of #1103): whether the realm's bots inside could ever make a strong enough wave: all of them, at their
+    /// average level, reach <see cref="StrongEnoughCount"/>. Pure.
+    /// </summary>
+    public static bool CanReachStrength(int realmBotsInside, double insideAverageLevel, int guardLevel) =>
+        guardLevel <= 0 || realmBotsInside >= StrongEnoughCount(insideAverageLevel, guardLevel);
+
+    /// <summary>
+    /// The realm fights in the field instead of gathering for the keep: too few for any wave, or (#530 44A, the owner's other
+    /// branch as the fallback) too few to ever be strong enough for the guards. Thidranki's guards are level 28 and its bracket
+    /// tops out at 24, so a wave there needs 10 or more; a realm of 8-13 bots averaging 22 (14 needed) would otherwise gather
+    /// for ever, as before the patience wave (build 3d67b6f, no wave for 16 minutes). Pure.
+    /// </summary>
+    public static bool FightsInTheField(int realmBotsInside, double insideAverageLevel, int guardLevel) =>
+        IsTooFew(realmBotsInside) || !CanReachStrength(realmBotsInside, insideAverageLevel, guardLevel);
 
     /// <summary>
     /// Whether the gathered wave is strong enough to go in against guards of <paramref name="guardLevel"/> (0: no guard level
@@ -287,6 +310,7 @@ public static class AutonomousBattlegroundWave
                 wave.HolderNearKeep = central.Realm == eRealm.None ? 0
                     : inside.Count(other => other.Realm == central.Realm && other.IsWithinRadius(keepPoint, 2_500));
                 wave.Total = realmBots.Length;
+                wave.InsideLevel = realmBots.Length == 0 ? 0 : realmBots.Average(other => (double)other.Level);
                 wave.NearKeep = realmBots.Count(other => other.IsWithinRadius(keepPoint, 2_500));
                 if (wave.Staging is { } point)
                 {
