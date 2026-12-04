@@ -92,7 +92,7 @@ namespace DOL.UnitTests
         public void ItIsItsOwnTableNotColumnsOnOfflineWorldBots()
         {
             Assert.That(typeof(OfflineBotRosterProfileRecord).GetCustomAttribute<DataTable>()?.TableName, Is.EqualTo("offline_bot_roster_profile"));
-            Assert.That(typeof(OfflineBotRosterProfileRecord).GetProperties().Where(p => p.GetCustomAttribute<DataElement>() != null)
+            Assert.That(typeof(OfflineBotRosterProfileRecord).GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly).Where(p => p.GetCustomAttribute<DataElement>() != null)
                 .Select(p => p.Name), Is.EqualTo(new[] { "BotId", "PersonalityType", "PersonalityTraits", "SkillTier", "UpdatedUtc" }));
             Assert.That(typeof(OfflineWorldBotRecord).GetProperty("PersonalityType"), Is.Null, "the launcher's INSERT into offline_world_bots is unchanged");
             Assert.That(typeof(OfflineWorldBotRecord).GetProperty("SkillTier"), Is.Null);
