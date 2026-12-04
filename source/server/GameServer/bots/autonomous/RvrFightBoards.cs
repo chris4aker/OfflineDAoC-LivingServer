@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using DOL.AI.Brain;
@@ -477,7 +478,7 @@ public static class RvrFightBoards
 
         RvrFightBoard board = RvrFightBoard.Build(now, asker.CurrentRegionID, asker.Realm, friendly, hostile) with
         {
-            Partners = PartnersOf(asker, side),
+            Partners = Diag(now, asker, PartnersOf(asker, side)),
             State = state, MainBody = mainBody, BattlegroupCall = BattlegroupCallOf(asker, now), FromContacts = fromContacts,
             Profile = asker is GameBot bot ? RvrTacticsScope.ProfileOf(bot) : RvrTacticsProfile.Off,
         };
@@ -494,6 +495,14 @@ public static class RvrFightBoards
     /// (<see cref="RealmWarbandSupport"/>) outside its own group, in its region and within the scan
     /// radius. Empty for a group with no roster (a player's group, a lone party).
     /// </summary>
+    private static ImmutableArray<RvrCombatant> Diag(long now, GameLiving asker, ImmutableArray<RvrCombatant> p)
+    {
+        if (asker.Realm == eRealm.Albion)
+            System.Console.WriteLine($"DIAG {now} {asker.Name} g={(asker.Group?.LivingLeader?.Name)} n={p.Length} " +
+                string.Join(",", p.Select(c => $"{c.Living?.Name}:{c.HealthPercent}:{c.Control}")));
+        return p;
+    }
+
     private static ImmutableArray<RvrCombatant> PartnersOf(GameLiving asker, HashSet<GameLiving> side)
     {
         GameLiving[] roster = asker is GameBot bot ? RealmWarbandSupport.Get(bot)?.Members : null;

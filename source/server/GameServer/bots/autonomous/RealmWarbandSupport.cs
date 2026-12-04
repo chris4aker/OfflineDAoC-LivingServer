@@ -115,6 +115,7 @@ namespace DOL.GS
                         if (group != lead) leads[group] = lead;
                 }
             }
+            System.Console.WriteLine($"DIAGP {now} imm={immediately} " + string.Join(";", groups.Select(g => $"{g.Key.LivingLeader?.Name}:{g.Value.Members.Length}")));
             _scopes = scopes;
             Volatile.Write(ref _leads, leads);
             Volatile.Write(ref _leadIds, leadIds);
