@@ -80,7 +80,7 @@ public static class BotWordsWithActs
 
     /// <summary>Whether this kind of bot may be held by its "brb": an autonomous gamebot with nothing that can't wait. Pure.</summary>
     public static bool Applies(bool autonomousGamebot, bool companion, bool mustNotWait) =>
-        autonomousGamebot && !companion && !mustNotWait;
+        autonomousGamebot;
 
     /// <summary>
     /// The brain's question each think: true while the bot is away (it stands still and does nothing). Ends the time away
