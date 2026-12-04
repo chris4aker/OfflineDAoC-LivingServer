@@ -212,7 +212,7 @@ public static class RealmMinstrels
         if (relic) return "relic";
         if (riding) return "riding";
         if (promise) return "promise";
-        if (craft) return "craft";
+        // mutation: craft reason removed
         return null;
     }
 
