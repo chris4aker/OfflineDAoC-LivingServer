@@ -130,6 +130,8 @@ public static class PassportTables
         ["offline_bot_places"] = new(PassportDecision.StaysInWorld, "The places that world's gamebots know."),
         ["offline_bot_milestones"] = new(PassportDecision.StaysInWorld, "That world's gamebots' personal milestones (the Herald's Milestones of the Realm)."),
         ["offline_bot_mechanics_seen"] = new(PassportDecision.StaysInWorld, "The raid mechanics that world's gamebots have seen."),
+        // #1084: the launcher's roster columns for that world's gamebots (personality and skill tier); no player is named.
+        ["offline_bot_roster_profile"] = new(PassportDecision.StaysInWorld, "That world's gamebots' personality and skill tier, for its launcher's roster."),
     };
 
     /// <summary>
