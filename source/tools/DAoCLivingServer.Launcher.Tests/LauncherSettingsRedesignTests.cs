@@ -321,35 +321,31 @@ public class LauncherSettingsRedesignTests
     [Test] public void ASettingIsHiddenWhileItsParentIsOff()
     {
         var editor = new SettingsEditor();
-        SettingInfo debates = editor.Find("bot_voices_debates"), recruit = editor.Find("bot_guild_recruit_player");
-        Assert.That(editor.IsVisible(debates) && editor.IsVisible(recruit), Is.True);
+        SettingInfo debates = editor.Find("bot_voices_debates"), thanksgiving = editor.Find("bot_living_holidays_thanksgiving");
+        Assert.That(editor.IsVisible(debates) && editor.IsVisible(thanksgiving), Is.True);
+        // #1096: bot voices are locked on, so the debates under them are always there; editing a locked switch does nothing.
         editor.Edit("bot_voices_enabled", "False");
-        Assert.That(editor.IsVisible(debates), Is.False, "debates hang under bot voices");
-        Assert.That(editor.SectionRows("chat").Essential.Select(item => item.Id), Does.Not.Contain("bot_voices_chat_rate"));
-        editor.Edit("bot_guild_social", "False");
-        Assert.That(editor.IsVisible(recruit), Is.False, "invites to you need guild chat");
-        editor.Edit("bot_guild_social", "True");
-        editor.Edit("bot_guilds_enabled", "False");
-        Assert.That(editor.IsVisible(recruit), Is.False, "and guild chat needs bot guilds");
-        Assert.That(editor.Search("officers").Select(item => item.Id), Does.Not.Contain("bot_guild_recruit_player"), "search shows no hidden setting");
-        editor.Edit("bot_guilds_enabled", "True");
-        editor.Edit("bot_voices_enabled", "True");
-        Assert.That(editor.IsVisible(debates) && editor.IsVisible(recruit), Is.True);
+        Assert.That(editor.Value(editor.Find("bot_voices_enabled")), Is.EqualTo("True"), "locked on");
+        Assert.That(editor.IsVisible(debates), Is.True);
+        editor.Edit("bot_living_holidays", "False");
+        Assert.That(editor.IsVisible(thanksgiving), Is.False, "Thanksgiving hangs under holiday chatter");
+        Assert.That(editor.Search("Thanksgiving").Select(item => item.Id), Does.Not.Contain("bot_living_holidays_thanksgiving"), "search shows no hidden setting");
+        editor.Edit("bot_living_holidays", "True");
+        Assert.That(editor.IsVisible(thanksgiving), Is.True);
 
         // On the page: the rows hide and come back.
         using var panel = Panel();
         panel.ShowSection("chat");
         Assert.That(panel.IsShown("bot_voices_debates"), Is.True);
-        Assert.That(panel.IsShown("bot_living_grats"), Is.False, "behind More settings");
+        Assert.That(panel.IsShown("bot_living_storylines"), Is.False, "behind More settings");
         panel.ShowMore(true);
-        Assert.That(panel.IsShown("bot_living_grats"), Is.True);
+        Assert.That(panel.IsShown("bot_living_storylines"), Is.True);
         Assert.That(panel.IsShown("bot_living_holidays_thanksgiving"), Is.True);
         panel.Edit("bot_living_holidays", "False");
         Assert.That(panel.IsShown("bot_living_holidays_thanksgiving"), Is.False);
-        panel.Edit("bot_voices_enabled", "False");
-        Assert.That(panel.IsShown("bot_voices_debates") || panel.IsShown("bot_voices_chat_rate"), Is.False);
-        panel.Edit("bot_voices_enabled", "True");
-        Assert.That(panel.IsShown("bot_voices_debates"), Is.True);
+        panel.Edit("bot_living_holidays", "True");
+        Assert.That(panel.IsShown("bot_living_holidays_thanksgiving"), Is.True);
+        Assert.That(panel.IsShown("bot_voices_enabled") || panel.IsShown("bot_living_grats"), Is.False, "locked on: never shown");
         Assert.That(panel.IsShown("bot_guilds_enabled"), Is.False, "another section's rows are not shown");
     }
 
@@ -359,38 +355,36 @@ public class LauncherSettingsRedesignTests
         Assert.That(panel.Editor.DirtyCount, Is.Zero);
         Assert.That(panel.CanSave, Is.False);
         Assert.That(panel.SectionButtonText("guild"), Is.EqualTo("Guilds"));
-        panel.Edit("bot_guild_min_level", "20");
-        panel.Edit("bot_guild_alliances", "False");
+        panel.Edit("bot_guilds_enabled", "False");
+        panel.Edit("bot_living_storylines", "False");
         panel.Edit("money_drop", "2");
         Assert.That(panel.Editor.DirtyCount, Is.EqualTo(3));
         Assert.That(panel.StatusText, Is.EqualTo("3 unsaved changes · they apply at the next server start"));
-        Assert.That(panel.SectionButtonText("guild"), Is.EqualTo("Guilds   ● 2"));
+        Assert.That(panel.SectionButtonText("guild"), Is.EqualTo("Guilds   ● 1"));
         Assert.That(panel.SectionButtonText("loot"), Is.EqualTo("Loot and money   ● 1"));
-        Assert.That(panel.HasChangedDot("bot_guild_min_level") && !panel.HasChangedDot("bot_guild_share"), Is.True);
-        panel.Edit("bot_guild_min_level", "5");
+        Assert.That(panel.HasChangedDot("bot_guilds_enabled") && !panel.HasChangedDot("bot_living_beggars"), Is.True);
+        panel.Edit("bot_guilds_enabled", "True");
         Assert.That(panel.Editor.DirtyCount, Is.EqualTo(2));
-        Assert.That(panel.HasChangedDot("bot_guild_min_level"), Is.False, "back on its default");
+        Assert.That(panel.HasChangedDot("bot_guilds_enabled"), Is.False, "back on its default");
         panel.SaveSettings();
         Assert.That(panel.Editor.DirtyCount, Is.Zero);
         Assert.That(panel.HasChangedDot("money_drop"), Is.True, "the dot marks a change from the default, saved or not");
         Assert.That(panel.SectionButtonText("loot"), Is.EqualTo("Loot and money   ● 1"));
-        panel.Edit("bot_living_grats", "False");
-        panel.Edit("bot_living_grats", "True");
+        panel.Edit("bot_living_beggars", "False");
+        panel.Edit("bot_living_beggars", "True");
         Assert.That(panel.Editor.DirtyCount, Is.Zero, "an edit undone by hand is no change");
     }
 
     [Test] public void RestoreThisSectionsDefaultsTouchesOnlyThatSection()
     {
         using var panel = Panel();
-        panel.Edit("bot_guild_share", "40");
         panel.Edit("bot_guilds_enabled", "False");
-        panel.Edit("bot_living_grats", "False");
+        panel.Edit("bot_living_storylines", "False");
         panel.ShowSection("guild");
         panel.RestoreSection();
-        Assert.That((panel.Value("bot_guild_share"), panel.Value("bot_guilds_enabled")), Is.EqualTo(("70", "True")));
-        Assert.That(panel.Value("bot_living_grats"), Is.EqualTo("False"), "another section keeps its edit");
+        Assert.That(panel.Value("bot_guilds_enabled"), Is.EqualTo("True"));
+        Assert.That(panel.Value("bot_living_storylines"), Is.EqualTo("False"), "another section keeps its edit");
         Assert.That(panel.Editor.DirtyCount, Is.EqualTo(1));
-        Assert.That(((NumericUpDown)panel.EditorOf("bot_guild_share")).Value, Is.EqualTo(70m), "the control shows the default");
 
         // Population restores the bot goals table too.
         var goals = (NumericUpDown[,])typeof(BotGoalsSettingsControl).GetField("_values", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(panel.Goals)!;
@@ -402,6 +396,98 @@ public class LauncherSettingsRedesignTests
         panel.RestoreSection();
         Assert.That((goals[2, 0].Value, goals[2, 2].Value, panel.Value("bot_schedule_mode")), Is.EqualTo((20m, 40m, "off")));
         Assert.That(panel.Editor.DirtyCount, Is.EqualTo(1));
+    }
+
+    // ---- #1096: the core living world locked on --------------------------------------------------------------------------
+
+    [Test] public void LockedFeaturesAreWrittenLockedOnAndNeverShown()
+    {
+        var locked = LauncherSettingsCatalog.Items.Where(item => item.Locked).ToList();
+        Assert.That(locked.Select(item => item.Key), Is.EquivalentTo(LauncherSettingsCatalog.LockedOn), "every locked key has its catalog row");
+        Assert.That(locked.Select(item => item.Key), Does.Not.Contain("bot_guilds_enabled"), "the Bot guilds switch stays (1A)");
+        // A world that held some of them off: loaded on, and the next save writes every locked key on.
+        Exec("INSERT INTO ServerProperty (Category, `Key`, Description, DefaultValue, Value, LastTimeRowUpdated, ServerProperty_ID) " +
+             "VALUES ('autonomous', 'bot_living_memory', '', '', 'False', '', 'bot_living_memory'), " +
+             "('autonomous', 'realm_commissions', '', '', 'off', '', 'realm_commissions')");
+        using var panel = Panel();
+        Assert.That((panel.Value("bot_living_memory"), panel.Value("realm_commissions")), Is.EqualTo(("True", "doubled")));
+        foreach (SettingInfo item in locked)
+        {
+            panel.Edit(item.Id, item.Kind == SettingKind.Toggle ? "False" : "off");
+            Assert.That(panel.Value(item.Id), Is.EqualTo(item.Get!(SettingsDraft.Defaults)), item.Key + ": an edit does nothing");
+        }
+        panel.SetSearch("remember");
+        Assert.That(locked.Any(item => panel.IsShown(item.Id)), Is.False, "search never shows a locked row");
+        panel.SetSearch("");
+        foreach (SettingSection section in LauncherSettingsCatalog.Sections)
+        {
+            panel.ShowSection(section.Id);
+            panel.ShowMore(true);
+            Assert.That(locked.Where(item => panel.IsShown(item.Id)).Select(item => item.Id), Is.Empty, section.Id);
+        }
+        panel.Edit("money_drop", "2");
+        panel.SaveSettings();
+        Assert.That(panel.StatusText, Does.StartWith("SAVED"), panel.StatusText);
+        var rows = Rows();
+        foreach (SettingInfo item in locked)
+            Assert.That(rows[item.Key].Value, Is.EqualTo(item.Get!(SettingsDraft.Defaults)), item.Key + " written, locked on");
+        Assert.That(rows["realm_commissions"].Value, Is.EqualTo("doubled"), "realm commissions saved off: written on, at doubled");
+    }
+
+    [Test] public void AllOffKeepsTheLockedFeaturesOnAndTheHiddenOnesAreKeptAsRead()
+    {
+        using var panel = Panel();
+        panel.Editor.Replace(panel.Editor.Draft with { Social = panel.Editor.Draft.Social.AllOff() });
+        Assert.That(panel.Value("bot_guilds_enabled"), Is.EqualTo("False"), "ALL OFF still turns the Bot guilds switch off");
+        foreach (SettingInfo item in LauncherSettingsCatalog.Items.Where(item => item.Locked))
+            Assert.That(panel.Value(item.Id), Is.EqualTo(item.Get!(SettingsDraft.Defaults)), item.Key + " stays on");
+        Assert.That(panel.Editor.AllOffChangesSomething, Is.False, "a second ALL OFF changes nothing");
+
+        var hidden = LauncherSettingsCatalog.Items.Where(item => item.Hidden).Select(item => item.Key).ToList();
+        Assert.That(hidden, Is.EquivalentTo(LauncherSettingsCatalog.HiddenKeys));
+        Assert.That(LauncherSettingsCatalog.Items.Single(item => item.Id == "MakeMeGM").Shown, Is.True, "Make me a GM stays under Advanced");
+        var editor = new SettingsEditor();
+        editor.Edit("bot_guild_share", "40");
+        Assert.That(editor.IsVisible(editor.Find("bot_guild_share")), Is.False, "out of the player's view");
+        Assert.That(editor.Value(editor.Find("bot_guild_share")), Is.EqualTo("40"), "its value is kept and saved as read");
+    }
+
+    [Test] public void TheLauncherLocksTheSameKeysTheServerMovesBackOn()
+    {
+        string? dir = TestContext.CurrentContext.TestDirectory;
+        while (dir != null && !File.Exists(Path.Combine(dir, "source/server/GameServer/serverproperty/LivingServerSettingsUpgrade.cs")))
+            dir = Path.GetDirectoryName(dir);
+        Assume.That(dir, Is.Not.Null, "the sources are next to the tests");
+        string upgrade = File.ReadAllText(Path.Combine(dir!, "source/server/GameServer/serverproperty/LivingServerSettingsUpgrade.cs"));
+        int start = upgrade.IndexOf("public static readonly Lock[] Locks", StringComparison.Ordinal);
+        Assert.That(start, Is.GreaterThan(0));
+        string block = upgrade.Substring(start, upgrade.IndexOf("];", start, StringComparison.Ordinal) - start);
+        var server = System.Text.RegularExpressions.Regex.Matches(block, "new\\(\"[0-9.]+\", \"(\\w+)\"").Select(m => m.Groups[1].Value);
+        Assert.That(server, Is.EquivalentTo(LauncherSettingsCatalog.ServerLocked));
+        Assert.That(block, Does.Contain("new(\"1.2.3.2\", \"realm_commissions\", \"doubled\", OnlyFrom: \"off\")"),
+            "the server moves realm commissions only from off, as the launcher does");
+    }
+
+    [TestCase("off", "doubled", TestName = "RealmCommissionsSavedOffLoadAndSaveAtDoubled")]
+    [TestCase("classic", "classic", TestName = "RealmCommissionsSavedClassicStayClassic")]
+    [TestCase("doubled", "doubled", TestName = "RealmCommissionsSavedDoubledStayDoubled")]
+    public void RealmCommissionsLoseOnlyTheirOff(string stored, string expected)
+    {
+        // Owner 2A (review of #1101): only what was turned off comes back on; Classic or Doubled stays the player's choice.
+        Exec("INSERT INTO ServerProperty (Category, `Key`, Description, DefaultValue, Value, LastTimeRowUpdated, ServerProperty_ID) " +
+             $"VALUES ('autonomous', 'realm_commissions', '', '', '{stored}', '', 'realm_commissions')");
+        using var panel = Panel();
+        Assert.That(panel.Value("realm_commissions"), Is.EqualTo(expected), "loaded");
+        Assert.That(LauncherSettingsCatalog.Find("realm_commissions").Locked, Is.False, "shown, not locked");
+        Assert.That(LauncherSettingsCatalog.Find("realm_commissions").Choices.Select(c => c.Value), Is.EqualTo(new[] { "classic", "doubled" }));
+        panel.Edit("realm_commissions", "off");
+        Assert.That(panel.Value("realm_commissions"), Is.EqualTo(expected), "Off can't be chosen");
+        panel.Editor.Replace(panel.Editor.Draft with { Social = panel.Editor.Draft.Social.AllOff() });
+        Assert.That(panel.Value("realm_commissions"), Is.EqualTo(expected), "ALL OFF keeps the choice");
+        panel.Edit("money_drop", "2");
+        panel.SaveSettings();
+        Assert.That(panel.StatusText, Does.StartWith("SAVED"), panel.StatusText);
+        Assert.That(Rows()["realm_commissions"].Value, Is.EqualTo(expected), "written");
     }
 
     [Test] public void XpRatesOnlyChangeWhileTheServerIsStoppedAndNothingSavesWhileItRuns()
@@ -438,7 +524,8 @@ public class LauncherSettingsRedesignTests
         Assert.That(panel.IsShown("item_drop_rate") && panel.IsShown("money_drop"), Is.True);
         Assert.That(panel.IsShown("bot_guilds_enabled"), Is.False);
         panel.SetSearch("GUILD");
-        Assert.That(panel.IsShown("bot_guilds_enabled") && panel.IsShown("bot_player_guild_economy"), Is.True);
+        Assert.That(panel.IsShown("bot_guilds_enabled"), Is.True);
+        Assert.That(panel.IsShown("bot_player_guild_economy"), Is.False, "#1096: locked on, never shown");
         panel.SetSearch("zzzz");
         Assert.That(LauncherSettingsCatalog.Items.Any(item => panel.IsShown(item.Id)), Is.False);
         panel.SetSearch("");
