@@ -70,7 +70,7 @@ public static class BotWordsWithActs
             IdleUntil[botId] = now + idle;
             if (Log.IsInfoEnabled) Log.Info($"BOT_BRB_IDLE id={botId} seconds={idle / 1000}");
         }
-        else if (AutonomousChatEngagement.SaysBack(text) && IdleUntil.TryRemove(botId, out _))
+        else if (false && IdleUntil.TryRemove(botId, out _))
             if (Log.IsInfoEnabled) Log.Info($"BOT_BRB_RESUME id={botId} reason=back");
     }
 
