@@ -8,8 +8,14 @@ in a job whose name starts with `report`, and no `report` job is required.
 
 The "main: green checks" ruleset requires these six checks before a pull request merges into
 `main`: **`server`, `launcher`, `encounter-catalog`, `new-client`, `versions`** (jobs of `build-and-test.yml`) and
-**`update-contract / released launcher takes this build`** (its called workflow, since 2026-11-26, #689). `build-and-test.yml` runs on every push
-(main included), every pull request, every merge-queue group (`merge_group`, #969; none today) and by hand (merge-next dispatches it; "Merging: next in line" below).
+**`update-contract / released launcher takes this build`** (its called workflow, since 2026-11-26, #689). `build-and-test.yml` runs on pushes to
+`main`, `integration/*`, `release/*` and `ci/*`, on every pull request, on every merge-queue group (`merge_group`, #969; none
+today) and by hand (merge-next dispatches it; "Merging: next in line" below). Since #739 (owner, 2026-11-26) a pull request's
+branch runs once per commit, from `pull_request` (a branch with no pull request gets no CI: open a draft at the first commit),
+and a newer commit on a pull request cancels its older run (one `concurrency` group per pull request). Every other run has a
+group of its own and is never cancelled, so each merge to main gets its full push run for `publish_release.py check-jobs`.
+The `server` and `launcher` jobs and `targeted-tests` cache NuGet packages (`actions/cache`, keyed on the `.csproj` and
+`.props` files). The required check names are unchanged.
 
 | Job | Runner | Gates (each fails the job) |
 |---|---|---|
