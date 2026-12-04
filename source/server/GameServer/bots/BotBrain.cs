@@ -1519,6 +1519,10 @@ namespace DOL.AI.Brain
             // the player until the window closes (at most two minutes; a fight ends it at once). Off with bot_crafter_commerce.
             if (DOL.GS.CraftingEconomy.BotTrades.HoldsStill(BotBody))
                 return;
+            // #486: a gamebot that said "brb" stands still and does nothing until its "back", its time runs out, or its
+            // group fights (BotWordsWithActs).
+            if (BotWordsWithActs.HoldsStill(BotBody))
+                return;
             // Beggars (bot_living_beggars): a few Crafters live on a corner of their capital and do nothing else.
             if (AutonomousBeggars.Think(this))
                 return;

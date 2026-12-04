@@ -305,6 +305,8 @@ public static class AutonomousChatEngagement
     /// <summary>Notes a bot's /group line (and, 1.1.3 after RC6, its /faction and field lines): a "brb" starts its time away, a "back" ends it.</summary>
     public static void NoteGroupLine(long botId, string text, long now)
     {
+        // #486: the bot's "brb" is also an act: it holds still for the time it named, until its "back" (BotWordsWithActs).
+        BotWordsWithActs.NoteOwnLine(botId, text, now);
         lock (AwaySince)
         {
             if (SaysAway(text))

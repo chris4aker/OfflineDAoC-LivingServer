@@ -3,48 +3,98 @@ using NUnit.Framework;
 
 namespace DOL.UnitTests
 {
-    [TestFixture]
+    /// <summary>
+    /// #486 (realism 3b): a gamebot's own "brb" holds it still for the time it named, its "back" ends that, and a fight
+    /// in its group or a hit ends it at once. Pure rules plus the note the bot chat paths call. Tests only: nothing here
+    /// has been seen in game.
+    /// </summary>
+    [TestFixture, NonParallelizable]
     public class UT_BotWordsWithActs
     {
-        [Test]
-        public void Saying_brb_triggers_idle()
+        [SetUp, TearDown]
+        public void Forget() => BotWordsWithActs.Clear();
+
+        [TestCase("afk 5", 5)]
+        [TestCase("brb 2 min", 2)]
+        [TestCase("brb in 10", 10)]
+        [TestCase("afk 10m", 10)]
+        [TestCase("brb 1 minute, phone", 1)]
+        [TestCase("afk 30", 15)] // capped at the time a "back" still fits after a "brb"
+        public void A_named_time_is_the_time_away(string line, int minutes)
         {
-            long now = 100_000;
-            long idleUntil = now + BotWordsWithActs.MinIdleMs;
-            Assert.That(BotWordsWithActs.IsIdle(idleUntil, now), Is.True, "idle right after brb");
-            Assert.That(BotWordsWithActs.IsIdle(idleUntil, now + BotWordsWithActs.MinIdleMs - 1), Is.True, "still idle just before expiry");
-            Assert.That(BotWordsWithActs.IsIdle(idleUntil, now + BotWordsWithActs.MinIdleMs), Is.False, "expired");
+            Assert.That(BotWordsWithActs.IdleMilliseconds(line, 7, 1_000), Is.EqualTo(minutes * 60_000L));
         }
 
         [Test]
-        public void Saying_back_clears_idle()
+        public void An_unnamed_brb_is_half_a_minute_to_three_minutes_and_differs_by_bot()
         {
-            long idleUntil = 200_000;
-            long now = 100_000;
-            Assert.That(BotWordsWithActs.IsIdle(idleUntil, now), Is.True, "idle");
-            Assert.That(BotWordsWithActs.IsIdle(0, now), Is.False, "back clears idle");
+            var seen = new System.Collections.Generic.HashSet<long>();
+            for (long bot = 1; bot <= 50; bot++)
+            {
+                long idle = BotWordsWithActs.IdleMilliseconds("brb, doorbell", bot, 123_456);
+                Assert.That(idle, Is.InRange(BotWordsWithActs.MinIdleMs, BotWordsWithActs.MaxUnnamedIdleMs));
+                seen.Add(idle);
+            }
+            Assert.That(seen.Count, Is.GreaterThan(10), "not one fixed length for every bot");
+            Assert.That(BotWordsWithActs.IdleMilliseconds("brb, doorbell", 9, 5), Is.EqualTo(BotWordsWithActs.IdleMilliseconds("brb, doorbell", 9, 5)),
+                "the same bot and time give the same length");
+        }
+
+        [TestCase("back")]
+        [TestCase("did you see that attack")]
+        [TestCase("lol")]
+        [TestCase("")]
+        [TestCase(null)]
+        public void A_line_without_brb_holds_nobody(string line)
+        {
+            Assert.That(BotWordsWithActs.IdleMilliseconds(line, 7, 1_000), Is.EqualTo(0));
         }
 
         [Test]
-        public void Idle_has_a_maximum_duration()
+        public void The_bots_own_brb_is_noted_and_its_back_ends_it()
         {
-            Assert.That(BotWordsWithActs.MaxIdleMs, Is.GreaterThan(BotWordsWithActs.MinIdleMs));
-            Assert.That(BotWordsWithActs.MaxIdleMs, Is.EqualTo(5 * 60_000));
+            BotWordsWithActs.NoteOwnLine(42, "brb, kettle", 1_000);
+            Assert.That(BotWordsWithActs.IsNoted(42), Is.True, "brb: away");
+            BotWordsWithActs.NoteOwnLine(42, "lol nice", 2_000);
+            Assert.That(BotWordsWithActs.IsNoted(42), Is.True, "other talk changes nothing");
+            BotWordsWithActs.NoteOwnLine(42, "back", 3_000);
+            Assert.That(BotWordsWithActs.IsNoted(42), Is.False, "back: here again");
         }
 
         [Test]
-        public void Not_idle_when_no_property_set()
+        public void The_chat_paths_note_flows_into_the_hold()
         {
-            Assert.That(BotWordsWithActs.IsIdle(0, 100_000), Is.False);
-            Assert.That(BotWordsWithActs.IsIdle(-1, 100_000), Is.False);
+            // AutonomousChatEngagement.NoteGroupLine is what the bot chat coordinator and group chatter call for a bot's line.
+            AutonomousChatEngagement.NoteGroupLine(77, "afk 3", 10_000);
+            Assert.That(BotWordsWithActs.IsNoted(77), Is.True);
+            AutonomousChatEngagement.NoteGroupLine(77, "back", 20_000);
+            Assert.That(BotWordsWithActs.IsNoted(77), Is.False);
         }
 
         [Test]
-        public void Mutation_removing_idle_makes_brb_not_idle()
+        public void It_holds_until_its_time_unless_the_group_fights_or_it_is_hit()
         {
-            long now = 100_000;
-            Assert.That(BotWordsWithActs.IsIdle(now + 10_000, now), Is.True);
-            Assert.That(BotWordsWithActs.IsIdle(0, now), Is.False);
+            Assert.Multiple(() =>
+            {
+                Assert.That(BotWordsWithActs.Holds(60_000, 30_000, groupFighting: false, hit: false), Is.True, "away");
+                Assert.That(BotWordsWithActs.Holds(60_000, 59_999, false, false), Is.True, "just before its time");
+                Assert.That(BotWordsWithActs.Holds(60_000, 60_000, false, false), Is.False, "its time is up");
+                Assert.That(BotWordsWithActs.Holds(60_000, 30_000, groupFighting: true, hit: false), Is.False, "the group fights: back at once");
+                Assert.That(BotWordsWithActs.Holds(60_000, 30_000, groupFighting: false, hit: true), Is.False, "hit: back at once");
+                Assert.That(BotWordsWithActs.Holds(0, 30_000, false, false), Is.False, "never said brb");
+            });
+        }
+
+        [Test]
+        public void Only_a_free_gamebot_is_held()
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(BotWordsWithActs.Applies(autonomousGamebot: true, companion: false, mustNotWait: false), Is.True);
+                Assert.That(BotWordsWithActs.Applies(true, companion: true, mustNotWait: false), Is.False, "a companion never");
+                Assert.That(BotWordsWithActs.Applies(false, false, false), Is.False, "not a gamebot");
+                Assert.That(BotWordsWithActs.Applies(true, false, mustNotWait: true), Is.False, "a stablemaster route, siege job or relic");
+            });
         }
     }
 }

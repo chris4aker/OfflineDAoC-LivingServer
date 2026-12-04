@@ -1,93 +1,115 @@
 using System;
-using log4net;
+using System.Collections.Concurrent;
+using System.Text.RegularExpressions;
+using DOL.Logging;
 
 namespace DOL.GS;
 
 /// <summary>
-/// Realism 3b (#486): when a bot says "brb" it actually goes idle; when it says "back" it resumes.
-/// A bot that says "camp here" stops the group; a bot that says "thanks" after a heal does so because
-/// it was healed. Words match acts.
-///
-/// The idle state is a TempProperty the brain reads: a bot with <see cref="IsIdle"/> true stops
-/// moving, stops following, sits and does not start new pulls or fights until it says "back" or the
-/// idle expires. The idle is set when the bot's own line is spoken (the caller is the chat coordinator
-/// or the schedule goodbye), not from the text alone, so a player typing "brb" in /group never idles
-/// a bot.
+/// Realism 3b (#486): a gamebot's "brb" is a promise with an act behind it. When an autonomous gamebot says "brb", "afk"
+/// or "bio" in its own /group (or field) line, it stops where it is and does nothing for the time it named ("afk 5": five
+/// minutes) or, when it named none, for 30 seconds to three minutes; its own "back" ends that at once. A fight in its
+/// group, being hit, or the group breaking up ends it too (as the linkdead pause does, AutonomousBotSchedule), so a bot
+/// never stands idle while its group fights.
+/// <list type="bullet">
+/// <item>Only the bot's own lines start it: the callers are the bot chat paths that already note a bot's "brb"
+/// (<see cref="AutonomousChatEngagement.NoteGroupLine"/>). A real player typing "brb" never idles a bot.</item>
+/// <item>Only autonomous gamebots hold still (<see cref="Applies"/>): companions (/spawn helpers, hired companions,
+/// /bot companions) and anything on a stablemaster route, a siege job, a relic or a realm event are never held.</item>
+/// </list>
+/// Log: BOT_BRB_IDLE when a bot steps away, BOT_BRB_RESUME when it is back (and why).
 /// </summary>
 public static class BotWordsWithActs
 {
-    private static readonly ILog Log = LogManager.GetLogger(typeof(BotWordsWithActs));
+    private static readonly Logger Log = LoggerManager.Create(typeof(BotWordsWithActs));
 
-    /// <summary>The TempProperty key for the idle-until timestamp (GameLoop.GameLoopTime).</summary>
-    public const string IdleUntilProperty = "BotBrbIdleUntil";
-
-    /// <summary>How long a "brb" idle lasts at most: 5 minutes (then the bot resumes on its own).</summary>
-    public const long MaxIdleMs = 5 * 60_000;
-
-    /// <summary>The minimum idle: 30 seconds.</summary>
+    /// <summary>The shortest unnamed "brb": 30 seconds.</summary>
     public const long MinIdleMs = 30_000;
 
+    /// <summary>The longest unnamed "brb": three minutes (then the bot is back on its own).</summary>
+    public const long MaxUnnamedIdleMs = 3 * 60_000;
+
+    /// <summary>The longest named one ("afk 30" is read as 15): the time a "back" still fits after a "brb" (AutonomousChatEngagement.AwayMs).</summary>
+    public const long MaxIdleMs = AutonomousChatEngagement.AwayMs;
+
+    // "afk 5", "brb 2 min", "afk 10m", "brb in 5", "brb 5 mins"
+    private static readonly Regex NamedMinutes = new(
+        @"\b(?:brb|afk|bio)\b\W*(?:in\s+|for\s+)?(\d{1,2})\s*(?:m|min|mins|minute|minutes)?\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    private static readonly ConcurrentDictionary<long, long> IdleUntil = new();
+
     /// <summary>
-    /// Called when a bot speaks a line. If the line says "brb" or "afk", the bot goes idle; if it says "back",
-    /// the idle ends. Pure decision, side-effecting state write.
+    /// How long a bot stays away after this line, or 0 when the line says no "brb": the minutes it named (1 to 15), or
+    /// a roll of 30 s to 3 min seeded by the bot and the time. Pure.
     /// </summary>
-    public static void OnBotSpoke(GameBot bot, string text, long now)
+    public static long IdleMilliseconds(string text, long botId, long now)
     {
-        if (bot == null || string.IsNullOrWhiteSpace(text))
+        if (!AutonomousChatEngagement.SaysAway(text))
+            return 0;
+        Match named = NamedMinutes.Match(text);
+        if (named.Success && int.TryParse(named.Groups[1].Value, out int minutes) && minutes > 0)
+            return Math.Min(MaxIdleMs, minutes * 60_000L);
+        ulong mixed = AutonomousBotPersonality.Mix(botId, (ulong)now);
+        double roll = (mixed >> 11) / (double)(1UL << 53);
+        return MinIdleMs + (long)(roll * (MaxUnnamedIdleMs - MinIdleMs));
+    }
+
+    /// <summary>
+    /// A bot's own chat line: a "brb" starts its time away, a "back" ends it. Called only for lines a bot speaks.
+    /// </summary>
+    public static void NoteOwnLine(long botId, string text, long now)
+    {
+        if (botId <= 0 || string.IsNullOrWhiteSpace(text))
             return;
-        if (AutonomousChatEngagement.SaysAway(text))
+        long idle = IdleMilliseconds(text, botId, now);
+        if (idle > 0)
         {
-            long duration = MinIdleMs + (long)(new Random((int)(bot.DatabaseID ^ now)).NextDouble() * (MaxIdleMs - MinIdleMs));
-            GoIdle(bot, now + duration);
+            if (IdleUntil.Count > 2_048)
+                IdleUntil.Clear();
+            IdleUntil[botId] = now + idle;
+            Log.Info($"BOT_BRB_IDLE id={botId} seconds={idle / 1000}");
         }
-        else if (AutonomousChatEngagement.SaysBack(text))
-        {
-            Resume(bot);
-        }
+        else if (AutonomousChatEngagement.SaysBack(text) && IdleUntil.TryRemove(botId, out _))
+            Log.Info($"BOT_BRB_RESUME id={botId} reason=back");
     }
 
-    /// <summary>Put the bot into idle state until the given time.</summary>
-    public static void GoIdle(GameBot bot, long until)
+    /// <summary>Whether the bot's own "brb" holds it now, from plain values. Pure.</summary>
+    public static bool Holds(long until, long now, bool groupFighting, bool hit) =>
+        until > 0 && now < until && !groupFighting && !hit;
+
+    /// <summary>Whether this kind of bot may be held by its "brb": an autonomous gamebot with nothing that can't wait. Pure.</summary>
+    public static bool Applies(bool autonomousGamebot, bool companion, bool mustNotWait) =>
+        autonomousGamebot && !companion && !mustNotWait;
+
+    /// <summary>
+    /// The brain's question each think: true while the bot is away (it stands still and does nothing). Ends the time away
+    /// when it ran out, the bot is hit, its group fights, or it is a bot this does not apply to.
+    /// </summary>
+    public static bool HoldsStill(GameBot bot)
     {
-        if (bot == null)
-            return;
-        bot.TempProperties.SetProperty(IdleUntilProperty, until);
-        bot.StopMoving();
-        bot.StopFollowing();
-        if (!bot.InCombat)
-            bot.SitByHabit();
-        Log.Info($"BOT_BRB_IDLE bot=\"{bot.Name}\" id={bot.DatabaseID} until={until}");
-    }
-
-    /// <summary>End the bot's idle state (it said "back" or the timer expired).</summary>
-    public static void Resume(GameBot bot)
-    {
-        if (bot == null)
-            return;
-        if (bot.TempProperties.GetProperty<long>(IdleUntilProperty, 0) > 0)
+        if (bot == null || IdleUntil.IsEmpty || !IdleUntil.TryGetValue(bot.DatabaseID, out long until))
+            return false;
+        long now = GameLoop.GameLoopTime;
+        bool groupFighting = bot.Group?.GetMembersInTheGroup() is { } members &&
+            System.Linq.Enumerable.Any(members, member => member.IsAlive && member.InCombat);
+        bool applies = Applies(bot.IsAutonomousWorldBot, bot.IsPlayerCompanion || bot.IsTemporaryGroupHelper,
+            bot.IsOnStableMasterRoute || BotSiegeRuntime.Assigned(bot) ||
+            bot.TempProperties.GetProperty<GameRelic>(GameRelic.PLAYER_CARRY_RELIC_WEAK) != null);
+        if (applies && Holds(until, now, groupFighting, bot.InCombat))
         {
-            bot.TempProperties.RemoveProperty(IdleUntilProperty);
-            bot.StandFromHabit();
-            Log.Info($"BOT_BRB_RESUME bot=\"{bot.Name}\" id={bot.DatabaseID}");
+            if (bot.IsMoving)
+                bot.StopMoving();
+            return true;
         }
+        if (IdleUntil.TryRemove(bot.DatabaseID, out _))
+            Log.Info($"BOT_BRB_RESUME id={bot.DatabaseID} reason={(now >= until ? "time" : !applies ? "duty" : "fight")}");
+        return false;
     }
 
-    /// <summary>Whether the bot is idle now (it said "brb" and hasn't said "back" yet, and the timer hasn't expired).</summary>
-    public static bool IsIdle(GameBot bot)
-    {
-        if (bot == null)
-            return false;
-        long until = bot.TempProperties.GetProperty<long>(IdleUntilProperty, 0);
-        if (until <= 0)
-            return false;
-        if (GameLoop.GameLoopTime >= until)
-        {
-            bot.TempProperties.RemoveProperty(IdleUntilProperty);
-            return false;
-        }
-        return true;
-    }
+    /// <summary>For tests: forget every bot's time away.</summary>
+    public static void Clear() => IdleUntil.Clear();
 
-    /// <summary>Whether the bot is idle now, from plain values (for unit tests). Pure.</summary>
-    public static bool IsIdle(long idleUntil, long now) => idleUntil > 0 && now < idleUntil;
+    /// <summary>For tests: whether the bot's "brb" is noted.</summary>
+    public static bool IsNoted(long botId) => IdleUntil.ContainsKey(botId);
 }
