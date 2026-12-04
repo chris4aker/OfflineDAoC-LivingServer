@@ -69,7 +69,7 @@ public static class BotRosterProfile
         if (row.PersonalityType == type && row.PersonalityTraits == traits && row.SkillTier == tierText)
             return false;
         row.PersonalityType = type;
-        row.PersonalityTraits = traits;
+
         row.SkillTier = tierText;
         row.UpdatedUtc = nowUtc;
         return true;
