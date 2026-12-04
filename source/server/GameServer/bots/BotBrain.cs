@@ -398,6 +398,15 @@ namespace DOL.AI.Brain
             return living.effectListComponent.ContainsEffectForEffectType(eEffect.Shade);
         }
 
+        /// <summary>
+        /// The aggro list by object id. A ConcurrentDictionary keyed by GameLiving enumerates in the order of the objects' hash
+        /// codes, which differ from one run to the next, so two targets with the same threat were picked by chance (batch 8:
+        /// Scenario 8's two runs of one seed parted when A03Mercenary took M05Healer once and M06Healer the next time). The
+        /// rule is unchanged: the first of equal threats is now the lower id.
+        /// </summary>
+        internal IEnumerable<KeyValuePair<GameLiving, AggroAmount>> AggroInIdOrder() =>
+            AggroList.OrderBy(pair => pair.Key.ObjectID).ThenBy(pair => pair.Key.CurrentRegionID);
+
         protected virtual GameLiving CleanUpAggroListAndGetHighestModifiedThreat()
         {
             FollowGonePetsToOwners();   // #867: a dead pet's owner is the next pick, in this same turn
@@ -425,7 +434,7 @@ namespace DOL.AI.Brain
             if (!uncontrolledAvailable && !AggroList.IsEmpty)
                 uncontrolledAvailable = UncontrolledFightRule(false, GroupFightsUncontrolled());
 
-            foreach (var pair in AggroList)
+            foreach (var pair in AggroInIdOrder())
             {
                 GameLiving living = pair.Key;
 
@@ -474,7 +483,7 @@ namespace DOL.AI.Brain
             }
             else
             {
-                return AggroList.FirstOrDefault().Key?.ControlledBrain?.Body;
+                return AggroInIdOrder().FirstOrDefault().Key?.ControlledBrain?.Body;
             }
 
             return highestThreat;
