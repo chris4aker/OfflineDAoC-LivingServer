@@ -306,7 +306,7 @@ public static class AutonomousChatEngagement
     public static void NoteGroupLine(long botId, string text, long now)
     {
         // #486: the bot's "brb" is also an act: it holds still for the time it named, until its "back" (BotWordsWithActs).
-        BotWordsWithActs.NoteOwnLine(botId, text, now);
+
         lock (AwaySince)
         {
             if (SaysAway(text))
