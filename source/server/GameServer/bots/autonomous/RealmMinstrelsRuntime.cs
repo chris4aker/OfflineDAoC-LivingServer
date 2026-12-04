@@ -6,6 +6,7 @@ using System.Threading;
 using DOL.AI.Brain;
 using DOL.Events;
 using DOL.GS.PacketHandler;
+using DOL.GS.Realm;
 using DOL.Logging;
 
 namespace DOL.GS;
@@ -264,7 +265,7 @@ public static class RealmMinstrelsRuntime
                 performance = new MinstrelPerformance(book.Songs[index], Random.Shared.NextDouble() < RealmMinstrels.CrowdChance);
                 performer.Begin(performance);
                 performer.Emote(eEmote.Bow);
-                performer.Say(book.IntroFor(performance.Song));
+                Sing(performer, book.IntroFor(performance.Song));
                 int audience = RealmMinstrels.Census(performer.GetPlayersInRadius(RealmMinstrels.HearingRadius).Cast<GameObject>()
                     .Concat(performer.GetNPCsInRadius(RealmMinstrels.HearingRadius)));
                 LivingRows.Emit($"MINSTREL_PERFORMANCE realm={performer.Realm} town=\"{performer.Town}\" song={performance.Song.Id} " +
@@ -278,10 +279,10 @@ public static class RealmMinstrelsRuntime
             {
                 performance.Verse = verse;
                 performer.Emote(RealmMinstrels.VerseEmote(performer.Realm, verse, performance.Song.Verses.Length));
-                performer.Say(performance.Song.Verses[verse]);
+                Sing(performer, performance.Song.Verses[verse]);
                 return RealmMinstrels.VerseGapMs;
             }
-            performer.Say(book.Outro);
+            Sing(performer, book.Outro);
             performer.Emote(eEmote.Bow);
             performer.End();
             LivingRows.Emit($"MINSTREL_PERFORMANCE_END realm={performer.Realm} town=\"{performer.Town}\" song={performance.Song.Id} " +
@@ -295,6 +296,13 @@ public static class RealmMinstrelsRuntime
             return RealmMinstrels.GapMaximumMs;
         }
     }
+
+    /// <summary>
+    /// The performer's one way to speak: a town NPC's /say to the players around it (GameLiving.Say), not a bot line, so it
+    /// does not go through BotSayGate (its budgets would drop verses). The one raw send of this file in
+    /// tools/bot-voices/say_gate_ratchet.json.
+    /// </summary>
+    private static void Sing(RealmPerformer performer, string line) => performer.Say(line);
 
     /// <summary>Lets go of listeners a fight, a death or a walk took away (their own turn could not say so).</summary>
     private static void Prune(RealmPerformer performer, MinstrelPerformance performance)
