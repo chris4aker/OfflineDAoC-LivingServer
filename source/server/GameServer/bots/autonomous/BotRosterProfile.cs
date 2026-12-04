@@ -43,7 +43,7 @@ public static class BotRosterProfile
     /// <summary>The bot's values into its own status row (GameBot.PrepareAutonomousStateSnapshot).</summary>
     public static void Write(OfflineWorldBotRecord record, GameBot bot)
     {
-        if (BotPersonKey.Of(bot).IsNone)
+        if (bot == null)
         {
             Write(record, null, default);
             return;
