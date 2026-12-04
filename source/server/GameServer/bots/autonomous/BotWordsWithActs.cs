@@ -8,7 +8,9 @@ namespace DOL.GS;
 /// <summary>
 /// Realism 3b (#486): a gamebot's "brb" is a promise with an act behind it. When an autonomous gamebot says "brb", "afk"
 /// or "bio" in its own /group (or field) line, it stops where it is and does nothing for the time it named ("afk 5": five
-/// minutes) or, when it named none, for 30 seconds to three minutes; its own "back" ends that at once. A fight in its
+/// minutes) or, when it named none, for 30 seconds to three minutes; its own "back" ends that at once. In a group with a real
+/// player it stays on follow but takes no pulls, fights or casts (owner, 2026-12-04, #486 decision A: a player on /follow
+/// when afk); elsewhere it stands still (<see cref="AwayKind"/>). A fight in its
 /// group, being hit, or the group breaking up ends it too (as the linkdead pause does, AutonomousBotSchedule), so a bot
 /// never stands idle while its group fights.
 /// <list type="bullet">
@@ -87,14 +89,31 @@ public static class BotWordsWithActs
     public static bool Applies(bool autonomousGamebot, bool companion, bool mustNotWait) =>
         autonomousGamebot && !companion && !mustNotWait;
 
+    /// <summary>What a bot that said "brb" does while it is away.</summary>
+    public enum AwayKind
+    {
+        /// <summary>Not away: the brain runs as usual.</summary>
+        None,
+        /// <summary>Away, outside a player's group: it stands still and does nothing.</summary>
+        StandStill,
+        /// <summary>
+        /// Away in a group with a real player (owner, 2026-12-04, #486 decision A): it stays on follow, as a player on /follow
+        /// did when afk, but takes no pulls, no fights and no casts.
+        /// </summary>
+        FollowOnly,
+    }
+
+    /// <summary>The kind of time away a bot has: follow only in a group with a real player, else stand still. Pure.</summary>
+    public static AwayKind KindFor(bool inPlayersGroup) => inPlayersGroup ? AwayKind.FollowOnly : AwayKind.StandStill;
+
     /// <summary>
-    /// The brain's question each think: true while the bot is away (it stands still and does nothing). Ends the time away
-    /// when it ran out, the bot is hit, its group fights, or it is a bot this does not apply to.
+    /// The brain's question each think: whether the bot is away now, and how (<see cref="AwayKind"/>). Ends the time away when
+    /// it ran out, the bot is hit, its group fights, or it is a bot this does not apply to.
     /// </summary>
-    public static bool HoldsStill(GameBot bot)
+    public static AwayKind Away(GameBot bot)
     {
         if (bot == null || IdleUntil.IsEmpty || !IdleUntil.TryGetValue(bot.DatabaseID, out var note) || !ReferenceEquals(note.Bot, bot))
-            return false;
+            return AwayKind.None;
         long until = note.Until;
         long now = GameLoop.GameLoopTime;
         bool groupFighting = bot.Group?.GetMembersInTheGroup() is { } members &&
@@ -103,14 +122,10 @@ public static class BotWordsWithActs
             bot.IsOnStableMasterRoute || BotSiegeRuntime.Assigned(bot) ||
             bot.TempProperties.GetProperty<GameRelic>(GameRelic.PLAYER_CARRY_RELIC_WEAK) != null);
         if (applies && Holds(until, now, groupFighting, bot.InCombat))
-        {
-            if (bot.IsMoving)
-                bot.StopMoving();
-            return true;
-        }
+            return KindFor(bot.IsPlayerLedGroup || bot.Group != null && AutonomousLivingServer.GroupHasPlayer(bot.Group));
         if (IdleUntil.TryRemove(bot.DatabaseID, out _) && Log.IsInfoEnabled)
             Log.Info($"BOT_BRB_RESUME id={bot.DatabaseID} reason={(now >= until ? "time" : !applies ? "duty" : "fight")}");
-        return false;
+        return AwayKind.None;
     }
 
     /// <summary>For tests: forget every bot's time away.</summary>

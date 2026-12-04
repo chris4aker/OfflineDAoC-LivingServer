@@ -91,6 +91,30 @@ namespace DOL.UnitTests
         }
 
         [Test]
+        public void In_a_players_group_it_follows_and_elsewhere_it_stands_still()
+        {
+            // Owner decision A (2026-12-04, #486): a player on /follow when afk.
+            Assert.That(BotWordsWithActs.KindFor(inPlayersGroup: true), Is.EqualTo(BotWordsWithActs.AwayKind.FollowOnly));
+            Assert.That(BotWordsWithActs.KindFor(inPlayersGroup: false), Is.EqualTo(BotWordsWithActs.AwayKind.StandStill));
+        }
+
+        [Test]
+        public void The_brain_follows_without_fighting_while_away_in_a_players_group()
+        {
+            string dir = TestContext.CurrentContext.TestDirectory;
+            while (dir != null && !System.IO.Directory.Exists(System.IO.Path.Combine(dir, "GameServer", "bots")))
+                dir = System.IO.Path.GetDirectoryName(dir);
+            Assume.That(dir, Is.Not.Null, "the sources are next to the tests");
+            string brain = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "GameServer", "bots", "BotBrain.cs"));
+            int away = brain.IndexOf("switch (BotWordsWithActs.Away(BotBody))", System.StringComparison.Ordinal);
+            Assert.That(away, Is.GreaterThan(0), "Think asks before any follow, pull, fight or cast of the turn");
+            string block = brain.Substring(away, 400);
+            Assert.That(block, Does.Contain("case BotWordsWithActs.AwayKind.FollowOnly:").And.Contain("AwayFollow();"));
+            int follow = brain.IndexOf("private void AwayFollow()", System.StringComparison.Ordinal);
+            Assert.That(brain.Substring(follow, 300), Does.Contain("FollowFormation();").And.Not.Contain("Attack").And.Not.Contain("Cast"));
+        }
+
+        [Test]
         public void Only_a_free_gamebot_is_held()
         {
             Assert.Multiple(() =>
