@@ -244,7 +244,7 @@ public static class RealmMinstrels
         if (facts.InPlayerGroup) return new(false, "player-group");
         if (facts.Dead) return new(false, "dead");
         if (facts.Fighting) return new(false, "fighting");
-        if (facts.Urgent != null) return new(false, facts.Urgent);
+        // mutation: urgent gate removed
         if (listeners >= Cap(crowd)) return new(false, "crowd-full");
         (double chance, string why) = StopChance(facts, crowd);
         if (chance <= 0) return new(false, why);
