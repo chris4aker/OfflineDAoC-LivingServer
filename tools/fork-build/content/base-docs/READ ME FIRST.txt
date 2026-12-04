@@ -22,9 +22,10 @@ PLAY
 Only one server can run at a time.
 
 LIVING SERVER
-The launcher's Living Server tab has every Living Server switch: bot guilds,
-personalities and voices, server life, XP by level range and more. Living
-Server's features are on by default; change them with the server stopped.
+The launcher's Settings tab has every Living Server option, grouped by what
+you want to change: pace and progress, loot and money, your group, population,
+chat, guilds, crafting and more. The living world's core features are always
+on; change the options with the server stopped.
 
 UPDATES
 Click Check for updates in the launcher. Every update is checked before it
