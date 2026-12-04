@@ -398,7 +398,6 @@ public sealed record SocialExpansionSettings
         ["bot_living_deeds"] = Bool(LivingDeeds),
         ["bot_living_storylines"] = Bool(LivingStorylines),
         ["bot_living_characters"] = Bool(LivingCharacters),
-        ["bot_living_rumours"] = Bool(LivingRumours),
         ["bot_living_holidays"] = Bool(LivingHolidays),
         ["bot_living_holidays_thanksgiving"] = Thanksgiving,
         ["hired_companions"] = Bool(HiredCompanions),
