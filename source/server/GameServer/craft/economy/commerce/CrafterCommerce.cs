@@ -209,7 +209,7 @@ namespace DOL.GS.CraftingEconomy
             catch { } // tests without a world: a minute a piece
             return new CrafterTalk.CrafterFacts(bot.Name, bot.Realm, skills, facts.Primary, facts.Skill, facts.Title, makeable, StockOf(bot),
                 toBreak, atBreak, seconds, AutonomousLivingServer.PlaceOf(bot),
-                CrafterCustomers.PatiencePercent(AutonomousBotPersonality.For(bot).Traits.Patience), // #1088: the 0-9 trait as 0-100
+                AutonomousBotPersonality.For(bot).Traits.Patience, // #1088: the 0-9 trait as 0-100
                 FreeToTrade: FreeToTrade(bot));
         }
 
