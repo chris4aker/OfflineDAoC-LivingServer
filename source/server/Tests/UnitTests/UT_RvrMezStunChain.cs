@@ -152,6 +152,7 @@ namespace DOL.UnitTests
         {
             public FakeLiving(long id) { ObjectID = (ushort)id; }
             public override bool IsAlive => true;
+            public override eGameObjectType GameObjectType => eGameObjectType.NPC;
         }
     }
 }
