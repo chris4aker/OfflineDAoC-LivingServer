@@ -1170,7 +1170,8 @@ namespace DOL.GS
         {
             if (thresholds is not { Length: > 0 }) return false;
             int next = NextBlastBelow(thresholds, healthPercent);
-            if (next > 0 && healthPercent - next <= BlastMargin(percentPerSecond)) return true;
+            int above = thresholds.Where(t => t >= healthPercent).DefaultIfEmpty(101).Min();
+            if (next > 0 && healthPercent - next <= Math.Min(BlastMargin(percentPerSecond), above - next - 1)) return true;
             return sinceCrossMilliseconds >= 0 && sinceCrossMilliseconds < BlastAftermathMilliseconds;
         }
 
