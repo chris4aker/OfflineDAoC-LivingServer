@@ -89,7 +89,7 @@ namespace DOL.AI.Brain
             GameLiving owner = brain.Owner;
             // A Bonedancer's sub-pet goes to its commander while the commander lives, to the Bonedancer once it doesn't.
             for (int depth = 0; depth < 4 && owner is GameNPC ownerPet && owner is not GameBot &&
-                 ownerPet.Brain is IControlledBrain ownerBrain && isGone(ownerPet); depth++)
+                 ownerPet.Brain is IControlledBrain ownerBrain; depth++)
                 owner = ownerBrain.Owner;
             GameLiving top = owner;
             for (int depth = 0; depth < 4 && top is GameNPC topPet && top is not GameBot &&
@@ -111,7 +111,7 @@ namespace DOL.AI.Brain
             foreach (KeyValuePair<GameLiving, long> pair in aggro)
                 listed.Add(pair.Key);
             foreach (KeyValuePair<GameLiving, long> pair in aggro)
-                if (pair.Key is GameNPC pet && isGone(pet) && OwnerOf(pet, isGone) is { } owner && mayFinish(owner))
+                if (pair.Key is GameNPC pet && OwnerOf(pet, isGone) is { } owner && mayFinish(owner))
                     handovers.Add(new(pet, owner, Math.Max(1, pair.Value)));
             if (target is GameNPC targetPet && !listed.Contains(targetPet) && isGone(targetPet) &&
                 OwnerOf(targetPet, isGone) is { } targetOwner && !listed.Contains(targetOwner) &&
