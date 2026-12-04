@@ -60,7 +60,7 @@ internal sealed class SettingsEditor
         for (string? parent = item.Parent; parent != null;)
         {
             SettingInfo owner = Find(parent);
-            if (owner.Get!(Draft) != "True") return false;
+            if (owner.Get!(Draft) == "never") return false;
             parent = owner.Parent;
         }
         return true;
