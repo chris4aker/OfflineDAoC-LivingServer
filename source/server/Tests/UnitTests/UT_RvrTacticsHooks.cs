@@ -128,7 +128,13 @@ namespace DOL.UnitTests
             Player player = RealPlayer();
             (Bot invited, BotBrain invitedBrain) = FieldBot();
             JoinPlayersGroup(invited, player);
-            Assert.That(invitedBrain.RvrTacticsActive(), Is.False, "the player's group");
+            Assert.That(BotBrain.RvrTacticsProfileOf(invited), Is.EqualTo(RvrTacticsProfile.PlayerGroup), "#600 step 5 (107A)");
+            Assert.That(invitedBrain.RvrTacticsActive(), Is.True, "the player's-group profile is on by default");
+            Properties.RVR_BOT_PLAYER_GROUP_TACTICS = false;
+            (Bot invitedOff, BotBrain invitedOffBrain) = FieldBot();
+            JoinPlayersGroup(invitedOff, RealPlayer());
+            Assert.That(invitedOffBrain.RvrTacticsActive(), Is.False, "rvr_bot_player_group_tactics off: the player's group is out");
+            Properties.RVR_BOT_PLAYER_GROUP_TACTICS = true;
 
             Assert.That(BotBrain.RvrTacticsApplyTo(null), Is.False);
             Assert.That(new BotBrain().RvrTacticsActive(), Is.False, "a brain with no body");
@@ -266,17 +272,18 @@ namespace DOL.UnitTests
                         Assert.That(attribute.Description, Does.StartWith($"Does nothing yet: reserved for 1.2 work package {workPackage}."), key);
                 });
             }
-            Assert.That(Switches.Select(s => s.Key).Distinct().Count(), Is.EqualTo(19));
+            Assert.That(Switches.Select(s => s.Key).Distinct().Count(), Is.EqualTo(20));
         }
 
         [Test]
         public void The_switches_value_reads_each_setting_and_the_master_switch_turns_all_off()
         {
-            // #600: each built profile (Battleground, KeepAttack, KeepDefense) has its own setting and is checked here.
+            // #600: each built profile (Battleground, KeepAttack, KeepDefense, PlayerGroup) has its own setting and is checked here.
             // UT_RvrTacticsScope.Each_profile_has_its_own_switch covers the full profile-switch matrix.
             PropertyInfo[] members = typeof(RvrTacticsSwitches).GetProperties(BindingFlags.Instance | BindingFlags.Public)
                 .Where(p => p.PropertyType == typeof(bool) && (!p.Name.EndsWith("Profile", StringComparison.Ordinal) ||
-p.Name == nameof(RvrTacticsSwitches.BattlegroundProfile) || p.Name == nameof(RvrTacticsSwitches.KeepAttackProfile) || p.Name == nameof(RvrTacticsSwitches.KeepDefenseProfile))).ToArray();
+                    p.Name == nameof(RvrTacticsSwitches.BattlegroundProfile) || p.Name == nameof(RvrTacticsSwitches.KeepAttackProfile) ||
+                    p.Name == nameof(RvrTacticsSwitches.KeepDefenseProfile) || p.Name == nameof(RvrTacticsSwitches.PlayerGroupProfile))).ToArray();
             Assert.That(members, Has.Length.EqualTo(Switches.Length), "one member per setting");
             object allOn = RvrTacticsSwitches.AllOn, allOff = RvrTacticsSwitches.AllOff;
             Assert.That(members.All(p => (bool)p.GetValue(allOn)!), Is.True);

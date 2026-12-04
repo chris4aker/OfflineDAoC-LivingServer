@@ -22,7 +22,7 @@ namespace DOL.UnitTests
     {
         private const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
 
-private bool _fieldTactics, _battlegroundTactics, _keepAttackTactics, _keepDefenseTactics;
+        private bool _fieldTactics, _battlegroundTactics, _keepAttackTactics, _keepDefenseTactics, _playerGroupTactics;
 
         /// <summary>A default install: the master switch and the battleground profile on (#600 step 2, 105A).</summary>
         [SetUp]
@@ -35,6 +35,8 @@ _keepAttackTactics = Properties.RVR_BOT_KEEP_ATTACK_TACTICS;
             Properties.RVR_BOT_KEEP_ATTACK_TACTICS = true; // #600 step 3 (106A)
             _keepDefenseTactics = Properties.RVR_BOT_KEEP_DEFENSE_TACTICS;
             Properties.RVR_BOT_KEEP_DEFENSE_TACTICS = true; // #600 step 4 (106A)
+            _playerGroupTactics = Properties.RVR_BOT_PLAYER_GROUP_TACTICS;
+            Properties.RVR_BOT_PLAYER_GROUP_TACTICS = true; // #600 step 5 (107A)
         }
 
         [TearDown]
@@ -44,6 +46,7 @@ _keepAttackTactics = Properties.RVR_BOT_KEEP_ATTACK_TACTICS;
             (Properties.RVR_BOT_FIELD_TACTICS, Properties.RVR_BOT_BATTLEGROUND_TACTICS) = (_fieldTactics, _battlegroundTactics);
 Properties.RVR_BOT_KEEP_ATTACK_TACTICS = _keepAttackTactics;
             Properties.RVR_BOT_KEEP_DEFENSE_TACTICS = _keepDefenseTactics;
+            Properties.RVR_BOT_PLAYER_GROUP_TACTICS = _playerGroupTactics;
         }
 
         // ---- the pure rule ---------------------------------------------------------------------------------------------
@@ -53,8 +56,8 @@ Properties.RVR_BOT_KEEP_ATTACK_TACTICS = _keepAttackTactics;
         [TestCase(Kind.RvrEvent, true, true)]
         [TestCase(Kind.RealmRaid, false, false)]
         [TestCase(Kind.BattlegroundWave, false, true)] // #600 step 2: the battleground profile, on by default (105A)
-        [TestCase(Kind.BotLedGroupWithPlayer, false, false)]
-        [TestCase(Kind.PlayerGroup, false, false)]
+        [TestCase(Kind.BotLedGroupWithPlayer, false, true)] // #600 step 5: the player's-group profile, on by default (107A)
+        [TestCase(Kind.PlayerGroup, false, true)]
         public void Every_lease_kind_is_in_or_out(Kind duty, bool field, bool allowed)
         {
             Assert.That(RvrTacticsScope.Allows(duty), Is.EqualTo(allowed));
