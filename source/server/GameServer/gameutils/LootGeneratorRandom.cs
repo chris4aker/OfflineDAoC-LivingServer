@@ -108,7 +108,7 @@ namespace DOL.GS
 		{
 			LootList loot = base.GenerateLoot(mob, killer);
 
-			if (itemDropRate == 1.0 ? Util.Chance(10) : ItemDropRate.Roll(10, itemDropRate))
+			if (itemDropRate == 1.0 ? Util.Chance(10) : Util.Chance(10))
 			{
 				DbItemTemplate[] itemTemplates = null;
 
