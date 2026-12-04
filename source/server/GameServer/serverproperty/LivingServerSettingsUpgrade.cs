@@ -173,7 +173,7 @@ namespace DOL.GS.ServerProperties
 
 		/// <summary>Whether a lock moves a row holding <paramref name="stored"/>. Pure.</summary>
 		public static bool Moves(Lock entry, string stored) =>
-			entry.OnlyFrom != null ? SameStoredValue(stored, entry.OnlyFrom) : !SameStoredValue(stored, entry.Value);
+			!SameStoredValue(stored, entry.Value);
 
 		/// <summary>A changed default kept in a settings file rather than a database row: since which build, and the file.</summary>
 		public sealed record FileChange(string Since, string File, string Description);
