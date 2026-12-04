@@ -90,7 +90,13 @@ namespace DOL.GS
 		/// Returns a list of ItemTemplates chosen from Random and Fixed loot.
 		/// </summary>
 		/// <returns></returns>
-		public DbItemTemplate[] GetLoot()
+		public DbItemTemplate[] GetLoot() => GetLoot(1.0);
+
+		/// <summary>
+		/// Returns a list of ItemTemplates chosen from Random and Fixed loot, each random roll's chance multiplied by
+		/// <paramref name="itemDropRate"/> (<see cref="ItemDropRate"/>, #1083; 1.0 rolls as before). Fixed drops never roll.
+		/// </summary>
+		public DbItemTemplate[] GetLoot(double itemDropRate)
 		{
 			List<DbItemTemplate> loot = new List<DbItemTemplate>(m_fixedItemDrops.Count + DropCount);
 			loot.AddRange(m_fixedItemDrops);
@@ -126,7 +132,7 @@ namespace DOL.GS
 				var lootCandidates = new List<LootEntry>();
 				foreach (LootEntry lootEntry in m_randomItemDrops)
 				{
-					if (lootEntry.Chance >= Util.Random(1, 100))
+					if (ItemDropRate.Scale(lootEntry.Chance, itemDropRate) >= Util.Random(1, 100))
 						lootCandidates.Add(lootEntry);
 				}
 				// At this point, the candidate list is filled with items that passed
@@ -171,4 +177,4 @@ namespace DOL.GS
 			Count = count;
 		}
 	}
-}
+}

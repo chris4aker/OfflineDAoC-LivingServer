@@ -429,7 +429,7 @@ namespace DOL.GS
 				}
 			}
 			if (lootList != null)
-				return lootList.GetLoot();
+				return lootList.GetLoot(ItemDropRate.ForKill(mob, killer));
 			else
 				return new DbItemTemplate[0];
 		}

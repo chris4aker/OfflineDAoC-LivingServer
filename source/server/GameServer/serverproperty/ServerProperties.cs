@@ -859,6 +859,14 @@ namespace DOL.GS.ServerProperties
 		/// </summary>
 		[ServerProperty("rates", "money_drop", "Money Drop Modifier - Edit this to change the amount of money which is dropped e.g 1.5 is 50% more 2.0 is twice the amount (100%) 0.5 is half the amount (50%)", 1.0)]
 		public static double MONEY_DROP;
+
+		/// <summary>
+		/// The item drop rate (#1083): multiplies the chance of every random item roll, capped at 100, for kills whose loot
+		/// goes to a real player or the player's group. Steps 0.25, 0.5, 0.75, 1, 1.5, 2 (other values are clamped to the
+		/// nearest). Fixed drops, named and boss loot, one-time and timed drops and gamebots' own kills are unchanged.
+		/// </summary>
+		[ServerProperty("rates", "item_drop_rate", "Item Drop Rate - multiplies the chance of every random item drop for kills whose loot goes to you or your group: 0.25, 0.5, 0.75, 1, 1.5 or 2 (1 is normal). Fixed drops, named and boss loot, and gamebots' own kills are unchanged.", 1.0)]
+		public static double ITEM_DROP_RATE;
 		
 		/// <summary>
 		/// The small chest drop chance
