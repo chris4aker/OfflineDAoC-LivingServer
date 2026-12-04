@@ -252,6 +252,21 @@ public static class BotSkill
         return BotSkillProfile.StartTierOf(person.IsNone ? BotPersonKey.Character(bot?.ObjectID ?? 0) : person, Awareness);
     }
 
+    /// <summary>
+    /// The tier a status save writes (#1084, BotRosterProfile): the same answer as <see cref="TierOf"/> (the grown tier with
+    /// bot_skill_profiles on, else the start roll), but it never makes a cache entry: a bot saved after it logged out reads
+    /// its profile from the store instead. Counts nothing.
+    /// </summary>
+    public static RvrSkillTier SavedTierOf(GameBot bot)
+    {
+        BotPersonKey person = BotPersonKey.Of(bot);
+        if (!Properties.BOT_SKILL_PROFILES || person.IsNone)
+            return TierOf(bot);
+        if (Bots.TryGetValue(person, out Online entry) && entry.Current is { } current)
+            return current.Profile.Tier;
+        return ProfileOf(person, PersonalityOf(bot), Awareness).Tier;
+    }
+
     /// <summary>The profile of a person from the store (online or not; /lswhy and tests). None for no person.</summary>
     public static BotSkillProfile ProfileOf(BotPersonKey person, BotPersonality? personality, RvrBotAwareness awareness, BotPeopleStore store = null)
     {
