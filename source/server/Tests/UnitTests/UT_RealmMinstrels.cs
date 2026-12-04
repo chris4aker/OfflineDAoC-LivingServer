@@ -153,8 +153,11 @@ namespace DOL.UnitTests
                 ("riding", RealmMinstrels.UrgentTask(false, false, false, false, true, false, false)),
                 ("relic", RealmMinstrels.UrgentTask(false, false, false, false, false, true, false)),
                 ("promise", RealmMinstrels.UrgentTask(false, false, false, false, false, false, true)),
+                // Review of #1099: a crafter with an order or on its craft trip counts as on a break (Idle), and still walks on.
+                ("craft", RealmMinstrels.UrgentTask(false, false, false, false, false, false, false, craft: true)),
             };
             Assert.That(RealmMinstrels.UrgentTask(false, false, false, false, false, false, false), Is.Null);
+            Assert.That(urgent.Single(u => u.Name == "craft").Task, Is.EqualTo("craft"));
             foreach ((string name, string task) in urgent)
             {
                 Assert.That(task, Is.Not.Null, name);

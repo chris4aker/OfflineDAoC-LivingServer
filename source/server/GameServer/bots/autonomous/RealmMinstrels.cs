@@ -199,10 +199,12 @@ public static class RealmMinstrels
     /// <summary>
     /// The urgent task that keeps a bot walking (13A: "raids, RvR musters, groups meeting up, fights, travel to a
     /// deadline"), or null. A bot in any group or a forming party follows the group; a realm force, a battleground, a
-    /// realm raid's travel, a stable ride, a relic and a chat promise all have somewhere to be. Pure.
+    /// realm raid's travel, a stable ride, a relic and a chat promise all have somewhere to be. So has a crafter with an
+    /// order to make or a craft trip under way (review of #1099): the order's expiry and the trip's 8-minute legs run on
+    /// while it stands, although the trip counts as a task break. Pure.
     /// </summary>
     public static string UrgentTask(bool inGroup, bool groupForming, bool rvrOrBattleground, bool raidTravel, bool riding,
-        bool relic, bool promise)
+        bool relic, bool promise, bool craft = false)
     {
         if (inGroup || groupForming) return "group";
         if (rvrOrBattleground) return "rvr";
@@ -210,6 +212,7 @@ public static class RealmMinstrels
         if (relic) return "relic";
         if (riding) return "riding";
         if (promise) return "promise";
+        if (craft) return "craft";
         return null;
     }
 

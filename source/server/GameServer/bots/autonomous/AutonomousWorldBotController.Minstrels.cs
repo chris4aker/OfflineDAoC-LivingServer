@@ -135,7 +135,9 @@ namespace DOL.GS
                 raidTravel: AutonomousRealmRaid.GetTravelView(bot) != null,
                 riding: bot.IsOnStableMasterRoute || bot.IsOnHorse,
                 relic: GameRelic.IsPlayerCarryingRelic(bot),
-                promise: ChatPromises.ActiveFor(bot) is { Mode: ChatPromiseMode.Walk }),
+                promise: ChatPromises.ActiveFor(bot) is { Mode: ChatPromiseMode.Walk },
+                craft: AutonomousObjectiveAssignments.HasBetweenTaskFlag(bot.PersistentRecord, BotCrafterSeams.TripFlag) ||
+                       AutonomousBotCraftOrders.HasOpenWork(bot)),
             Idle: _townIdleUntilUtc.HasValue || AutonomousObjectiveAssignments.IsBetweenPveTasks(bot),
             Personality: AutonomousBotPersonality.For(bot),
             PersonalitiesOn: AutonomousBotPersonality.Enabled);
