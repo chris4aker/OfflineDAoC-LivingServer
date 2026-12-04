@@ -76,7 +76,7 @@ internal sealed partial class MainForm : Form
         TextAlign = ContentAlignment.MiddleCenter,
     };
     private readonly ComboBox _realmFilter = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 130 };
-    private readonly TextBox _search = new() { PlaceholderText = "Search name, class, zone or activity", Width = 280 };
+    private readonly TextBox _search = new() { PlaceholderText = "Search name, class, zone, activity, personality or guild", Width = 330 };
     private readonly CheckBox _onlineOnly = new()
     {
         Text = "ONLINE ONLY",
@@ -95,19 +95,6 @@ internal sealed partial class MainForm : Form
     private readonly TextBox _auctionSearch = new() { PlaceholderText = "Search item, seller or state", Width = 300 };
     private readonly TabControl _auctionRealmTabs = new() { Width = 280, Height = 29, SizeMode = TabSizeMode.Fixed, ItemSize = new Size(87, 22) };
     private readonly TextBox _groupSearch = new() { PlaceholderText = "Search bot, zone or faction", Width = 340 };
-    private readonly ComboBox _playerXpRate = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 108 };
-    private readonly ComboBox _botXpRate = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 108 };
-    private readonly CheckBox _makeMeGm = new() { Text = "Make Me a GM", AutoSize = true, ForeColor = DaocTheme.Parchment, Font = new Font("Georgia", 9f, FontStyle.Bold) };
-    private readonly CheckBox _rvrAnnouncements = new() { Text = "RvR and battleground announcements", AutoSize = true, Checked = true, ForeColor = DaocTheme.Parchment, Font = new Font("Georgia", 9f, FontStyle.Bold) };
-    private readonly CheckBox _leanMemory = new() { Text = "Lean server memory", AutoSize = true, ForeColor = DaocTheme.Parchment, Font = new Font("Georgia", 9f, FontStyle.Bold) };
-    private readonly CheckBox _pveAnnouncements = new() { Text = "PvE realm event announcements", AutoSize = true, Checked = true, ForeColor = DaocTheme.Parchment, Font = new Font("Georgia", 9f, FontStyle.Bold) };
-    private readonly Label _xpSettingsStatus = new()
-    {
-        AutoSize = true,
-        ForeColor = DaocTheme.Muted,
-        Font = new Font("Georgia", 8.5f, FontStyle.Italic),
-        Text = "Rates are loaded from the saved server settings.",
-    };
     private readonly Label _groupSearchStatus = new() { AutoSize = true, ForeColor = DaocTheme.Muted, Margin = new Padding(10, 7, 0, 0) };
     private readonly List<Label> _groupMemberLabels = [];
     private readonly List<(Label Label, BotRow Bot)> _memberCountdowns = [];
@@ -160,8 +147,6 @@ internal sealed partial class MainForm : Form
     private bool _stoppingServer;
     private bool _refreshing;
     private bool _refreshingExchange;
-    private bool _loadingXpRates;
-    private bool _savingXpRates;
     private bool _generatingBot;
     private DateTime _nextAutoRefreshUtc;
     private DateTime _nextRvrSnapshotRefreshUtc;
@@ -246,10 +231,6 @@ internal sealed partial class MainForm : Form
         _onlineOnly.CheckedChanged += (_, _) => ApplyFilter();
         _auctionSearch.TextChanged += (_, _) => ApplyAuctionFilter();
         _auctionRealmTabs.SelectedIndexChanged += (_, _) => ApplyAuctionFilter();
-        ConfigureXpRateSelector(_playerXpRate);
-        ConfigureXpRateSelector(_botXpRate);
-        _playerXpRate.SelectedIndexChanged += async (_, _) => await SaveXpRateAsync("xp_rate", _playerXpRate);
-        _botXpRate.SelectedIndexChanged += async (_, _) => await SaveXpRateAsync("bot_xp_rate", _botXpRate);
         _groupSearch.TextChanged += (_, _) => ApplyGroupSearch();
         _groupSearch.KeyDown += (_, e) =>
         {
@@ -634,40 +615,44 @@ internal sealed partial class MainForm : Form
             button.Enabled = enabled;
     }
 
+    /// <summary>
+    /// The tabs (#1084, owner 2026-12-04): Active Population (the roster, the default), World (the dashboards that were tabs of
+    /// their own, unchanged, as sub-tabs), Exchange (the Realm Exchange, unchanged) and Settings (what the Options, Living
+    /// Server and Bot Goals Setting tabs held). The header, the cards and the footer stay on every tab.
+    /// </summary>
     private Control BuildTabs()
     {
         var tabs = new DaocTabControl { Dock = DockStyle.Fill };
         var population = new TabPage("Active Population") { BackColor = DaocTheme.Panel, ForeColor = DaocTheme.Text };
-        var populationLayout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1 };
+        var populationLayout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 2 };
         populationLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 43));
         populationLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        populationLayout.Controls.Add(BuildFilters(), 0, 0);
+        populationLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        // The selected bot's details (#1084), beside the roster.
+        populationLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 300));
+        Control filters = BuildFilters();
+        populationLayout.Controls.Add(filters, 0, 0);
+        populationLayout.SetColumnSpan(filters, 2);
         populationLayout.Controls.Add(BuildGrid(), 0, 1);
+        _botDetails.Margin = new Padding(6, 0, 0, 0);
+        populationLayout.Controls.Add(_botDetails, 1, 1);
         population.Controls.Add(populationLayout);
+        tabs.TabPages.Add(population);
 
-        var auction = new TabPage("Realm Exchange") { BackColor = Color.FromArgb(48, 38, 26), ForeColor = DaocTheme.Parchment };
-        auction.Controls.Add(BuildAuctionPanel());
+        var world = new TabPage("World") { BackColor = DaocTheme.Panel, ForeColor = DaocTheme.Text };
+        var worldTabs = new DaocTabControl { Dock = DockStyle.Fill, ItemSize = new Size(150, 29) };
         var groups = new TabPage("Active Groups") { BackColor = DaocTheme.Panel, ForeColor = DaocTheme.Text };
         groups.Controls.Add(BuildActiveGroupsPanel());
+        worldTabs.TabPages.Add(groups);
         var rvr = new TabPage("Active RvR") { BackColor = DaocTheme.Panel, ForeColor = DaocTheme.Text };
         rvr.Controls.Add(BuildActiveRvrPanel());
-        var xpSettings = new TabPage("Options") { BackColor = DaocTheme.Panel, ForeColor = DaocTheme.Text };
-        xpSettings.Controls.Add(BuildXpSettingsPanel());
-        tabs.TabPages.Add(population);
-        // Living Server fork (chris4aker/OfflineDAoC-SocialExpansion): its settings tab, second in the list (owner
-        // 2026-10-28: it was second to last, after the Bot Goals tab). SocialExpansionSettingsControl.cs.
-        var socialExpansion = new TabPage("Living Server") { BackColor = DaocTheme.Panel, ForeColor = DaocTheme.Text };
-        _socialExpansionSettings = new SocialExpansionSettingsControl(_database, BotGoalsServerStopped);
-        socialExpansion.Controls.Add(_socialExpansionSettings);
-        tabs.TabPages.Add(socialExpansion);
-        tabs.TabPages.Add(groups);
-        tabs.TabPages.Add(rvr);
+        worldTabs.TabPages.Add(rvr);
         var battlegrounds = new TabPage("Battlegrounds") { BackColor = DaocTheme.Panel, ForeColor = DaocTheme.Text };
         battlegrounds.Controls.Add(_battlegroundsPanel);
-        tabs.TabPages.Add(battlegrounds);
+        worldTabs.TabPages.Add(battlegrounds);
         var events = new TabPage("Realm Events") { BackColor = DaocTheme.Panel, ForeColor = DaocTheme.Text };
         events.Controls.Add(BuildRealmEventsPanel());
-        tabs.TabPages.Add(events);
+        worldTabs.TabPages.Add(events);
         var records = new TabPage("Realm Records") { BackColor = DaocTheme.Panel, ForeColor = DaocTheme.Text };
         var eventRecords = new RealmEventRecordsControl(() => RealmEventRecordStore.Locate(_root));
         // Living Server 1.2: the records and the Bestiary of the Realms (LoreBestiary), side by side.
@@ -682,119 +667,24 @@ internal sealed partial class MainForm : Form
         records.Controls.Add(recordTabs);
         records.Enter += async (_, _) => await eventRecords.RefreshAsync();
         bestiaryPage.Enter += async (_, _) => await bestiary.RefreshAsync();
-        tabs.TabPages.Add(records);
-        tabs.TabPages.Add(xpSettings);
-        var botGoals = new TabPage("Bot Goals Setting") { BackColor = DaocTheme.Panel, ForeColor = DaocTheme.Text };
-        _botGoalsSettings = new BotGoalsSettingsControl(
-            Path.Combine(_serverDirectory, DAoCLivingServer.Configuration.BotGoalSettings.FileName), BotGoalsServerStopped);
-        botGoals.Controls.Add(_botGoalsSettings);
-        tabs.TabPages.Add(botGoals);
+        worldTabs.TabPages.Add(records);
+        world.Controls.Add(worldTabs);
+        tabs.TabPages.Add(world);
+
+        var auction = new TabPage("Exchange") { BackColor = Color.FromArgb(48, 38, 26), ForeColor = DaocTheme.Parchment };
+        auction.Controls.Add(BuildAuctionPanel());
         tabs.TabPages.Add(auction);
+
+        // The Settings tab (SettingsControl.cs, from LauncherSettingsCatalog): every setting of the old Options, Living Server
+        // and Bot Goals Setting tabs, each saved to the same key, and the loot rates of #1083.
+        var settings = new TabPage("Settings") { BackColor = DaocTheme.Panel, ForeColor = DaocTheme.Text };
+        _settings = new SettingsControl(_database, BotGoalsServerStopped,
+            Path.Combine(_serverDirectory, DAoCLivingServer.Configuration.BotGoalSettings.FileName),
+            () => ReadCredentials().Account, ResetKeepsRelicsAsync,
+            () => !_resettingKeepsRelics && BotGoalsServerStopped());
+        settings.Controls.Add(_settings);
+        tabs.TabPages.Add(settings);
         return tabs;
-    }
-
-    private Control BuildXpSettingsPanel()
-    {
-        var surface = new InsetPanel
-        {
-            Dock = DockStyle.Top,
-            Height = 354,
-            Margin = new Padding(18),
-            Padding = new Padding(20),
-            Accent = DaocTheme.Gold,
-        };
-        var layout = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 3,
-            RowCount = 8,
-            BackColor = Color.Transparent,
-        };
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 210));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 135));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-
-        var titlePanel = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
-        titlePanel.Controls.Add(new Label
-        {
-            AutoSize = true,
-            Text = "OPTIONS",
-            Font = new Font("Georgia", 13f, FontStyle.Bold),
-            ForeColor = DaocTheme.GoldLight,
-            Location = new Point(0, 12),
-        });
-        layout.Controls.Add(titlePanel, 0, 0);
-        layout.SetColumnSpan(titlePanel, 3);
-        layout.Controls.Add(XpRateLabel("YOUR PLAYER XP"), 0, 1);
-        layout.Controls.Add(_playerXpRate, 1, 1);
-        layout.Controls.Add(XpRateDescription("Applies to real player characters only."), 2, 1);
-        layout.Controls.Add(XpRateLabel("AUTONOMOUS BOT XP"), 0, 2);
-        layout.Controls.Add(_botXpRate, 1, 2);
-        layout.Controls.Add(XpRateDescription("Applies to persistent player bots only; companion helpers remain XP-neutral."), 2, 2);
-        _xpSettingsStatus.Dock = DockStyle.Fill;
-        _xpSettingsStatus.TextAlign = ContentAlignment.MiddleLeft;
-        _xpSettingsStatus.Font = new Font("Georgia", 9f, FontStyle.Bold | FontStyle.Italic);
-        layout.Controls.Add(_makeMeGm, 0, 3);
-        layout.SetColumnSpan(_makeMeGm, 2);
-        layout.Controls.Add(XpRateDescription("Applies to your account at the next server startup. (Mobs will not attack you with /gmstealth on.)"), 2, 3);
-        _makeMeGm.CheckedChanged += async (_, _) => await SaveGmSettingAsync();
-        layout.Controls.Add(_rvrAnnouncements, 0, 4);
-        layout.SetColumnSpan(_rvrAnnouncements, 2);
-        layout.Controls.Add(XpRateDescription("Screen and chat announcements to every realm when frontier or battleground keeps and relics fall, or sieges start."), 2, 4);
-        _rvrAnnouncements.CheckedChanged += async (_, _) => await SaveAnnouncementSettingAsync();
-        layout.Controls.Add(_pveAnnouncements, 0, 5);
-        layout.SetColumnSpan(_pveAnnouncements, 2);
-        layout.Controls.Add(XpRateDescription("Screen announcements when realm raids form, and to every realm when a final boss (epic dungeons, Summoner's Hall, Darkness Falls) is defeated."), 2, 5);
-        _pveAnnouncements.CheckedChanged += async (_, _) => await SaveAnnouncementSettingAsync();
-        layout.Controls.Add(_leanMemory, 0, 6);
-        layout.SetColumnSpan(_leanMemory, 2);
-        layout.Controls.Add(XpRateDescription("Test option, off by default: the server keeps less memory in reserve. Gameplay is the same; it takes effect at START SERVER."), 2, 6);
-        _leanMemory.CheckedChanged += async (_, _) => await SaveLeanMemorySettingAsync();
-        layout.Controls.Add(_xpSettingsStatus, 0, 7);
-        layout.SetColumnSpan(_xpSettingsStatus, 3);
-        surface.Controls.Add(layout);
-        return surface;
-    }
-
-    private static Label XpRateLabel(string text) => new()
-    {
-        Dock = DockStyle.Fill,
-        Text = text,
-        ForeColor = DaocTheme.Parchment,
-        Font = new Font("Georgia", 9f, FontStyle.Bold),
-        TextAlign = ContentAlignment.MiddleLeft,
-    };
-
-    private static Label XpRateDescription(string text) => new()
-    {
-        Dock = DockStyle.Fill,
-        Text = text,
-        ForeColor = DaocTheme.Parchment,
-        Font = new Font("Georgia", 9.25f, FontStyle.Bold),
-        TextAlign = ContentAlignment.MiddleLeft,
-    };
-
-    private static void ConfigureXpRateSelector(ComboBox selector)
-    {
-        StyleInput(selector);
-        selector.Anchor = AnchorStyles.Left;
-        selector.Margin = new Padding(0, 10, 0, 9);
-        selector.Items.AddRange(new object[]
-        {
-            new XpRateOption(1, "1×  Original"),
-            new XpRateOption(2, "2×"),
-            new XpRateOption(3, "3×"),
-            new XpRateOption(5, "5×"),
-            new XpRateOption(10, "10×"),
-        });
     }
 
     private Control BuildActiveGroupsPanel()
@@ -1358,6 +1248,10 @@ internal sealed partial class MainForm : Form
         _grid.Columns.Add(TextColumn("Task left", "TaskRemaining", 95));
         _grid.Columns.Add(TextColumn("Activity", "Activity", 210, DataGridViewAutoSizeColumnMode.Fill));
         _grid.Columns.Add(TextColumn("State", "State", 65));
+        // #1084: the bot's personality, skill tier and guild ("—" when the world doesn't have them).
+        _grid.Columns.Add(TextColumn("Personality", "Personality", 90));
+        _grid.Columns.Add(TextColumn("Skill", "Skill", 70));
+        _grid.Columns.Add(TextColumn("Guild", "Guild", 130));
         foreach (DataGridViewColumn column in _grid.Columns)
             column.SortMode = DataGridViewColumnSortMode.Programmatic;
         _grid.ColumnHeaderMouseClick += (_, eventArgs) => SortBotsByColumn(eventArgs.ColumnIndex);
@@ -1387,7 +1281,11 @@ internal sealed partial class MainForm : Form
                 eventArgs.CellStyle.SelectionForeColor = Color.FromArgb(188, 178, 153);
             }
         };
-        _grid.SelectionChanged += (_, _) => UpdateDeleteButton();
+        _grid.SelectionChanged += (_, _) =>
+        {
+            UpdateDeleteButton();
+            ShowBotDetails();
+        };
         _grid.CellMouseDown += (_, eventArgs) =>
         {
             if (eventArgs.Button != MouseButtons.Right || eventArgs.RowIndex < 0)
@@ -1468,11 +1366,10 @@ internal sealed partial class MainForm : Form
             SetTip(_performanceValue, snapshot.BotAiDelay is { } aiPeak
                 ? $"{PerformanceHelp}{Environment.NewLine}Last minute: average {aiPeak.AverageMs:0.0} ms, slowest {aiPeak.PeakMs:N0} ms over {aiPeak.Samples:N0} ticks."
                 : $"{PerformanceHelp}{Environment.NewLine}Shown about a minute after the server starts.");
-            _startButton.Enabled = !_updating && !_resettingKeepsRelics && !_savingXpRates && !_stoppingServer && snapshot.ServerState == "Stopped" && File.Exists(_serverExecutable);
-            _resetKeepsRelics.Enabled = !_resettingKeepsRelics && !_savingXpRates && snapshot.ServerState == "Stopped" && BotGoalsServerStopped();
+            _startButton.Enabled = !_updating && !_resettingKeepsRelics && !_stoppingServer && snapshot.ServerState == "Stopped" && File.Exists(_serverExecutable);
+            _resetKeepsRelics.Enabled = !_resettingKeepsRelics && snapshot.ServerState == "Stopped" && BotGoalsServerStopped();
             _stopButton.Enabled = !_stoppingServer && snapshot.ServerState is "Running" or "Starting";
             _playButton.Enabled = !_updating && !_stoppingServer && snapshot.ServerState == "Running" && File.Exists(_clientConnector);
-            UpdateXpRateControls(snapshot);
             ApplyFilter();
             UpdateDeleteButton();
             RenderActiveGroups();
@@ -1631,213 +1528,12 @@ internal sealed partial class MainForm : Form
         }
     }
 
-    private void UpdateXpRateControls(DashboardSnapshot snapshot)
-    {
-        _loadingXpRates = true;
-        try
-        {
-            SelectXpRate(_playerXpRate, snapshot.PlayerXpRate);
-            SelectXpRate(_botXpRate, snapshot.BotXpRate);
-            bool editable = snapshot.ServerState == "Stopped" && !_savingXpRates;
-            _playerXpRate.Enabled = editable;
-            _botXpRate.Enabled = editable;
-            _makeMeGm.Checked = snapshot.MakeMeGm;
-            _makeMeGm.Enabled = editable;
-            _rvrAnnouncements.Checked = snapshot.RvrAnnouncements;
-            _rvrAnnouncements.Enabled = editable;
-            _pveAnnouncements.Checked = snapshot.PveAnnouncements;
-            _pveAnnouncements.Enabled = editable;
-            _leanMemory.Checked = snapshot.LeanMemory;
-            _leanMemory.Enabled = editable;
-            if (_savingXpRates)
-            {
-                _xpSettingsStatus.ForeColor = DaocTheme.Success;
-                return;
-            }
-            _xpSettingsStatus.Text = editable
-                ? "Server stopped — changes are saved for the next startup."
-                : "OPTIONS LOCKED — stop the server before changing these settings.";
-            _xpSettingsStatus.ForeColor = editable ? DaocTheme.Success : DaocTheme.Muted;
-        }
-        finally
-        {
-            _loadingXpRates = false;
-        }
-    }
-
-    private static void SelectXpRate(ComboBox selector, double rate)
-    {
-        XpRateOption? match = selector.Items.Cast<XpRateOption>()
-            .FirstOrDefault(option => Math.Abs(option.Multiplier - rate) < 0.001);
-        if (match == null)
-        {
-            match = new XpRateOption(rate, $"{rate:0.###}×  Custom");
-            selector.Items.Add(match);
-        }
-        selector.SelectedItem = match;
-    }
-
-    private async Task SaveXpRateAsync(string key, ComboBox selector)
-    {
-        if (_loadingXpRates || _savingXpRates || selector.SelectedItem is not XpRateOption option)
-            return;
-        if (IsServerRunning() || FindExactServerProcess() is not null)
-        {
-            MessageBox.Show(this, "Experience rates can only be changed while the server is fully stopped.",
-                "Server is running", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            await RefreshDashboardAsync();
-            return;
-        }
-
-        _savingXpRates = true;
-        ShowXpRateApplying(option.Label, key == "xp_rate");
-        try
-        {
-            await Task.Run(() => PersistXpRate(key, option.Multiplier));
-            _xpSettingsStatus.Text = $"APPLIED {option.Label}. It will be used on the next server startup.";
-        }
-        catch (Exception exception)
-        {
-            MessageBox.Show(this, exception.Message, "Unable to save XP rate", MessageBoxButtons.OK, MessageBoxIcon.Error);
-        }
-        finally
-        {
-            _savingXpRates = false;
-            await RefreshDashboardAsync();
-        }
-    }
-
-    private async Task SaveAnnouncementSettingAsync()
-    {
-        if (_loadingXpRates || _savingXpRates) return;
-        bool rvr = _rvrAnnouncements.Checked;
-        bool pve = _pveAnnouncements.Checked;
-        if (IsServerRunning() || FindExactServerProcess() is not null)
-        {
-            MessageBox.Show(this, "Stop the server before changing announcements.", "Server is running");
-            await RefreshDashboardAsync();
-            return;
-        }
-        _savingXpRates = true;
-        _rvrAnnouncements.Enabled = _pveAnnouncements.Enabled = _makeMeGm.Enabled = _playerXpRate.Enabled = _botXpRate.Enabled = _startButton.Enabled = false;
-        _xpSettingsStatus.Text = "APPLYING ANNOUNCEMENT SETTINGS…";
-        _xpSettingsStatus.ForeColor = DaocTheme.Success;
-        try { await Task.Run(() => PersistAnnouncementSettings(rvr, pve)); }
-        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Unable to save announcement setting"); }
-        finally { _savingXpRates = false; await RefreshDashboardAsync(); }
-    }
-
-    // Two switches (owner 2026-10-07): RvR and battleground, and PvE realm events, both default on. The single
-    // game_wide_announcements switch they replace is removed.
-    private void PersistAnnouncementSettings(bool rvr, bool pve)
-    {
-        if (IsServerRunning() || FindExactServerProcess() is not null)
-            throw new InvalidOperationException("The server must be fully stopped.");
-        if (!File.Exists(_database))
-            throw new InvalidOperationException("The prepared world database is missing.");
-        using var connection = new SQLiteConnection($"Data Source={_database};Version=3;Pooling=False;Default Timeout=10");
-        connection.Open();
-        using var transaction = connection.BeginTransaction();
-        using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = """
-            INSERT INTO ServerProperty (Category, `Key`, Description, DefaultValue, Value, LastTimeRowUpdated, ServerProperty_ID)
-            VALUES ('autonomous', @key, @description, 'True', @value, @updated, '')
-            ON CONFLICT(`Key`) DO UPDATE SET
-                Value=excluded.Value,
-                LastTimeRowUpdated=excluded.LastTimeRowUpdated
-            """;
-        var key = command.Parameters.AddWithValue("@key", "");
-        var description = command.Parameters.AddWithValue("@description", "");
-        var value = command.Parameters.AddWithValue("@value", "");
-        command.Parameters.AddWithValue("@updated", DateTime.UtcNow.ToString("O"));
-        foreach (var (name, text, on) in new[]
-        {
-            ("rvr_battleground_announcements", "RvR and battleground announcements (keeps, relics, sieges), set in the launcher.", rvr),
-            ("pve_realm_event_announcements", "PvE realm event announcements (raids forming, raid final bosses), set in the launcher.", pve),
-        })
-        {
-            key.Value = name;
-            description.Value = text;
-            value.Value = on ? "True" : "False";
-            command.ExecuteNonQuery();
-        }
-        using var retire = connection.CreateCommand();
-        retire.Transaction = transaction;
-        retire.CommandText = "DELETE FROM ServerProperty WHERE `Key`='game_wide_announcements'";
-        retire.ExecuteNonQuery();
-        transaction.Commit();
-    }
-
-    private async Task SaveLeanMemorySettingAsync()
-    {
-        if (_loadingXpRates || _savingXpRates) return;
-        bool enabled = _leanMemory.Checked;
-        if (IsServerRunning() || FindExactServerProcess() is not null)
-        {
-            MessageBox.Show(this, "Stop the server before changing this option.", "Server is running");
-            await RefreshDashboardAsync();
-            return;
-        }
-        _savingXpRates = true;
-        _leanMemory.Enabled = _startButton.Enabled = false;
-        try
-        {
-            await Task.Run(() =>
-            {
-                using var connection = new SQLiteConnection($"Data Source={_database};Version=3;Pooling=False;Default Timeout=10");
-                connection.Open();
-                LeanServerMemory.Persist(connection, enabled);
-            });
-            _xpSettingsStatus.Text = enabled ? "Lean server memory is on from the next START SERVER." : "Lean server memory is off from the next START SERVER.";
-        }
-        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Unable to save the memory option"); }
-        finally { _savingXpRates = false; await RefreshDashboardAsync(); }
-    }
-
-    private async Task SaveGmSettingAsync()
-    {
-        if (_loadingXpRates || _savingXpRates) return;
-        bool enabled = _makeMeGm.Checked;
-        if (IsServerRunning() || FindExactServerProcess() is not null)
-        {
-            MessageBox.Show(this, "Stop the server before changing GM access.", "Server is running");
-            await RefreshDashboardAsync();
-            return;
-        }
-        _savingXpRates = true;
-        _makeMeGm.Enabled = _playerXpRate.Enabled = _botXpRate.Enabled = _startButton.Enabled = false;
-        _xpSettingsStatus.Text = "APPLYING GM SETTING…";
-        _xpSettingsStatus.ForeColor = DaocTheme.Success;
-        try { await Task.Run(() => PersistGmSetting(enabled)); }
-        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Unable to save GM setting"); }
-        finally { _savingXpRates = false; await RefreshDashboardAsync(); }
-    }
-
-    private void PersistGmSetting(bool enabled)
-    {
-        if (IsServerRunning() || FindExactServerProcess() is not null)
-            throw new InvalidOperationException("The server must be fully stopped.");
-        string account = ReadCredentials().Account;
-        using var connection = new SQLiteConnection($"Data Source={_database};Version=3;Pooling=False;Default Timeout=10");
-        connection.Open();
-        PersistGmSetting(connection, account, enabled);
-    }
-
     // Only the account in account.txt (this PC's player) ever gets GM; friends' accounts never do (GmAccess, Living Server 1.2).
+    // The Settings tab saves Make Me a GM through LauncherOptions, which calls the same GmAccess.Persist.
     private static void PersistGmSetting(SQLiteConnection connection, string account, bool enabled) =>
         GmAccess.Persist(connection, account, enabled);
 
-    private void ShowXpRateApplying(string label, bool playerRate)
-    {
-        _playerXpRate.Enabled = false;
-        _botXpRate.Enabled = false;
-        _makeMeGm.Enabled = false;
-        _startButton.Enabled = false;
-        _xpSettingsStatus.ForeColor = DaocTheme.Success;
-        _xpSettingsStatus.Text = $"APPLYING {label} TO {(playerRate ? "YOUR PLAYER XP" : "AUTONOMOUS BOT XP")}…";
-    }
-
+    /// <summary>The XP rate write (the Settings tab saves it through LauncherOptions.WriteXpRate, the same statement).</summary>
     private void PersistXpRate(string key, double multiplier)
     {
         if (key is not ("xp_rate" or "bot_xp_rate") || multiplier is not (1 or 2 or 3 or 5 or 10))
@@ -1846,29 +1542,9 @@ internal sealed partial class MainForm : Form
             throw new InvalidOperationException("The server started before the rate could be saved. Stop it and try again.");
         if (!File.Exists(_database))
             throw new InvalidOperationException("The prepared world database is missing.");
-
-        string stored = multiplier.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
-        string description = key == "xp_rate"
-            ? "Real player character experience rate selected in the launcher."
-            : "Autonomous player-bot experience rate selected in the launcher.";
         using var connection = new SQLiteConnection($"Data Source={_database};Version=3;Pooling=False;Default Timeout=10");
         connection.Open();
-        using var transaction = connection.BeginTransaction();
-        using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = """
-            INSERT INTO ServerProperty (Category, `Key`, Description, DefaultValue, Value, LastTimeRowUpdated, ServerProperty_ID)
-            VALUES ('rates', @key, @description, '1', @value, @updated, '')
-            ON CONFLICT(`Key`) DO UPDATE SET
-                Value=excluded.Value,
-                LastTimeRowUpdated=excluded.LastTimeRowUpdated
-            """;
-        command.Parameters.AddWithValue("@key", key);
-        command.Parameters.AddWithValue("@description", description);
-        command.Parameters.AddWithValue("@value", stored);
-        command.Parameters.AddWithValue("@updated", DateTime.UtcNow.ToString("O"));
-        command.ExecuteNonQuery();
-        transaction.Commit();
+        LauncherOptions.WriteXpRate(connection, key, multiplier);
     }
 
     private LiveBotSnapshot? RequestLiveBotSnapshot()
@@ -1982,7 +1658,13 @@ internal sealed partial class MainForm : Form
                 : "'' AS ObjectiveKind, '' AS ObjectiveAssignmentId, '' AS ObjectiveAssignedUtc, '' AS ObjectivePhase";
             objectiveColumns += ColumnExists(connection, "offline_world_bots", "ObjectiveExpiresUtc")
                 ? ", COALESCE(ObjectiveExpiresUtc, '')" : ", '' AS ObjectiveExpiresUtc";
-            command.CommandText = $"SELECT BotId, Name, Realm, RaceName, Gender, ClassName, Level, COALESCE(ZoneName, '—'), Activity, CurrentGoal, TargetName, TravelDestination, ObjectiveProgress, IsOnline, IsRetired, COALESCE(ItineraryJson, ''), {objectiveColumns} FROM offline_world_bots ORDER BY Realm, Level DESC, Name";
+            // #1084: the personality, traits and skill tier (nullable columns the server adds) and the standing columns. A
+            // world without a column reads NULL, shown as "—".
+            string Optional(string column) => ColumnExists(connection, "offline_world_bots", column) ? column : "NULL AS " + column;
+            string profileColumns = string.Join(", ", new[] { "PersonalityType", "PersonalityTraits", "SkillTier", "MoneyCopper", "RealmPoints", "DeathCount" }
+                .Select(Optional));
+            Dictionary<long, string> guilds = ReadBotGuildNames(connection);
+            command.CommandText = $"SELECT BotId, Name, Realm, RaceName, Gender, ClassName, Level, COALESCE(ZoneName, '—'), Activity, CurrentGoal, TargetName, TravelDestination, ObjectiveProgress, IsOnline, IsRetired, COALESCE(ItineraryJson, ''), {objectiveColumns}, {profileColumns} FROM offline_world_bots ORDER BY Realm, Level DESC, Name";
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
@@ -2023,7 +1705,14 @@ internal sealed partial class MainForm : Form
                     GroupLeaderName = group?.LeaderName ?? string.Empty,
                     GroupRendezvousName = group?.RendezvousName ?? string.Empty,
                     GroupPullerName = group?.PullerName ?? string.Empty
-                    ,GroupRole = group?.MemberRole ?? string.Empty
+                    ,GroupRole = group?.MemberRole ?? string.Empty,
+                    Personality = BotProfileText.Personality(reader.IsDBNull(21) ? null : Convert.ToString(reader.GetValue(21), System.Globalization.CultureInfo.InvariantCulture)),
+                    PersonalityTraits = reader.IsDBNull(22) ? "" : Convert.ToString(reader.GetValue(22), System.Globalization.CultureInfo.InvariantCulture) ?? "",
+                    Skill = BotProfileText.Skill(reader.IsDBNull(23) ? null : Convert.ToString(reader.GetValue(23), System.Globalization.CultureInfo.InvariantCulture)),
+                    MoneyCopper = reader.IsDBNull(24) ? 0 : Convert.ToInt64(reader.GetValue(24), System.Globalization.CultureInfo.InvariantCulture),
+                    RealmPoints = reader.IsDBNull(25) ? 0 : Convert.ToInt64(reader.GetValue(25), System.Globalization.CultureInfo.InvariantCulture),
+                    Deaths = reader.IsDBNull(26) ? 0 : Convert.ToInt32(reader.GetValue(26), System.Globalization.CultureInfo.InvariantCulture),
+                    Guild = guilds.TryGetValue(botId, out string? guild) && guild.Length > 0 ? guild : BotProfileText.Missing,
                 });
             }
         }
@@ -2076,6 +1765,20 @@ internal sealed partial class MainForm : Form
         bool pveAnnouncements = ReadSwitch(connection, "pve_realm_event_announcements");
         return new DashboardSnapshot(serverState, bots, groups, active, memoryMb, botAiDelay, playerXpRate, botXpRate, makeMeGm, ReadRvrWorld(),
             rvrAnnouncements, pveAnnouncements, LeanServerMemory.Read(connection));
+    }
+
+    /// <summary>Each guilded gamebot's guild name (offline_world_bot_guild joined to Guild), read only.</summary>
+    private static Dictionary<long, string> ReadBotGuildNames(SQLiteConnection connection)
+    {
+        var names = new Dictionary<long, string>();
+        if (!TableExists(connection, "offline_world_bot_guild") || !TableExists(connection, "Guild"))
+            return names;
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT g.BotId, COALESCE(u.GuildName, '') FROM offline_world_bot_guild g LEFT JOIN Guild u ON u.GuildID = g.GuildID";
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+            names[reader.GetInt64(0)] = reader.IsDBNull(1) ? "" : reader.GetString(1);
+        return names;
     }
 
     // Anything but an explicit "false" (including a missing row) reads as on.
@@ -2182,11 +1885,7 @@ internal sealed partial class MainForm : Form
     private void ApplyFilter()
     {
         var realm = _realmFilter.SelectedItem?.ToString() ?? "All realms";
-        var search = _search.Text.Trim();
-        IEnumerable<BotRow> filtered = _bots.Where(bot =>
-            (!_onlineOnly.Checked || bot.IsOnline) &&
-            (realm == "All realms" || bot.Realm == realm) &&
-            (search.Length == 0 || $"{bot.Name} {bot.Realm} {bot.RaceName} {bot.Gender} {bot.ClassName} {bot.ZoneName} {bot.Activity}".Contains(search, StringComparison.OrdinalIgnoreCase)));
+        IEnumerable<BotRow> filtered = RosterQuery.Filter(_bots, realm, _search.Text, _onlineOnly.Checked);
         _botSource.DataSource = SortBots(filtered).ToList();
         _botSource.ResetBindings(false);
         UpdateBotSortGlyph();
@@ -2212,39 +1911,7 @@ internal sealed partial class MainForm : Form
         ApplyFilter();
     }
 
-    private IEnumerable<BotRow> SortBots(IEnumerable<BotRow> bots)
-    {
-        static IOrderedEnumerable<BotRow> TextAscending(IEnumerable<BotRow> rows, Func<BotRow, string> selector) =>
-            rows.OrderBy(selector, StringComparer.OrdinalIgnoreCase).ThenBy(bot => bot.Name, StringComparer.OrdinalIgnoreCase);
-        static IOrderedEnumerable<BotRow> TextDescending(IEnumerable<BotRow> rows, Func<BotRow, string> selector) =>
-            rows.OrderByDescending(selector, StringComparer.OrdinalIgnoreCase).ThenBy(bot => bot.Name, StringComparer.OrdinalIgnoreCase);
-
-        return (_botSortProperty, _botSortAscending) switch
-        {
-            ("TaskRemaining", true) => bots.OrderBy(bot => bot.RemainingMilliseconds ?? long.MaxValue).ThenBy(bot => bot.Name, StringComparer.OrdinalIgnoreCase),
-            ("TaskRemaining", false) => bots.OrderByDescending(bot => bot.RemainingMilliseconds ?? -1).ThenBy(bot => bot.Name, StringComparer.OrdinalIgnoreCase),
-            ("Level", true) => bots.OrderBy(bot => bot.Level).ThenBy(bot => bot.Name, StringComparer.OrdinalIgnoreCase),
-            ("Level", false) => bots.OrderByDescending(bot => bot.Level).ThenBy(bot => bot.Name, StringComparer.OrdinalIgnoreCase),
-            ("BotId", true) => bots.OrderBy(bot => bot.BotId).ThenBy(bot => bot.Name, StringComparer.OrdinalIgnoreCase),
-            ("BotId", false) => bots.OrderByDescending(bot => bot.BotId).ThenBy(bot => bot.Name, StringComparer.OrdinalIgnoreCase),
-            ("State", true) => TextAscending(bots, bot => bot.State),
-            ("State", false) => TextDescending(bots, bot => bot.State),
-            ("Realm", true) => TextAscending(bots, bot => bot.Realm),
-            ("Realm", false) => TextDescending(bots, bot => bot.Realm),
-            ("RaceName", true) => TextAscending(bots, bot => bot.RaceName),
-            ("RaceName", false) => TextDescending(bots, bot => bot.RaceName),
-            ("Gender", true) => TextAscending(bots, bot => bot.Gender),
-            ("Gender", false) => TextDescending(bots, bot => bot.Gender),
-            ("ClassName", true) => TextAscending(bots, bot => bot.ClassName),
-            ("ClassName", false) => TextDescending(bots, bot => bot.ClassName),
-            ("ZoneName", true) => TextAscending(bots, bot => bot.ZoneName),
-            ("ZoneName", false) => TextDescending(bots, bot => bot.ZoneName),
-            ("Activity", true) => TextAscending(bots, bot => bot.Activity),
-            ("Activity", false) => TextDescending(bots, bot => bot.Activity),
-            (_, true) => TextAscending(bots, bot => bot.Name),
-            _ => TextDescending(bots, bot => bot.Name),
-        };
-    }
+    private IEnumerable<BotRow> SortBots(IEnumerable<BotRow> bots) => RosterQuery.Sort(bots, _botSortProperty, _botSortAscending);
 
     private void UpdateBotSortGlyph()
     {
@@ -2854,8 +2521,7 @@ internal sealed partial class MainForm : Form
         }
     }
 
-    private BotGoalsSettingsControl? _botGoalsSettings;
-    private SocialExpansionSettingsControl? _socialExpansionSettings;
+    private SettingsControl? _settings;
 
     private bool BotGoalsServerStopped()
     {
@@ -2872,7 +2538,6 @@ internal sealed partial class MainForm : Form
         // world, and both processes then contend for the same SQLite database.
         // Each refusal says why in the footer: a silent START SERVER looked broken (playtest 2026-11-04).
         string? busy = _resettingKeepsRelics ? "keeps and relics are being reset"
-            : _savingXpRates ? "a setting is being saved"
             : _serverProcess is { HasExited: false } ? "this launcher's server is still running"
             : FindExactServerProcess() is not null ? "this game's server (CoreServer) is already running"
             : IsServerRunning() ? $"another program is using port {ServerPortProbe.GameServerPort} (another Living Server game?)"
@@ -2882,20 +2547,15 @@ internal sealed partial class MainForm : Form
             _footer.Text = "Not starting: " + busy + ".";
             return;
         }
-        if (_botGoalsSettings?.HasUnsavedChanges == true)
+        if (_settings?.HasUnsavedChanges == true)
         {
-            MessageBox.Show(this, "Save or undo your edits in Bot Goals Setting before starting the server.", "Unsaved bot goals");
-            return;
-        }
-        if (_socialExpansionSettings?.HasUnsavedChanges == true)
-        {
-            MessageBox.Show(this, "Save or undo your edits in Living Server before starting the server.", "Unsaved Living Server settings");
+            MessageBox.Show(this, "Save or undo your edits in Settings before starting the server.", "Unsaved settings");
             return;
         }
         try { DAoCLivingServer.Configuration.BotGoalSettings.Load(Path.Combine(_serverDirectory, DAoCLivingServer.Configuration.BotGoalSettings.FileName)); }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "Correct Bot Goals Setting before starting:\n" + ex.Message, "Invalid bot goals");
+            MessageBox.Show(this, "Correct the bot goals (Settings, Population) before starting:\n" + ex.Message, "Invalid bot goals");
             return;
         }
         if (!File.Exists(_serverExecutable))
@@ -3482,7 +3142,17 @@ internal sealed partial class MainForm : Form
 
     private sealed record BotRow(long? BotId, string Name, string Realm, string RaceName, string Gender, string ClassName, int Level, string ZoneName, string Activity, bool IsOnline, bool CanDelete, bool DeletionQueued,
         string GroupId, string GroupPhase, string GroupGoal, string GroupStatus, string ObjectiveKind, string ObjectiveAssignmentId, string ObjectiveAssignedUtc, string ObjectivePhase)
+        : IRosterRow
     {
+        // #1084: the personality, traits and skill tier the server writes on offline_world_bots (NULL or missing: "—"), the
+        // guild (offline_world_bot_guild), and the standing columns the roster table already had.
+        public string Personality { get; init; } = BotProfileText.Missing;
+        public string PersonalityTraits { get; init; } = "";
+        public string Skill { get; init; } = BotProfileText.Missing;
+        public string Guild { get; init; } = BotProfileText.Missing;
+        public long MoneyCopper { get; init; }
+        public long RealmPoints { get; init; }
+        public int Deaths { get; init; }
         public string ObjectiveExpiresUtc { get; init; } = string.Empty;
         public bool HasGroupTaskClock { get; init; }
         public bool TaskTimerPaused { get; init; }
@@ -3577,8 +3247,4 @@ internal sealed partial class MainForm : Form
     private sealed record RvrWorldSnapshot(DateTime UpdatedUtc, bool Running, List<RvrObjective> Objectives, List<EventParticipant>? Participants = null,
         List<BattlegroundsPanel.Status>? Battlegrounds = null);
 
-    private sealed record XpRateOption(double Multiplier, string Label)
-    {
-        public override string ToString() => Label;
-    }
 }

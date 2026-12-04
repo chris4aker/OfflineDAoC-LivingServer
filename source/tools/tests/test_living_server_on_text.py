@@ -13,7 +13,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[3]
 INSTALL = REPO / "tools/fork-build/install-server-build.ps1"
 PACKAGE_README = REPO / "tools/fork-build/README.txt"
-TAB = REPO / "source/tools/DAoCLivingServer.Launcher/SocialExpansionSettingsControl.cs"
+# The launcher's settings text lives in the Settings tab's catalog since #1084 (it replaced the Living Server tab).
+TAB = REPO / "source/tools/DAoCLivingServer.Launcher/LauncherSettingsCatalog.cs"
 SETTINGS = json.loads((REPO / "source/tools/release-server-settings.json").read_text(encoding="utf-8"))["Settings"]
 
 # Wording that says the player-facing features start off (each one was in the package or the tab before this fix).
@@ -60,10 +61,10 @@ class LivingServerOnByDefaultText(unittest.TestCase):
 
     def test_the_chat_rate_caption_matches_its_name_and_the_docs(self):
         # 1.2.1 fix list: the caption read "HOW MUCH THEY TALK" while the accessible name and the docs say "How much bots talk".
+        # Since #1084 the label is the catalog's: "How much bots talk".
         text = TAB.read_text(encoding="utf-8")
-        self.assertIn('ChatRateInput("How much bots talk")', text)
-        self.assertIn('Caption("HOW MUCH BOTS TALK")', text)
-        self.assertNotIn("THEY TALK", text)
+        self.assertIn('"bot_voices_chat_rate", "chat", "How much bots talk"', text)
+        self.assertNotIn("HOW MUCH THEY TALK", text.upper())
 
 
 if __name__ == "__main__":
