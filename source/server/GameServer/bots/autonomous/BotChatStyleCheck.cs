@@ -79,7 +79,7 @@ public static class BotChatStyleCheck
     };
 
     private static readonly Regex Condolences = new(
-        @"(?:sorry for your loss|rip|condolences|my sympathies|sorry to hear)",
+        @"\b(?:sorry for your loss|rip|condolences|my sympathies|sorry to hear)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>
