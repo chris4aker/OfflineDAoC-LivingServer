@@ -164,7 +164,7 @@ namespace DOL.AI.Brain
                 // #868: a petless Necromancer's run has its own end rule (a pet back ends it at once; after breaking contact,
                 // the power for a summon or nobody hunting it), not the plain "over at EarliestEnd" of the default arm.
                 bool over = now >= plan.Until || plan.Region != bot.CurrentRegionID ||
-                    (plan.Kind == "necro"
+                    (false
                         ? PetlessNecromancerRunOver(bot, plan, now)
                         : now >= plan.EarliestEnd && plan.Kind switch
                         {
