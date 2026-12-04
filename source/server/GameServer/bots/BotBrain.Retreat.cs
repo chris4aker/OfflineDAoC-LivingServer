@@ -161,21 +161,114 @@ namespace DOL.AI.Brain
             PersonalRetreat plan = _personalRetreat;
             if (plan != null)
             {
+                // #868: a petless Necromancer's run has its own end rule (a pet back ends it at once; after breaking contact,
+                // the power for a summon or nobody hunting it), not the plain "over at EarliestEnd" of the default arm.
                 bool over = now >= plan.Until || plan.Region != bot.CurrentRegionID ||
-                    now >= plan.EarliestEnd && plan.Kind switch
-                    {
-                        "solo" => !bot.InCombat,
-                        "survive" => plan.Corpse is not { IsAlive: false, ObjectState: GameObject.eObjectState.Active } ||
-                                     (FightBoard()?.MonstersOnGroup ?? 0) == 0,
-                        _ => true,
-                    };
+                    (plan.Kind == "necro"
+                        ? PetlessNecromancerRunOver(bot, plan, now)
+                        : now >= plan.EarliestEnd && plan.Kind switch
+                        {
+                            "solo" => !bot.InCombat,
+                            "survive" => plan.Corpse is not { IsAlive: false, ObjectState: GameObject.eObjectState.Active } ||
+                                         (FightBoard()?.MonstersOnGroup ?? 0) == 0,
+                            _ => true,
+                        });
                 if (!over)
                     return plan;
                 _personalRetreat = null;
             }
-            plan = ConsiderSoloBail(bot, now) ?? ConsiderSurvivingToRez(bot, now);
+            plan = ConsiderPetlessNecromancer(bot, now) ?? ConsiderSoloBail(bot, now) ?? ConsiderSurvivingToRez(bot, now);
             _personalRetreat = plan;
             return plan;
+        }
+
+        private long _nextPetlessNecroLook;
+        /// <summary>The pet loss this bot has already run from (the break-contact run happens once per loss).</summary>
+        private long _petlessNecroRanFromLoss = long.MinValue;
+
+        private static bool HasLivePet(GameBot bot) =>
+            bot.ControlledBrain?.Body is { IsAlive: true, ObjectState: GameObject.eObjectState.Active };
+
+        /// <summary>#868: the live attackers within the threat radius, their centre and the nearest one's distance.</summary>
+        private static (int Count, Vector3 Centre, int Nearest) PetlessNecromancerAttackers(GameBot bot)
+        {
+            int count = 0, nearest = int.MaxValue;
+            Vector3 sum = Vector3.Zero;
+            ICollection<GameLiving> attackers = bot.attackComponent?.AttackerTracker.Attackers;
+            if (attackers != null)
+                foreach (GameLiving attacker in attackers)
+                {
+                    if (attacker is not { IsAlive: true } || attacker.CurrentRegionID != bot.CurrentRegionID)
+                        continue;
+                    int distance = (int)bot.GetDistanceTo(attacker);
+                    if (distance > NecromancerPetlessFlee.ThreatRadius)
+                        continue;
+                    count++;
+                    sum += new Vector3(attacker.X, attacker.Y, attacker.Z);
+                    nearest = Math.Min(nearest, distance);
+                }
+            return (count, count > 0 ? sum / count : Vector3.Zero, nearest);
+        }
+
+        private static bool PetlessNecromancerHunted(GameBot bot, long now, out (int Count, Vector3 Centre, int Nearest) attackers)
+        {
+            attackers = PetlessNecromancerAttackers(bot);
+            bool sameRegion = bot.NecromancerPetLostRegion == bot.CurrentRegionID;
+            Vector3 spot = bot.NecromancerPetLostSpot;
+            int toLoss = sameRegion
+                ? (int)Vector2.Distance(new Vector2(bot.X, bot.Y), new Vector2(spot.X, spot.Y))
+                : int.MaxValue;
+            return NecromancerPetlessFlee.Hunted(attackers.Nearest, sameRegion ? now - bot.NecromancerPetLostAt : -1, toLoss);
+        }
+
+        private static bool PetlessNecromancerRunOver(GameBot bot, PersonalRetreat plan, long now) =>
+            NecromancerPetlessFlee.Over(now, plan.EarliestEnd, plan.Until, HasLivePet(bot),
+                DOL.GS.AutonomousPetSupport.NecromancerCanResummon(bot, out _), PetlessNecromancerHunted(bot, now, out _));
+
+        /// <summary>
+        /// #868 (owner, 2026-11-30): a Necromancer bot whose pet died runs from the enemy to shelter until it has the power
+        /// for a new summon (at least <see cref="NecromancerPetlessFlee.BreakContactMilliseconds"/> after the loss), then the
+        /// ordinary pet upkeep resummons. Gamebots, companions and /spawn helpers alike.
+        /// </summary>
+        private PersonalRetreat ConsiderPetlessNecromancer(GameBot bot, long now)
+        {
+            if (bot.CharacterClass?.ID != (int)eCharacterClass.Necromancer || now < _nextPetlessNecroLook ||
+                bot.IsIncapacitated || HasLivePet(bot) || bot.IsCasting && bot.castingComponent?.SpellHandler?.Spell?.SpellType == eSpellType.SummonNecroPet)
+                return null;
+            _nextPetlessNecroLook = now + 500;
+            bool hunted = PetlessNecromancerHunted(bot, now, out var attackers);
+            bool canSummon = DOL.GS.AutonomousPetSupport.NecromancerCanResummon(bot, out int summonCost);
+            long sinceLoss = bot.NecromancerPetLostRegion == bot.CurrentRegionID ? now - bot.NecromancerPetLostAt : -1;
+            if (!NecromancerPetlessFlee.Starts(true, hunted, canSummon, sinceLoss,
+                    _petlessNecroRanFromLoss == bot.NecromancerPetLostAt))
+                return null;
+            _petlessNecroRanFromLoss = bot.NecromancerPetLostAt;
+
+            Vector3 here = new(bot.X, bot.Y, bot.Z);
+            Vector3 enemy = attackers.Count > 0 ? attackers.Centre : bot.NecromancerPetLostSpot;
+            var mates = new List<Vector3>();
+            if (bot.Group != null)
+                foreach (GameLiving member in bot.Group.GetMembersInTheGroup())
+                    if (member != bot && member is { IsAlive: true } && member.CurrentRegionID == bot.CurrentRegionID)
+                        mates.Add(new Vector3(member.X, member.Y, member.Z));
+            IPathfindingMgr nav = PathfindingProvider.Instance;
+            Func<Vector3, Vector3, bool> enemySees = nav != null && nav.IsAvailable && bot.CurrentZone != null
+                ? (from, to) => nav.HasLineOfSight(bot.CurrentZone, from, to, nav.DefaultFilters)
+                : null;
+            (Vector3 point, NecromancerPetlessFlee.Shelter shelter) = NecromancerPetlessFlee.ShelterPoint(here, enemy, mates,
+                BotGroupRetreat.NearestBind(bot.CurrentRegionID, bot.X, bot.Y, bot.Realm),
+                AutonomousWorldBotController.TryCampSafeSpot(_autonomousWorldController?.CurrentCampId, bot.CurrentRegionID,
+                    out Vector3 campSafe) ? campSafe : null,
+                enemySees);
+            log.Info($"BOT_NECRO_PETLESS_FLEE bot=\"{bot.Name}\" level={bot.Level} health={bot.Health} mana={bot.Mana} " +
+                     $"summonCost={summonCost} canSummon={canSummon} attackers={attackers.Count} sinceLoss={sinceLoss} " +
+                     $"shelter={shelter} to={bot.CurrentRegionID}:{(int)point.X},{(int)point.Y}");
+            return new PersonalRetreat
+            {
+                Region = bot.CurrentRegionID, Point = point, Kind = "necro",
+                Until = now + NecromancerPetlessFlee.PlanMilliseconds,
+                EarliestEnd = Math.Max(now + 500, bot.NecromancerPetLostAt + NecromancerPetlessFlee.BreakContactMilliseconds),
+            };
         }
 
         /// <summary>A solo gamebot losing badly with no heal or crowd control ready leaves, once per fight.</summary>
