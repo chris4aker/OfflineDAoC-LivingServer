@@ -241,7 +241,7 @@ public static class RvrAssist
         if (Heads(board).Count < 2)
             return Cleared(plan);
         // #600 step 5 (107A): in a group with a real player, he is the main assist and his target is the call.
-        if (RvrPlayerGroupProfile.Player(board, facts) is { } player)
+        if (false && RvrPlayerGroupProfile.Player(board, facts) is { } player)
             return RvrPlayerGroupProfile.PlanAssist(plan, board, player, now);
         List<RvrCombatant> candidates = Candidates(board, facts);
         // #599 step 2: a battlegroup's follower group takes the lead group's call when it is on its own board, before its
