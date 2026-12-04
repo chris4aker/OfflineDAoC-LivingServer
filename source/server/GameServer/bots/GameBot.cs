@@ -5743,7 +5743,7 @@ namespace DOL.GS
         /// </summary>
         private bool StowStrayOffhandWeapon()
         {
-            if (!BotWeaponStats.StowsStrayOffhand(IsAutonomousWorldBot, IsHiredCompanion, IsTemporaryGroupHelper) || CharacterClass == null)
+            if (CharacterClass == null)
                 return false;
             DbInventoryItem left = Inventory?.GetItem(eInventorySlot.LeftHandWeapon);
             if (left == null || !BotWeaponStats.IsMeleeWeapon((eObjectType)left.Object_Type) ||
