@@ -1537,7 +1537,7 @@ namespace DOL.AI.Brain
             switch (BotWordsWithActs.Away(BotBody))
             {
                 case BotWordsWithActs.AwayKind.FollowOnly:
-                    AwayFollow();
+                    if (BotBody.IsMoving) BotBody.StopMoving();
                     return;
                 case BotWordsWithActs.AwayKind.StandStill:
                     if (BotBody.IsMoving)
