@@ -1605,6 +1605,30 @@ public static class AutonomousPetSupport
         return cache.Spells;
     }
 
+    /// <summary>
+    /// #868: whether a Necromancer bot can cast its servant summon now (known, its level, power in hand). A bot that knows
+    /// no summon can never cast one, so it answers true (nothing to wait for).
+    /// </summary>
+    public static bool NecromancerCanResummon(GameBot bot, out int summonCost)
+    {
+        summonCost = 0;
+        bool known = false;
+        foreach ((Spell spell, SpellLine _) in BotAutomatedSpells(bot))
+        {
+            if (spell?.SpellType != eSpellType.SummonNecroPet || spell.Level > bot.Level)
+                continue;
+            if (CanCast(bot, spell))
+            {
+                summonCost = bot.PowerCost(spell);
+                return true;
+            }
+            int cost = bot.PowerCost(spell);
+            summonCost = known ? Math.Min(summonCost, cost) : cost;
+            known = true;
+        }
+        return !known;
+    }
+
     internal static bool CanCast(GameLiving owner, Spell spell)
     {
         if (spell == null || spell.Level > owner.Level ||

@@ -2483,6 +2483,7 @@ namespace DOL.GS
 
             AutonomousPetSupport.CancelPendingCharm(this);
             bool necromancerPetDied = false;
+            Vector3? petDeathSpot = null;
             if (ControlledBrain != null)
             {
                 var brain = ControlledBrain;
@@ -2491,6 +2492,8 @@ namespace DOL.GS
                     servant.BotReleaseReason = !servant.IsAlive ? "death" : reason.ToString();
                 necromancerPetDied = CharacterClass?.ID == (int)eCharacterClass.Necromancer &&
                                       petBody != null && !petBody.IsAlive;
+                if (necromancerPetDied)
+                    petDeathSpot = PositionOf(petBody);
                 bool syntheticCharm = petBody?.TempProperties.GetProperty<bool>(AutonomousPetSupport.SyntheticCharmPetProperty) == true;
                 // Let the summon effect perform its normal release cleanup.
                 // This removes caster/pet effects and, for a Bonedancer
@@ -2515,6 +2518,25 @@ namespace DOL.GS
                 if (necromancerPetDied && IsAlive)
                     Health = 1;
             }
+            if (necromancerPetDied)
+                NotePetlessNecromancer(petDeathSpot);
+        }
+
+        /// <summary>#868: when and where this Necromancer bot's pet last died (the brain runs from there; NecromancerPetlessFlee).</summary>
+        public long NecromancerPetLostAt { get; private set; } = long.MinValue / 2;
+        public Vector3 NecromancerPetLostSpot { get; private set; }
+        public ushort NecromancerPetLostRegion { get; private set; }
+
+        /// <summary>Where an NPC stands, read without its movement component when it has none (a body not in the world).</summary>
+        private static Vector3 PositionOf(GameNPC npc) => npc.movementComponent != null
+            ? new Vector3(npc.X, npc.Y, npc.Z)
+            : new Vector3(npc.RealX, npc.RealY, npc.RealZ);
+
+        private void NotePetlessNecromancer(Vector3? spot)
+        {
+            NecromancerPetLostAt = GameLoop.GameLoopTime;
+            NecromancerPetLostSpot = spot ?? PositionOf(this);
+            NecromancerPetLostRegion = CurrentRegionID;
         }
 
         public override bool RemoveControlledBrain(IControlledBrain controlledBrain)
@@ -2534,6 +2556,8 @@ namespace DOL.GS
                 Shade(false);
             if (deadNecromancerPet && IsAlive)
                 Health = 1;
+            if (deadNecromancerPet)
+                NotePetlessNecromancer(PositionOf(controlledBrain.Body));
             return true;
         }
 
