@@ -36,7 +36,7 @@ public static class BotRosterProfile
             return;
         }
         record.PersonalityType = AutonomousBotPersonality.DisplayName(p.Type);
-        record.PersonalityTraits = TraitsText(p.Traits);
+        record.PersonalityTraits = null;
         record.SkillTier = tier.ToString();
     }
 
