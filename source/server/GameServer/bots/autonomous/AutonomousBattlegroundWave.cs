@@ -145,7 +145,7 @@ public static class AutonomousBattlegroundWave
     /// for ever, as before the patience wave (build 3d67b6f, no wave for 16 minutes). Pure.
     /// </summary>
     public static bool FightsInTheField(int realmBotsInside, double insideAverageLevel, int guardLevel) =>
-        IsTooFew(realmBotsInside) || !CanReachStrength(realmBotsInside, insideAverageLevel, guardLevel);
+        IsTooFew(realmBotsInside);
 
     /// <summary>
     /// Whether the gathered wave is strong enough to go in against guards of <paramref name="guardLevel"/> (0: no guard level
