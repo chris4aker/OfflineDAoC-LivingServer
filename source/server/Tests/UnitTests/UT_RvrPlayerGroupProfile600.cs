@@ -92,7 +92,9 @@ namespace DOL.UnitTests
             plan = RvrCrowdControlPlan.Plan(plan, fighting, On, 1_000, facts);
             Assert.That(plan.CrowdControl, Is.Not.Empty, "while he fights, the others are held");
 
-            (RvrCombatant idle, List<RvrCombatant> stopped, _, _, _) = Group(warrior.Living, attacking: false);
+            // The same bots; only the player stopped swinging (his target is still the Warrior).
+            RvrCombatant idle = members[0] with { Attacking = false, Casting = false, Fighting = false };
+            var stopped = new List<RvrCombatant>(members) { [0] = idle };
             RvrFightBoard quiet = Board(2_000, stopped, [warrior, healer]);
             RvrFightPlan after = RvrAssist.Plan(plan, quiet, On, 2_000, facts);
             Assert.Multiple(() =>
@@ -103,7 +105,7 @@ namespace DOL.UnitTests
                 Assert.That(RvrInterruptPlan.Plan(after, quiet, On, 2_000, facts).Interrupts, Is.Empty, "and no interrupts");
             });
 
-            (_, List<RvrCombatant> casting, _, _, _) = Group(warrior.Living, attacking: false, casting: true);
+            var casting = new List<RvrCombatant>(members) { [0] = idle with { Casting = true } };
             Assert.That(RvrAssist.Plan(after, Board(3_000, casting, [warrior, healer]), On, 3_000, facts).CalledTarget,
                 Is.SameAs(warrior.Living), "a caster player casting at his target calls it too");
         }
@@ -148,14 +150,22 @@ namespace DOL.UnitTests
             var foes = new List<RvrCombatant> { warrior };
             for (int i = 0; i < 15; i++)
                 foes.Add(Foe(eRealm.Midgard, eCharacterClass.Berserker, 400 + i * 10));
-            (_, List<RvrCombatant> members, _, _, _) = Group(warrior.Living);
+            (_, List<RvrCombatant> members, _, RvrCombatant sorc, _) = Group(warrior.Living);
             var state = new RvrGroupState { SkillTier = RvrSkillTier.Veteran, Engagement = RvrEngagementFacts.Empty with { GroupSize = 6 } };
-            RvrFightBoard outnumbered = Board(1_000, members, foes);
-            RvrFightPlan plan = RvrEngagement.PlanStance(Start(1_000, RvrSkillTier.Veteran), outnumbered, state, On, 1_000, true);
-            Assert.That(plan.Stance, Is.EqualTo(RvrStance.Engage), "the player decides when to fight and to retreat");
+            const long now = 120_000;
+            RvrFightPlan settled = Start(now, RvrSkillTier.Veteran) with { StanceSince = 0 };
+            RvrFightBoard outnumbered = Board(now, members, foes);
+            RvrFightBoard botsOnly = Board(now, members[1..], foes);
+            Assert.That(RvrEngagement.PlanStance(settled, botsOnly, state, On, now, true).Stance, Is.Not.EqualTo(RvrStance.Engage),
+                "control: a bot-only group this outnumbered takes a stance of its own");
+            Assert.That(RvrEngagement.PlanStance(settled, outnumbered, state, On, now, true).Stance, Is.EqualTo(RvrStance.Engage),
+                "the player decides when to fight and to retreat");
 
-            RvrFightPlan opened = RvrOpener.Plan(Start(1_000, RvrSkillTier.Veteran), outnumbered, On, 1_000, null);
-            Assert.That(opened.OpenerMember, Is.Null, "no opener: the player starts the fight");
+            RvrFieldFacts areaMez = Facts().Member(sorc, new RvrMemberFacts { CanMez = true, AoeMez = true }).Build();
+            Assert.That(RvrOpener.Plan(Start(now, RvrSkillTier.Veteran), botsOnly, On, now, areaMez).OpenerMember, Is.SameAs(sorc.Living),
+                "control: a bot-only group's area mezzer opens");
+            Assert.That(RvrOpener.Plan(Start(now, RvrSkillTier.Veteran), outnumbered, On, now, areaMez).OpenerMember, Is.Null,
+                "no opener: the player starts the fight");
         }
 
         [Test]
