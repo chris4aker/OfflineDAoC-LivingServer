@@ -24,21 +24,25 @@ internal sealed class SettingsEditor
     /// <summary>Loaded (or just saved): the edits start from these values.</summary>
     public void Reset(SettingsDraft saved)
     {
-        Saved = saved;
-        Draft = saved;
+        // #1096: the locked core features are always on, whatever the world held (the server moves it back on once too).
+        Saved = LauncherSettingsCatalog.LockOn(saved);
+        Draft = Saved;
     }
 
     /// <summary>Part of the edits was saved: the saved values move, the edits stay.</summary>
-    public void MarkSaved(SettingsDraft saved) => Saved = saved;
+    public void MarkSaved(SettingsDraft saved) => Saved = LauncherSettingsCatalog.LockOn(saved);
 
     /// <summary>Replaces the edited values (UNDO EDITS uses <see cref="Reset"/>; ALL OFF uses this).</summary>
-    public void Replace(SettingsDraft draft) => Draft = draft;
+    public void Replace(SettingsDraft draft) => Draft = LauncherSettingsCatalog.LockOn(draft);
 
     public string Value(SettingInfo item) => item.Get!(Draft);
 
     public void Edit(SettingInfo item, string value)
     {
         if (!item.HasValue) throw new InvalidOperationException(item.Id + " has no value.");
+        if (item.Locked) return; // #1096: always on
+        if (LauncherSettingsCatalog.NoOff.TryGetValue(item.Key, out string? off) &&
+            string.Equals(value, off, StringComparison.OrdinalIgnoreCase)) return; // #1096: no Off
         if (item.Get!(Draft) != value) Draft = item.Set!(Draft, value);
     }
 
@@ -54,9 +58,10 @@ internal sealed class SettingsEditor
     public bool IsChangedFromDefault(SettingInfo item) =>
         item.Kind == SettingKind.Goals ? GoalsChangedFromDefault : item.HasValue && item.Get!(Draft) != item.Get!(SettingsDraft.Defaults);
 
-    /// <summary>Shown: no parent, or every parent up the chain is on.</summary>
+    /// <summary>Shown: not locked or hidden (#1096), and no parent, or every parent up the chain is on.</summary>
     public bool IsVisible(SettingInfo item)
     {
+        if (!item.Shown) return false;
         for (string? parent = item.Parent; parent != null;)
         {
             SettingInfo owner = Find(parent);
@@ -66,6 +71,9 @@ internal sealed class SettingsEditor
         return true;
     }
 
+    /// <summary>Whether ALL OFF would change anything (the locked features stay on through it).</summary>
+    public bool AllOffChangesSomething => LauncherSettingsCatalog.LockOn(Draft with { Social = Draft.Social.AllOff() }) != Draft;
+
     /// <summary>"n unsaved changes".</summary>
     public int DirtyCount => _items.Count(IsDirty);
 
@@ -73,7 +81,7 @@ internal sealed class SettingsEditor
     public bool HasUnsavedChanges => Draft != Saved || GoalsDirty;
 
     /// <summary>The count beside a section's name: its settings that are not at their defaults.</summary>
-    public int SectionChangedCount(string section) => _items.Count(item => item.Section == section && IsChangedFromDefault(item));
+    public int SectionChangedCount(string section) => _items.Count(item => item.Section == section && item.Shown && IsChangedFromDefault(item));
 
     /// <summary>
     /// The rows of a section, in catalog order: its essential settings, then the rest ("More settings"), hidden children left out.
@@ -103,7 +111,7 @@ internal sealed class SettingsEditor
     /// </summary>
     public bool RestoreSectionDefaults(string section)
     {
-        foreach (SettingInfo item in _items.Where(item => item.Section == section && item.HasValue))
+        foreach (SettingInfo item in _items.Where(item => item.Section == section && item.HasValue && item.Shown))
             Edit(item, item.Get!(SettingsDraft.Defaults));
         return _items.Any(item => item.Section == section && item.Kind == SettingKind.Goals);
     }
