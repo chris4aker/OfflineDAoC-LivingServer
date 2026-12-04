@@ -42,6 +42,10 @@ namespace DOL.GS.ServerProperties
 	///   adds 10 and a win that needed the Special Forces adds 5, two new settings), and the smallest size is 100% of the
 	///   period size instead of 70%. "1.2.3.1" because worlds that ran a 1.2.3 release candidate have already recorded
 	///   "1.2.3". The auto-size itself carries on from the world's raid ledger (RealmRaidRecord).
+	/// - 1.2.3, the core living world locked on (#1096, owner 2026-12-04, 1A and 2A): the launcher no longer shows these
+	///   switches, and a world where any of them is off (whoever wrote the row, the player's choice included) gets it back on
+	///   once (<see cref="Locks"/>). "1.2.3.2" because worlds that ran an earlier 1.2.3 build have already recorded "1.2.3.1".
+	///   The code behind each "off" stays (3A).
 	/// A key can change in more than one build. The changes are applied in order, each one seeing the rows as the earlier
 	/// ones left them, so a world that skipped builds ends on the newest default (a 1.1.4 world's untouched off schedule
 	/// goes off -> clock -> off and so stays off).
@@ -51,7 +55,7 @@ namespace DOL.GS.ServerProperties
 		private static readonly Logging.Logger log = Logging.LoggerManager.Create(MethodBase.GetCurrentMethod().DeclaringType);
 
 		/// <summary>The newest build with a changed default (the highest <see cref="Change.Since"/>).</summary>
-		public const string Version = "1.2.3.1";
+		public const string Version = "1.2.3.2";
 
 		/// <summary>One changed default: since which build, the setting, and its old and new default as the server stores them.</summary>
 		public sealed record Change(string Since, string Key, string OldDefault, string NewDefault);
@@ -109,6 +113,58 @@ namespace DOL.GS.ServerProperties
 			new("1.2.3.1", "realm_raid_win_trim_percent", "10", "5"),
 			new("1.2.3.1", "realm_raid_smallest_size_percent", "70", "100"),
 		];
+
+		/// <summary>#1096: a core living-world setting locked on since a build, and the value it is locked at.</summary>
+		public sealed record Lock(string Since, string Key, string Value);
+
+		/// <summary>
+		/// #1096 (owner 2026-12-04, 1A/2A): the core living world, always on. Each runs once, on a world that recorded an older
+		/// build, and moves the row from any other value (unlike <see cref="Changes"/>, which only move an untouched old
+		/// default). The launcher no longer shows these switches and always writes them on (LauncherSettingsCatalog.LockedOn).
+		/// </summary>
+		public static readonly Lock[] Locks =
+		[
+			new("1.2.3.2", "bot_voices_enabled", "True"),
+			new("1.2.3.2", "bot_living_memory", "True"),
+			new("1.2.3.2", "bot_living_grats", "True"),
+			new("1.2.3.2", "bot_living_firsts", "True"),
+			new("1.2.3.2", "bot_living_death", "True"),
+			new("1.2.3.2", "bot_living_deeds", "True"),
+			new("1.2.3.2", "bot_living_rumours", "True"),
+			new("1.2.3.2", "bot_living_nemesis", "True"),
+			new("1.2.3.2", "bot_living_alarms", "True"),
+			new("1.2.3.2", "bot_personalities_enabled", "True"),
+			new("1.2.3.2", "bot_skill_profiles", "True"),
+			new("1.2.3.2", "bot_place_knowledge", "True"),
+			new("1.2.3.2", "bot_movement_habits", "True"),
+			new("1.2.3.2", "bot_living_milestones", "True"),
+			new("1.2.3.2", "bot_living_body_language", "True"),
+			new("1.2.3.2", "bot_era_class_shares", "True"),
+			new("1.2.3.2", "bot_era_builds", "True"),
+			new("1.2.3.2", "bot_nolifer_buffbot_era_conc_range", "True"),
+			new("1.2.3.2", "bot_guild_social", "True"),
+			new("1.2.3.2", "bot_guild_recruit_player", "True"),
+			new("1.2.3.2", "bot_guild_claims_keeps", "True"),
+			new("1.2.3.2", "bot_guild_economy", "True"),
+			new("1.2.3.2", "bot_guild_alliances", "True"),
+			new("1.2.3.2", "bot_player_guild_economy", "True"),
+			new("1.2.3.2", "bot_crafters", "True"),
+			new("1.2.3.2", "bot_craft_orders", "True"),
+			new("1.2.3.2", "realm_commissions", "doubled"),
+			new("1.2.3.2", "bot_death_animation", "True"),
+		];
+
+		/// <summary>The locked keys, each once.</summary>
+		public static readonly string[] LockedOn = Locks.Select(entry => entry.Key).Distinct().ToArray();
+
+		/// <summary>The locks to apply on a world that recorded <paramref name="doneVersion"/>: each key whose stored row holds anything
+		/// but its locked value. A key with no row already reads its (on) default. Pure.</summary>
+		public static Lock[] PlanLocks(string doneVersion, IReadOnlyDictionary<string, (string Value, string DefaultValue)> rows)
+		{
+			System.Version done = Parse(doneVersion);
+			return Locks.Where(entry => Parse(entry.Since) > done && rows.TryGetValue(entry.Key, out var row) &&
+			                            !SameStoredValue(row.Value, entry.Value)).ToArray();
+		}
 
 		/// <summary>A changed default kept in a settings file rather than a database row: since which build, and the file.</summary>
 		public sealed record FileChange(string Since, string File, string Description);
@@ -202,6 +258,20 @@ namespace DOL.GS.ServerProperties
 					field.SetValue(null, value);
 					log.Info($"Living Server {builds}: {planned.Key} set to the new default {last.NewDefault} (was the untouched old default " +
 					         $"{first.OldDefault}; change it in the launcher's Living Server tab)");
+				}
+				// #1096: the locked core features back on, from any value, once.
+				var lockRows = LockedOn.Where(properties.ContainsKey)
+					.ToDictionary(key => key, key => (properties[key].Item3.Value, properties[key].Item3.DefaultValue));
+				foreach (Lock entry in PlanLocks(version.Item3.Value, lockRows))
+				{
+					var (attribute, field, row) = properties[entry.Key];
+					string was = row.Value;
+					row.Value = entry.Value;
+					row.DefaultValue = entry.Value;
+					GameServer.Database.SaveObject(row);
+					field.SetValue(null, Convert.ChangeType(entry.Value, attribute.DefaultValue.GetType(), provider));
+					log.Info($"Living Server {entry.Since}: {entry.Key} set to {entry.Value} (was {was}); a core living-world feature, " +
+					         "always on from 1.2.3 (#1096)");
 				}
 				foreach (FileChange change in PlanFileChanges(version.Item3.Value))
 				{

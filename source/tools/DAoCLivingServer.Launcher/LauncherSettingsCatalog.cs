@@ -66,6 +66,15 @@ internal sealed record SettingInfo
     public bool StoppedOnly { get; init; }
     /// <summary>Saved by LauncherOptions (the old Options tab's settings and the loot rates), not by SocialExpansionSettings.</summary>
     public bool LauncherOption { get; init; }
+    /// <summary>
+    /// #1096 (owner 2026-12-04, 1A): a core living-world feature locked on. It isn't shown, can't be edited, and every save
+    /// writes it at its default (on), so the key-list stays the same.
+    /// </summary>
+    public bool Locked { get; init; }
+    /// <summary>#1096: not shown to the player (the diagnostics, and the guild and crafter numbers); its value is saved as read.</summary>
+    public bool Hidden { get; init; }
+    /// <summary>Shown in the tab: neither locked nor hidden.</summary>
+    public bool Shown => !Locked && !Hidden;
     /// <summary>The button text of an action.</summary>
     public string ActionText { get; init; } = "";
     public Func<SettingsDraft, string>? Get { get; init; }
@@ -111,7 +120,51 @@ internal static class LauncherSettingsCatalog
     private static readonly (string, string)[] XpChoices = LauncherOptions.XpRates
         .Select(rate => (LauncherOptions.Rate(rate), rate == 1 ? "1×  Original" : LauncherOptions.Rate(rate) + "×")).ToArray();
 
-    public static readonly IReadOnlyList<SettingInfo> Items = Build();
+    /// <summary>
+    /// #1096 (owner 2026-12-04, 1A-4A): the core living world, always on. Not shown, written on by every save; the server moves a
+    /// world where one is off back on once (LivingServerSettingsUpgrade.Locks, the same keys). The code behind each "off" stays.
+    /// </summary>
+    public static readonly IReadOnlyList<string> LockedOn =
+    [
+        // Chat and memory
+        "bot_voices_enabled", "bot_living_memory", "bot_living_grats", "bot_living_firsts", "bot_living_death", "bot_living_deeds",
+        "bot_living_rumours", "bot_living_nemesis", "bot_living_alarms",
+        // How bots act
+        "bot_personalities_enabled", "bot_skill_profiles", "bot_place_knowledge", "bot_movement_habits", "bot_living_milestones",
+        "bot_living_body_language",
+        // Period
+        "bot_era_class_shares", "bot_era_builds", "bot_nolifer_buffbot_era_conc_range",
+        // Guilds (the Bot guilds switch stays)
+        "bot_guild_social", "bot_guild_recruit_player", "bot_guild_claims_keeps", "bot_guild_economy", "bot_guild_alliances",
+        "bot_player_guild_economy",
+        // Economy
+        "bot_crafters", "bot_craft_orders", "realm_commissions",
+        // Other
+        "bot_death_animation",
+    ];
+
+    /// <summary>#1096: taken out of the player's view, kept as read: the guild and crafter numbers, and the diagnostics.</summary>
+    public static readonly IReadOnlyList<string> HiddenKeys =
+    [
+        "bot_guild_share", "bot_guild_min_level", "bot_crafter_share_percent", "bot_crafter_exchange_listings", "bot_crafter_chat_rate",
+        "economy_ledger_enabled", LeanServerMemory.OptionKey,
+    ];
+
+    public static readonly IReadOnlyList<SettingInfo> Items = Build()
+        .Select(item => LockedOn.Contains(item.Key) ? item with { Locked = true }
+            : HiddenKeys.Contains(item.Key) ? item with { Hidden = true } : item).ToList();
+
+    /// <summary>The values with every locked setting at its default (on). Pure.</summary>
+    public static SettingsDraft LockOn(SettingsDraft draft)
+    {
+        foreach (SettingInfo item in Items.Where(item => item.Locked && item.HasValue))
+        {
+            string on = item.Get!(SettingsDraft.Defaults);
+            if (item.Get!(draft) != on)
+                draft = item.Set!(draft, on);
+        }
+        return draft;
+    }
 
     public static SettingInfo Find(string id) => Items.Single(item => item.Id == id);
 
@@ -559,9 +612,9 @@ internal static class LauncherSettingsCatalog
             "Server firsts, milestones, reputations and the realm's news, written from the world database (read only; fine while " +
             "the server runs), with the economy page beside it.", "CAMELOT HERALD", "Nothing (read only)"),
         Act("action.all_off", "adv", "All Living Server features off", "Switches every Living Server feature off here.",
-            "Turns off bot guilds, personalities, voices, every server-life part, hired companions, invites, bot crafters and their " +
-            "orders, the bots-as-people switches, raid learning, the 2003 class mix and builds, the newcomer stream and both XP " +
-            "ranges. Shares, levels, rates, the crafting rules, the tax, the ledger and the level-50 kit keep their values. Click " +
-            "SAVE SETTINGS to apply it.", "ALL OFF", "Everyone"),
+            "Turns off bot guilds, the server-life parts you can switch, hired companions, invites, raid learning, the newcomer " +
+            "stream and both XP ranges. The core living world (voices, memory, personalities, skill, the 2003 class mix, crafters " +
+            "and the rest) is always on. Shares, levels, rates, the crafting rules, the tax and the level-50 kit keep their values. " +
+            "Click SAVE SETTINGS to apply it.", "ALL OFF", "Everyone"),
     ];
 }
