@@ -483,6 +483,7 @@ public static class RvrFightBoards
             Profile = asker is GameBot bot ? RvrTacticsScope.ProfileOf(bot) : RvrTacticsProfile.Off,
         };
         board = board with { Plan = RvrFightPlanner.Next(previous?.Plan, board, state, RvrTacticsSwitches.Current, now) };
+        System.Console.WriteLine($"DIAGB {now} {asker.Name} st={board.Plan.Stance} call={board.Plan.CalledTarget?.Name} key={state.Engagement?.GroupKey} enc={state.Engagement?.EncounterSince} tier={state.SkillTier}");
         // #604 step 1: the callable fight events since the board before (logged by Get; nothing says them yet).
         return board with
         {
@@ -497,8 +498,7 @@ public static class RvrFightBoards
     /// </summary>
     private static ImmutableArray<RvrCombatant> Diag(long now, GameLiving asker, ImmutableArray<RvrCombatant> p)
     {
-        if (asker.Realm == eRealm.Albion)
-            System.Console.WriteLine($"DIAG {now} {asker.Name} g={(asker.Group?.LivingLeader?.Name)} n={p.Length} " +
+        System.Console.WriteLine($"DIAG {now} {asker.Name} g={(asker.Group?.LivingLeader?.Name)} n={p.Length} " +
                 string.Join(",", p.Select(c => $"{c.Living?.Name}:{c.HealthPercent}:{c.Control}")));
         return p;
     }
