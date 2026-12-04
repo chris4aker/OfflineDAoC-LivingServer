@@ -25,7 +25,10 @@ namespace DOL.GS {
         /// <param name="mob"></param>
         /// <param name="killer"></param>
         /// <returns></returns>
-        public override LootList GenerateLoot(GameNPC mob, GameObject killer)
+        public override LootList GenerateLoot(GameNPC mob, GameObject killer) => GenerateLoot(mob, killer, 1.0);
+
+        /// <summary>Generate loot for given mob; each generated-item roll is scaled by the kill's item drop rate (#1083).</summary>
+        public override LootList GenerateLoot(GameNPC mob, GameObject killer, double dropRate)
         {
             LootList loot = base.GenerateLoot(mob, killer);
 
@@ -41,8 +44,6 @@ namespace DOL.GS {
                 }
 
                 int killedcon = owner.GetConLevel(mob);
-                // #1083: the item drop rate, for a kill whose loot goes to a player or the player's group (else 1.0).
-                double dropRate = ItemDropRate.ForKill(mob, killer);
 
                 //grey con dont drop loot
                 if (killedcon <= -3)
@@ -76,7 +77,7 @@ namespace DOL.GS {
                         if(bgMember.GetDistance(owner) > WorldMgr.VISIBILITY_DISTANCE)
                             continue;
                         
-                        if (RollDropChance(ItemDropRate.Scale(chance, dropRate)) && numDrops < maxDropCap)
+                        if (RollDropChance(chance, dropRate) && numDrops < maxDropCap)
                         {
                             classForLoot = GetRandomClassFromBattlegroup(bg);
                             var item = GenerateItemTemplate(owner, classForLoot, (byte)(mob.Level + 1), killedcon);
@@ -108,7 +109,7 @@ namespace DOL.GS {
                         if(groupPlayer.GetDistance(owner) > WorldMgr.VISIBILITY_DISTANCE)
                             continue;
                         
-                        if (RollDropChance(ItemDropRate.Scale(chance, dropRate)) && numDrops < MaxDropCap)
+                        if (RollDropChance(chance, dropRate) && numDrops < MaxDropCap)
                         {
                             classForLoot = GetRandomClassFromGroup(owner.Group);
                             var item = GenerateItemTemplate(owner, classForLoot, (byte)(mob.Level + 1), killedcon);
@@ -138,7 +139,7 @@ namespace DOL.GS {
 
                     chance += 10; //solo drop bonus
                     
-                    if (RollDropChance(ItemDropRate.Scale(chance, dropRate)))
+                    if (RollDropChance(chance, dropRate))
                     {
                         DbItemTemplate item = GenerateItemTemplate(owner, classForLoot, (byte)(mob.Level + 1), killedcon, false);
                         loot.AddFixed(item, 1);
@@ -184,6 +185,10 @@ namespace DOL.GS {
         {
             return Util.Chance(chance);
         }
+
+        /// <summary>#1083: at 1 exactly <see cref="RollDropChance(int)"/>; otherwise the scaled fraction (ItemDropRate.Roll).</summary>
+        protected virtual bool RollDropChance(int chance, double dropRate) =>
+            dropRate == 1.0 ? RollDropChance(chance) : ItemDropRate.Roll(chance, dropRate);
 
         public static GameLiving ResolveEquipmentLootOwner(GameObject killer)
         {

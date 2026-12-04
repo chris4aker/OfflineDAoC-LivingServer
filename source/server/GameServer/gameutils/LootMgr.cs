@@ -409,7 +409,13 @@ namespace DOL.GS
 		/// <param name="mob"></param>
 		/// <param name="killer"></param>
 		/// <returns></returns>
-		public static DbItemTemplate[] GetLoot(GameNPC mob, GameObject killer)
+		public static DbItemTemplate[] GetLoot(GameNPC mob, GameObject killer) => GetLoot(mob, killer, 1.0);
+
+		/// <summary>
+		/// The loot for the given mob with the kill's item drop rate (#1083, ItemDropRate.ForLoot):
+		/// every generator's own roll and every random loot-table row are scaled by it. 1.0 is exactly as before.
+		/// </summary>
+		public static DbItemTemplate[] GetLoot(GameNPC mob, GameObject killer, double itemDropRate)
 		{
 			LootList lootList = null;
 			IList generators = GetLootGenerators(mob);
@@ -418,9 +424,9 @@ namespace DOL.GS
 				try
 				{
 					if (lootList == null)
-						lootList = generator.GenerateLoot(mob, killer);
+						lootList = generator.GenerateLoot(mob, killer, itemDropRate);
 					else
-						lootList.AddAll(generator.GenerateLoot(mob, killer));
+						lootList.AddAll(generator.GenerateLoot(mob, killer, itemDropRate));
 				}
 				catch (Exception e)
 				{
@@ -429,7 +435,7 @@ namespace DOL.GS
 				}
 			}
 			if (lootList != null)
-				return lootList.GetLoot(ItemDropRate.ForKill(mob, killer));
+				return lootList.GetLoot(itemDropRate);
 			else
 				return new DbItemTemplate[0];
 		}

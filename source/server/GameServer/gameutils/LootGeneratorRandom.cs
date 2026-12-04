@@ -101,11 +101,14 @@ namespace DOL.GS
 			} // for
 		}
 
-		public override LootList GenerateLoot(GameNPC mob, GameObject killer)
+		public override LootList GenerateLoot(GameNPC mob, GameObject killer) => GenerateLoot(mob, killer, 1.0);
+
+		/// <summary>The loot, its chance roll scaled by the kill's item drop rate (#1083, ItemDropRate; 1.0 rolls as before).</summary>
+		public override LootList GenerateLoot(GameNPC mob, GameObject killer, double itemDropRate)
 		{
 			LootList loot = base.GenerateLoot(mob, killer);
 
-			if (Util.Chance(10))
+			if (itemDropRate == 1.0 ? Util.Chance(10) : ItemDropRate.Roll(10, itemDropRate))
 			{
 				DbItemTemplate[] itemTemplates = null;
 

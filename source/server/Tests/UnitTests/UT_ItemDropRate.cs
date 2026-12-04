@@ -12,13 +12,15 @@ using DOL.GS.PlayerClass;
 using DOL.GS.ServerProperties;
 using DOL.GS.ServerRules;
 using NUnit.Framework;
+using static DOL.GS.IGameStaticItemOwner;
 
 namespace DOL.UnitTests
 {
     /// <summary>
-    /// #1083 (owner decisions 1A, 2B, 3A): item_drop_rate scales every random item roll, capped at 100, at both roll sites
-    /// (LootList.GetLoot and ROGMobGenerator's RollDropChance), only for kills whose loot goes to a player or the player's
-    /// group. Fixed drops, named and boss monsters and a gamebot's own kill are unchanged.
+    /// #1083 (owner decisions 1A, 2B, 3A): item_drop_rate scales every random item roll, capped at 100 and as an exact
+    /// fraction away from 1 (LootList rows, ROGMobGenerator, the material generators), only when the kill's loot owner (the
+    /// first item owner, not the killing blow) is a player or the player's group. Fixed drops, named and boss monsters and
+    /// a gamebot's own loot are unchanged.
     /// </summary>
     [TestFixture, NonParallelizable]
     public class UT_ItemDropRate
@@ -82,11 +84,24 @@ namespace DOL.UnitTests
 
         private static readonly IObjectDatabase Empty = DispatchProxy.Create<IObjectDatabase, EmptyRead>();
 
-        /// <summary>Records the chance each generated-item roll is made at, and always fails the roll.</summary>
+        /// <summary>Records the chance and rate each generated-item roll is made at, and always fails the roll.</summary>
         private sealed class RecordingRog : ROGMobGenerator
         {
-            public readonly List<int> Chances = new();
-            protected override bool RollDropChance(int chance) { Chances.Add(chance); return false; }
+            public readonly List<(int Chance, double Rate)> Rolls = new();
+            protected override bool RollDropChance(int chance, double dropRate) { Rolls.Add((chance, dropRate)); return false; }
+        }
+
+        /// <summary>A generator registered by mob name that records the rate LootMgr hands it.</summary>
+        private sealed class ProbeGenerator : LootGeneratorBase
+        {
+            public readonly List<double> Rates = new();
+            public override LootList GenerateLoot(GameNPC mob, GameObject killer, double itemDropRate)
+            {
+                Rates.Add(itemDropRate);
+                var list = new LootList(1);
+                list.AddRandom(50, Item("probe"));
+                return list;
+            }
         }
 
         private GameServer _previousServer;
@@ -199,8 +214,8 @@ namespace DOL.UnitTests
         }
 
         [TestCase(40, 0.5, 20)] [TestCase(40, 1.0, 40)] [TestCase(40, 2.0, 80)] [TestCase(60, 2.0, 100)]
-        [TestCase(1, 0.25, 1)] [TestCase(100, 0.5, 100)] [TestCase(100, 2.0, 100)] [TestCase(0, 2.0, 0)]
-        public void ARollsChanceIsScaledAndCapped(int chance, double rate, int expected)
+        [TestCase(1, 0.25, 0.25)] [TestCase(3, 0.5, 1.5)] [TestCase(100, 0.5, 100)] [TestCase(100, 2.0, 100)] [TestCase(0, 2.0, 0)]
+        public void ARollsChanceIsScaledAndCapped(double chance, double rate, double expected)
         {
             Assert.That(ItemDropRate.Scale(chance, rate), Is.EqualTo(expected));
         }
@@ -269,6 +284,31 @@ namespace DOL.UnitTests
             Assert.That(DropShare(2.0, 30), Is.EqualTo(0.60).Within(0.015), "2 doubles the chance");
         }
 
+        /// <summary>Review of #1085: an integer chance with a floor of 1 kept a 1-5% row at 1% at a quarter.</summary>
+        [TestCase(1, 0.25)] [TestCase(1, 0.5)] [TestCase(3, 0.25)] [TestCase(3, 0.5)]
+        public void LowChancesScaleExactly(int chance, double rate)
+        {
+            const int trials = 400_000;
+            int drops = 0;
+            using (Util.SeededScope(1083 + chance))
+            {
+                for (int i = 0; i < trials; i++)
+                    if (ItemDropRate.RollRow(chance, rate))
+                        drops++;
+            }
+            double expected = chance * rate / 100.0;
+            double sigma = Math.Sqrt(expected * (1 - expected) / trials);
+            Assert.That(drops / (double)trials, Is.EqualTo(expected).Within(5 * sigma), $"{chance}% at {rate}");
+        }
+
+        [Test]
+        public void ALowRowThroughTheLootListIsScaled()
+        {
+            double quarter = DropShare(0.25, 3, 100_000);
+            Assert.That(quarter, Is.EqualTo(0.0075).Within(0.0015), "a 3% row at a quarter");
+            Assert.That(DropShare(1.0, 3, 100_000), Is.EqualTo(0.03).Within(0.003), "and at 1 as before");
+        }
+
         [Test]
         public void FixedDropsAreUnchanged()
         {
@@ -285,79 +325,126 @@ namespace DOL.UnitTests
             }
         }
 
-        // ---- who it applies to (2B) and what is exempt (3A) -------------------------------------------------------------
+        // ---- who it applies to (2B: the loot owner) and what is exempt (3A) ---------------------------------------------
+
+        private static ItemOwnerTotalDamagePair[] Owners(params (IGameStaticItemOwner Owner, double Damage)[] owners) =>
+            owners.OrderByDescending(o => o.Damage).Select(o => new ItemOwnerTotalDamagePair(o.Owner, o.Damage)).ToArray();
 
         [Test]
-        public void ASoloGamebotsKillIsUnchanged()
+        public void ASoloGamebotsLootIsUnchanged()
         {
             RateBot bot = Bot();
-            Assert.That(ItemDropRate.ForKill(Mob(), bot, 0.5), Is.EqualTo(1.0));
-            Assert.That(ItemDropRate.ForKill(Mob(), Pet(bot), 0.5), Is.EqualTo(1.0), "the bot's pet's kill");
+            Assert.That(ItemDropRate.ForLoot(Mob(), Owners((bot, 100)), 0.5), Is.EqualTo(1.0));
             RateBot other = Bot();
-            GroupOf(bot, other);
-            Assert.That(ItemDropRate.ForKill(Mob(), bot, 0.5), Is.EqualTo(1.0), "a group of gamebots only");
+            Group bots = GroupOf(bot, other);
+            Assert.That(ItemDropRate.ForLoot(Mob(), Owners((bots, 100)), 0.5), Is.EqualTo(1.0), "a group of gamebots only");
+            Assert.That(ItemDropRate.ForLoot(Mob(), Owners((bot, 100)), 0.5), Is.EqualTo(1.0), "a gamebot in a bots-only group");
+            var expedition = new RealmRaidLootOwner([bot, other], new RealmRaidLootOwner.Ledger());
+            Assert.That(ItemDropRate.ForLoot(Mob(), Owners((expedition, 100)), 0.5), Is.EqualTo(1.0), "a bot expedition");
+            Assert.That(ItemDropRate.ForLoot(Mob(), null, 0.5), Is.EqualTo(1.0), "no owner");
+            Assert.That(ItemDropRate.ForLoot(Mob(), [], 0.5), Is.EqualTo(1.0), "no owner");
         }
 
         [Test]
-        public void APlayersKillAndThePlayersGroupsKillAreScaled()
+        public void APlayersLootAndThePlayersGroupsLootAreScaled()
         {
             RatePlayer player = Player();
-            Assert.That(ItemDropRate.ForKill(Mob(), player, 0.5), Is.EqualTo(0.5), "the player alone");
-            Assert.That(ItemDropRate.ForKill(Mob(), Pet(player), 0.5), Is.EqualTo(0.5), "the player's pet");
+            Assert.That(ItemDropRate.ForLoot(Mob(), Owners((player, 100)), 0.5), Is.EqualTo(0.5), "the player alone");
             RateBot gamebot = Bot();
             RateBot helper = Bot(helper: true);
             typeof(GameBot).GetProperty(nameof(GameBot.Owner)).SetValue(helper, player);
-            GroupOf(player, gamebot, helper);
-            Assert.That(ItemDropRate.ForKill(Mob(), gamebot, 0.5), Is.EqualTo(0.5), "a gamebot in the player's group");
-            Assert.That(ItemDropRate.ForKill(Mob(), Pet(helper), 0.5), Is.EqualTo(0.5), "the player's helper's pet");
-            Assert.That(ItemDropRate.ForKill(Mob(), gamebot, 2.0), Is.EqualTo(2.0));
+            Group group = GroupOf(player, gamebot, helper);
+            Assert.That(ItemDropRate.ForLoot(Mob(), Owners((group, 100)), 0.5), Is.EqualTo(0.5), "the player's group");
+            Assert.That(ItemDropRate.ForLoot(Mob(), Owners((gamebot, 100)), 0.5), Is.EqualTo(0.5), "a gamebot in the player's group");
+            Assert.That(ItemDropRate.ForLoot(Mob(), Owners((helper, 100)), 2.0), Is.EqualTo(2.0), "the player's helper");
+        }
+
+        /// <summary>Review of #1085: the loot goes to the top damage dealer, so the rate follows it, not the killing blow.</summary>
+        [Test]
+        public void TheRateFollowsTheLootOwnerNotTheKillingBlow()
+        {
+            RatePlayer player = Player();
+            RateBot bot = Bot();
+            Assert.That(ItemDropRate.ForLoot(Mob(), Owners((bot, 900), (player, 100)), 0.5), Is.EqualTo(1.0),
+                "the gamebot did most of the damage: its loot keeps the normal rate, whoever landed the last hit");
+            Assert.That(ItemDropRate.ForLoot(Mob(), Owners((player, 900), (bot, 100)), 0.5), Is.EqualTo(0.5),
+                "the player did most of the damage: the player's loot is scaled");
+        }
+
+        [Test]
+        public void TheKillsLootHandsTheLootOwnersRateToEveryGenerator()
+        {
+            const string name = "drop rate probe";
+            var probe = new ProbeGenerator { ExclusivePriority = 1000 };
+            LootMgr.RegisterLootGenerator(probe, name, null, null, 0);
+            try
+            {
+                RatePlayer player = Player();
+                RateBot bot = Bot();
+                RateMob mob = Mob(name);
+                mob.GuildName = string.Empty;
+                Properties.ITEM_DROP_RATE = 0.5;
+                // the gamebot lands the killing blow, the player gets the loot
+                AbstractServerRules.LootFor(mob, bot, Owners((player, 900), (bot, 100)));
+                // the player lands the killing blow, the gamebot gets the loot
+                AbstractServerRules.LootFor(mob, player, Owners((bot, 900), (player, 100)));
+                Assert.That(probe.Rates, Is.EqualTo(new[] { 0.5, 1.0 }));
+            }
+            finally
+            {
+                LootMgr.UnRegisterLootGenerator(probe, name, null, null, 0);
+            }
         }
 
         [Test]
         public void NamedEpicAndBossKillsAreUnchanged()
         {
             RatePlayer player = Player();
-            Assert.That(ItemDropRate.ForKill(Mob("Grimwold the Named"), player, 0.5), Is.EqualTo(1.0), "a named monster");
+            Assert.That(ItemDropRate.ForLoot(Mob("Grimwold the Named"), Owners((player, 1)), 0.5), Is.EqualTo(1.0), "a named monster");
             RateEpic epic = Inert<RateEpic>();
             epic.Name = "an ancient epic";
-            Assert.That(ItemDropRate.ForKill(epic, player, 0.5), Is.EqualTo(1.0), "an epic NPC");
-            Assert.That(ItemDropRate.ForKill(null, player, 0.5), Is.EqualTo(1.0));
-            Assert.That(ItemDropRate.ForKill(Mob(), null, 0.5), Is.EqualTo(1.0), "no killer");
+            Assert.That(ItemDropRate.ForLoot(epic, Owners((player, 1)), 0.5), Is.EqualTo(1.0), "an epic NPC");
+            Assert.That(ItemDropRate.ForLoot(null, Owners((player, 1)), 0.5), Is.EqualTo(1.0));
         }
 
-        // ---- roll site 2: ROGMobGenerator ------------------------------------------------------------------------------
+        // ---- the generators' own rolls --------------------------------------------------------------------------------
 
         [Test]
-        public void GeneratedItemRollsAreScaledForThePlayersGroupOnly()
+        public void GeneratedItemRollsGetTheKillsRate()
         {
             RatePlayer player = Player();
             RateBot gamebot = Bot();
             GroupOf(player, gamebot);
-
-            Properties.ITEM_DROP_RATE = 1.0;
             var normal = new RecordingRog();
             normal.GenerateLoot(Mob(), player);
-            Properties.ITEM_DROP_RATE = 0.5;
             var half = new RecordingRog();
-            half.GenerateLoot(Mob(), player);
-
-            Assert.That(normal.Chances, Is.Not.Empty);
-            Assert.That(half.Chances, Is.EqualTo(normal.Chances.Select(c => ItemDropRate.Scale(c, 0.5)).ToList()));
-            Assert.That(half.Chances[0], Is.LessThan(normal.Chances[0]));
+            half.GenerateLoot(Mob(), player, 0.5);
+            Assert.That(normal.Rolls, Is.Not.Empty);
+            Assert.That(normal.Rolls.Select(r => r.Rate), Is.All.EqualTo(1.0), "the two-argument call rolls as before");
+            Assert.That(half.Rolls.Select(r => r.Chance), Is.EqualTo(normal.Rolls.Select(r => r.Chance)));
+            Assert.That(half.Rolls.Select(r => r.Rate), Is.All.EqualTo(0.5));
         }
 
         [Test]
-        public void ASoloGamebotsGeneratedItemRollIsUnchanged()
+        public void TheRandomGeneratorsTenPercentIsScaled()
         {
-            RateBot bot = Bot();
-            Properties.ITEM_DROP_RATE = 1.0;
-            var normal = new RecordingRog();
-            normal.GenerateLoot(Mob(), bot);
-            Properties.ITEM_DROP_RATE = 0.5;
-            var half = new RecordingRog();
-            half.GenerateLoot(Mob(), bot);
-            Assert.That(normal.Chances, Has.Count.EqualTo(1));
-            Assert.That(half.Chances, Is.EqualTo(normal.Chances));
+            double Share(double rate)
+            {
+                var generator = (LootGeneratorRandom)RuntimeHelpers.GetUninitializedObject(typeof(LootGeneratorRandom));
+                int hits = 0;
+                const int trials = 40_000;
+                using (Util.SeededScope(10))
+                {
+                    for (int i = 0; i < trials; i++)
+                    {
+                        try { if (generator.GenerateLoot(Mob(), Player(), rate).GetLoot().Length > 0) hits++; }
+                        catch (NullReferenceException) { hits++; } // passed the roll; the test mob has no zone to pick a realm from
+                    }
+                }
+                return hits / (double)trials;
+            }
+            Assert.That(Share(1.0), Is.EqualTo(0.10).Within(0.008));
+            Assert.That(Share(0.25), Is.EqualTo(0.025).Within(0.004));
         }
     }
 }

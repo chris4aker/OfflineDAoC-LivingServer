@@ -42,7 +42,10 @@ namespace DOL.GS
         /// <param name="mob"></param>
         /// <param name="killer"></param>
         /// <returns></returns>
-        public override LootList GenerateLoot(GameNPC mob, GameObject killer)
+        public override LootList GenerateLoot(GameNPC mob, GameObject killer) => GenerateLoot(mob, killer, 1.0);
+
+        /// <summary>The loot, its chance roll scaled by the kill's item drop rate (#1083, ItemDropRate; 1.0 rolls as before).</summary>
+        public override LootList GenerateLoot(GameNPC mob, GameObject killer, double itemDropRate)
         {
             LootList loot = base.GenerateLoot(mob, killer);
 
@@ -75,7 +78,8 @@ namespace DOL.GS
                         if (!mob.Name.ToLower().Equals(mob.Name)) // Named mobs are more likely to drop a seal
 	                        iPercentDrop = (int)Math.Round(iPercentDrop * ServerProperties.Properties.LOOTGENERATOR_DREADEDSEALS_NAMED_CHANCE);
 
-                        if (Util.Random(9999) < iPercentDrop)
+                        // #1083: iPercentDrop is in hundredths of a percent (0-9999); the item drop rate scales the fraction.
+                        if (itemDropRate == 1.0 ? Util.Random(9999) < iPercentDrop : ItemDropRate.Roll(iPercentDrop / 100.0, itemDropRate))
 	                        loot.AddFixed(m_GlowingDreadedSeal, 1);
                         }
                         break;
