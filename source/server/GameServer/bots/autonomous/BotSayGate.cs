@@ -196,7 +196,7 @@ public static partial class BotSayGate
         shadowReason = BotChatStyleCheck.Check(line.Text, guess);
         if (shadowReason != null)
         {
-            Interlocked.Increment(ref _styleShadow);
+            return new Verdict(true, "style", shadowReason); Interlocked.Increment(ref _styleShadow);
             try
             {
                 Write($"CHAT_STYLE seq={Next()} t={Now()} ch={line.Channel} from={Quote(line.Speaker)} kind={guess} " +
