@@ -12,7 +12,7 @@
 #   installed; anything else is refused unless -Force;
 # - the same for the server's own libraries (core\: CoreBase, CoreDatabase, CoreServer, Living Server 1.1.2), in each
 #   server folder that has them;
-# - the same for the launcher (DAoCLivingServer.exe and its files, with the Living Server tab, and OfflineDAoC.exe, a copy that opens it) in runtime\
+# - the same for the launcher (DAoCLivingServer.exe and its files, with the Settings tab, and OfflineDAoC.exe, a copy that opens it) in runtime\
 #   and, on 0.37c, in new-client\runtime\ (checked against new-client\PACKAGE MANIFEST.sha256);
 # - backs up every file it replaces under runtime\server\deployment-backups\fork-build-<time>\ and
 #   verifies every copy by SHA-256. ROLLBACK.cmd restores the backup;
@@ -443,7 +443,7 @@ if ($pruned -gt 0) { Write-Host "Removed the world database copies of $pruned ol
 Write-Host "Start the game as usual. The server log shows: FORK_BUILD name=$($info['BuildName']) commit=$($info['Commit'])"
 # Living Server 1.2 (owner 2026-11-16, AGENTS.md "Living Server features are on by default"): the features are on by
 # default; a world from an earlier build moves to the new defaults once, only where it still holds the old untouched one.
-Write-Host 'Living Server features are ON by default. Their switches are in the launcher''s Living Server tab (change them with the server stopped); diagnostics and test switches stay off. To undo the install: ROLLBACK.cmd'
+Write-Host 'Living Server features are ON by default. Their switches are in the launcher''s Settings tab (change them with the server stopped); diagnostics and test switches stay off. To undo the install: ROLLBACK.cmd'
 # Living Server 1.2: the epic chains need no step here (and no Python): the server links them as it reads the quests,
 # in memory, so the world keeps its released rows and ROLLBACK.cmd has nothing to undo for them.
 Write-Host 'The epic chains are linked by the server as it reads the quests; nothing is written to your world for them (/epic shows a chain).'

@@ -32,6 +32,7 @@
     "bots/autonomous/LoreAtmosphere.cs": 2,
     "bots/autonomous/LoreBossWatch.cs": 3,
     "bots/autonomous/RealmEventNotices.cs": 2,
+    "bots/autonomous/RealmMinstrelsRuntime.cs": 1,
     "mode165/CompanionChat165.cs": 3,
     "mode165/CompanionGearVault165.cs": 2,
     "mode165/CompanionWindows165.cs": 6,

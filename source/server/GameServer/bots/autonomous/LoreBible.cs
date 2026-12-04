@@ -344,6 +344,8 @@ public sealed class LoreBible
                     bosses.Add(ParseBoss(root, normalized, problems));
                 else if (normalized.StartsWith("history/", StringComparison.Ordinal))
                     histories.Add(ParseHistory(root, normalized, problems));
+                else if (normalized.StartsWith(RealmSongs.Folder, StringComparison.Ordinal))
+                    continue; // the realm performers' songs (#1098): RealmSongs reads them
                 else
                     problems.Add($"{normalized}: lore files go in locations/, bosses/ or history/");
             }
