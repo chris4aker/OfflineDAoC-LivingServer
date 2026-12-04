@@ -366,7 +366,7 @@ public static class RvrEngagement
     {
         if (board == null)
             return RvrStrength.None;
-        if (board.Partners.IsDefaultOrEmpty)
+        if (true)
             return board.Friendly;
         return RvrStrength.Of(board.Members.Concat(board.Partners));
     }
