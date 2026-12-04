@@ -64,6 +64,8 @@ internal sealed record SettingInfo
     public bool IsNew { get; init; }
     /// <summary>Only changes while the server is stopped (the XP rates).</summary>
     public bool StoppedOnly { get; init; }
+    /// <summary>Saved by LauncherOptions (the old Options tab's settings and the loot rates), not by SocialExpansionSettings.</summary>
+    public bool LauncherOption { get; init; }
     /// <summary>The button text of an action.</summary>
     public string ActionText { get; init; } = "";
     public Func<SettingsDraft, string>? Get { get; init; }
@@ -137,8 +139,9 @@ internal static class LauncherSettingsCatalog
     public static IReadOnlyList<(string Store, string Key)> WrittenKeys()
     {
         var social = SocialExpansionSettings.Defaults.ToStoredValues().Keys.ToHashSet(StringComparer.Ordinal);
+        // Only what a save really writes: a catalog key that no save writes is not listed (the key-list test then fails).
         return social.Select(key => (SettingStore.ServerProperty, key))
-            .Concat(Items.Where(item => item.Key != "" && !social.Contains(item.Key)).Select(item => (item.Store, item.Key)))
+            .Concat(Items.Where(item => item.LauncherOption || item.Kind == SettingKind.Goals).Select(item => (item.Store, item.Key)))
             .Distinct().ToList();
     }
 
@@ -193,7 +196,7 @@ internal static class LauncherSettingsCatalog
         Func<LauncherOptions, double> get, Func<LauncherOptions, double, LauncherOptions> set) => new()
     {
         Id = key, Key = key, Section = section, Label = label, Summary = summary, Details = details, Kind = SettingKind.Choice,
-        Choices = choices, Get = draft => LauncherOptions.Rate(get(draft.Options)),
+        LauncherOption = true, Choices = choices, Get = draft => LauncherOptions.Rate(get(draft.Options)),
         Set = (draft, value) => draft with { Options = set(draft.Options, D(value)) },
     };
 
@@ -202,7 +205,7 @@ internal static class LauncherSettingsCatalog
         Func<LauncherOptions, bool> get, Func<LauncherOptions, bool, LauncherOptions> set) => new()
     {
         Id = key, Key = key, Store = store, Section = section, Label = label, Summary = summary, Details = details,
-        Kind = SettingKind.Toggle, Get = draft => B(get(draft.Options)),
+        Kind = SettingKind.Toggle, LauncherOption = true, Get = draft => B(get(draft.Options)),
         Set = (draft, value) => draft with { Options = set(draft.Options, On(value)) },
     };
 

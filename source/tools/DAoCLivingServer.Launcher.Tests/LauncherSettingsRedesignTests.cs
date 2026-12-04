@@ -237,6 +237,9 @@ public class LauncherSettingsRedesignTests
             Assert.That(after, Does.Contain((store, key)), $"{key} ({store}) is no longer written");
         var added = after.Except(before.Select(k => (k.Item1, k.Item2))).ToList();
         Assert.That(added, Is.EquivalentTo(NewKeys.Select(k => (k.Store, k.Key))), "only the two loot rates are new");
+        // Every catalog setting with a key is one of the written keys (no control writes nowhere).
+        foreach (SettingInfo item in LauncherSettingsCatalog.Items.Where(item => item.Key != ""))
+            Assert.That(after, Does.Contain((item.Store, item.Key)), item.Id + " has a control but no save writes it");
 
         // The defaults keep their stored format.
         var defaults = SocialExpansionSettings.Defaults.ToStoredValues();
