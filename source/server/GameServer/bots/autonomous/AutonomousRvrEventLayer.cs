@@ -696,7 +696,7 @@ public static partial class AutonomousRvrEventLayer
                 if (Log.IsInfoEnabled) Log.Info($"RVR_EVENT_OPENED target={selected.Id} name=\"{selected.Name}\" relic={selected.IsRelicKeep} " +
                          $"attacker={GlobalConstants.RealmToName(force.Realm)} defender={GlobalConstants.RealmToName(selected.OwningRealm)} warband={force.GroupId} size={force.MemberCount} kind={SiegeKind(active)} defendersNear={defendersNear}");
                 // A strike is its own ledger kind, so the siege balance's replay (Keep and Relic keep rows) leaves it out.
-                RealmEventRecords.Begin(selected.Id, selected.Name, strike ? StrikeLedgerKind : selected.IsRelicKeep ? "Relic keep" : "Keep", GlobalConstants.RealmToName(force.Realm), "Automatic continuous siege; defender: " + GlobalConstants.RealmToName(selected.OwningRealm));
+                RealmEventRecords.Begin(selected.Id, selected.Name, LedgerKind(strike, selected.IsRelicKeep), GlobalConstants.RealmToName(force.Realm), "Automatic continuous siege; defender: " + GlobalConstants.RealmToName(selected.OwningRealm));
                 if (!StagedAssault)
                     StartBattle(active, nowTick, "automatic assault opened; each assigned bot converges without formation staging");
                 else
@@ -727,6 +727,13 @@ public static partial class AutonomousRvrEventLayer
 
     /// <summary>The ledger kind of a small strike (#530 step 5c): not "Keep", so the siege balance's replay leaves it out.</summary>
     public const string StrikeLedgerKind = "Keep strike";
+
+    /// <summary>
+    /// The ledger kind an automatic keep siege is recorded under (#530 owner 139A): a strike as <see cref="StrikeLedgerKind"/>,
+    /// never "Keep" or "Relic keep", the two kinds the siege balance's start-up replay reads
+    /// (RealmEventRecordStore.SiegeResultsWithDetails). Pure.
+    /// </summary>
+    public static string LedgerKind(bool strike, bool relic) => strike ? StrikeLedgerKind : relic ? "Relic keep" : "Keep";
 
     private static Plan ToPlan(Intent Intent, LiveObjective target, bool shared, string reason) =>
         new(Intent, target.Id, target.Name, target.RegionId, target.X, target.Y, target.Z, shared, reason);
@@ -912,12 +919,20 @@ public static partial class AutonomousRvrEventLayer
         if (keep == null) return 0;
         int near = 0;
         foreach (GameBot bot in AutonomousBotRegistry.Snapshot())
-            if (bot != null && bot.IsAutonomousWorldBot && bot.Realm == keep.OwningRealm &&
-                AttackerAtKeep(bot.IsAlive, bot.ObjectState == GameObject.eObjectState.Active, bot.CurrentRegionID, keep.RegionId,
-                    bot.X - keep.X, bot.Y - keep.Y, bot.Z - keep.Z))
+            if (bot != null && CountsAsDefender(bot.IsAutonomousWorldBot, bot.Realm, keep.OwningRealm,
+                    AttackerAtKeep(bot.IsAlive, bot.ObjectState == GameObject.eObjectState.Active, bot.CurrentRegionID, keep.RegionId,
+                        bot.X - keep.X, bot.Y - keep.Y, bot.Z - keep.Z)))
                 near++;
         return near;
     }
+
+    /// <summary>
+    /// #530 (the #989 re-review's second pin): a bot counts toward a keep's defenders near it only when it is an autonomous
+    /// gamebot of the keep's own realm inside the keep's fighting ring. An attacker's bots at the keep, a third realm's, and
+    /// companions never make a keep look defended. Pure.
+    /// </summary>
+    public static bool CountsAsDefender(bool autonomousGamebot, eRealm botRealm, eRealm keepRealm, bool insideRing) =>
+        autonomousGamebot && botRealm == keepRealm && insideRing;
 
     /// <summary>
     /// The realm that lost a keep to a player's attack makes one organised attempt to take it back: a short muster at
