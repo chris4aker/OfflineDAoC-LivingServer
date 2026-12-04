@@ -5735,14 +5735,15 @@ namespace DOL.GS
         }
 
         /// <summary>
-        /// #997: a gamebot whose class has no left-hand weapon line and that holds a melee weapon in its left hand (a sword
+        /// #997: an autonomous gamebot (not a hired companion, not a /spawn or /bot companion; BotWeaponStats.StowsStrayOffhand)
+        /// whose class has no left-hand weapon line and that holds a melee weapon in its left hand (a sword
         /// a Hero took as loot before the slot rule, BotWeaponStats.OffhandWeaponUnusable) puts it in its backpack, so the
         /// hand is free for its shield. A hired companion's hands are its player's choice (AutonomousBotEconomy
         /// .MoveStrayOffhandWeapon moves such a weapon to its empty main hand instead).
         /// </summary>
         private bool StowStrayOffhandWeapon()
         {
-            if (IsHiredCompanion || CharacterClass == null)
+            if (!BotWeaponStats.StowsStrayOffhand(IsAutonomousWorldBot, IsHiredCompanion, IsTemporaryGroupHelper) || CharacterClass == null)
                 return false;
             DbInventoryItem left = Inventory?.GetItem(eInventorySlot.LeftHandWeapon);
             if (left == null || !BotWeaponStats.IsMeleeWeapon((eObjectType)left.Object_Type) ||

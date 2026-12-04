@@ -43,6 +43,22 @@ public class UT_BotOffhandWeapon997
     }
 
     [Test]
+    public void Only_autonomous_gamebots_stow_a_stray()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(BotWeaponStats.StowsStrayOffhand(autonomousGamebot: true, hiredCompanion: false, temporaryHelper: false), Is.True, "a gamebot");
+            Assert.That(BotWeaponStats.StowsStrayOffhand(true, hiredCompanion: true, temporaryHelper: false), Is.False, "a hired companion");
+            Assert.That(BotWeaponStats.StowsStrayOffhand(true, false, temporaryHelper: true), Is.False, "a /spawn helper made from a gamebot row");
+            Assert.That(BotWeaponStats.StowsStrayOffhand(false, false, true), Is.False, "a /spawn helper");
+            Assert.That(BotWeaponStats.StowsStrayOffhand(false, false, false), Is.False, "a /bot companion");
+        });
+        string bot = File.ReadAllText(Path.Combine(Source("bots"), "GameBot.cs"));
+        Assert.That(bot, Does.Contain("if (!BotWeaponStats.StowsStrayOffhand(IsAutonomousWorldBot, IsHiredCompanion, IsTemporaryGroupHelper) || CharacterClass == null)"),
+            "the stow step asks it first");
+    }
+
+    [Test]
     public void The_slot_rule_and_the_repair_are_wired()
     {
         string bots = Source("bots");

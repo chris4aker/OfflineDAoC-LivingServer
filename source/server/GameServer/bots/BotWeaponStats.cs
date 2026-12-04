@@ -129,6 +129,14 @@ namespace DOL.GS
             slot == eInventorySlot.LeftHandWeapon && classUsesLeftHand == false;
 
         /// <summary>
+        /// #997 (review): which bots put a stray left-hand weapon in their backpack on their weapon check: autonomous gamebots
+        /// only. A hired companion's hands are its player's choice (AutonomousBotEconomy.MoveStrayOffhandWeapon), and a /spawn
+        /// helper or /bot companion gets its kit from BotEquipment, so none of them is touched. Pure.
+        /// </summary>
+        public static bool StowsStrayOffhand(bool autonomousGamebot, bool hiredCompanion, bool temporaryHelper) =>
+            autonomousGamebot && !hiredCompanion && !temporaryHelper;
+
+        /// <summary>
         /// Identifies only the old GameBot-generated inventory rows whose
         /// unique template was never persisted.  Their relation loads as the
         /// blank DbItemTemplate placeholder and can occupy a weapon slot while
