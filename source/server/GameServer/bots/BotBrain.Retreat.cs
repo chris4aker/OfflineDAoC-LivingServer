@@ -161,15 +161,18 @@ namespace DOL.AI.Brain
             PersonalRetreat plan = _personalRetreat;
             if (plan != null)
             {
+                // #868: a petless Necromancer's run has its own end rule (a pet back ends it at once; after breaking contact,
+                // the power for a summon or nobody hunting it), not the plain "over at EarliestEnd" of the default arm.
                 bool over = now >= plan.Until || plan.Region != bot.CurrentRegionID ||
-                    now >= plan.EarliestEnd && plan.Kind switch
-                    {
-                        "solo" => !bot.InCombat,
-                        "survive" => plan.Corpse is not { IsAlive: false, ObjectState: GameObject.eObjectState.Active } ||
-                                     (FightBoard()?.MonstersOnGroup ?? 0) == 0,
-                        _ => true,
-                    } ||
-                    plan.Kind == "necro" && PetlessNecromancerRunOver(bot, plan, now);
+                    (plan.Kind == "necro"
+                        ? PetlessNecromancerRunOver(bot, plan, now)
+                        : now >= plan.EarliestEnd && plan.Kind switch
+                        {
+                            "solo" => !bot.InCombat,
+                            "survive" => plan.Corpse is not { IsAlive: false, ObjectState: GameObject.eObjectState.Active } ||
+                                         (FightBoard()?.MonstersOnGroup ?? 0) == 0,
+                            _ => true,
+                        });
                 if (!over)
                     return plan;
                 _personalRetreat = null;
