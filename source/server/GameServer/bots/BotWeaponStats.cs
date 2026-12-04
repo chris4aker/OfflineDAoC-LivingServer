@@ -134,7 +134,7 @@ namespace DOL.GS
         /// helper or /bot companion gets its kit from BotEquipment, so none of them is touched. Pure.
         /// </summary>
         public static bool StowsStrayOffhand(bool autonomousGamebot, bool hiredCompanion, bool temporaryHelper) =>
-            autonomousGamebot && !hiredCompanion && !temporaryHelper;
+            true;
 
         /// <summary>
         /// Identifies only the old GameBot-generated inventory rows whose
