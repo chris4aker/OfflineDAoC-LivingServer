@@ -249,6 +249,27 @@ namespace DOL.GS.Tests.Rehearsal
                 object table = typeof(AutonomousWorldBotController).GetField(name, HiddenStatic)?.GetValue(null);
                 table?.GetType().GetMethod("Clear", Type.EmptyTypes)?.Invoke(table, null);
             }
+            ForgetWarbandRosters();
+        }
+
+        /// <summary>
+        /// #605 Q1 (batch 8, Scenario 8 parted at trace line 1949): the support rosters' ten-second rebuild clock
+        /// (RealmWarbandSupport._next) is process-wide. A world ends with an immediate rebuild that sets it ten seconds past
+        /// that world's end, so the next world, whose clock starts again at <see cref="Start"/>, got no timed rebuild for its
+        /// whole run, while the first world in a process got one every ten seconds. Since Q1 the size-up reads the rosters, so
+        /// the two runs of one seed fought differently. Each world now starts with no rosters and the clock due at once.
+        /// </summary>
+        private static void ForgetWarbandRosters()
+        {
+            FieldInfo next = typeof(RealmWarbandSupport).GetField("_next", HiddenStatic)
+                ?? throw new InvalidOperationException("#605: RealmWarbandSupport._next was renamed; update the rehearsal");
+            next.SetValue(null, 0L);
+            foreach (string name in new[] { "_groups", "_leads", "_leadIds", "_scopes" })
+            {
+                FieldInfo field = typeof(RealmWarbandSupport).GetField(name, HiddenStatic)
+                    ?? throw new InvalidOperationException($"#605: RealmWarbandSupport.{name} was renamed; update the rehearsal");
+                field.SetValue(null, Activator.CreateInstance(field.FieldType));
+            }
         }
 
         /// <summary>Every ServerProperty at its shipped default (the attribute's), then the scenario's values.</summary>
