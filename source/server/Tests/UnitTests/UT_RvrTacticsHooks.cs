@@ -52,6 +52,8 @@ namespace DOL.UnitTests
             ("RVR_BOT_KEEP_ATTACK_TACTICS", "rvr_bot_keep_attack_tactics", 7),
             // #600 step 4: the keep-defence profile (106A).
             ("RVR_BOT_KEEP_DEFENSE_TACTICS", "rvr_bot_keep_defense_tactics", 7),
+            // #600 step 5: the player-group profile (107A).
+            ("RVR_BOT_PLAYER_GROUP_TACTICS", "rvr_bot_player_group_tactics", 7),
         ];
 
         private static FieldInfo Field(string name) => typeof(Properties).GetField(name) ?? throw new MissingFieldException(name);
