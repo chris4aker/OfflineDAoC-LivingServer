@@ -12,8 +12,8 @@ namespace DOL.GS;
 /// group, being hit, or the group breaking up ends it too (as the linkdead pause does, AutonomousBotSchedule), so a bot
 /// never stands idle while its group fights.
 /// <list type="bullet">
-/// <item>Only the bot's own lines start it: the callers are the bot chat paths that already note a bot's "brb"
-/// (<see cref="AutonomousChatEngagement.NoteGroupLine"/>). A real player typing "brb" never idles a bot.</item>
+/// <item>Only the bot's own /group line to a group with a real player starts it (AutonomousBotGroupChatter, where the player
+/// sees it): a "brb" in /say or /faction field talk stays talk. A real player typing "brb" never idles a bot.</item>
 /// <item>Only autonomous gamebots hold still (<see cref="Applies"/>): companions (/spawn helpers, hired companions,
 /// /bot companions) and anything on a stablemaster route, a siege job, a relic or a realm event are never held.</item>
 /// </list>

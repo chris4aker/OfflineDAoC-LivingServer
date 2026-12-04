@@ -62,13 +62,18 @@ namespace DOL.UnitTests
         }
 
         [Test]
-        public void The_chat_paths_note_flows_into_the_hold()
+        public void Only_the_group_line_to_the_players_group_is_wired()
         {
-            // AutonomousChatEngagement.NoteGroupLine is what the bot chat coordinator and group chatter call for a bot's line.
+            // The /group chatter (a group with a real player) notes the hold; /say and /faction field talk only note the away
+            // time for "back" (AutonomousChatEngagement.NoteGroupLine), never a hold.
             AutonomousChatEngagement.NoteGroupLine(77, "afk 3", 10_000);
-            Assert.That(BotWordsWithActs.IsNoted(77), Is.True);
-            AutonomousChatEngagement.NoteGroupLine(77, "back", 20_000);
-            Assert.That(BotWordsWithActs.IsNoted(77), Is.False);
+            Assert.That(BotWordsWithActs.IsNoted(77), Is.False, "field talk is talk");
+            string dir = TestContext.CurrentContext.TestDirectory;
+            while (dir != null && !System.IO.Directory.Exists(System.IO.Path.Combine(dir, "GameServer", "bots", "autonomous")))
+                dir = System.IO.Path.GetDirectoryName(dir);
+            Assume.That(dir, Is.Not.Null, "the sources are next to the tests");
+            string chatter = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "GameServer", "bots", "autonomous", "AutonomousBotGroupChatter.cs"));
+            Assert.That(chatter, Does.Contain("BotWordsWithActs.NoteOwnLine(bot.DatabaseID, text, GameLoop.GameLoopTime);"));
         }
 
         [Test]
