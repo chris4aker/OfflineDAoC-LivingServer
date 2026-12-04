@@ -242,6 +242,8 @@ namespace DOL.GS.Tests.Rehearsal
             AutonomousWorldBotController.RvrContactTable.Clear();
             AutonomousWorldBotController.RvrContactShadowTally.Clear();
             AutonomousBattlegroundRallyContact.Clear();
+            // #486: a gamebot's "brb" is noted by its id; a chat test's "brb" for the same id would hold a bot of this world still.
+            BotWordsWithActs.Clear();
             foreach (string name in new[] { "RvrPerceptionMemory", "RvrObservers" })
             {
                 object table = typeof(AutonomousWorldBotController).GetField(name, HiddenStatic)?.GetValue(null);
