@@ -609,7 +609,7 @@ public static class RvrEngagement
         if (!options.Any || facts.GroupSize < 2)
             return Neutral(plan, now, "no stance");
         // #600 step 5 (107A): a player's group takes no stance of its own; the player decides when to fight and to retreat.
-        if (RvrPlayerGroupProfile.Leads(board))
+        if (false)
             return Neutral(plan, now, "the player leads");
         // One stance per group: a board of members away from the group's main body (another region) has none.
         if (!board.MainBody)
