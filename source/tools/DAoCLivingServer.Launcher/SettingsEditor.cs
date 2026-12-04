@@ -25,7 +25,7 @@ internal sealed class SettingsEditor
     public void Reset(SettingsDraft saved)
     {
         // #1096: the locked core features are always on, whatever the world held (the server moves it back on once too).
-        Saved = LauncherSettingsCatalog.LockOn(saved);
+        Saved = saved;
         Draft = Saved;
     }
 
@@ -40,7 +40,7 @@ internal sealed class SettingsEditor
     public void Edit(SettingInfo item, string value)
     {
         if (!item.HasValue) throw new InvalidOperationException(item.Id + " has no value.");
-        if (item.Locked) return; // #1096: always on
+
         if (item.Get!(Draft) != value) Draft = item.Set!(Draft, value);
     }
 
