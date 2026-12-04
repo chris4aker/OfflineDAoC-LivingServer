@@ -132,6 +132,12 @@ public sealed record RvrFightBoard
     /// <summary>Living, visible (not stealthed) enemy players, bots and their pets within <see cref="ScanRadius"/>.</summary>
     public ImmutableArray<RvrCombatant> Enemies { get; init; } = ImmutableArray<RvrCombatant>.Empty;
     public RvrStrength Friendly { get; init; } = RvrStrength.None;
+    /// <summary>
+    /// #605 Q1 (owner, 2026-12-04, A): the living members of the group's battlegroup or zerg (its RealmWarbandSupport
+    /// roster) outside the group, in the board's region and within <see cref="ScanRadius"/> of the asking member. Only the
+    /// size-up reads them (<see cref="RvrEngagement.SideStrength"/>); the plan, the voice and the members stay the group's.
+    /// </summary>
+    public ImmutableArray<RvrCombatant> Partners { get; init; } = ImmutableArray<RvrCombatant>.Empty;
     public RvrStrength Enemy { get; init; } = RvrStrength.None;
     /// <summary>The centre of the members (pets not counted).</summary>
     public Vector3 FriendlyCentroid { get; init; }
@@ -178,6 +184,10 @@ public sealed record RvrFightBoard
             return false;
         }
     }
+
+    /// <summary>#605 Q1: a member of the group's battlegroup or zerg roster counts as a partner on its board. Pure.</summary>
+    public static bool CountsAsPartner(bool alive, bool sameRegion, bool inOwnGroup, bool withinScanRadius) =>
+        alive && sameRegion && !inOwnGroup && withinScanRadius;
 
     public bool IsFresh(long now, ushort region) => !NeedsRebuild(now, BuiltAt, region == RegionId);
 
