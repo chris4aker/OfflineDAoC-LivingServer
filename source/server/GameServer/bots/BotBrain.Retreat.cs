@@ -177,7 +177,7 @@ namespace DOL.AI.Brain
                     return plan;
                 _personalRetreat = null;
             }
-            plan = ConsiderPetlessNecromancer(bot, now) ?? ConsiderSoloBail(bot, now) ?? ConsiderSurvivingToRez(bot, now);
+            plan = ConsiderSoloBail(bot, now) ?? ConsiderSurvivingToRez(bot, now);
             _personalRetreat = plan;
             return plan;
         }
