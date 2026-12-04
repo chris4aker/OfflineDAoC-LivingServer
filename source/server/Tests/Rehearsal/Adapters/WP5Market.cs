@@ -25,7 +25,7 @@ namespace DOL.GS.Tests.Rehearsal.Adapters
     /// with a tax.
     /// </summary>
     /// <remarks>
-    /// Simplifications: the bots' own orders between bots (bot_craft_orders, DividedRealms) and the milestone sets are not
+    /// Simplifications: the bots' own orders between bots (bot_craft_orders) and the milestone sets are not
     /// rehearsed (they move coin between bots only, a transfer the ledger nets out; the in-game check is theirs); a
     /// commission posted during a craft trip waits for the next break (the server may still make it in that trip, so the
     /// rehearsal's wait is no shorter than the game's); travel to the station is not timed; the realm pays at the break's

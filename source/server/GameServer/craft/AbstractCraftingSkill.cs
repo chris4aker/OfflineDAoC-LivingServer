@@ -16,9 +16,9 @@ namespace DOL.GS
     /// AbstractCraftingSkill is the base class for all crafting skill.
     /// Crafting 2.0 WP1 (2026-11-15): every number (con, chance to make, chance to gain, time, quality, the secondary
     /// skills, the pace) comes from <see cref="CraftRules"/>, so a gamebot crafter rolls exactly as a player does. This
-    /// class keeps the player's side: messages, inventory, the trade window. DividedRealms' skill-value members
-    /// (ChanceToMakeAt, BaseChanceToGainAt, QualityAt, CraftingTimeAt; rambodolphin13, 93c25b69) stay as one-line
-    /// delegations, so DR's bot crafting ports unchanged.
+    /// class keeps the player's side: messages, inventory, the trade window. The skill-value members
+    /// (ChanceToMakeAt, BaseChanceToGainAt, QualityAt, CraftingTimeAt) stay as one-line delegations, so the bot crafting
+    /// code reads them unchanged.
     /// </summary>
     public abstract class AbstractCraftingSkill
 	{
@@ -148,7 +148,7 @@ namespace DOL.GS
 		}
 
 		/// <summary>What a player is told when the server rules refuse a recipe's product (another realm's recipe).
-		/// From rambodolphin13's DividedRealms (abe7b327), GPL-3.0.</summary>
+		/// </summary>
 		public static string CraftRealmRefusal(DbItemTemplate product)
 		{
 			string realm = (eRealm)product.Realm switch
@@ -189,7 +189,7 @@ namespace DOL.GS
 			
 			if (!GameServer.ServerRules.IsAllowedToCraft(player, recipe.Product))
 			{
-				// This refusal used to say nothing, so the craft button looked dead (DividedRealms abe7b327, player report 2026-11-08).
+				// This refusal used to say nothing, so the craft button looked dead (player report 2026-11-08).
 				player.Out.SendMessage(CraftRealmRefusal(recipe.Product), eChatType.CT_System, eChatLoc.CL_SystemWindow);
 				return false;
 			}
@@ -240,7 +240,7 @@ namespace DOL.GS
 			return true;
 		}
 
-		/// <summary>The secondary skill a material of this model is worked with, or NoCrafting (CraftRules; DR's name).</summary>
+		/// <summary>The secondary skill a material of this model is worked with, or NoCrafting (CraftRules).</summary>
 		public static eCraftingSkill SecondarySkillForMaterial(int model) => CraftRules.SecondarySkillForMaterial(model);
 
 		public virtual bool CheckSecondCraftingSkillRequirement(GamePlayer player, Recipe recipe)
@@ -336,9 +336,9 @@ namespace DOL.GS
 		/// <summary>
 		/// One won skill gain of a craft: the player pace (crafting_skill_rate) in points, 1 = the original single point,
 		/// never past <paramref name="cap"/> (subSkillCap for the secondary skills). Callers keep their own gain
-		/// conditions (the chance, the grey rule, the cap checks). From shadowofze's True165 (00f9fbf), GPL-3.0.
-		/// A gain of several points no longer steps over a crafting title (True165 did this in GamePlayer.GainCraftingSkill;
-		/// here, because WP3 owns that region): GamePlayer announces the title the new value lands on, and the titles the
+		/// conditions (the chance, the grey rule, the cap checks).
+		/// A gain of several points no longer steps over a crafting title (done here rather than in
+		/// GamePlayer.GainCraftingSkill, because WP3 owns that region): GamePlayer announces the title the new value lands on, and the titles the
 		/// gain stepped over are announced here, lowest first. At the default pace (1 point) nothing is added.
 		/// </summary>
 		protected static void GainRatedPoints(GamePlayer player, eCraftingSkill skill, int cap = CraftingRate165.NoCap)
@@ -605,7 +605,7 @@ namespace DOL.GS
 			return craftingTime;
 		}
 
-		/// <summary>Crafting time in seconds at this skill value, at crafting speed 1 (DR's CraftingTimeAt). A gamebot works
+		/// <summary>Crafting time in seconds at this skill value, at crafting speed 1 (CraftingTimeAt). A gamebot works
 		/// to the same clock: its realm's relics and keep bonuses and max_craft_time apply.</summary>
 		public int CraftingTimeAt(int skillValue, Recipe recipe, eRealm realm)
 		{
@@ -631,7 +631,7 @@ namespace DOL.GS
 			return QualityAt(player.GetCraftingSkillValue(m_eskill), recipeLevel);
 		}
 
-		/// <summary>Crafted item quality at this skill value (DR's QualityAt), by the server's quality rule.</summary>
+		/// <summary>Crafted item quality at this skill value (QualityAt), by the server's quality rule.</summary>
 		public int QualityAt(int skillValue, int recipeLevel) =>
 			CraftRules.RollQuality(skillValue, recipeLevel, null, CraftingEconomyProperties.CRAFTING_CLASSIC_QUALITY);
 

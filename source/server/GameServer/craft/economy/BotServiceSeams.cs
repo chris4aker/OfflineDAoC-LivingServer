@@ -38,17 +38,17 @@ namespace DOL.GS.CraftingEconomy
 
     /// <summary>
     /// An errand that becomes part of a gamebot's task break, with a letter in the between-task assignment id beside
-    /// today's T (train), I (inventory) and D (downtime). DividedRealms' craft trip is the first ('C', 93c25b69): the
+    /// today's T (train), I (inventory) and D (downtime). The craft trip is the first ('C', 93c25b69): the
     /// assignment then reads "between-pve-services-TCID-…". Its executor runs in the world controller through the
     /// partial method <c>AutonomousWorldBotController.RunBreakActivities</c>, which WP4 implements in its own partial file
-    /// (DR's AutonomousWorldBotController.Crafting.cs), between training and the inventory stop.
+    /// (AutonomousWorldBotController.Crafting.cs), between training and the inventory stop.
     /// </summary>
     public interface IBotBreakActivity
     {
         string Name { get; }
         /// <summary>The assignment letter: a capital letter other than T, I and D, unique among activities.</summary>
         char Flag { get; }
-        /// <summary>The activity also wants the inventory stop afterwards (DR: what a craft trip made is posted there).</summary>
+        /// <summary>The activity also wants the inventory stop afterwards (what a craft trip made is posted there).</summary>
         bool ImpliesInventoryStop { get; }
         /// <summary>The progress text ("make a trip to craft; ").</summary>
         string Describe { get; }
@@ -67,7 +67,7 @@ namespace DOL.GS.CraftingEconomy
         End,
     }
 
-    /// <summary>Work done at every natural task break (DR's AutonomousBotCraftOrders.AtTaskBreak: deliver and commission).</summary>
+    /// <summary>Work done at every natural task break (AutonomousBotCraftOrders.AtTaskBreak: deliver and commission).</summary>
     public interface IBotTaskBreakHook
     {
         string Name { get; }

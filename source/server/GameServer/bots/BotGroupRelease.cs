@@ -8,7 +8,7 @@ using DOL.GS.Keeps;
 
 namespace DOL.GS;
 
-// Ported from Cancain/OfflineDAoC-LivingServer (GPL-3.0), Beta 1.1.2.
+// Added in Beta 1.1.2.
 /// <summary>
 /// /allrelease and the way back to a player's group after a release. Kept out of upstream's GameBot, which only calls
 /// in here, so it stays easy to merge.

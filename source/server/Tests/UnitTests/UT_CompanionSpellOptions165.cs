@@ -36,7 +36,7 @@ namespace DOL.UnitTests
         [Test]
         public void EveryRoleRowHasTheMeleeAndHealChoice() => Assert.Multiple(() =>
         {
-            // Living Server offers Automatic and "Melee and heal", stored as True 1.65's 3
+            // Living Server offers Automatic and "Melee and heal", stored as 3
             foreach (byte kind in new[] { CompanionOptions165.KindHealerRole, CompanionOptions165.KindShamanRole,
                          CompanionOptions165.KindFriarRole })
             {
@@ -121,7 +121,7 @@ namespace DOL.UnitTests
             var save = CompanionOptions165.Option(CompanionOptions165.KindSavePowerCaster);
             Assert.That(save, Is.Not.Null);
             Assert.That(save.Value.Key, Is.EqualTo("savepower"), "the same stored key as everyone's Save power row");
-            // Living Server: Automatic and Strict (stored as True 1.65's 2)
+            // Living Server: Automatic and Strict (stored as 2)
             Assert.That(save.Value.Choices, Has.Length.EqualTo(2));
             Assert.That(save.Value.Choices[1], Does.StartWith("Strict"));
             Assert.That(CompanionOptions165.StoredValue(CompanionOptions165.KindSavePowerCaster, 1), Is.EqualTo(SavePowerStrict));

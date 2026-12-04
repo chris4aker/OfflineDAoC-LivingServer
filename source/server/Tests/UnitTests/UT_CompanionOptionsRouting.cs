@@ -15,7 +15,7 @@ namespace DOL.UnitTests
             Assert.That(CompanionWindows165.Verbs, Does.Contain("option"));
         }
 
-        // Living Server (2026-11-16): the rows its AI reads are offered; the other True 1.65 kinds are not (reserved)
+        // Living Server (2026-11-16): the rows its AI reads are offered; the other kinds are not (reserved)
         [Test]
         public void EveryGenericOptionKindIsKnown()
         {
@@ -26,6 +26,7 @@ namespace DOL.UnitTests
                 CompanionOptions165.KindLifeTransfer, CompanionOptions165.KindAmnesia, CompanionOptions165.KindSavePower,
                 CompanionOptions165.KindSavePowerCaster, CompanionOptions165.KindAttackSpells, CompanionOptions165.KindStance,
                 CompanionOptions165.KindCrowdControl, CompanionOptions165.KindSpeech, CompanionOptions165.KindBuffPriority,
+                CompanionOptions165.KindRunemasterBladeturn,
             ];
             for (byte kind = 5; kind <= 60; kind++)
                 Assert.That(CompanionOptions165.Option(kind) != null, Is.EqualTo(System.Array.IndexOf(offered, kind) >= 0), $"kind {kind}");

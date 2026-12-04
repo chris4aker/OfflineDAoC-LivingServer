@@ -1140,7 +1140,7 @@ namespace DOL.GS.ServerRules
             AutonomousKillXpDiagnostics.Finish(killXpSample, killedNpc, totalDamage, playerCountAndDamage,
                 botCountAndDamage, groupCountAndDamage);
 
-            // A gamebot party moves on once its camp bonus runs dry (from True 1.65): the fraction this kill paid.
+            // A gamebot party moves on once its camp bonus runs dry: the fraction this kill paid.
             NoteGamebotPartyCampBonus(killedNpc, botCountAndDamage.Keys);
 
             // Camp bonus drops by 2% per kill.

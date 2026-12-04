@@ -1,12 +1,11 @@
 # Route give-ups: why bots give up a route, and the goal fixes
 
-Ported from [stefanrows/OfflineDAoC](https://github.com/stefanrows/OfflineDAoC) `docs/NAVMESH_HOTSPOTS.md`
-(their versions 0.314–0.328). Their measurements are summarized here as the evidence for the port; the
-numbers are **theirs**, from their meshes, save and Camlann world. Living Server has not been measured yet.
+The measurements below are the evidence for the goal fixes. They come from **another world**, with its own
+meshes, save and world, not from Living Server, which has not been measured yet.
 
 ## What they found
 
-stefanrows probed all 1,307 `AUTONOMOUS_ROUTE_RECOVERY` give-ups of one evening (2026-10-23) against the
+A probe of all 1,307 `AUTONOMOUS_ROUTE_RECOVERY` give-ups of one evening (2026-10-23) against the
 installed meshes with the server's own Detour code, read-only. Most give-ups were not mesh defects:
 
 | Cause | Give-ups | Fix |
@@ -44,13 +43,13 @@ All in `bots/autonomous/AutonomousRouteGoalFix.cs`, `AutonomousKeepGateGoals.cs`
    route.
 3. **Keep gates (adapted).** A PvP target standing in the courtyard of another realm's keep with an
    outer gate still closed is not offered as an RvR roam goal. Living Server rule: a bot passes the gates
-   of keeps its own realm owns, as `GameKeepDoor.TryTraverse` does; stefanrows' Camlann guild/alliance
-   rule is not used. A broken outer gate opens the keep, the keep the bot's own force is sieging keeps
+   of keeps its own realm owns, as `GameKeepDoor.TryTraverse` does; no guild/alliance
+   rule is used. A broken outer gate opens the keep, the keep the bot's own force is sieging keeps
    its targets, and fighters outside the walls stay targets. The outer gate ring is the farthest gate,
    not the farthest door (a postern can stand farther out than the main gate). Keep, siege and relic
    objectives are not filtered; they have their own rules.
    Living Server bots already enter Darkness Falls only through their home entrance
-   (`AutonomousDarknessFallsPolicy`), never through a relic keep's portal, so stefanrows' DF-entrance
+   (`AutonomousDarknessFallsPolicy`), never through a relic keep's portal, so a DF-entrance
    gate check is not needed.
 4. **Give-up memory.** A route give-up blocks its spot (200 units) for 6 minutes, for the bot and, when
    the warband leader gave up, for the warband. RvR roam picks (enemy hunts, frontier patrol camps), PvE

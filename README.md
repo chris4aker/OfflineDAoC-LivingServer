@@ -35,7 +35,7 @@ It is maintained by [chris4aker](https://github.com/chris4aker) and built on ear
 > installs the base game files and Living Server from nothing, or adds Living Server to the game you have.
 > [What's new in 1.2.2](docs/RELEASE-NOTES-1.2.2.md) · [1.2.1](docs/RELEASE-NOTES-1.2.1.md) · [All of 1.2](docs/RELEASE-NOTES-1.2.md) · [Known issues](docs/KNOWN-ISSUES.md)
 
-Formerly the **Social Expansion** (0.36-se.1 to 0.37-se.2). Install over any earlier build and keep everything.
+Formerly the **Social Expansion**. Install over any earlier build and keep everything.
 
 ## What Living Server adds
 
@@ -102,7 +102,7 @@ builds on it. **Tests only** means it is in the release but hasn't been seen wor
 - **Companions** *(base game; more in 1.2)*: `/spawn` a helper of any class and spec. They stay at the fight when a boss
   throws you *(1.2)*.
 - **Hired companions** *(1.2)*: up to seven of your own, hired beside a healer of your realm with `/hire`; you gear and
-  train them. Some of the code is borrowed from the True 1.65 project.
+  train them.
 - **Play with friends** *(1.2, experimental)*: **HOST FOR FRIENDS**, **JOIN FRIEND** and the **CHARACTER PASSPORT…**.
   Original client only.
 
@@ -210,7 +210,7 @@ Third-party notices: [THIRD_PARTY.md](THIRD_PARTY.md).
 
 ## Earlier versions
 
-Living Server started as an add-on to Offline DAoC 0.36 and 0.37. Those releases (v0.3 to v0.37c) stay available as
+Living Server started as an add-on to the original Offline DAoC. Its earlier releases stay available as
 records: their files are in [the base-files repository](https://github.com/chris4aker/OfflineDAoC-base-files/releases), the
 original README is kept in [docs/history/OFFLINE-DAOC-README.md](docs/history/OFFLINE-DAOC-README.md), and their notes
 are in [docs/history/](docs/history/).

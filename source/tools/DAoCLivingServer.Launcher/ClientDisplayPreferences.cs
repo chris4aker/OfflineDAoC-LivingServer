@@ -1,4 +1,4 @@
-// Hand port from rambodolphin13/DividedRealms 3c6cc9d: the borderless-fullscreen setup moved out of MainForm so Join Friend shares it.
+// The borderless-fullscreen setup moved out of MainForm so Join Friend shares it.
 namespace DAoCLivingServer.Launcher;
 
 internal static class ClientDisplayPreferences

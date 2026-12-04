@@ -232,7 +232,7 @@ public class CraftingEconomyLauncherTests
         Assert.That(BotPurge.AllBotsStatements(tables).Last(), Is.EqualTo("DELETE FROM offline_world_bots"));
     }
 
-    // ---- hired companions (from True 1.65): a player's companions are never deleted with the gamebots ----
+    // ---- hired companions: a player's companions are never deleted with the gamebots ----
 
     private const string HiredSchema = """
         CREATE TABLE DOLCharacters (DOLCharacters_ID TEXT, Name TEXT);

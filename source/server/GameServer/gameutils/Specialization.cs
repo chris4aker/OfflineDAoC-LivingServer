@@ -212,13 +212,12 @@ namespace DOL.GS
 			else if (living is GameBot bot && bot.CharacterClass != null)
 			{
 				int classId = bot.CharacterClass.ID;
-				// /spawn Bonedancers have a real, point-funded build. The generic
-				// NPC 75% estimate hid their first subordinate summon even with
-				// 15+ points trained. Leave all other bots on their existing path.
-				int spellSpecLevel = bot.IsTemporaryGroupHelper && !bot.IsAutonomousWorldBot &&
-					classId == (int)eCharacterClass.Bonedancer
-					? Math.Clamp(level, 1, Math.Max(1, (int)living.Level))
-					: Math.Max(1, living.Level - (living.Level >> 2));
+				// #879 (owner 91A, 2026-12-01): a companion's spec-line spells reach the points it trained in the
+				// line, as a player's do (/spawn and /raid helpers, /bot companions, hired companions). The NPC
+				// estimate (75% of the level, whatever was trained) gave a specced buffer or Runemaster lower ranks
+				// than its spec. Autonomous gamebots keep that estimate until it is tuned separately, with raid reruns.
+				int spellSpecLevel = BotSpecLineLevel(level, living.Level,
+					UsesTrainedSpecLines(bot.IsAutonomousWorldBot, bot.IsAutonomousWorldBot && bot.IsHiredCompanion));
 
 				// Apply the same class-based filtering as GamePlayer
 				var baseline = spsl.Where(item => item.Item1.IsBaseLine && item.Item2 == classId);
@@ -507,6 +506,29 @@ namespace DOL.GS
 		{
 			return Level;
 		}
+
+		/// <summary>
+		/// #879: the level a bot's specialization spell line reaches: the points it trained in the line, at least 1 and at
+		/// most its own level (the player's rule). Pure.
+		/// </summary>
+		public static int BotSpecLineLevel(int trainedSpec, int livingLevel) =>
+			Math.Clamp(trainedSpec, 1, Math.Max(1, livingLevel));
+
+		/// <summary>
+		/// #879 (owner 91A): the level a bot's specialization spell line reaches by its kind: a companion's follows its
+		/// trained points (<see cref="BotSpecLineLevel(int, int)"/>); an autonomous gamebot's stays the NPC estimate, 75%
+		/// of its level. Pure.
+		/// </summary>
+		public static int BotSpecLineLevel(int trainedSpec, int livingLevel, bool companion) =>
+			companion ? BotSpecLineLevel(trainedSpec, livingLevel) : Math.Max(1, livingLevel - (livingLevel >> 2));
+
+		/// <summary>
+		/// #879 (owner 91A): which bots take their spec lines from their trained points: companions, meaning /spawn and
+		/// /raid helpers and /bot companions (not world bots) and hired companions (world bots hired by a player). Every
+		/// other autonomous gamebot (Epic Special Forces and No Lifer buffbots included) does not. Pure.
+		/// </summary>
+		public static bool UsesTrainedSpecLines(bool autonomousWorldBot, bool hiredCompanion) =>
+			!autonomousWorldBot || hiredCompanion;
 		#endregion
 	}
 	

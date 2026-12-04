@@ -24,8 +24,7 @@ public enum BotIncomingFireKind
 /// person does, not a mob: it takes a moment to notice (healers heal and cure meanwhile), an area splash from a
 /// distance is threat but not a personal call, and a far attacker does not pull it off another player it is fighting.
 /// Hits from mobs keep the immediate reaction. Companions and bots in a player's group follow the player, so they are
-/// excluded. Ported from stefanrows/OfflineDAoC 0.271 (BotIncomingFireReaction); the delay is scaled by Living Server's
-/// personality Risk trait instead of stefanrows' Aggression, and their group-doctrine "wait for the caller" is left out.
+/// excluded. The delay is scaled by the personality Risk trait; there is no group-doctrine "wait for the caller".
 /// </summary>
 public static class BotIncomingFireReaction
 {
@@ -88,7 +87,7 @@ public static class BotIncomingFireReaction
         _ => (0, 0),
     };
 
-    /// <summary>Classes that only cast: they take a beat longer to turn (stefanrows' "pure caster").</summary>
+    /// <summary>Classes that only cast: they take a beat longer to turn.</summary>
     public static bool IsPureCaster(eCharacterClass characterClass) => characterClass is
         eCharacterClass.Wizard or eCharacterClass.Theurgist or eCharacterClass.Cabalist or eCharacterClass.Sorcerer or
         eCharacterClass.Necromancer or eCharacterClass.Runemaster or eCharacterClass.Spiritmaster or
@@ -100,8 +99,8 @@ public static class BotIncomingFireReaction
         BotPartyRoles.For(characterClass) == BotPartyRole.Tank ? 0.8 : IsPureCaster(characterClass) ? 1.15 : 1.0;
 
     /// <summary>
-    /// Personality Risk 0 reacts at ×1.3 of the drawn delay, Risk 9 at ×0.75, a straight line between (stefanrows'
-    /// Aggression 15-85 scale). Null (personalities off, or none) is ×1.
+    /// Personality Risk 0 reacts at ×1.3 of the drawn delay, Risk 9 at ×0.75, a straight line between.
+    /// Null (personalities off, or none) is ×1.
     /// </summary>
     public static double PersonalityFactor(int? risk) =>
         risk is { } r ? 1.3 - Math.Clamp(r, 0, 9) / 9d * 0.55 : 1.0;

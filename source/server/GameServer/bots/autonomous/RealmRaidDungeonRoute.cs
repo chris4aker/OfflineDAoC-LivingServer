@@ -239,7 +239,7 @@ namespace DOL.GS
         private string _namedOrderNext;
         private GameNPC _target;
         private int _probeCursor;
-        // From rambodolphin13/DividedRealms (RealmRaidDungeonRoute.cs, DR-dev-0.1g), whose overnight 4,500-bot run saw the
+        // An overnight 4,500-bot run saw the
         // next-encounter search spend 7.7 s in one game tick after "olcasar deepstalker" died in Galladoria: a candidate no
         // party can reach is tried from up to six anchors, each up to about forty corridor searches, three candidates a pass.
         // The search now stops once it has spent its time for this pass and goes on from the same candidate and anchor on the
@@ -296,6 +296,8 @@ namespace DOL.GS
         private int _quietEarlyPulls;
         // Per encounter, kept while the raid turns to another one and back (Krondon's Beran and Scurceol, 2026-11-05).
         private readonly Dictionary<GameNPC, MusterProgress> _musterProgress = new();
+        // #843 (2A): the current muster's short-start clock; reset with each new muster target and each pull.
+        private readonly ShortMuster _shortMuster = new();
         // The log line of the reason a muster set its encounter aside (pull unreached, stalled); null for an empty muster.
         private string _setAsideLine;
         // A stalled muster with a party's worth of the raid pinned elsewhere: the encounter pinning them, which the route
@@ -372,6 +374,64 @@ namespace DOL.GS
                 return mustered < needed && now - BestSince >= MusterStalledMilliseconds;
             }
         }
+
+        // ---- #843 (owner decision 2A): a muster that sits just short starts after ten minutes --------------------------------
+
+        /// <summary>
+        /// The share of a muster's target that may start it short (owner decision 2A, #843, 2026-11-29: "start it after 10
+        /// minutes at 90% or more of the muster target (45 of 50)"). rc.3 PC log (build 1226c04e6f56, Krondon): after Lurfos
+        /// the Herald the muster for Orshom Brong sat at 48 of 50 and was set aside as stalled, and the one for Krevo Ricik sat
+        /// at 49 of 50 until the raid's 60-minute stall clock ended it ("Timed out", named=2).
+        /// </summary>
+        public const int ShortMusterPercent = 90;
+        /// <summary>How long a muster stays at or over <see cref="ShortMusterFloor"/> before it starts short.</summary>
+        public const long ShortMusterMilliseconds = 10 * 60_000;
+
+        /// <summary>The fewest raiders that may start a muster short (pure): 90% of <paramref name="needed"/>, rounded up
+        /// (45 of 50, 63 of 70).</summary>
+        public static int ShortMusterFloor(int needed) =>
+            needed <= 0 ? 0 : (needed * ShortMusterPercent + 99) / 100;
+
+        /// <summary>The muster is short of its target but at or over its 90% floor (pure).</summary>
+        public static bool InShortWindow(int mustered, int needed) =>
+            needed > 0 && mustered < needed && mustered >= ShortMusterFloor(needed);
+
+        /// <summary>
+        /// The 20-minute stall sets a muster aside (pure) unless it is inside its short window: a muster at 90% or more
+        /// starts after <see cref="ShortMusterMilliseconds"/> instead (2A), and one below keeps the stall rule as before
+        /// ("a muster at 44 of 50 keeps waiting until the stall rule ends it").
+        /// </summary>
+        public static bool StallSetsAside(bool stalled, bool inShortWindow) => stalled && !inShortWindow;
+
+        /// <summary>
+        /// The short-start clock of one muster (2A): since when it has stood in its short window. Leaving the window (a
+        /// raider fell or walked off below the floor, or the muster filled) stops the clock; coming back starts it again.
+        /// </summary>
+        public sealed class ShortMuster
+        {
+            /// <summary>When the muster entered its short window (null: not in it).</summary>
+            public long? Since { get; private set; }
+
+            /// <summary>The muster now has <paramref name="mustered"/> of <paramref name="needed"/>; true when it has stood in
+            /// its short window for <see cref="ShortMusterMilliseconds"/> and starts short.</summary>
+            public bool Observe(int mustered, int needed, long now)
+            {
+                if (!InShortWindow(mustered, needed)) { Since = null; return false; }
+                Since ??= now;
+                return now - Since.Value >= ShortMusterMilliseconds;
+            }
+
+            public void Reset() => Since = null;
+        }
+
+        /// <summary>The REALM_EXPEDITION_SHORT_MUSTER_START line (pure).</summary>
+        public static string ShortMusterStartLine(ushort region, string target, int present, int required, int living,
+            long shortMilliseconds, long musterMilliseconds, int attempt) =>
+            $"REALM_EXPEDITION_SHORT_MUSTER_START region={region} target=\"{target}\" present={present} required={required} " +
+            $"floor={ShortMusterFloor(required)} living={living} shortMinutes={shortMilliseconds / 60_000.0:0.0} " +
+            $"minutes={musterMilliseconds / 60_000.0:0.0} attempt={attempt} " +
+            $"reason=\"the muster stood at {ShortMusterPercent}% or more of its target for {ShortMusterMilliseconds / 60_000} minutes; " +
+            $"the raid goes in short\"";
 
         public sealed class PullContact
         {
@@ -520,6 +580,231 @@ namespace DOL.GS
                 return null;
             _musterSince = now;
             return EndAttempt(now, "reset to full");
+        }
+
+        /// <summary>
+        /// #850: the open attempt's boss is outside its tether (or its home), the turn that leads it back, and it has reset there
+        /// (<see cref="EndAttemptIfReset"/>): the attempt ends and is judged, and the raid holds at the muster. rc.3 PC log
+        /// (build 1226c04e6f56, 2026-11-29, Summoner's Hall, Hibernia): Summoner Roesia healed 30% to 100% at 05:56:54 with
+        /// fromSpawn=2101 (her tether is 1,300), and attempt summoners-hibernia.4 stayed open to the end of the log, 66 minutes
+        /// and 940 deaths: the out-of-tether turn returned before the muster's own reset check ran. True when the attempt
+        /// ended here (the turn is used).
+        /// </summary>
+        private bool ResetOutsideTether(long now)
+        {
+            if (!_musterEngaged || _target == null || _musterTarget != _target || !IsMusteredEncounter(_target)) return false;
+            if (EndAttemptIfReset(now) is not bool wiped) return false;
+            if (wiped && Defeated) return true;
+            Destination = _musterPoint; Hold = true;
+            Status = $"Regrouping at the muster: {_target.Name} reset outside its tether";
+            _targetProgressTick = now;
+            return true;
+        }
+
+        /// <summary>
+        /// The turn for a target outside its tether or its home (it takes no damage out there while the raid leads it home):
+        /// not a stall, and the raid goes on leading it back. #850: first, an open attempt on it that healed back to full out
+        /// there has reset and ends now (<see cref="ResetOutsideTether"/>); this turn never reaches the muster's own check, so
+        /// a heal past the tether kept Roesia's attempt open for an hour.
+        /// </summary>
+        private void LeadHomeTurn(long now)
+        {
+            if (ResetOutsideTether(now)) return;
+            // The no-damage clock restarts while it is led home: it can't be hurt out there, so no damage is no stall. Without
+            // a reset the attempt ends when it leaves combat or resets, as at the muster.
+            _targetProgressTick = Math.Max(_targetProgressTick, now - 1_000);
+            Hold = false; Status = $"Drawing {_target.Name} back to its lair ({_target.HealthPercent}%)";
+        }
+
+        // ---- #850: returners wait at the muster while the attempt's boss is out of its tether -------------------------------
+
+        /// <summary>
+        /// Raiders coming back to an open attempt hold at the muster instead of walking to the fight (pure) while an attempt
+        /// the whole raid committed to is open (a held skirmish already holds everyone at the muster) and its boss stands
+        /// outside its tether, where it takes no damage (Summoner Roesia's script) and the game heals it to full and sends it
+        /// home. rc.3 PC log (build 1226c04e6f56, 2026-11-29): Roesia was dragged 3,095-6,635 from her spawn at 05:52-05:56
+        /// while return waves (20 REALM_RAID_RETURN_WAVE rows, 9-48 raiders each) walked in to her one after another; 112
+        /// raiders died 940 times in that one attempt. Inside the tether nothing changes: waves still join a fight the raid can
+        /// win (Golestandt's second kill in the same log was finished by return waves).
+        /// </summary>
+        public static bool HoldsReturners(bool attemptOpen, bool skirmishHeld, bool bossOutOfTether) =>
+            attemptOpen && !skirmishHeld && bossOutOfTether;
+
+        /// <summary>
+        /// Once returners are held, the hold lasts until the boss has stood back inside its tether this long (pure), so a boss
+        /// at the edge of its tether doesn't flip the waves between the muster and the fight on every turn.
+        /// </summary>
+        public static bool StillOutOfTether(bool outNow, bool wasHeld, long backInsideMilliseconds) =>
+            outNow || wasHeld && backInsideMilliseconds < ReturnHoldReleaseMilliseconds;
+        public const long ReturnHoldReleaseMilliseconds = 15_000;
+        // Since when the open attempt's boss stands back inside its tether (0: outside, or no attempt).
+        private long _backInsideSince;
+
+        /// <summary>
+        /// The raid's current return wave walks in while returners are held (AutonomousRealmRaid.PulseReturnWave): its raiders
+        /// are returners. An autonomous gamebot's after-release flag is cleared on its next turn (HandOverReleaseReturnToGroup),
+        /// so a wave already inside would otherwise end its walk at the muster and walk on to the fight one by one.
+        /// </summary>
+        public void NoteReturning(IEnumerable<GameLiving> walking)
+        {
+            if (!ReturnersHeld || walking == null) return;
+            foreach (GameLiving p in walking) _returners.Add(p);
+        }
+
+        /// <summary>A raider who released is a returner (pure): it has left the dungeon, or walks back after a release. One
+        /// raised where it fell never left, and stays in the fight.</summary>
+        public static bool Released(bool inDungeon, bool returningAfterRelease) => !inDungeon || returningAfterRelease;
+
+        /// <summary>This turn, returners hold at the muster (<see cref="HoldsReturners"/>). Read under the raid lock.</summary>
+        public bool ReturnersHeld { get; private set; }
+
+        /// <summary>Where a return wave walks to: the muster while returners are held, else the route's destination.</summary>
+        public Vector3 ReturnGoal => ReturnersHeld ? _musterPoint : Destination;
+
+        /// <summary>Where held returners stand: the muster (GuardedMuster: outside the boss's aggro).</summary>
+        public Vector3 ReturnHoldPoint => _musterPoint;
+
+        /// <summary>The raider is a returner of the open attempt and holds at the muster this turn.</summary>
+        public bool HoldsReturner(GameLiving raider) => ReturnersHeld && raider != null && _returners.Contains(raider);
+
+        // The open attempt's raiders who released since returners were last free to walk in (Released).
+        private readonly HashSet<GameLiving> _returners = new();
+
+        private static bool SafeOutOfTether(GameNPC npc)
+        {
+            try { return AutonomousTetherReset.IsOutOfTether(npc); } catch { return false; }
+        }
+
+        /// <summary>Each turn after the route's own: who the returners are, and whether they hold at the muster.</summary>
+        private void NoteReturners(GameLiving[] participants, long now)
+        {
+            bool open = _musterEngaged && !Complete && !Defeated && _target != null && _musterTarget == _target;
+            if (!open)
+            {
+                _returners.Clear();
+                _backInsideSince = 0;
+                _tetherHeld = false;
+                // The no-new-low clock restarts while the raid is not on the attempt's boss (its adds, or no attempt): back on him it
+                // counts from about 1 s, not from where it stood.
+                _newLowTick = Math.Max(_newLowTick, now - 1_000);
+                SetReturnersHeld(false, null, now);
+                return;
+            }
+            bool outNow = SafeOutOfTether(_target);
+            if (outNow) _backInsideSince = 0;
+            else if (_backInsideSince == 0) _backInsideSince = now;
+            _tetherHeld = HoldsReturners(_musterEngaged, _skirmishHeld,
+                StillOutOfTether(outNow, _tetherHeld, outNow ? 0 : now - _backInsideSince));
+            NoteNewLow(outNow, now);
+            bool stalled = HoldsReturnersStalled(_musterEngaged, _skirmishHeld, outNow, now - _newLowTick);
+            bool held = _tetherHeld || stalled;
+            foreach (GameLiving p in participants ?? [])
+            {
+                bool released = Released(p.CurrentRegionID == _region, p is GameBot { IsReturningAfterRelease: true });
+                if (released) _returners.Add(p);
+                // While nobody is held, one back inside has rejoined the raid as before: it is not held later.
+                else if (!held) _returners.Remove(p);
+            }
+            SetReturnersHeld(held, _tetherHeld ? HoldWhyTether : stalled ? HoldWhyNoNewLow : null, now);
+        }
+
+        // ---- #850, owner's decision 82A (2026-11-30): returners also wait while the attempt makes no new low ---------------
+
+        /// <summary>
+        /// Owner's decision 82A on #850: returners are also held at the muster while a committed attempt inside the boss's
+        /// tether has made no new low on it for five minutes, the no-damage rule's length (<see cref="TargetNoProgressMilliseconds"/>)
+        /// (pure). rc.3 PC log (build 1226c04e6f56, 2026-11-29): 05:43-05:52 Summoner Roesia stood at 24%, healing herself
+        /// under 25% (her Summoner Heal) while being hit, so the no-damage clock kept moving and return waves kept walking in to
+        /// die. Out of its tether the tether hold (<see cref="HoldsReturners"/>) already applies, and the clock restarts there (it counts from about 1 s once the boss is back). The
+        /// hold lifts on the first new low, so a fight that keeps making new lows (Golestandt's return-wave kill) never holds.
+        /// </summary>
+        public static bool HoldsReturnersStalled(bool attemptOpen, bool skirmishHeld, bool bossOutOfTether, long sinceNewLowMilliseconds) =>
+            attemptOpen && !skirmishHeld && !bossOutOfTether && sinceNewLowMilliseconds >= TargetNoProgressMilliseconds;
+
+        /// <summary>The boss's health is a new low of the attempt (pure): below its lowest yet, in health points (a percent of a
+        /// 100,000-health boss is 1,000 points).</summary>
+        public static bool IsNewLow(int health, int lowest) => health < lowest;
+
+        /// <summary>
+        /// The boss healed itself by its script since the last look (pure): up by at least <see cref="ScriptedHealPercent"/> of its
+        /// health in one look. Its fight starts a new stretch there: the attempt's lowest becomes the healed health and the
+        /// no-new-low clock starts again, as the no-damage clock counts a boss worn down again after its own heal
+        /// (<see cref="TargetTookDamage"/>). Grand Summoner Govannon heals to 75% when he turns demon at 50%; Easmarach takes an
+        /// eighth back on the waterfall top. Summoner Roesia's Summoner Heal (1,250 points a tick on 100,000) is not one: her
+        /// stall at 24% still holds.
+        /// </summary>
+        public static bool IsScriptedHeal(int health, int last, int maxHealth) =>
+            last > 0 && maxHealth > 0 && (long)(health - last) * 100 >= (long)maxHealth * ScriptedHealPercent;
+        public const int ScriptedHealPercent = 10;
+
+        public const string HoldWhyTether = "tether", HoldWhyNoNewLow = "no-new-low";
+
+        // The tether hold (with its edge grace), the attempt boss's lowest health and last look, and when its last new low came.
+        private bool _tetherHeld;
+        private int _newLowHealth = int.MaxValue, _newLowLast;
+        private long _newLowTick;
+        private string _heldWhy;
+
+        private void StartNewLowClock(long now)
+        {
+            _newLowHealth = _newLowLast = SafeHealthPoints(_target);
+            _newLowTick = now;
+            _tetherHeld = false;
+        }
+
+        private void NoteNewLow(bool outOfTether, long now)
+        {
+            int health = SafeHealthPoints(_target);
+            if (IsNewLow(health, _newLowHealth) || IsScriptedHeal(health, _newLowLast, SafeMaxHealth(_target)))
+            {
+                _newLowHealth = health;
+                _newLowTick = now;
+            }
+            _newLowLast = health;
+            // Led home outside its tether it takes no damage: the clock restarts, as the no-damage clock does (LeadHomeTurn).
+            if (outOfTether) _newLowTick = Math.Max(_newLowTick, now - 1_000);
+        }
+
+        private static int SafeHealthPoints(GameLiving living)
+        {
+            try { return living?.Health ?? 0; } catch { return 0; }
+        }
+
+        private static int SafeMaxHealth(GameLiving living)
+        {
+            try { return living?.MaxHealth ?? 0; } catch { return 0; }
+        }
+
+        private void SetReturnersHeld(bool held, string why, long now)
+        {
+            if (held == ReturnersHeld && (!held || why == _heldWhy)) return;
+            string was = _heldWhy;
+            ReturnersHeld = held;
+            _heldWhy = held ? why : null;
+            GameNPC boss = _target;
+            int fromSpawn = -1, tether = -1;
+            try
+            {
+                if (boss != null) { fromSpawn = (int)boss.GetDistanceTo(boss.SpawnPoint); tether = boss.TetherRange; }
+            }
+            catch
+            {
+                // Distance and tether unknown: -1.
+            }
+            int max = SafeMaxHealth(boss);
+            int lowPercent = _newLowHealth == int.MaxValue || max <= 0 ? -1 : (int)((long)_newLowHealth * 100 / max);
+            string reason = held
+                ? why == HoldWhyNoNewLow
+                    ? "no new low on the boss for five minutes inside its tether: raiders coming back wait at the muster until one comes"
+                    : "the boss is outside its tether, where it takes no damage: raiders coming back wait at the muster"
+                : was == HoldWhyNoNewLow ? "a new low on the boss: returners walk in as before" : "returners walk in as before";
+            // Returners start or stop waiting at the muster for the open attempt's boss (outside its tether, or no new low on
+            // it for five minutes: owner's decision 82A), #850.
+            log.Info($"REALM_EXPEDITION_RETURNERS_HELD region={_region} target=\"{boss?.Name}\" held={held} why={(held ? why : was) ?? "-"} " +
+                     $"returners={_returners.Count} fromSpawn={fromSpawn} tether={tether} attempt={Attempts?.CurrentId ?? "-"} " +
+                     $"health={boss?.HealthPercent ?? -1} lowest={lowPercent} sinceLowS={(_newLowTick > 0 ? Math.Max(0, (now - _newLowTick) / 1000) : -1)} " +
+                     $"muster={(int)_musterPoint.X},{(int)_musterPoint.Y},{(int)_musterPoint.Z} " +
+                     $"reason=\"{reason}\"");
         }
 
         public static bool IsResetWithRaidStanding(int engaged, int fallen, int healthPercent, int lowestPercent) =>
@@ -759,6 +1044,33 @@ namespace DOL.GS
         /// they fight it, the rest of the raid gathers at the muster and nobody else is sent in until enough are there.</summary>
         private bool _skirmishHeld;
 
+        /// <summary>The raiders who count toward the muster: alive, inside, at the muster point or at the target.</summary>
+        private GameLiving[] MusteredRaiders(GameLiving[] participants)
+        {
+            var point = new Point3D((int)_musterPoint.X, (int)_musterPoint.Y, (int)_musterPoint.Z);
+            return participants.Where(p => p.IsAlive && p.CurrentRegionID == _region &&
+                                           (p.IsWithinRadius(point, FinalMusterRadius) || p.IsWithinRadius(_target, TargetPresenceRadius))).ToArray();
+        }
+
+        /// <summary>
+        /// The early-pull answer to a boss that walked into the raid's regroup (pure; owner's decision 86A, 2026-11-30, #852): the
+        /// muster-quorum Commit (fewer than half the raid near, but a muster's worth inside) becomes the Hold skirmish until the
+        /// regroup's own quorum holds (RealmRaidTetherReach.RegroupOpensAttempt: <see cref="RegroupNeeded"/> mustered and the
+        /// <see cref="RegroupMinimumMilliseconds"/> rest over), as the pull from the muster waits for it. Half the living raid
+        /// near still commits (the 2026-11-16 rule, RealmRaidTetherReach.RegroupThreatened: a boss in a half-full regroup is
+        /// fought by all of it), and every other answer, and every answer outside a regroup, is unchanged. rc.3 (build
+        /// 1226c04e6f56): Aidon was re-pulled 110 s after the wipe, with 1 healer alive.
+        /// </summary>
+        public static EpicEncounterTactics.EarlyPull RegroupEarlyPull(bool regrouping, EpicEncounterTactics.EarlyPull choice, int near,
+            int inside, int livingRaid, int mustered, int regroupNeeded, bool rested) =>
+            regrouping && choice == EpicEncounterTactics.EarlyPull.Commit && near * 2 < Math.Max(livingRaid, inside) &&
+            !RealmRaidTetherReach.RegroupOpensAttempt(true, mustered, regroupNeeded, rested)
+                ? EpicEncounterTactics.EarlyPull.Hold
+                : choice;
+
+        // The held skirmish was opened from a regroup (RegroupEarlyPull): its muster-quorum commit waits for the regroup's quorum.
+        private bool _skirmishFromRegroup;
+
         private void HoldForSkirmish(long now)
         {
             Destination = _musterPoint; Hold = true;
@@ -804,10 +1116,26 @@ namespace DOL.GS
                 dead ? 0 : _attemptLowestPercent, now);
         }
 
-        /// <summary>The boss's ordered adds (the catalog's AddsInOrder) alive now; none for any other boss (#768).</summary>
+        // #849: the boss of the attempt whose ordered adds are tracked, set at the pull. The route's target is one of its heads
+        // during the head fight, so the adds are looked up on this boss, not on the target.
+        private GameNPC _orderedAddsBoss;
+
+        /// <summary>The attempt's boss's ordered adds (the catalog's AddsInOrder) alive now; none for any other boss (#768).</summary>
         private GameNPC[] LiveOrderedAdds() =>
-            _target != null && EpicEncounterTactics.For(_target) is { AddsInOrder: true }
-                ? EpicEncounterTactics.LiveRequiredAdds(_target, _live) : [];
+            _orderedAddsBoss != null && EpicEncounterTactics.For(_orderedAddsBoss) is { AddsInOrder: true }
+                ? EpicEncounterTactics.LiveRequiredAdds(_orderedAddsBoss, _live) : [];
+
+        /// <summary>
+        /// The open attempt's raiders who fell and its ordered adds' health are noted on every route turn, whichever monster
+        /// the route fights (pure): only while an attempt is open whose boss has ordered adds (#849). The raid fights such a
+        /// boss's heads with a head as the route's target, and the muster's fight tick (which notes them for every other boss)
+        /// runs only with the boss as the target. Owner's PC, rc.3 (1226c04e, 2026-11-29): Myrddraxis's attempts .6-.9 had
+        /// every raider die (died=64/64, 48/48, 57/57, 76/76) but were judged on fallen=14, 13, 20 and 21, the released raiders
+        /// being back by the time the heads left combat, and on addsLowest=100 while the Second Head was worn to 58, 55, 40
+        /// and 12%: all four scored broke-off, so the raid never used a try and ran to its timeout. False for every boss without
+        /// ordered adds, which is noted as before.
+        /// </summary>
+        public static bool NotesAttemptEveryTick(bool attemptOpen, bool tracksOrderedAdds) => attemptOpen && tracksOrderedAdds;
 
         /// <summary>One look at the open attempt's ordered adds (#768): the live ones' health, and 0 for any seen that died.</summary>
         private void NoteOrderedAdds()
@@ -841,6 +1169,7 @@ namespace DOL.GS
         private void BeginAttempt(GameLiving[] raiders, long now)
         {
             _skirmishHeld = false;
+            _skirmishFromRegroup = false;
             if (_retryArmed)
             {
                 _retryArmed = false;
@@ -850,15 +1179,20 @@ namespace DOL.GS
             _musterEngagedTick = now;
             _engaged.Clear();
             _fellInAttempt.Clear();
+            _returners.Clear();
+            // #850 (82A): the no-new-low clock starts with the attempt.
+            StartNewLowClock(now);
             _engaged.UnionWith(raiders);
             _attemptRaidSize = AttemptRaidSize(_attemptParticipants?.Count(p => p.IsAlive && p.CurrentRegionID == _region) ?? 0,
                 _attemptParticipants?.Count(p => p.IsAlive) ?? 0);
+            _orderedAddsBoss = _target;
             _attemptLowestPercent = _target.HealthPercent;
             _orderedAdds.Begin(LiveOrderedAdds().Length);
             NoteOrderedAdds();
             _pulls.Begin();
             // A pull is progress: the next muster for this encounter starts its own count.
             _musterProgress.Remove(_target);
+            _shortMuster.Reset();
             // A reset encounter is back at full health: damage from there is progress again (the lowest health seen
             // was the last attempt's).
             _targetLowestHealth = _targetLastHealth = _target.Health;
@@ -873,6 +1207,7 @@ namespace DOL.GS
         {
             _musterEngaged = false;
             _skirmishHeld = false;
+            _skirmishFromRegroup = false;
             int engaged = _engaged.Count;
             int fallen = AttemptFallen(_engaged, _fellInAttempt, FallenNow);
             // #644: the attempt's id for the rows below (decision b: appended, the fields before it unchanged), and the
@@ -1349,7 +1684,7 @@ namespace DOL.GS
                 if (homeRegion != 0 && !RealmRaidStaging.TryDungeonPost(nav, outside, new(outer.SourceX, outer.SourceY, outer.SourceZ), 0, [], out _))
                 { why.Add($"{id}: no staging post outside"); continue; }
                 // Through an approach dungeon (Summoner's Hall from Hall of the Corrupt): the walk from where the outer crossing
-                // lands to the inner crossing must exist (DividedRealms, night 2026-11-04: region 277 had no such walk on its
+                // lands to the inner crossing must exist (night 2026-11-04: region 277 had no such walk on its
                 // mesh, and 146 raiders were held there 72 minutes before the raid ended unreached).
                 if (outer.Id != inner.Id && !ApproachDungeonConnects(nav, outer, inner))
                 { why.Add($"{id}: no proven walk through region {outer.TargetRegion} to its crossing"); continue; }
@@ -1372,7 +1707,7 @@ namespace DOL.GS
         }
 
         /// <summary>A walk exists through the approach dungeon from where <paramref name="outer"/> lands to where
-        /// <paramref name="inner"/> leaves it (DividedRealms). Proven inside one zone's mesh; crossings in two zones of the
+        /// <paramref name="inner"/> leaves it. Proven inside one zone's mesh; crossings in two zones of the
         /// region are left to the bots' router.</summary>
         private static bool ApproachDungeonConnects(IPathfindingMgr nav, DbZonePoint outer, DbZonePoint inner)
         {
@@ -1596,6 +1931,7 @@ namespace DOL.GS
                 _musterUnreachable = false;
                 _setAsideLine = null;
                 _pulls.Reset();
+                _shortMuster.Reset();
                 // Away from its home (out chasing raiders), the raid musters for it at home: the front is the approach there.
                 Vector3 reference = MusterReference(_target);
                 if (Vector3.Distance(reference, new Vector3(_target.X, _target.Y, _target.Z)) > 1 &&
@@ -1606,6 +1942,8 @@ namespace DOL.GS
             // While the raid regroups, the survivors may still be fighting: arrivals wait at the muster point rather than
             // going in by twos and threes, and the whole regroup goes in together.
             _attemptParticipants = participants;
+            // #852: the regroup stands outside the boss's aggro + 300 (placed again once, when it starts inside).
+            PlaceRegroupMuster(participants);
             // A break-off in progress: the raid holds at the muster while the encounter leashes home.
             if (EpicEncounterTactics.BrokenOff(_target, now) != null)
             {
@@ -1669,6 +2007,20 @@ namespace DOL.GS
                     int musterNeeded = MusterNeededLeavingPinned(livingRaid, pinnedNow.Count, now - _musterSince);
                     var choice = EpicEncounterTactics.ChooseEarlyPull(fighting.Length, inside.Length, livingRaid, shakesOff, pulledBack,
                         musterNeeded);
+                    // #852 (86A): in a regroup, the muster-quorum commit waits for the regroup's own quorum and rest (the Hold
+                    // skirmish meanwhile); half the raid near still commits.
+                    bool fromRegroup = _regrouping || _skirmishHeld && _skirmishFromRegroup;
+                    long regroupFor = now - _regroupSince;
+                    int regroupNeeded = RegroupNeeded(participants.Length, regroupFor);
+                    int regroupMustered = fromRegroup ? MusteredRaiders(participants).Length : 0;
+                    bool regroupRested = regroupFor >= RegroupMinimumMilliseconds;
+                    var answered = choice;
+                    choice = RegroupEarlyPull(fromRegroup, choice, fighting.Length, inside.Length, livingRaid, regroupMustered,
+                        regroupNeeded, regroupRested);
+                    string regroupFields = fromRegroup
+                        ? $" regroup=True regroupNeeded={regroupNeeded} mustered={regroupMustered} rested={regroupRested} " +
+                          $"regroupS={regroupFor / 1000} regroupHeld={choice != answered}"
+                        : "";
                     if (_skirmishHeld)
                     {
                         _attemptLowestPercent = Math.Min(_attemptLowestPercent, _target.HealthPercent);
@@ -1683,13 +2035,14 @@ namespace DOL.GS
                         }
                         // Enough of the raid has gathered while it fought the few it caught: everyone goes in now.
                         _skirmishHeld = false;
+                        _skirmishFromRegroup = false;
                         Engage(inside);
                         _attemptRaidSize = Math.Max(_attemptRaidSize, livingRaid);
                         Destination = Front; Hold = false;
                         _nextTargetCall = 0;
                         log.Warn($"REALM_EXPEDITION_EARLY_PULL region={_region} target=\"{_target.Name}\" near={fighting.Length} " +
                                  $"inside={inside.Length} raid={livingRaid} needed={musterNeeded} decision=Commit health={_target.HealthPercent} " +
-                                 $"reason=\"the raid gathered while the few it caught held it; everyone goes in\"");
+                                 $"reason=\"the raid gathered while the few it caught held it; everyone goes in\"" + regroupFields);
                         _pulls.SawCombat();
                         return false;
                     }
@@ -1701,7 +2054,7 @@ namespace DOL.GS
                     string line = $"REALM_EXPEDITION_EARLY_PULL region={_region} target=\"{_target.Name}\" near={fighting.Length} " +
                                   $"inside={inside.Length} pinned={pinnedNow.Count} raid={livingRaid} needed={musterNeeded} resets={resets} tether={tether} " +
                                   $"musterFromSpawn={(int)musterFromSpawn} decision={choice} health={_target.HealthPercent} " +
-                                  $"muster={(int)_musterPoint.X},{(int)_musterPoint.Y},{(int)_musterPoint.Z}";
+                                  $"muster={(int)_musterPoint.X},{(int)_musterPoint.Y},{(int)_musterPoint.Z}" + regroupFields;
                     if (choice == EpicEncounterTactics.EarlyPull.Hold ||
                         EpicEncounterTactics.EarlyPullWorthLogging(choice, isFinal, EpicEncounterTactics.LeashOf(_target) != null, since))
                     {
@@ -1729,6 +2082,7 @@ namespace DOL.GS
                         // are not fed in by twos and threes, they gather at the muster.
                         BeginAttempt(fighting, now);
                         _skirmishHeld = true;
+                        _skirmishFromRegroup = fromRegroup;
                         HoldForSkirmish(now);
                         return true;
                     }
@@ -1773,9 +2127,7 @@ namespace DOL.GS
             int living = participants.Count(p => p.IsAlive);
             long regroupMilliseconds = now - _regroupSince;
             int needed = _regrouping ? RegroupNeeded(participants.Length, regroupMilliseconds) : FinalMusterNeeded(living, now - _musterSince);
-            var point = new Point3D((int)_musterPoint.X, (int)_musterPoint.Y, (int)_musterPoint.Z);
-            GameLiving[] musteredRaiders = participants.Where(p => p.IsAlive && p.CurrentRegionID == _region &&
-                                                   (p.IsWithinRadius(point, FinalMusterRadius) || p.IsWithinRadius(_target, TargetPresenceRadius))).ToArray();
+            GameLiving[] musteredRaiders = MusteredRaiders(participants);
             int mustered = musteredRaiders.Length;
             // Raiders waiting at the way in for their return wave are on their way: the muster is not unreachable.
             if (mustered > 0 || ReturnGathering) _musterEmptySince = 0;
@@ -1787,7 +2139,12 @@ namespace DOL.GS
             }
             if (!_musterProgress.TryGetValue(_target, out MusterProgress progress) || progress.StaleAt(now))
                 _musterProgress[_target] = progress = new();
-            bool musterStalled = progress.Observe(mustered, needed, now);
+            // #843 (owner decision 2A): a first muster (not a regroup after a wipe) at 90% or more of its target starts after
+            // ten minutes, and the stall doesn't set it aside meanwhile; below 90% the stall rule applies as before.
+            bool shortWindow = !_regrouping && InShortWindow(mustered, needed);
+            if (_regrouping) _shortMuster.Reset();
+            bool shortStart = !_regrouping && _shortMuster.Observe(mustered, needed, now);
+            bool musterStalled = StallSetsAside(progress.Observe(mustered, needed, now), shortWindow);
             if (musterStalled && MusterWaitsForWave(_musterPoint, Wave, now))
             {
                 // Most of the raid may be in a wave walking here: the muster waits for it (sweep 6e, T-1).
@@ -1874,9 +2231,12 @@ namespace DOL.GS
                     return false;
                 }
             }
-            if (mustered >= needed && rested)
+            if ((mustered >= needed || shortStart) && rested)
             {
                 bool retry = _regrouping;
+                if (mustered < needed)
+                    log.Warn(ShortMusterStartLine(_region, _target.Name, mustered, needed, living,
+                        now - (_shortMuster.Since ?? now), now - _musterSince, FailedAttempts(_target.Name) + 1));
                 BeginAttempt(musteredRaiders, now);
                 Destination = Front;
                 log.Info($"REALM_EXPEDITION_FINAL_ENGAGE region={_region} target=\"{_target.Name}\" mustered={mustered} needed={needed} " +
@@ -1894,7 +2254,8 @@ namespace DOL.GS
             {
                 _nextMusterLog = now + 2 * 60_000;
                 log.Info($"REALM_EXPEDITION_FINAL_MUSTER region={_region} target=\"{_target.Name}\" mustered={mustered} needed={needed} " +
-                         $"living={living} at={(int)_musterPoint.X},{(int)_musterPoint.Y},{(int)_musterPoint.Z} minutes={(now - _musterSince) / 60_000.0:0.0}");
+                         $"living={living} at={(int)_musterPoint.X},{(int)_musterPoint.Y},{(int)_musterPoint.Z} minutes={(now - _musterSince) / 60_000.0:0.0} " +
+                         $"wave={Wave?.Members ?? 0}");
             }
             return true;
         }
@@ -2012,8 +2373,12 @@ namespace DOL.GS
             Vector3 boss = MusterReference(_target);
             _musterReference = boss;
             // Inside the reach every boss of the fight can be hurt in (RealmRaidTetherReach): 1,400 off, closer for a short tether.
-            _musterReaches = FightReaches();
-            float standOff = _musterStandOff = RealmRaidTetherReach.MusterStandOff(FinalMusterStandOff, AggroOf(_target), ReachOf(_target));
+            // While the raid regroups after a lost attempt, outside the boss's aggro + 300 where its damage reach allows
+            // (RealmRaidTetherReach.RegroupReach, #852); every other muster as before.
+            bool regroup = _musterForRegroup = _regrouping;
+            _musterReaches = FightReaches(regroup);
+            float standOff = _musterStandOff = RealmRaidTetherReach.MusterStandOff(FinalMusterStandOff, AggroOf(_target),
+                regroup ? RegroupReachOf(_target) : ReachOf(_target));
             GameLiving[] inside = participants.Where(p => p.IsAlive && p.CurrentRegionID == _region).ToArray();
             Zone zone = WorldMgr.GetRegion(_region)?.GetZone((int)Front.X, (int)Front.Y);
             Vector3? body = TryRegroupFront(inside, out Vector3 main) ? main : null;
@@ -2135,7 +2500,49 @@ namespace DOL.GS
         public IReadOnlyList<BossDanger> PostDangers()
         {
             if (!Hold || _target == null) return [];
-            return _postDangers ??= UntargetedBossDangers();
+            return _postDangers ??= _regrouping ? [.. UntargetedBossDangers(), .. RegroupPostDangers()] : UntargetedBossDangers();
+        }
+
+        /// <summary>
+        /// #852 (87A): while the raid regroups, the areas every party's post stays inside: for a boss of the fight hurt only from
+        /// within a radius of its spawn (EpicEncounterTactics.AttackRules, Conservator 800), that radius less the margin
+        /// (RealmRaidTetherReach.AttackReach), at its spawn. Empty otherwise. A party with no post inside stands at the regroup
+        /// point (AutonomousRealmRaid.UpdateDestinationView).
+        /// </summary>
+        public IReadOnlyList<BossDanger> PostBounds()
+        {
+            if (!Hold || _target == null || !_regrouping) return [];
+            return _postBounds ??= FightPartners().Prepend(_target)
+                .Where(n => n != null && RealmRaidTetherReach.AttackReach(EpicEncounterTactics.AttackRadiusFromSpawn(n.GetType().Name)) > 0)
+                .Select(n => new BossDanger(n.Name, new(n.SpawnPoint.X, n.SpawnPoint.Y, n.SpawnPoint.Z),
+                    RealmRaidTetherReach.AttackReach(EpicEncounterTactics.AttackRadiusFromSpawn(n.GetType().Name))))
+                .ToList();
+        }
+
+        private IReadOnlyList<BossDanger> _postBounds;
+
+        /// <summary>A post at <paramref name="point"/> is refused (pure): inside a danger (<see cref="InBossDangerStrict"/>) or
+        /// outside one of <paramref name="bounds"/> (<see cref="PostBounds"/>).</summary>
+        public static bool PostRefused(Vector3 point, IReadOnlyList<BossDanger> dangers, IReadOnlyList<BossDanger> bounds) =>
+            dangers != null && InBossDangerStrict(point, dangers) ||
+            bounds != null && bounds.Any(b => Vector3.DistanceSquared(point, b.At) > b.Radius * b.Radius);
+
+        /// <summary>
+        /// #852: while the raid regroups, no party's post stands closer to a boss of the fight (the target, its fight partners and
+        /// its live required adds, each at its spawn) than the regroup point does, inside its aggro + 300
+        /// (RealmRaidTetherReach.RegroupPostClearance). A party with no clear post stands at the regroup point itself.
+        /// </summary>
+        private List<BossDanger> RegroupPostDangers()
+        {
+            var dangers = new List<BossDanger>();
+            foreach (GameNPC npc in FightPartners().Prepend(_target).Concat(EpicEncounterTactics.LiveRequiredAdds(_target, _live)))
+            {
+                if (npc == null || !npc.IsAlive || AggroOf(npc) <= 0) continue;
+                Vector3 home = npc == _target ? MusterReference(npc) : new(npc.SpawnPoint.X, npc.SpawnPoint.Y, npc.SpawnPoint.Z);
+                float radius = RealmRaidTetherReach.RegroupPostClearance(Vector3.Distance(_musterPoint, home), AggroOf(npc));
+                if (radius > FloorSnapTolerance) dangers.Add(new(npc.Name, home, radius));
+            }
+            return dangers;
         }
 
         /// <summary>A living NPC of the dungeon as the stranded-regroup guard sees it (<see cref="RestingDangersOf"/>).</summary>
@@ -2417,6 +2824,36 @@ namespace DOL.GS
         private static int ReachOf(GameNPC npc) => npc == null ? 0 :
             RealmRaidTetherReach.MusterReach(TetherOf(npc), EpicEncounterTactics.For(npc)?.FightAtHomeRadius ?? 0, AggroOf(npc));
 
+        /// <summary>As <see cref="ReachOf"/> for a regroup after a lost attempt (RealmRaidTetherReach.RegroupReach, #852).</summary>
+        private static int RegroupReachOf(GameNPC npc) => npc == null ? 0 :
+            RealmRaidTetherReach.RegroupReach(TetherOf(npc), EpicEncounterTactics.For(npc)?.FightAtHomeRadius ?? 0, AggroOf(npc),
+                EpicEncounterTactics.AttackRadiusFromSpawn(npc.GetType().Name));
+
+        // The muster was placed for a regroup (RealmRaidTetherReach.RegroupReach): it is not placed again when one starts.
+        private bool _musterForRegroup;
+
+        /// <summary>
+        /// #852: once a regroup starts, a muster placed before it that stands inside the target's aggro + 300 while the regroup's
+        /// reach clears more of it (RealmRaidTetherReach.RegroupMovesMuster) is placed again for the regroup. Asked once a
+        /// regroup; every muster the regroup would place the same is left where it is.
+        /// </summary>
+        private void PlaceRegroupMuster(GameLiving[] participants)
+        {
+            if (!_regrouping || _musterForRegroup || _target == null) return;
+            _musterForRegroup = true;
+            Vector3 boss = MusterReference(_target);
+            int aggro = AggroOf(_target);
+            float regroupStandOff = RealmRaidTetherReach.MusterStandOff(FinalMusterStandOff, aggro, RegroupReachOf(_target));
+            float from = Vector3.Distance(_musterPoint, boss);
+            if (!RealmRaidTetherReach.RegroupMovesMuster(from, aggro, regroupStandOff)) return;
+            Vector3 old = _musterPoint;
+            _musterPoint = GuardedMuster(participants);
+            log.Info($"REALM_EXPEDITION_MUSTER_MOVED region={_region} target=\"{_target.Name}\" " +
+                     $"from={(int)old.X},{(int)old.Y},{(int)old.Z} to={(int)_musterPoint.X},{(int)_musterPoint.Y},{(int)_musterPoint.Z} " +
+                     $"reason=\"the raid regroups outside its aggro + {(int)RealmRaidTetherReach.AggroMargin}: the muster stood {(int)from} " +
+                     $"from it (aggro {aggro}), now {(int)Vector3.Distance(_musterPoint, boss)}\"");
+        }
+
         private static int AggroOf(GameNPC npc) => npc?.Brain is DOL.AI.Brain.StandardMobBrain brain ? brain.AggroRange : 0;
 
         /// <summary>The living bosses fought together with the target (the catalog's "after": King Tuscar with Queen Kula).</summary>
@@ -2432,11 +2869,11 @@ namespace DOL.GS
         }
 
         /// <summary>The target and its fight partners, each with its spawn and reach (none without a limit).</summary>
-        private List<RealmRaidTetherReach.BossReach> FightReaches()
+        private List<RealmRaidTetherReach.BossReach> FightReaches(bool regroup = false)
         {
             var reaches = new List<RealmRaidTetherReach.BossReach>();
             foreach (GameNPC npc in FightPartners().Prepend(_target))
-                if (npc != null && ReachOf(npc) is int reach && reach > 0)
+                if (npc != null && (regroup ? RegroupReachOf(npc) : ReachOf(npc)) is int reach && reach > 0)
                     reaches.Add(new(npc.Name, new(npc.SpawnPoint.X, npc.SpawnPoint.Y, npc.SpawnPoint.Z), reach));
             return reaches;
         }
@@ -2746,6 +3183,8 @@ namespace DOL.GS
         public void Advance(GameLiving[] participants, long now)
         {
             AdvanceCore(participants, now);
+            // #850: raiders coming back to an attempt whose boss stands outside its tether wait at the muster.
+            NoteReturners(participants, now);
             // Darkness Falls (1.2): the way the raid walked, for late members with no certified chain to their post.
             if (_region == AutonomousDarknessFallsPolicy.RegionId && _objectives != null && !Complete && !Defeated)
                 AutonomousDarknessFallsRaidTrail.Observe(this, _realm, participants, Front, now);
@@ -3337,6 +3776,7 @@ namespace DOL.GS
             _live = live;
             // The guards' dangers are worked out again this turn, when asked (PostDangers, RestingDangers).
             _postDangers = _restingDangers = null;
+            _postBounds = null;
             EpicFightLedger.Watch(_region, now);
             // Raiders step out of a ground hazard and no battle post goes in one (EpicEncounterTactics.ObserveHazards).
             EpicEncounterTactics.ObserveHazards(live);
@@ -3348,6 +3788,13 @@ namespace DOL.GS
             if (SeenDead(_musterTarget)) _musterDeathSeen = now;
             // A fight with one of the attempt's boss's adds is the attempt's contact (AttemptAddInFight).
             if (_musterEngaged && AttemptAddInFight(_musterTarget, live)) { _pulls.SawCombat(); _attemptAddFightTick = now; }
+            // #849: an attempt on a boss with ordered adds notes its fallen and its heads' health every turn, also while the
+            // route's target is a head (the muster's fight tick does not run then).
+            if (NotesAttemptEveryTick(_musterEngaged, _orderedAdds.Tracking))
+            {
+                NoteFallen();
+                NoteOrderedAdds();
+            }
             if (_target != null && !_target.IsAlive) TargetDefeated(now);
             if (FinalsDown()) { Complete = true; Status = IsGate ? "The way is clear" : "Final encounter defeated"; return; }
             if (TrailGate(live, participants, now)) return;
@@ -3411,8 +3858,8 @@ namespace DOL.GS
                 // A tethered boss outside its tether is immune while the raid leads it home: not a stall.
                 if (_target is GameNPC tethered && (AutonomousTetherReset.IsOutOfTether(tethered) || EpicEncounterTactics.OutsideHome(tethered)))
                 {
-                    _targetProgressTick = Math.Max(_targetProgressTick, now - 1_000);
-                    Hold = false; Status = $"Drawing {_target.Name} back to its lair ({_target.HealthPercent}%)"; return;
+                    LeadHomeTurn(now);
+                    return;
                 }
                 // Never switch a live grind objective because another party has not
                 // arrived, but never hold the whole expedition on a target nobody damages.
@@ -3675,7 +4122,7 @@ namespace DOL.GS
             // would retry the same expired failures and starve later rooms.
             for (int examined = 0; examined < candidates.Length && probes < 3; examined++)
             {
-                // Out of time for this pass: the next pass goes on with the next candidate (DividedRealms).
+                // Out of time for this pass: the next pass goes on with the next candidate.
                 if (examined > 0 && ProbeBudgetSpent(System.Diagnostics.Stopwatch.GetElapsedTime(probeStart).TotalMilliseconds)) break;
                 GameNPC npc = candidates[_probeCursor % candidates.Length];
                 _probeCursor = (_probeCursor + 1) % candidates.Length;

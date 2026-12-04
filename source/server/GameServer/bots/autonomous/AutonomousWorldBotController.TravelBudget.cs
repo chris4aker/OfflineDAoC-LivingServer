@@ -5,7 +5,7 @@ using DOL.Database;
 namespace DOL.GS
 {
     /// <summary>
-    /// 1.2.3 (#569 step 3). Port of zomboden/OfflineDAoC-True165 14dcaa5 (GPL-3.0, shadowofze): travel estimates for
+    /// 1.2.3 (#569 step 3): travel estimates for
     /// meetup planning and the PvE party camp travel budget (AutonomousGroupTravelBudget). Straight-line estimates over
     /// the existing zone-point crossings (FindNextCrossing); no navmesh query and no navmesh change.
     /// </summary>

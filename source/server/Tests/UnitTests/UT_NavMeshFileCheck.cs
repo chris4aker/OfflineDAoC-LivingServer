@@ -5,7 +5,7 @@ using NUnit.Framework;
 
 namespace DOL.UnitTests
 {
-    /// <summary>Port of rambodolphin13/DividedRealms a5f19f5c (their DR-376): damaged navmesh files are refused before the native loader reads them.</summary>
+    /// <summary>Damaged navmesh files are refused before the native loader reads them.</summary>
     [TestFixture]
     public class UT_NavMeshFileCheck
     {

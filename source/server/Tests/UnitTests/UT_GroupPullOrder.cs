@@ -3,7 +3,7 @@ using NUnit.Framework;
 
 namespace DOL.GS.Tests
 {
-    /// <summary>Prima's pull order for a party's puller, from Offline DAoC True 1.65 (shadowofze).</summary>
+    /// <summary>Prima's pull order for a party's puller.</summary>
     [TestFixture]
     public class UT_GroupPullOrder
     {

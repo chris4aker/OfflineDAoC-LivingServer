@@ -6,8 +6,9 @@ using DOL.GS.ServerProperties;
 namespace DOL.GS;
 
 // #531 step 1 (RvR work 13, piece D): the threat scan proposes its contacts and the group's plan picks the first target
-// (RvrFirstPick). Field only: a bot the open-field tactics leave alone (keeps, siege crews, battleground assaults, raids,
-// relic carriers, a player's group, companions) keeps the spread pick (SelectDistributedRvrTarget).
+// (RvrFirstPick). Where the group plan acts: the open field and, #600 step 2, a battleground wave (its gather and storm
+// filters run before the pick). A bot the tactics leave alone (keeps, siege crews, raids, relic carriers, a player's group,
+// companions) keeps the spread pick (SelectDistributedRvrTarget).
 public sealed partial class AutonomousWorldBotController
 {
     /// <summary>The scan's targets the plan picks from must be the bot's contacts from at most this long ago.</summary>

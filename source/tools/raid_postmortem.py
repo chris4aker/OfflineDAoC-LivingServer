@@ -126,6 +126,12 @@ def report(attempt, lines) -> str:
             out.append(f"- After failed attempt `{p['prev']}`: {mmss(count(p.get('wipeToPullS')))} from its end to this pull.")
         if p.get("gatherS"):
             out.append(f"- Muster or regroup before the pull: {mmss(count(p.get('gatherS')))}.")
+        r = attempt.recovery
+        if r:
+            last = count(r.get("lastRezS"))
+            out.append(f"- Recovery: of `{r.get('prev', '?')}`'s {r.get('dead', '-')} dead, {r.get('rezzed', '-')} rezzed, "
+                       f"{r.get('released', '-')} released and {r.get('stillDead', '-')} still dead at the pull"
+                       + (f"; last rez {mmss(last)} after its end." if last is not None else "; no rez."))
     else:
         out.append("**No pull row** for this attempt in the logs (they start after it).")
     out.append("")
@@ -133,7 +139,7 @@ def report(attempt, lines) -> str:
         out.append(f"**End** at {attempt.ended_at}: **{e.get('outcome', '?')}** after {mmss(count(e.get('secs')))}. "
                    f"Engaged {e.get('engaged', '-')}, fallen {e.get('fallen', '-')} (died {e.get('died', '-')}, left "
                    f"{e.get('left', '-')}), {e.get('deaths', '-')} deaths. Boss health {e.get('health', '-')}%, lowest "
-                   f"{e.get('lowest', '-')}%.")
+                   f"{e.get('lowest', '-')}%." + (f" Rezzed during it: {e['rezzed']}." if e.get("rezzed") not in (None, "-") else ""))
         logged = len(attempt.deaths)
         if count(e.get("deaths")) is not None and count(e.get("deaths")) != logged:
             out.append(f"_The end row counts {e.get('deaths')} deaths; {logged} RAID_DEATH rows are in these logs._")
@@ -238,10 +244,16 @@ def role_totals(attempt) -> list[str]:
         return []
     rows = [[f.get("role", "-"), f.get("raiders", "-"), f.get("dealtBoss", "-"), f.get("dealtAdds", "-"), f.get("took", "-"),
              f.get("healed", "-"), f.get("overheal", "-"), f.get("deaths", "-"), f.get("cc", "-"), f.get("interrupts", "-"),
-             f.get("powerOuts", "-"), (f.get("classes") or "-").replace(",", ", ")] for _, f in attempt.roles]
-    return ["", "## Roles at the end", "", "Classes: class:raiders/dealt/healed.", "",
+             f.get("powerOuts", "-"), f.get("taunts", "-"),
+             "-" if count(f.get("heldMs")) is None else mmss(count(f.get("heldMs")) // 1000),
+             "-" if count(f.get("lowMs")) is None else mmss(count(f.get("lowMs")) // 1000),
+             (f.get("classes") or "-").replace(",", ", ")] for _, f in attempt.roles]
+    return ["", "## Roles at the end", "",
+            "Taunts: taunt spells and taunt styles on the boss. Held: how long the boss fought the role's raiders. Both '-' in "
+            "logs before #828. Under 40%: the part of Held with the raider under 40% health (#828 step 5). Classes: "
+            "class:raiders/dealt/healed.", "",
             table(["Role", "Raiders", "Dealt boss", "Dealt adds", "Took", "Healed", "Overheal", "Deaths", "CC", "Interrupts",
-                   "Power-outs", "Classes"], rows)]
+                   "Power-outs", "Taunts", "Held", "Under 40%", "Classes"], rows)]
 
 
 def timeline(attempt) -> list[str]:

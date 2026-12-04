@@ -1,6 +1,6 @@
-OFFLINE DAOC - SERVER COMMAND REFERENCE
+DAoC - LIVING SERVER - SERVER COMMAND REFERENCE
 
-305 command registrations read from the server source (source/tools/make_command_reference.py).
+308 command registrations read from the server source (source/tools/make_command_reference.py).
 Normal commands can still have level, realm, cooldown or state requirements.
 GM/admin commands can change or delete game data. Back up before using them.
 Descriptions containing a localization key have no matching shipped English text.
@@ -11,6 +11,8 @@ COMMON HELPER AND COMPANION COMMANDS
 /raid 40 or /raid 80 enables a level-50 helper raid (total includes you).
 There is no /spawn 40 or /spawn 80 raid-size command.
 /aggressive and /defensive control how your helpers and companions engage; /hold makes your group only defend itself.
+/order attack, assist, hold, regroup, spread, stack, kite, pbaoe or focus orders your group in a fight (or say the word alone in /group).
+/camp makes your party bots hold the spot you stand on; /follow or /camp off ends it. /order rally brings stuck or lost party bots to you.
 /hire beside a healer of your realm hires and manages your companions; /hire help lists every /hire word.
 /grind, /tc and /disband are documented in their registrations below.
 Fresh accounts are normal players; the launcher GM option is OFF by default.
@@ -182,6 +184,12 @@ NORMAL PLAYER COMMANDS
   /buff allow <short[,short...] | all> - bots may cast them on you again
   Handler: DOL.GS.Commands.BuffCommandHandler
 
+/camp
+  Your party bots hold this spot, defend themselves, heal, and fight what you bring back to them
+  /camp (again to move it here)
+  /camp off
+  Handler: DOL.GS.Commands.CampCommand
+
 /cancelstyle
   Toggle cancelstyle flag.
   /cancelstyle
@@ -258,7 +266,7 @@ NORMAL PLAYER COMMANDS
   Handler: DOL.GS.Commands.CombatStatsCommandHandler
 
 /companionui
-  True 1.65 Mode companion hiring window
+  Companion hiring window
   /companionui race-|race+|class-|class+|gender|face-|face+|hair-|hair+|look|name [name]|hire|tab <n>|close
   /companionui summon|dismiss|release|revive <row>
   Handler: DOL.GS.Commands.CompanionUiCommandHandler
@@ -387,6 +395,11 @@ NORMAL PLAYER COMMANDS
   Makes a flexing gesture
   /flex
   Handler: DOL.GS.Commands.EmoteCommandHandler
+
+/follow
+  Your party bots break camp and follow you again (also /camp off)
+  /follow
+  Handler: DOL.GS.Commands.PartyFollowCommand
 
 /formation
   Change the formation of your pets!
@@ -671,6 +684,11 @@ NORMAL PLAYER COMMANDS
   Shows all Players that are currently online
   Usage: /online
   Handler: DOL.GS.Commands.OnlineCommandHandler
+
+/order
+  Order your group: attack, assist, hold, regroup, spread, stack, kite, pbaoe, focus, cc, rez, sprint, retreat, camp, follow or rally
+  /order <attack|assist|hold|regroup|spread|stack|kite|pbaoe|focus|cc|rez|sprint|retreat|camp|follow|rally>
+  Handler: DOL.GS.Commands.GroupOrderCommand
 
 /password
   Changes your account password

@@ -6,7 +6,7 @@ using NUnit.Framework;
 namespace DOL.GS.Tests;
 
 // Keeping quest markers current: the wire value last sent per (player, NPC), one queued refresh per player however often
-// it is asked, and a refresh that sends only what changed. From lometur/HearthDAoC.
+// it is asked, and a refresh that sends only what changed.
 [TestFixture]
 public sealed class UT_IndicatorSentStore
 {

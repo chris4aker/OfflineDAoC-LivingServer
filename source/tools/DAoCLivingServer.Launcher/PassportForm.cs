@@ -1,5 +1,5 @@
-// Character passport window (docs/CHARACTER-PASSPORT.md). The flows are rambodolphin13/DividedRealms' (da92848; credit:
-// rambodolphin13), which put them in his Join Friend window; Living Server 1.2 gives them a window of their own, so the
+// Character passport window (docs/CHARACTER-PASSPORT.md). Living Server 1.2 gives the passport flows a window of their
+// own rather than the Join Friend window, so the
 // hosting work (Join Friend, Host for Friends) and the passport stay separate. The friend's address and account are typed
 // here and never saved.
 using System.Globalization;

@@ -496,7 +496,7 @@ namespace DOL.GS.Tests
             Assert.That(DOL.GS.ServerProperties.LivingServerSettingsUpgrade.Plan("1.2", untouched), Is.Empty, "a newer build already ran");
             Assert.That(DOL.GS.ServerProperties.LivingServerSettingsUpgrade.PlanChanges("1.1", untouched).Select(c => c.NewDefault),
                 Is.EqualTo(new[] { "1.5", "False" }));
-            Assert.That(DOL.GS.ServerProperties.LivingServerSettingsUpgrade.Version, Is.EqualTo("1.2.3"));
+            Assert.That(DOL.GS.ServerProperties.LivingServerSettingsUpgrade.Version, Is.EqualTo("1.2.3.1"));
 
             var chosen = new Dictionary<string, (string Value, string DefaultValue)>
             {
@@ -529,10 +529,21 @@ namespace DOL.GS.Tests
                 ["realm_raid_start_size_percent"] = ("125", "125"),      // never changed
             };
             // That copy has already recorded 1.1.2 (every 1.1.2 build wrote it).
+            // 1.2.3.1 (#858) then moves the step on to 5 and the smallest size to 100 (the auto-size's -5/+10 and its floor).
             var planned = DOL.GS.ServerProperties.LivingServerSettingsUpgrade.PlanChanges("1.1.2", testCopy);
             Assert.That(planned.Select(c => (c.Key, c.NewDefault)), Is.EqualTo(new[]
-                { ("realm_raid_win_trim_percent", "10"), ("realm_raid_largest_size_percent", "200") }));
-            Assert.That(DOL.GS.ServerProperties.LivingServerSettingsUpgrade.Plan("1.1.2.1", testCopy), Is.Empty, "once only");
+                { ("realm_raid_win_trim_percent", "10"), ("realm_raid_largest_size_percent", "200"),
+                  ("realm_raid_win_trim_percent", "5"), ("realm_raid_smallest_size_percent", "100") }));
+            Assert.That(DOL.GS.ServerProperties.LivingServerSettingsUpgrade.Plan("1.2.3.1", testCopy), Is.Empty, "once only");
+            // A world on 1.1.2.1's defaults (a 1.2.3 release candidate) moves to the auto-size's defaults once.
+            var rc = new Dictionary<string, (string Value, string DefaultValue)>
+            {
+                ["realm_raid_win_trim_percent"] = ("10", "10"),
+                ["realm_raid_smallest_size_percent"] = ("70", "70"),
+                ["realm_raid_largest_size_percent"] = ("200", "200"),
+            };
+            Assert.That(DOL.GS.ServerProperties.LivingServerSettingsUpgrade.PlanChanges("1.2.3", rc).Select(c => (c.Key, c.OldDefault, c.NewDefault)),
+                Is.EqualTo(new[] { ("realm_raid_win_trim_percent", "10", "5"), ("realm_raid_smallest_size_percent", "70", "100") }));
             // The very first build's defaults (smallest 60, largest 100).
             var firstBuild = new Dictionary<string, (string Value, string DefaultValue)>
             {
@@ -542,7 +553,8 @@ namespace DOL.GS.Tests
             };
             Assert.That(DOL.GS.ServerProperties.LivingServerSettingsUpgrade.PlanChanges("1.1.2", firstBuild).Select(c => (c.Key, c.NewDefault)),
                 Is.EquivalentTo(new[] { ("realm_raid_win_trim_percent", "10"), ("realm_raid_largest_size_percent", "200"),
-                    ("realm_raid_smallest_size_percent", "70") }));
+                    ("realm_raid_smallest_size_percent", "70"), ("realm_raid_win_trim_percent", "5"),
+                    ("realm_raid_smallest_size_percent", "100") }));
             // A player's own choice is kept: set in the launcher, or another value than the old default.
             var chosen = new Dictionary<string, (string Value, string DefaultValue)>
             {
@@ -553,13 +565,20 @@ namespace DOL.GS.Tests
             // A new world starts on the new defaults; the code agrees with the upgrade's new values.
             var fresh = new Dictionary<string, (string Value, string DefaultValue)>
             {
-                ["realm_raid_win_trim_percent"] = ("10", "10"),
+                ["realm_raid_win_trim_percent"] = ("5", "5"),
                 ["realm_raid_largest_size_percent"] = ("200", "200"),
+                ["realm_raid_smallest_size_percent"] = ("100", "100"),
             };
-            Assert.That(DOL.GS.ServerProperties.LivingServerSettingsUpgrade.Plan("", fresh), Is.Empty);
-            Assert.That(DOL.GS.RealmRaidRecruitmentPolicy.WinTrimPercentSetting, Is.EqualTo(10));
+            // 1.2.3.1's step of 5 is 1.1.2.1's old default, so a world that never recorded a build plans 5 -> 10 -> 5 and
+            // Apply keeps the 5 ("already the newest default"): no net change.
+            foreach (var byKey in DOL.GS.ServerProperties.LivingServerSettingsUpgrade.PlanChanges("", fresh).GroupBy(c => c.Key))
+                Assert.That(byKey.Last().NewDefault, Is.EqualTo(fresh[byKey.Key].Value), byKey.Key);
+            Assert.That(DOL.GS.ServerProperties.LivingServerSettingsUpgrade.Plan("1.2.3.1", fresh), Is.Empty);
+            Assert.That(DOL.GS.RealmRaidRecruitmentPolicy.WinTrimPercentSetting, Is.EqualTo(5));
             Assert.That(DOL.GS.RealmRaidRecruitmentPolicy.LargestSizePercentSetting, Is.EqualTo(200));
-            Assert.That(DOL.GS.RealmRaidRecruitmentPolicy.SmallestSizePercentSetting, Is.EqualTo(70));
+            Assert.That(DOL.GS.RealmRaidRecruitmentPolicy.SmallestSizePercentSetting, Is.EqualTo(100));
+            Assert.That(DOL.GS.RealmRaidRecruitmentPolicy.LossAddPercentSetting, Is.EqualTo(10));
+            Assert.That(DOL.GS.RealmRaidRecruitmentPolicy.SpecialForcesWinAddPercentSetting, Is.EqualTo(5));
         }
 
         [Test]
@@ -627,7 +646,11 @@ namespace DOL.GS.Tests
         {
             foreach (string topic in new[] { "pull", "add", "low_hp", "oom", "wipe", "kill", "rest", "mez", "root", "stun", "heal_big", "rez", "taunt" })
                 Assert.That(Corpus.Lines.Count(l => l.Kind == "combat" && l.Topic == topic), Is.GreaterThanOrEqualTo(6), topic);
-            Assert.That(Corpus.Lines.Where(l => l.Kind == "combat").Select(l => l.Needs), Has.All.Contains("in_player_group"));
+            // #604 step 4: a battlegroup lead's calls are heard by a player in its chat group (bg_chat_lead), not in his group.
+            Assert.That(Corpus.Lines.Where(l => l.Kind == "combat" && !l.Needs.Contains("bg_chat_lead")).Select(l => l.Needs),
+                Has.All.Contains("in_player_group"));
+            Assert.That(Corpus.Lines.Where(l => l.Kind == "combat" && l.Needs.Contains("bg_chat_lead")).Select(l => l.Topic),
+                Has.All.StartsWith("bg_"));
             Assert.That(Corpus.Lines.Where(l => l.Kind == "combat" && l.Topic == "rez").Select(l => l.Needs), Has.All.Contains("can_rez"));
         }
 

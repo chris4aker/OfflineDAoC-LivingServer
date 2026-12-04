@@ -4,8 +4,8 @@ using DOL.AI.Brain;
 
 namespace DOL.GS
 {
-    /// <summary>A companion's stance (True 1.65 keeps it in CompanionEngagementMode, with /passive; Living Server has
-    /// /aggressive and /defensive only, so Passive is never chosen here).</summary>
+    /// <summary>A companion's stance (kept in CompanionEngagementMode; Living Server has
+    /// /aggressive and /defensive only, no /passive, so Passive is never chosen here).</summary>
     public enum CompanionStance : byte { Aggressive = 0, Defensive = 1, Passive = 2 }
 
     /// <summary>

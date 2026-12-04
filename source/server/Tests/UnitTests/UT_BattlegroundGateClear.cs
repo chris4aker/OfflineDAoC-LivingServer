@@ -91,8 +91,9 @@ namespace DOL.UnitTests
         {
             Assert.Multiple(() =>
             {
-                Assert.That(Rally.ClearAction(false, false, 900), Is.EqualTo(Rally.ClearStep.Strike), "melee walks to it in the fight");
-                Assert.That(Rally.ClearAction(false, true, 1_000), Is.EqualTo(Rally.ClearStep.Strike), "a caster within its reach");
+                Assert.That(Rally.ClearAction(false, false, 150), Is.EqualTo(Rally.ClearStep.Strike), "melee beside it swings");
+                Assert.That(Rally.ClearAction(false, false, 900), Is.EqualTo(Rally.ClearStep.Approach), "#1001: melee out of reach walks to it");
+                Assert.That(Rally.ClearAction(false, true, 700), Is.EqualTo(Rally.ClearStep.Strike), "a caster within its reach");
                 Assert.That(Rally.ClearAction(false, true, 1_600), Is.EqualTo(Rally.ClearStep.Approach), "a caster out of reach closes in");
                 Assert.That(Rally.ClearAction(true, false, 600), Is.EqualTo(Rally.ClearStep.StandBack), "a healer stays behind");
                 Assert.That(Rally.ClearAction(true, true, 1_500), Is.EqualTo(Rally.ClearStep.Approach), "a healer too far to heal");

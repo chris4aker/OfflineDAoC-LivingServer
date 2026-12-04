@@ -11,8 +11,7 @@ namespace DOL.GS
     /// The craft trip (Crafting 2.0 WP4): the executor of the 'C' task-break activity (BotCrafterSeams.TripActivity),
     /// through WP0's partial method <see cref="RunBreakActivities"/>, run between training and the inventory stop. One
     /// trip: join an order if the bot has none, buy the materials, walk to a station and work there; what it made is posted
-    /// at the inventory stop that follows. Ported from rambodolphin13's DividedRealms (AutonomousWorldBotController.Crafting,
-    /// 93c25b69 → ceac061a), GPL-3.0. Changes: the order comes from the realm weights and skips an order with no master
+    /// at the inventory stop that follows. The order comes from the realm weights and skips an order with no master
     /// (logged); stations include the alchemy table; plans and attempts wait for the per-tick budget; the session's
     /// best piece and seconds, the enchant and the advert at the end (AutonomousBotCrafting.FinishSession); order delivery
     /// is WP5's task-break hook.
@@ -30,7 +29,7 @@ namespace DOL.GS
             Done,
         }
 
-        /// <summary>Longest walk to one stop of a craft trip before the trip ends (DR).</summary>
+        /// <summary>Longest walk to one stop of a craft trip before the trip ends.</summary>
         private const long CraftLegMilliseconds = 8 * 60_000;
 
         private string _craftAssignment = string.Empty;
@@ -55,7 +54,7 @@ namespace DOL.GS
                 handled = true;
         }
 
-        /// <summary>One turn of the trip: true while the trip uses this turn; false once it is over (DR's HandleCraftTrip).</summary>
+        /// <summary>One turn of the trip: true while the trip uses this turn; false once it is over (HandleCraftTrip).</summary>
         private bool HandleCraftTrip(GameBot bot)
         {
             string assignment = bot.PersistentRecord?.ObjectiveAssignmentId ?? string.Empty;
@@ -132,7 +131,7 @@ namespace DOL.GS
                 case eCraftTripPhase.Work:
                     if (bot.IsMoving)
                     {
-                        // A moved crafter loses the attempt, as a player does (DR).
+                        // A moved crafter loses the attempt, as a player does.
                         _craftPhase = eCraftTripPhase.Station;
                         return true;
                     }
@@ -146,7 +145,7 @@ namespace DOL.GS
                     {
                         int madeCount = _craftMade.Count;
                         FinishCraftSession(bot, $"Finished at the station; made {madeCount}");
-                        // The next session of the same trip, while coin, room and the trip's time allow (ours; DR made one).
+                        // The next session of the same trip, while coin, room and the trip's time allow.
                         if (!stop && BotCraftingRules.AnotherSession(_craftSessionsDone, GameLoop.GameLoopTime - _craftTripStartedTick))
                         {
                             _craftPhase = eCraftTripPhase.Plan;
@@ -237,7 +236,7 @@ namespace DOL.GS
                 .FirstOrDefault();
         }
 
-        /// <summary>One turn of walking to a stop; false once the bot stands within <paramref name="radius"/> of it, or gives up (DR).</summary>
+        /// <summary>One turn of walking to a stop; false once the bot stands within <paramref name="radius"/> of it, or gives up.</summary>
         private bool WalkToCraftStop(GameBot bot, GameObject stop, int radius, string goal)
         {
             if (stop?.ObjectState is not GameObject.eObjectState.Active || GameLoop.GameLoopTime - _craftLegStartedTick > CraftLegMilliseconds)

@@ -234,7 +234,7 @@ namespace DOL.UnitTests
             finally { ServiceObjectStore.Remove<ECSGameEffect>(first); ServiceObjectStore.Remove<ECSGameEffect>(second); }
         }
 
-        // F5 (port of True165 48b20439): a melee hit keeps a combat song playing; only the speed song stops. A grouped
+        // F5: a melee hit keeps a combat song playing; only the speed song stops. A grouped
         // performer keeps the instrument its song needs in hand; a solo one still draws its weapon (Living Server).
         [TestCase(typeof(ClassBard), "EnduranceRegenBuff", 1, true, true)]
         [TestCase(typeof(ClassMinstrel), "PowerRegenBuff", 1, true, true)]
@@ -276,7 +276,7 @@ namespace DOL.UnitTests
             Assert.That(BotBrain.KeepsChantInMelee(NewBot(typeof(ClassMinstrel))), Is.False);
         }
 
-        // F1 (port of FelixGagnonB/OfflineDAoC 471b04186; True165 3615e416d found the same): two Bards on one
+        // F1: two Bards on one
         // endurance song. The second singer's pulse replaces the first copy in place; the first singer's pulse later
         // ends that stale copy. It used to take the bonus off a second time, so endurance regeneration sat at 0.
         [TestCase(false)]

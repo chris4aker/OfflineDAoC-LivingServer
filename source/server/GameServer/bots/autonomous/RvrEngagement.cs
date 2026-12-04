@@ -256,7 +256,11 @@ public static class RvrEngagement
     // ---- chasing (design values) ---------------------------------------------------------------------------------------
     /// <summary>A member stops chasing a fleeing enemy this far from its group's centre, by tier.</summary>
     public const int CasualLeash = 2_500, AverageLeash = 2_000, VeteranLeash = 1_500;
-    /// <summary>A bold bot (boldness at least <see cref="BoldChaser"/>) chases this many times as far: into the enemy's guards.</summary>
+    /// <summary>
+    /// A bold bot (boldness at least <see cref="BoldChaser"/>) chases this many times as far (and half as long again:
+    /// <see cref="RvrChaseLeash.BoldTimeFactor"/>); since #533 the guard stop (<see cref="RvrChaseLeash.GuardReach"/>) still
+    /// ends its chase at an enemy keep's guards.
+    /// </summary>
     public const double BoldLeashFactor = 2.5;
     public const double BoldChaser = 0.75;
     /// <summary>An enemy this close to the group is on it, whatever the stance.</summary>

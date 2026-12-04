@@ -15,11 +15,17 @@
   "name_free_rows": {
     "FORK_BUILD": "build name, commit and server switches only (ForkBuildInfo.Describe); name= is the build's name",
     "BG_POPULATION": "#625 rule: no player or account names; counts and kinds only (LivingRows.cs)",
+    "RVR_VOICE_EVENT": "#604: subject= and caller= are kinds (player, bot, pet), subjectId= a gamebot's database id (0 for a player); no names (RvrFightVoice.Describe)",
     "CAST_INTERRUPT": "#625 rule: caster= and attacker= are kinds (LivingRows.Kind), never names",
     "CC_BREAK": "#625 rule: target=, breaker= and caster= are kinds (LivingRows.Kind)",
     "BG_TARGET_PICK": "#625 rule: target= is a pick kind (LivingRows.PickKind)",
     "BG_RALLY_RESPONSE": "#625 rule: contact= is a kind",
-    "PLAYER_LINE_OUTCOME": "#625 rule: channel, intent and counts; never the line's text or a name"
+    "PLAYER_LINE_OUTCOME": "#625 rule: channel, intent and counts; never the line's text or a name",
+    "SERVER_COLLECTION_CENSUS": "#731: counts only; counts= holds code names of static collections (type.field from ServerCollectionCensus.Registry), never a player, bot or guild name",
+    "SERVER_HANDLE_OWNERS": "#731: counts only; lockFields= holds code names of Lock fields (Type.field), never a player, bot or guild name",
+    "EDITION_SWITCH_DEFAULTED": "#848: value= is the switch's built-in default and key= the property key, literals of ServerProperties.EditionSwitchDefaultedRow; no names",
+    "REALM_RAID_AUTOSIZE": "#858: a raid row's id, sizes, a fixed reason and outcome and counts; no player or bot names (RealmRaidRecruitmentPolicy.AutoSizeLine)",
+    "RVR_BG_CHAT_INVITE": "#604: bg= is the battlegroup id, lead= the lead gamebot's database id, realm= and region=; never the invited player's name (RvrBattlegroupChat.Invite)"
   },
   "extra_drop": {
     "CHAT_LINE": {
@@ -95,8 +101,13 @@
     "RVR_FORCE_BG_BATTLEGROUP": "one per battleground battlegroup change (formed, joined, left, lead, ended), at most one per party per 10 s pulse (#599 step 4)",
     "RVR_FORCE_ZERG": "one per zerg change (formed, joined, left, moved, ended), at most one per group per 10 s pulse; one zerg per realm (#599 step 3)",
     "BG_MUSTER_PARTY": "one per autonomous gamebot party formed or joined at a battleground wave's muster, at most every 10 s per realm and keep (#530 step 5b)",
+    "GROUP_ORDER": "one per order the player gives his group (/order or a /group word) and one when it ends (next order, fight over, target gone, back, timeout): at most a few per fight (#667)",
+    "GROUP_CAMP": "one per /camp the player makes, moves or ends (follow, regroup, rally, region change, leaving the group, mounting a horse, logging out): a few per hunting session (#846)",
+    "GROUP_RALLY": "one per rally the player gives his group and one per stuck check that moved a bot (at most one rally per 30 s cooldown), plus at most one refused try per player every 5 s (#898)",
+    "RELIC_HANDOVER_REFUSED": "one per refused relic handover (a player right-clicking a carrying bot), at most one per player every 5 s; the player still gets the refusal text each time (#862)",
     "COMPANION_RVR_FORMATION": "at most one per player's group per 10 s while its casters and healers walk for their places in an RvR fight in the frontier, battlegrounds or Darkness Falls (#665)",
-    "COMPANION_RVR_ENGAGE": "change-only: one per player's group each time its own pick in the frontier, battlegrounds or Darkness Falls changes call (engage, hold or drop) or target",
+    "RVR_PEEL": "rate-limited per tank: the same action on the same member and attacker at most every 15 s, any line of one tank at most every 3 s; group=<id> in a gamebot group's open-field fight, group=player in the player's group in the frontier, battlegrounds or Darkness Falls (#664 step 3a)",
+    "COMPANION_RVR_ENGAGE": "change-only: one per player's group each time its own pick in the frontier, battlegrounds or Darkness Falls changes call (engage, hold, drop, or owner when an enemy pet hit the group and the group turns on its owner, #664 step 3b) or target",
     "DRAGON_RALLY_ROUTE_RETRY": "one per failed plan of a raider's safe route to an open-world boss rally: at most one per raider every 30 seconds while the plans fail (#767)",
     "DRAGON_RALLY_FALLBACK": "one per raider per spot after three failed rally plans from it: the walk past a neutral boss, or the keep-safe-route note for an aggressive one (#767)",
     "AUTONOMOUS_RALLY_STUCK": "one per open-world rally member that stood still off the staging ring for 15 minutes after the departure, then sent to its capital (#767)",
@@ -120,8 +131,14 @@
     "RVR_DECIDE": "one per change of an RvR decision, within the RvR record's minute budget",
     "RVR_CONTACT_SHADOW": "once a minute per realm, when a fight board of that realm listed an enemy in the minute (#529)",
     "RVR_CONTACT_UNKNOWN": "at most 20 a minute per realm: the first listed-but-unknown listing of a group-enemy pair in the shadow's minute (#529)",
+    "RVR_VOICE_EVENT": "change-only: one per callable fight event of a bot group's fight board (inc, assist, kill, rez, control, oom, retreat, regroup), at most one per group, region and kind per 5 s; skipped= counts the rest (#604); plus one said=1 row per call a player saw (#604 steps 2-4)",
     "RVR_CONTACT_SHADOW_FAILED": "the shadow's first failure, then every 1,000th (warn; the board is still built) (#529)",
     "CHAT_LINE": "every chat line a player can see from bots, and every line the player says",
-    "FORK_BUILD": "once at server start"
+    "FORK_BUILD": "once at server start",
+    "SERVER_COLLECTION_CENSUS": "one row in numbered parts (part=1/N, each line at most 4,000 characters; 4 or 5 parts) every 30 minutes, on the first SERVER_MEMORY report and every sixth after it (#731)",
+    "SERVER_HANDLE_OWNERS": "one row every 30 minutes, right after SERVER_COLLECTION_CENSUS on its run (#731, owner decision 75A)",
+    "EDITION_SWITCH_DEFAULTED": "at most one per start, and only on the first start of a world without the enable_sluaghbinder row (the server then saves the row) (#848)",
+    "REALM_RAID_AUTOSIZE": "one per automatic realm raid's end (a few a day per realm): the raid row's auto-size before and after, including results that leave it where it was (#858)",
+    "RVR_BG_CHAT_INVITE": "at most one per battlegroup per 10 minutes and one per player per 10 minutes, none after the player said no or left (#604, owner 108A)"
   }
 }

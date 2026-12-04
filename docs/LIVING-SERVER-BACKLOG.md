@@ -26,7 +26,7 @@ Chris picked six ideas. Each was checked against the code on `release/0.36-chris
 | 3 | **Frontier alarms** | Keep-attack rallies, raid and siege notices in /faction (`RealmEventNotices`, `AutonomousRvrEventLayer`), in a formal "herald" voice. | Player-voiced sightings from bots that actually see an enemy group: rough size, class mix, place ("~20 hibs crossing at Crauchon, inc"), with a strict rate budget per realm. Matches roadmap M4 ("signs of roaming groups"). | Nothing for a first version |
 | 4 | **Camelot Herald** (local page) | An Atlas-era web API is in the server but **off by default** (`atlas_api`, port 5000): `/stats/rp`, `/guild/topRP`, `/guild/{name}`, `/player/{name}`, `/realm/{realm}` keeps, `/relic`, `/news`. | A local Herald page over that API (realm points, top guilds, keeps and relics, server news), opened from the launcher. Later, an "Export Herald" snapshot to share. | A short test first (below) |
 | 5 | **Schedules and linkdeads** | None. The roadmap's M1 plans play sessions (log in 2–5 hours, out 1–4). | Logins and logouts that look human; linkdeads (a bot freezes, says "ld", drops and comes back); "brb dinner" style breaks. | Roadmap M1 play sessions |
-| 6 | **Nemesis** | `memory.lines` (bot memory of you, written, not yet used). Roadmap M5 plans danger memory from stefanrows. | Enemy bots remember who killed them, say so in /region, and some seek revenge. | **Bot memory of you**, then M5 |
+| 6 | **Nemesis** | `memory.lines` (bot memory of you, written, not yet used). Roadmap M5 plans danger memory. | Enemy bots remember who killed them, say so in /region, and some seek revenge. | **Bot memory of you**, then M5 |
 
 ## Suggested order
 

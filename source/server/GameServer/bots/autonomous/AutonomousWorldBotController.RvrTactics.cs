@@ -41,7 +41,8 @@ public sealed partial class AutonomousWorldBotController
     /// </summary>
     private bool RvrTacticsTravelHold(BotBrain brain, GameBot bot)
     {
-        if (brain?.RvrTacticsActive() != true || !(Properties.RVR_BOT_REGROUP || Properties.RVR_BOT_SIZE_UP))
+        // #600 step 2: the open field only; a battleground wave owns its own travel.
+        if (brain?.RvrTacticsFieldActive() != true || !(Properties.RVR_BOT_REGROUP || Properties.RVR_BOT_SIZE_UP))
             return false;
         return RvrStanceTravelHold(brain, bot);
     }
@@ -55,8 +56,9 @@ public sealed partial class AutonomousWorldBotController
     /// </summary>
     private CampDestination RvrTacticsRoamDestination(GameBot bot, CampDestination chosen)
     {
+        // #600 step 2: the open field only (a battleground wave's destination is the event layer's).
         if (!(Properties.RVR_ROAM_LANES || Properties.RVR_ROAMING_PARTIES || Properties.RVR_ROAM_CHECKS) ||
-            !BotBrain.RvrTacticsApplyTo(bot))
+            BotBrain.RvrTacticsProfileOf(bot) != RvrTacticsProfile.Field)
             return null;
         return RvrRoamersDestination(bot, chosen, _rvrPlanView ?? new(_rvrIntent, _rvrSharedEvent));
     }
@@ -292,7 +294,7 @@ public sealed partial class AutonomousWorldBotController
         bool reserve = RvrRoamCircuits.ReserveMode(circuits.SelectMany(c => c.Spots).Distinct().Select(catalog.Spot).Where(s => s != null), Prey, now);
         var weighted = circuits.Select(c => (c, RvrRoamCircuits.CircuitWeight(c, catalog, Prey, now, reserve) *
             (c.Region == bot.CurrentRegionID ? 1.5 : 1.0))).ToArray();
-        RvrRoamCircuit circuit = RvrRoamCircuits.Pick(weighted, Random.Shared.NextDouble());
+        RvrRoamCircuit circuit = RvrRoamCircuits.Pick(weighted, BotRandom.NextDouble());
         if (circuit == null)
             return null;
         // #417: which circuit, and how many enemy RvR bots it and the others had at the last sample.
@@ -307,7 +309,7 @@ public sealed partial class AutonomousWorldBotController
         box.Tier = RvrFightBoards.DefaultSkillTier(bot);
         box.Walker = RvrWalkerId(bot);
         box.Stealther = false;
-        long moveOn = RvrRoamCircuits.MoveOnMilliseconds(Properties.RVR_ROAM_MOVE_ON_MINUTES, box.Tier, Random.Shared.NextDouble());
+        long moveOn = RvrRoamCircuits.MoveOnMilliseconds(Properties.RVR_ROAM_MOVE_ON_MINUTES, box.Tier, BotRandom.NextDouble());
         RvrRoamWalk walk = RvrRoamCircuits.Begin(circuit, catalog, box.Walker, reserve, moveOn, now, bot.CurrentRegionID, new(bot.X, bot.Y, bot.Z));
         return walk.Route.IsEmpty ? null : walk;
     }
@@ -325,13 +327,13 @@ public sealed partial class AutonomousWorldBotController
         var weighted = spots.Where(s => reserve || !s.ReserveZone)
             .Select(s => (s, RvrRoamCircuits.SoloSpotWeight(Prey(s), now, stealther, StealthCampers(s.Id, bot.Realm, now)) *
                 (s.Region == bot.CurrentRegionID ? 1.5 : 1.0))).ToArray();
-        RvrFrontierPoi spot = RvrRoamCircuits.Pick(weighted, Random.Shared.NextDouble());
+        RvrFrontierPoi spot = RvrRoamCircuits.Pick(weighted, BotRandom.NextDouble());
         if (spot == null)
             return null;
         box.Tier = RvrFightBoards.DefaultSkillTier(bot);
         box.Walker = RvrWalkerId(bot);
         box.Stealther = stealther;
-        long moveOn = RvrRoamCircuits.MoveOnMilliseconds(Properties.RVR_ROAM_MOVE_ON_MINUTES, box.Tier, Random.Shared.NextDouble());
+        long moveOn = RvrRoamCircuits.MoveOnMilliseconds(Properties.RVR_ROAM_MOVE_ON_MINUTES, box.Tier, BotRandom.NextDouble());
         RvrRoamWalk walk = RvrRoamCircuits.BeginSolo(spot, catalog, bot.Realm, box.Walker, stealther, moveOn, now);
         if (stealther)
             RvrStealthCamps.GetOrAdd((spot.Id, bot.Realm), _ => new())[bot.DatabaseID] = now + walk.DwellMaximumMilliseconds + 600_000;
@@ -399,7 +401,7 @@ public sealed partial class AutonomousWorldBotController
         if (_rvrDestination == null || !IsRvrRoamDestination(_rvrDestination.Id))
             return false;
         RvrCheckSpotCatalog catalog = RvrCheckSpots.Catalog;
-        if (_rvrSharedEvent || catalog == null || !Properties.RVR_ROAM_CHECKS || brain?.RvrTacticsActive() != true ||
+        if (_rvrSharedEvent || catalog == null || !Properties.RVR_ROAM_CHECKS || brain?.RvrTacticsFieldActive() != true ||
             !RvrRoamBoxes.TryGetValue(RvrFightBoards.KeyOf(bot), out RvrRoamBox box))
         {
             _rvrDestination = null; // the walk is over (switched off, out of scope): the RvR turn plans again
@@ -443,7 +445,7 @@ public sealed partial class AutonomousWorldBotController
                     tracked.CurrentRegionID != bot.CurrentRegionID || !bot.IsWithinRadius(tracked, spot.Radius + 3_000));
                 if (box.Kind == RvrPartyKind.Small)
                     prey = prey.Where(target => SoloMayHunt(bot, target, prey, box.Tier)).ToArray();
-                if (prey.Length > 0 && Random.Shared.NextDouble() >= RvrRoamCircuits.NoticeChance(box.Tier))
+                if (prey.Length > 0 && BotRandom.NextDouble() >= RvrRoamCircuits.NoticeChance(box.Tier))
                     prey = [];
                 foreach (GameBot target in prey)
                     box.Tracked.Add(target);

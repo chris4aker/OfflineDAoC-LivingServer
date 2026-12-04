@@ -138,7 +138,7 @@ public sealed partial class AutonomousWorldBotController
 
     private static int RvrReactionDelay(GameBot bot, RvrAwarenessProfile profile) =>
         AutonomousRvrPerception.ReactionDelayMilliseconds(bot.Level,
-            AutonomousBotPersonality.Applies(bot) ? AutonomousBotPersonality.For(bot) : null, Random.Shared.NextDouble(), profile);
+            AutonomousBotPersonality.Applies(bot) ? AutonomousBotPersonality.For(bot) : null, BotRandom.NextDouble(), profile);
 
     /// <summary>Whether this bot may leave what it is doing to answer a mate's call (its duty lease).</summary>
     public static bool MayAnswerRvrCall(GameBot bot) =>
@@ -241,7 +241,10 @@ public sealed partial class AutonomousWorldBotController
         {
             if (target.IsStealthed)
             {
-                if (context.Rules.Stealth && PerceiveStealthed(bot, target, context, now, interval, reactionDelay))
+                // #856: the scan's stealth rule (StealthNotice), not the field rules' flag: a bot outside the tactics' scope
+                // (a raid, a battleground assault, a relic carrier...) has RvrFieldRules.None, so its scan let a stealther
+                // through and then never rolled for it.
+                if (context.StealthNotice && PerceiveStealthed(bot, target, context, now, interval, reactionDelay))
                     engage.Add(target);
                 continue;
             }
@@ -273,7 +276,7 @@ public sealed partial class AutonomousWorldBotController
             }
             results.Clear();
             AutonomousRvrPerception.ScanParty(RvrPerceptionMemory, RvrObservers, bot.DatabaseID, (int)bot.Realm, party, members, now,
-                profile, interval, Random.Shared.NextDouble(), reactionDelay, mayAnswerCall, results);
+                profile, interval, BotRandom.NextDouble(), reactionDelay, mayAnswerCall, results);
             int primary = -1, noticed = 0;
             bool rolled = false, capped = false;
             for (int i = 0; i < results.Count; i++)
@@ -370,7 +373,7 @@ public sealed partial class AutonomousWorldBotController
         RvrScanBudget.Add(bot.Realm, RvrScanBudget.Counter.CombatRefreshes);
         bool Candidate(GameLiving target) => target != bot && target.IsAlive && target.ObjectState == GameObject.eObjectState.Active &&
             target.Realm != bot.Realm && target.Realm != eRealm.None && target.CurrentRegionID == bot.CurrentRegionID &&
-            (!target.IsStealthed || rvr.StealthNotice && bot.IsWithinRadius(target, RvrStealthNotice.MaxRange)) &&
+            (!target.IsStealthed || rvr.StealthNotice && bot.IsWithinRadius(target, StealthCandidateRange(bot))) &&
             !IsIgnoredPvpTarget(target) && PerceivedKind(target) != RvrPerceivedKind.Other;
         var targets = new List<GameLiving>();
         foreach (GamePlayer player in bot.GetPlayersInRadius((ushort)RvrCombatRefresh.Radius))
@@ -409,8 +412,12 @@ public sealed partial class AutonomousWorldBotController
         PerceiveRvrTargets(bot, seen.ToArray(), rvr, RvrCombatRefresh.IntervalMilliseconds);
     }
 
+    /// <summary>How close a stealthed enemy must be to be looked at: 350, or True Sight's reach while it runs (#531 step 2c-2).</summary>
+    public static int StealthCandidateRange(GameBot bot) =>
+        RvrStealthNotice.CandidateRange(bot.effectListComponent.ContainsEffectForEffectType(eEffect.TrueSight));
+
     /// <summary>The stealth rule's facts for this bot looking at this stealthed enemy (reads the game).</summary>
-    internal static RvrStealthSighting StealthSighting(GameBot bot, GameLiving target, bool lineOfSight) => new(
+    public static RvrStealthSighting StealthSighting(GameBot bot, GameLiving target, bool lineOfSight) => new(
         bot.GetDistanceTo(target), bot.Level, target.GetModifiedSpecLevel(Specs.Stealth),
         ObserverDetectHidden: bot.HasAbility(Abilities.DetectHidden),
         TargetDetectHidden: target.HasAbility(Abilities.DetectHidden),
@@ -422,12 +429,13 @@ public sealed partial class AutonomousWorldBotController
             _ => false,
         },
         Camouflage: target.effectListComponent.ContainsEffectForEffectType(eEffect.Camouflage),
-        Vanish: target.effectListComponent.ContainsEffectForEffectType(eEffect.Vanish) ||
-            target is GamePlayer vanisher && vanisher.EffectList.GetOfType<VanishEffect>() != null,
+        Vanish: target.effectListComponent.ContainsEffectForEffectType(eEffect.Vanish),
         ObserverStealthBonus: bot.BaseBuffBonusCategory[eProperty.Skill_Stealth],
         ObserverInCombatWithOther: bot.InCombat && bot.TargetObject != target,
         LineOfSight: lineOfSight,
-        TargetArcher: DOL.GS.ServerRules.StealthRules.IsArcher(target));
+        TargetArcher: DOL.GS.ServerRules.StealthRules.IsArcher(target),
+        ObserverTrueSight: bot.effectListComponent.ContainsEffectForEffectType(eEffect.TrueSight),
+        SuperStealth: target is GamePlayer vanisher && vanisher.EffectList.GetOfType<VanishEffect>() != null);
 
     /// <summary>
     /// A stealthed enemy in line of sight (the scan cast the ray): engaged once noticed by the close-range stealth rule
@@ -439,7 +447,7 @@ public sealed partial class AutonomousWorldBotController
         RvrStealthSighting sighting = StealthSighting(bot, target, lineOfSight: true);
         double chance = RvrStealthNotice.ChancePerScan(sighting, context.Awareness, interval);
         RvrScanOutcome outcome = AutonomousRvrPerception.ScanStealthed(RvrPerceptionMemory, bot.DatabaseID, RvrTargetKey(target), now,
-            chance, Random.Shared.NextDouble(), reactionDelay);
+            chance, BotRandom.NextDouble(), reactionDelay);
         // #529: a stealther this bot noticed is its contact (never its mates': a call about a stealther is not answered).
         NoteRvrContact(bot, target, RvrContacts.SourceOf(outcome.Result, RvrNoticeFactors.Stealth), now);
         if (outcome.Result is RvrScanResult.Noticed || outcome.Result is RvrScanResult.Unseen && chance > 0)
@@ -498,7 +506,7 @@ public sealed partial class AutonomousWorldBotController
             return;
 
         List<RvrCallee> callees = AutonomousRvrPerception.CallRecipients(spotter.DatabaseID, spotter.X, spotter.Y, spotter.Z,
-            groupMates, otherGroups.Values, profile.SpotterRadius, () => Random.Shared.NextDouble(), out int held);
+            groupMates, otherGroups.Values, profile.SpotterRadius, () => BotRandom.NextDouble(), out int held);
         int told = 0, relayed = 0;
         foreach (RvrCallee callee in callees)
         {

@@ -9,9 +9,8 @@ load tests on your own PC.
 - **Where to look:** one `AI_PROFILE` line a minute in `runtime/server/logs/server.log`, one row per AI system a minute
   in `runtime/server/logs/ai-profile.csv`, and `/lsprofile` in game (GM).
 - **The budget is not enforced.** `ai_budget_ms` is declared but nothing reads it yet (see [The budget](#the-budget)).
-- **Credit:** the design borrows from two GPL-3.0 forks: lometur's HearthDAoC bot CPU meter (per-thread padded
-  counters, per-window differences, brain time by bot kind) and stefanrows's `BotThinkProfiler` (the scope struct, the
-  measured lock and the once-a-minute line). See the file headers of `AiProfile.cs`.
+- **Design:** per-thread padded counters, per-window differences and brain time by bot kind; a scope struct, a
+  measured lock and a once-a-minute line. See the file headers of `AiProfile.cs`.
 
 ## What is measured
 

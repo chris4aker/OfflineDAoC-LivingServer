@@ -17,10 +17,9 @@ namespace DOL.GS;
 /// ends up with real items (<c>IsCrafted</c>, <c>Creator</c>), which it wears when they are upgrades and otherwise posts on
 /// the Realm Exchange at the inventory stop that ends the trip. Skill lives in
 /// <see cref="OfflineWorldBotRecord.SerializedCraftingSkills"/> in <see cref="BotCraftingSkills"/>' format.
-/// <para>Ported from rambodolphin13's DividedRealms (AutonomousBotCrafting, 93c25b69 → ceac061a → e37f8810), GPL-3.0.
-/// Changes in the port: only Crafter-type gamebots craft, and only while bot_crafters is on (DR: any bot of level 5+,
-/// bot_crafting on); the recipe catalog and the world index are the registered contracts (RecipeCatalogs, WP1) instead
-/// of DR's own catalog; the rules are CraftRules; a gain gives the bot pace's points; titles, the Legendary first,
+/// <para>Only Crafter-type gamebots craft, and only while bot_crafters is on (not every bot of level 5+);
+/// the recipe catalog and the world index are the registered contracts (RecipeCatalogs, WP1), not a separate
+/// catalog; the rules are CraftRules; a gain gives the bot pace's points; titles, the Legendary first,
 /// the CRAFT_* lines, and a bounded number of plans and attempts per tick are ours.</para>
 /// Companions (/bot) and real players never reach this code.
 /// </summary>
@@ -33,9 +32,9 @@ public static class AutonomousBotCrafting
 
     private static readonly BotCraftingRules.TickBudget PlanBudget = new(BotCraftingRules.SessionPlansPerTick);
     private static readonly BotCraftingRules.TickBudget AttemptBudget = new(BotCraftingRules.AttemptsPerTick);
-    /// <summary>The between-task assignment whose craft trip is over, per bot (DR).</summary>
+    /// <summary>The between-task assignment whose craft trip is over, per bot.</summary>
     private static readonly ConcurrentDictionary<long, string> FinishedTrips = new();
-    /// <summary>Pieces made on a trip that are not its best (True165: only the best of a session is listed).</summary>
+    /// <summary>Pieces made on a trip that are not its best (only the best of a session is listed).</summary>
     private static readonly ConcurrentDictionary<long, HashSet<string>> Seconds = new();
     /// <summary>A missing master logged once per realm and order (M0: Albion alchemy in Camelot, Midgard spellcraft in
     /// Aegir's Landing, Hibernian tailoring in Domnann, siegecraft nowhere).</summary>
@@ -105,7 +104,7 @@ public static class AutonomousBotCrafting
         AllOnSaleForTests || !string.IsNullOrEmpty(templateId) && Cache().Sold.GetOrAdd((realm, templateId), key =>
             World.IsLoaded && World.SellersOf(key.Item2, key.Item1).Any(merchant => IsUsableMerchant(merchant, key.Item1)));
 
-    /// <summary>Whether every material of a recipe is sold for coin by a merchant of this realm (DR's OnSale).</summary>
+    /// <summary>Whether every material of a recipe is sold for coin by a merchant of this realm (OnSale).</summary>
     public static bool OnSale(CraftRecipeInfo recipe, eRealm realm) =>
         recipe?.Materials != null && recipe.Materials.All(material => MaterialOnSale(material.TemplateId, realm));
 
@@ -126,9 +125,9 @@ public static class AutonomousBotCrafting
         World.IsLoaded ? World.SellersOf(material.TemplateId, realm).Where(merchant => IsUsableMerchant(merchant, realm)) : [];
 
     /// <summary>
-    /// Whether this stack is material for a craft the bot knows (DR: only its own crafts count, so a trained crafter does
+    /// Whether this stack is material for a craft the bot knows (only its own crafts count, so a trained crafter does
     /// not hoard every stack). Null for a bot with no craft (today's rule decides). While the catalog loads every stack
-    /// counts, so nothing is sold by mistake on a bot's first stop after a start-up (DR).
+    /// counts, so nothing is sold by mistake on a bot's first stop after a start-up.
     /// </summary>
     public static bool? IsMaterialFor(GameBot bot, DbInventoryItem item)
     {
@@ -143,7 +142,7 @@ public static class AutonomousBotCrafting
         return false;
     }
 
-    /// <summary>A finished piece this bot made (DR).</summary>
+    /// <summary>A finished piece this bot made.</summary>
     public static bool IsOwnWork(GameBot bot, DbInventoryItem item) =>
         item != null && item.IsCrafted && !item.IsStackable && bot != null && item.Creator == bot.Name;
 
@@ -162,11 +161,11 @@ public static class AutonomousBotCrafting
     private static IEnumerable<DbInventoryItem> Backpack(GameBot bot) =>
         bot?.Inventory?.GetItemRange(eInventorySlot.FirstBackpack, eInventorySlot.LastBackpack)?.Where(item => item != null) ?? [];
 
-    /// <summary>Pieces of its own work the bot still carries to sell (DR's UnsoldWork; a reserved piece, WP5's order, is not).</summary>
+    /// <summary>Pieces of its own work the bot still carries to sell (UnsoldWork; a reserved piece, WP5's order, is not).</summary>
     public static int UnsoldWork(GameBot bot) =>
         Backpack(bot).Count(item => IsListableWork(bot, item) && !EconomySeams.IsReserved(bot, item));
 
-    /// <summary>Material stacks the bot carries, for the decision to craft (DR).</summary>
+    /// <summary>Material stacks the bot carries, for the decision to craft.</summary>
     public static int MaterialStacks(GameBot bot) =>
         IsTrained(bot) ? Backpack(bot).Count(item => IsMaterialFor(bot, item) == true) : 0;
 
@@ -175,7 +174,7 @@ public static class AutonomousBotCrafting
     #region Orders
 
     /// <summary>
-    /// The order a Crafter joins (realm weights, DR's class rule as the tie-break), among the orders that have a master
+    /// The order a Crafter joins (realm weights, the class rule as the tie-break), among the orders that have a master
     /// in its realm anywhere in the world. An order with no master in the realm is skipped and logged once (M0: no
     /// siegecraft master exists); one whose master is only in another town is taken, and the trip walks there.
     /// </summary>
@@ -203,7 +202,7 @@ public static class AutonomousBotCrafting
             ("order", order.ToString()), ("reason", reason)));
     }
 
-    /// <summary>Joins the master's order (DR's Train): the master's craft first, then what it teaches, each at 1.</summary>
+    /// <summary>Joins the master's order (Train): the master's craft first, then what it teaches, each at 1.</summary>
     public static void Train(GameBot bot, CraftNPC master)
     {
         OfflineWorldBotRecord record = bot.PersistentRecord;
@@ -225,7 +224,7 @@ public static class AutonomousBotCrafting
 
     /// <summary>
     /// What the bot sets out to make now, or null when nothing fits its skill, coin, bag, the trip's time left
-    /// (<paramref name="msLeft"/>) or the market (DR's PlanSession, with the copies cut by BotCraftingRules.CopiesThatFit).
+    /// (<paramref name="msLeft"/>) or the market (PlanSession, with the copies cut by BotCraftingRules.CopiesThatFit).
     /// At most <see cref="BotCraftingRules.SessionPlansPerTick"/> plans start a tick server-wide: <paramref name="deferred"/>
     /// is true when this one must wait for the next turn.
     /// </summary>
@@ -245,16 +244,16 @@ public static class AutonomousBotCrafting
         }
         using var aiProfile = AiProfile.Scope(AiSystem.CraftSession); // AI_PROFILE: measures only
         long coin = AutonomousBotEconomy.GetMoney(bot.DatabaseID);
-        // A piece another bot (or the quartermaster) ordered is made first, with the crafter's own materials (DR; WP5's board).
+        // A piece another bot (or the quartermaster) ordered is made first, with the crafter's own materials (WP5's board).
         if (AutonomousBotCraftOrders.PlanOrder(bot, coin) is BotCraftingRules.Session order)
             return order;
-        // A session's worth still waiting for the Realm Exchange: selling it comes first (DR).
+        // A session's worth still waiting for the Realm Exchange: selling it comes first.
         if (UnsoldWork(bot) >= BotCraftingRules.CraftsPerSession)
             return null;
         Func<CraftRecipeInfo, bool> useful = UsefulTo(bot);
         foreach (KeyValuePair<eCraftingSkill, int> skill in BotCraftingSkills.Parse(saved))
         {
-            // A primary craft held back by its secondary skills finds no recipe here, and the next skill in the list trains them (DR).
+            // A primary craft held back by its secondary skills finds no recipe here, and the next skill in the list trains them.
             BotCraftingRules.Choice choice = BotCraftingRules.ChooseRecipe(RecipesOf(skill.Key), skill.Key, saved, bot.Realm,
                 (long)(coin * BotCraftingRules.ShareOfCoin), recipe => OnSale(recipe, bot.Realm), useful, Properties.ALLOW_CRAFT_NOREALM_ITEMS);
             if (choice == null)
@@ -273,7 +272,7 @@ public static class AutonomousBotCrafting
     }
 
     /// <summary>
-    /// Whether a wearer could put this product on or wield it now (DR's CouldUse): armor and weapons of its level window
+    /// Whether a wearer could put this product on or wield it now (CouldUse): armor and weapons of its level window
     /// that its class may use (a gamebot's melee weapons by its configured weapon skills, the rest by the item rules).
     /// </summary>
     public static bool CouldUse(GameLiving wearer, DbItemTemplate product)
@@ -297,7 +296,7 @@ public static class AutonomousBotCrafting
         }
     }
 
-    /// <summary>The bot and its group members, the people a crafter's work is useful to (DR).</summary>
+    /// <summary>The bot and its group members, the people a crafter's work is useful to.</summary>
     public static Func<CraftRecipeInfo, bool> UsefulTo(GameBot bot)
     {
         GameLiving[] wearers = bot?.Group?.GetMembersInTheGroup().Where(member => member != null).ToArray() ?? [];
@@ -329,7 +328,7 @@ public static class AutonomousBotCrafting
 
     #region Working
 
-    /// <summary>Buys one material from a real merchant the bot stands beside, at the merchant's price, as GameMerchant does (DR).</summary>
+    /// <summary>Buys one material from a real merchant the bot stands beside, at the merchant's price, as GameMerchant does.</summary>
     public static bool TryBuy(GameBot bot, GameMerchant merchant, BotCraftingRules.Session session, BotCraftingRules.Purchase purchase)
     {
         if (bot?.Inventory == null || merchant == null || purchase == null ||
@@ -429,7 +428,7 @@ public static class AutonomousBotCrafting
         bot.MarkAutonomousStateDirty();
         AutonomousBotStatusPersistence.Queue(bot, true);
         AutonomousStuckWatchdog.MarkProgress(bot, eAutonomousProgressKind.Crafting);
-        // A commissioned piece (WP5) is the buyer's: it waits in the bag for delivery and is never worn by its maker (DR).
+        // A commissioned piece (WP5) is the buyer's: it waits in the bag for delivery and is never worn by its maker.
         if (session.OrderId != null && !item.IsStackable)
             CraftOrders.Board.TryMarkMade(session.OrderId, item);
         else if (!item.IsStackable)
@@ -452,7 +451,7 @@ public static class AutonomousBotCrafting
         }
     }
 
-    /// <summary>The product as AbstractCraftingSkill.BuildCraftedItem makes it (DR's MakeProduct): a unique piece with its
+    /// <summary>The product as AbstractCraftingSkill.BuildCraftedItem makes it (MakeProduct): a unique piece with its
     /// rolled quality, or a templated item or stack; crafted by the bot.</summary>
     private static DbInventoryItem MakeProduct(GameBot bot, CraftRecipeInfo recipe, int skill, Random random)
     {
@@ -557,7 +556,7 @@ public static class AutonomousBotCrafting
     }
 
     /// <summary>
-    /// The end of a trip that made something (True165's FinishSession, on real items): the best piece (BestProductIndex)
+    /// The end of a trip that made something (FinishSession, on real items): the best piece (BestProductIndex)
     /// is the one listed, enchanted first when the realm's spellcrafter and alchemist gamebots can (BotEnchanting); the
     /// others become seconds, sold to a vendor at the inventory stop. Then the CRAFT_SESSION_END line and, now and then,
     /// a true /trade advert.

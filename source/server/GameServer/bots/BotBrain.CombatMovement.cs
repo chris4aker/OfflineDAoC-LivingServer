@@ -1,5 +1,5 @@
-// Living Server 1.2 (planned as 1.2.1): movement that doesn't look scripted, first slice. Our own work: the fork survey of
-// 2026-11-08 found no fork with bot strafing. Works beside the flank step (BotBrain.Flank, hand port from True165): the
+// Living Server 1.2 (planned as 1.2.1): movement that doesn't look scripted, first slice. Works beside the
+// flank step (BotBrain.Flank): the
 // flank picks the spot, circling keeps the bot from standing there like a post. The rules are BotCombatMovement's.
 using System;
 using System.Collections.Generic;
@@ -144,7 +144,7 @@ namespace DOL.AI.Brain
                     BotPartyRoles.IsTank(bot));
                 _nextCircleTick = now + BotCombatMovement.NextCircleDelay(
                     firstKind == BotCombatMovement.CircleKind.None ? BotCombatMovement.CircleKind.Normal : firstKind,
-                    Random.Shared.NextDouble()) / 2;
+                    BotRandom.NextDouble()) / 2;
             }
             if (!due && !crowdCheck)
                 return false;
@@ -159,16 +159,16 @@ namespace DOL.AI.Brain
 
             BotCombatMovement.CircleKind kind = BotCombatMovement.Kind(CombatMovementAllowed(bot, target), true,
                 PrefersCurrentSpellRange(), bot.IsStealthed, holdsAggro, BotPartyRoles.IsTank(bot));
-            _nextCircleTick = now + BotCombatMovement.NextCircleDelay(kind, Random.Shared.NextDouble());
+            _nextCircleTick = now + BotCombatMovement.NextCircleDelay(kind, BotRandom.NextDouble());
             if (kind == BotCombatMovement.CircleKind.None || bot.IsUnderwater)
                 return false;
 
             float radius = Vector2.Distance(center, self);
-            float sweep = BotCombatMovement.SweepDegrees(kind, radius, Random.Shared.NextDouble());
+            float sweep = BotCombatMovement.SweepDegrees(kind, radius, BotRandom.NextDouble());
             Style flankStyle = holdsAggro ? null : FlankStyle();
             Style.eOpeningPosition? keep = flankStyle == null ? null : (Style.eOpeningPosition)flankStyle.OpeningRequirementValue;
             float angle = monster.GetAngle(bot);
-            int direction = BotCombatMovement.ChooseDirection(angle, sweep, crowdSide, holdsAggro, keep, Random.Shared.NextDouble());
+            int direction = BotCombatMovement.ChooseDirection(angle, sweep, crowdSide, holdsAggro, keep, BotRandom.NextDouble());
             // Bots as people WP2 ("Positioning"): now and then a bot circles the wrong way and ends in the monster's face
             // (Casual 12% of steps, Average 6%, Veteran 2%); never the bot holding aggro, never against a named. The next
             // step takes it out again.
@@ -200,11 +200,11 @@ namespace DOL.AI.Brain
             bool pressure = RecentDirectAttacker() is GameLiving attacker && bot.IsWithinRadius(attacker, bot.MeleeAttackRange + 50);
             bool allowed = BotCombatMovement.CasterStepAllowed(CombatMovementAllowed(bot, target), PrefersCurrentSpellRange(),
                 bot.IsCasting, bot.castingComponent?.HasPendingSkillRequests == true, monster.TargetObject == bot, pressure);
-            _nextCasterStepTick = now + BotCombatMovement.NextCasterStepDelay(Random.Shared.NextDouble());
+            _nextCasterStepTick = now + BotCombatMovement.NextCasterStepDelay(BotRandom.NextDouble());
             _castEndedAt = 0;
             if (!allowed)
                 return false;
-            Vector2 spot = BotCombatMovement.CasterStepSpot(new(bot.X, bot.Y), new(monster.X, monster.Y), Random.Shared.NextDouble());
+            Vector2 spot = BotCombatMovement.CasterStepSpot(new(bot.X, bot.Y), new(monster.X, monster.Y), BotRandom.NextDouble());
             IPathfindingMgr nav = PathfindingProvider.Instance;
             // It stepped to cast again: a spot it cannot see its target from is not taken.
             if (nav == null || !nav.IsAvailable || bot.CurrentZone == null ||

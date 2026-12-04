@@ -5,7 +5,7 @@ namespace DOL.AI.Brain
 {
     public partial class BotBrain
     {
-        // Ported from stefanrows/OfflineDAoC 0.271 (BotBrain.IncomingFire): the reaction hold of BotIncomingFireReaction.
+        // The reaction hold of BotIncomingFireReaction.
 
         /// <summary>A held turn thinks again no sooner than this, so the end of a hold is not missed by much.</summary>
         private const int IncomingFireMinThinkMilliseconds = 100;

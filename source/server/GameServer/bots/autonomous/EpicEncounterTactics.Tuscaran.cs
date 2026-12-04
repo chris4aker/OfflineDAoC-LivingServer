@@ -16,8 +16,9 @@ namespace DOL.GS
     /// <item>Icelord Kvasir: cold heals him (AllowKvasirColdHeal), so no bot casts cold at him (nor an area spell that reaches
     /// him, nor a style with a cold proc), a bot whose weapon or armor proc deals cold fights his adds; when his primal scream is due,
     /// everyone but his target's party steps 1,050 away from his target (his mesmerize hits 800 around it).</item>
-    /// <item>Jailer Vifil: the jail (AllowDisplacement) opens when his two tunnel guardians are dead, so once the fight is on
-    /// one or two parties go down the tunnel, kill them and come back; every raider jailed after that walks free.</item>
+    /// <item>Jailer Vifil: the jail (AllowDisplacement) opens when his two tunnel guardians are dead, so once he has jailed a
+    /// raider (#860: not at the pull) one or two parties go down the tunnel, kill them and come back; every raider jailed
+    /// walks free.</item>
     /// <item>Fornfrusenen: each shard killed takes a quarter of his health while he is above 35%, so the shards die first;
     /// he takes damage only from within 200 and the shards only from within 400 of his spot, so everyone fights close.</item>
     /// <item>Council Vagn and Nokkvi: Vagn resists 90% of magic, Nokkvi 90% of melee: casters fight Nokkvi, everyone else Vagn.</item>
@@ -543,7 +544,9 @@ namespace DOL.GS
 
         private static void StartVifilRescue(GameBot bot, GameNPC boss, IReadOnlyList<GameNPC> live)
         {
-            if (!JailOn(boss) || bot.Group == null || OnErrand(bot) || !boss.InCombat || !VifilGuardians(boss).Any()) return;
+            if (!JailOn(boss) || bot.Group == null || OnErrand(bot) ||
+                !RescueDue(LastJailOf(boss), GameLoop.GameLoopTime, boss.InCombat, VifilGuardians(boss).Any()))
+                return;
             RescueClaim claim = Rescues.GetOrAdd(boss, _ => new RescueClaim());
             if (EpicEncounterMechanics.FightIsOver(boss))
             {

@@ -151,6 +151,56 @@ namespace DOL.AI.Brain
                 _recentDirectAttacker = null;
             ForgetDepartedAggro();
             _autonomousWorldController?.ForgetDeparted();
+            ForgetLeftTargets(GameLoop.GameLoopTime);
+        }
+
+        /// <summary>
+        /// #865 (rc.3 gcroot, 2026-11-29: 4 of 6 traced deleted bots were held by a live brain's buff lapses): drops this
+        /// brain's buff lapse decisions about deleted targets (a bot that logged out comes back as a new object, as does a
+        /// resummoned pet) and the finished ones, and the finished or departed entries of its crowd control and rez retry
+        /// maps. A finished entry reads the same as none, and a departed key is dropped by each map's own pass anyway, so
+        /// nothing the bot decides changes. Called by <see cref="ForgetDeparted"/> (the departed sweep, game loop thread).
+        /// </summary>
+        public int ForgetLeftTargets(long now)
+        {
+            int dropped = BuffLapses.Forget(now, IsDeleted);
+            dropped += DropFinishedOrDeparted(_bardPveMezRetryUntil, now);
+            dropped += DropFinishedOrDeparted(_pveAddControlRetryUntil, now);
+            dropped += DropFinishedOrDeparted(_shamanPveRootRetryUntil, now);
+            if (_rezSkipped.Count > 0)
+                foreach (GamePlayer stale in _rezSkipped.Where(pair => pair.Value < now).Select(pair => pair.Key).ToArray())
+                    dropped += _rezSkipped.Remove(stale) ? 1 : 0;
+            return dropped;
+        }
+
+        /// <summary>
+        /// #865: a deleted bot's brain lets go of every other object it remembers (its buff lapses, its retry maps, its
+        /// aggro list), so a deleted copy something still holds can't keep the bots and pets it buffed alive in turn. The
+        /// returning bot is a new GameBot with a new brain; its bonds, items and state come from its saved rows. Called by
+        /// <see cref="GameBot.Delete"/> after the bot left the world.
+        /// </summary>
+        public void ReleaseAfterDelete()
+        {
+            BuffLapses.Clear();
+            _bardPveMezRetryUntil.Clear();
+            _pveAddControlRetryUntil.Clear();
+            _shamanPveRootRetryUntil.Clear();
+            _rezSkipped.Clear();
+            _recentDirectAttacker = null;
+            ClearAggroList();
+        }
+
+        private static bool IsDeleted(GameLiving living) => living?.ObjectState == GameObject.eObjectState.Deleted;
+
+        private static int DropFinishedOrDeparted(Dictionary<GameLiving, long> retryUntil, long now)
+        {
+            if (retryUntil.Count == 0)
+                return 0;
+            GameLiving[] drop = retryUntil.Where(pair => now >= pair.Value || GameLiving.HasDeparted(pair.Key))
+                .Select(pair => pair.Key).ToArray();
+            foreach (GameLiving key in drop)
+                retryUntil.Remove(key);
+            return drop.Length;
         }
 
         public const int MAX_AGGRO_DISTANCE = 3600;
@@ -1180,9 +1230,11 @@ namespace DOL.AI.Brain
 
             GamePlayer leader = AssistedPlayer;
             CabalistRestDiagnostics.Observe(bot, leader);
-            bool atPlayer = leader?.IsAlive == true && bot.Group == leader.Group &&
+            // #846: a camped bot rests at the camp, whatever the player does out there.
+            bool atCamp = PartyCamp.AtCamp(bot);
+            bool atPlayer = atCamp || leader?.IsAlive == true && bot.Group == leader.Group &&
                             leader.CurrentRegionID == bot.CurrentRegionID && bot.IsWithinRadius(leader, 350);
-            bool movementBlocksRest = !CanSettleForCompanionRest(bot, leader) && (leader == null || AutonomousRestPolicy.MovementBlocksRest(
+            bool movementBlocksRest = atCamp ? bot.IsMoving : !CanSettleForCompanionRest(bot, leader) && (leader == null || AutonomousRestPolicy.MovementBlocksRest(
                 bot.IsMoving,
                 leader.IsMoving,
                 _ambientWanderMovement));
@@ -1305,6 +1357,9 @@ namespace DOL.AI.Brain
                 _ambientWanderMovement = false;
                 return;
             }
+            // #667 step 2a: under the player's stack order every bot holds on a ring close to him (before #665's hold).
+            if (!ambientWander && GroupOrderStackFollow(leader))
+                return;
             // #665: a caster or healer of the player's group holds its attack-formation place while the group fights in RvR.
             if (!ambientWander && (CompanionHealerCombatHold.Holds(BotBody, leader) || CompanionFormationHolds()))
             {
@@ -1314,6 +1369,22 @@ namespace DOL.AI.Brain
                 return;
             }
 
+            // #846: under /camp the camp spot, not the player, is the centre of the bot's formation slot.
+            if (!ambientWander && PartyCamp.For(BotBody) is { } camp)
+            {
+                _ambientWanderMovement = false;
+                Vector3 slot = PartyCamp.Slot(BotBody, camp);
+                var campPoint = new Point3D((int)slot.X, (int)slot.Y, (int)slot.Z);
+                if (Body.GetDistanceTo(campPoint) > PartyCamp.ArrivalTolerance)
+                {
+                    if (Body.FollowTarget != null) Body.StopFollowing();
+                    if (CompanionFollowPolicy.Applies(BotBody)) CompanionFollowPolicy.BeginFormation(BotBody, slot);
+                    Body.PathTo(slot, Body.MaxSpeed);
+                }
+                else if (Body.FollowTarget == leader)
+                    Body.StopFollowing();
+                return;
+            }
             bool tightInterior = Body.CurrentRegion?.IsDungeon == true;
             bool companionTravel = CompanionFollowPolicy.Applies(BotBody);
             // Do not run native owner-follow and formation orders concurrently.
@@ -1430,6 +1501,8 @@ namespace DOL.AI.Brain
         {
             // A move or a keep-door pass (MoveTo stops and restarts the brain) left the FSM with no state: resume one.
             ResumeStateAfterRestart();
+            // #667 step 3d: the player's sprint order (on while moving, off when it ends).
+            GroupOrderSprintTick();
             // A No Lifer's buffbot (Living Server 1.2) runs its own short turn and nothing else: follow or park, buff its main.
             if (NoLiferBuffBots.Think(this)) return;
             if (BotGroupRelease.TryUnstick(BotBody)) return; // Fork: first, whatever below would keep a released bot from its player
@@ -1602,7 +1675,9 @@ namespace DOL.AI.Brain
             }
 
             // The player's mesmerize, stun or root joins the fight on another monster of the pack (owner 2026-10-29).
-            GameLiving leaderTarget = PlayerLedPullCoordinator.FindLeaderTarget(AssistedPlayer) ??
+            // #667: an attack order's target (or under assist the player's fight) comes first.
+            GameLiving leaderTarget = PlayerGroupOrders.FocusFor(BotBody, out _) ??
+                PlayerLedPullCoordinator.FindLeaderTarget(AssistedPlayer) ??
                 PlayerLedPullCoordinator.FindLeaderControlFight(AssistedPlayer, BotBody);
             if (leaderTarget != null && PlayerLedPullCoordinator.Available(BotBody, AssistedPlayer) &&
                 Body.IsWithinRadius(leaderTarget, GROUP_DEFENSE_ASSIST_RADIUS))
@@ -1921,7 +1996,7 @@ namespace DOL.AI.Brain
             long nowTick = GameLoop.GameLoopTime;
             if (bot?.IsAutonomousWorldBot != true || bot.IsTemporaryGroupHelper || nowTick < _nextAmbientChatCheckTick)
                 return;
-            _nextAmbientChatCheckTick = nowTick + 15_000 + Random.Shared.Next(20_001) + bot.ObjectID % 4_000;
+            _nextAmbientChatCheckTick = nowTick + 15_000 + BotRandom.Next(20_001) + bot.ObjectID % 4_000;
             // In the real player's group a bot keeps its realm chat to itself and talks in /group instead,
             // a line every few minutes out of combat (bot voices, 0.36-se.4; it used to say nothing at all).
             if (bot.IsPlayerLedGroup)
@@ -2038,13 +2113,13 @@ namespace DOL.AI.Brain
                     listed ? $"Real item listed for {price} copper" : "The real inventory item was not removed");
                 if (listed)
                     AutonomousObjectiveAssignments.TryCompleteBetweenTaskServicesIfSatisfied(bot);
-                _nextExchangeCheckTick = now + 3_000 + Random.Shared.Next(4_001);
+                _nextExchangeCheckTick = now + 3_000 + BotRandom.Next(4_001);
                 return listed;
             }
 
             if (now < _nextExchangeCheckTick)
                 return false;
-            _nextExchangeCheckTick = now + 3_000 + Random.Shared.Next(4_001);
+            _nextExchangeCheckTick = now + 3_000 + BotRandom.Next(4_001);
 
             // Reserve and post the single best item before shopping, so a full
             // 40-slot backpack—not a partially vendored remainder—determines
@@ -2055,7 +2130,7 @@ namespace DOL.AI.Brain
             {
                 int listingPrice = AutonomousBotEconomy.RollListingPrice(candidate.Item);
 
-                bool advertised = Random.Shared.NextDouble() < 0.70 &&
+                bool advertised = BotRandom.NextDouble() < 0.70 &&
                                   AutonomousBotChatCoordinator.TryAdvertiseExchangeItem(bot, candidate.Item.Name);
                 if (!advertised)
                 {
@@ -2080,7 +2155,7 @@ namespace DOL.AI.Brain
 
                 _pendingExchangeItem = candidate.Item;
                 _pendingExchangePrice = listingPrice;
-                _pendingExchangeListTick = now + 7_000 + Random.Shared.Next(4_001);
+                _pendingExchangeListTick = now + 7_000 + BotRandom.Next(4_001);
                 SetExchangeStatus(bot, $"Asking the realm about {candidate.Item.Name}",
                     $"Will list the real item for {listingPrice} copper after the chatter");
                 bot.StopMoving();
@@ -2112,7 +2187,7 @@ namespace DOL.AI.Brain
                         $"Paid {paidCopper} copper from real saved coin");
                     AutonomousStuckWatchdog.MarkProgress(bot, eAutonomousProgressKind.Money);
                     AutonomousObjectiveAssignments.TryCompleteBetweenTaskServicesIfSatisfied(bot);
-                    _nextExchangeCheckTick = now + 3_000 + Random.Shared.Next(4_001);
+                    _nextExchangeCheckTick = now + 3_000 + BotRandom.Next(4_001);
                     return true;
                 }
                 // The database writer was busy and nothing changed: the listing is still there, so keep the
@@ -2245,7 +2320,7 @@ namespace DOL.AI.Brain
                 SetMerchantStatus(bot, $"Bought {purchased.Name} from {merchant.Name}", $"Spent {spent} saved copper on a legal equipment upgrade");
                 AutonomousStuckWatchdog.MarkProgress(bot, eAutonomousProgressKind.Money);
                 AutonomousObjectiveAssignments.TryCompleteBetweenTaskServicesIfSatisfied(bot);
-                _nextMerchantServiceTick = now + 30_000 + Random.Shared.Next(30_001);
+                _nextMerchantServiceTick = now + 30_000 + BotRandom.Next(30_001);
                 return true;
             }
 
@@ -2267,11 +2342,11 @@ namespace DOL.AI.Brain
                 SetMerchantStatus(bot, $"Had gear dyed and styled at {merchant.Name}", $"Spent {styleCopper} saved copper: {restyled}");
                 AutonomousStuckWatchdog.MarkProgress(bot, eAutonomousProgressKind.Money);
                 AutonomousObjectiveAssignments.TryCompleteBetweenTaskServicesIfSatisfied(bot);
-                _nextMerchantServiceTick = now + 30_000 + Random.Shared.Next(30_001);
+                _nextMerchantServiceTick = now + 30_000 + BotRandom.Next(30_001);
                 return true;
             }
 
-            _nextMerchantServiceTick = now + 20_000 + Random.Shared.Next(20_001);
+            _nextMerchantServiceTick = now + 20_000 + BotRandom.Next(20_001);
             AutonomousBotEconomy.MarkEconomyChanged(bot.DatabaseID);
             return false;
         }
@@ -2322,6 +2397,9 @@ namespace DOL.AI.Brain
             // #617: an autonomous gamebot in a battleground with an enemy in sight neither buffs itself nor pulses its upkeep.
             if (HoldsMaintenanceForBattlegroundEnemy())
                 return false;
+            // #879: a Runemaster companion's group bladeturn chant has its own upkeep, in and out of a fight.
+            if (TryMaintainRunemasterBladeturn())
+                return true;
 
             bool autonomousPetUpkeep = bot.CharacterClass != null &&
                 AutonomousPetSupport.OwnsPetUpkeep((eCharacterClass)bot.CharacterClass.ID);
@@ -2337,7 +2415,8 @@ namespace DOL.AI.Brain
                                  AutonomousPetSupport.ShouldMaintainRoutinePetBuff(spell, false)) &&
                                 (!waitingForLeader || CompanionFollowPolicy.CanStopForNativeTravelSpeed(bot, spell)) &&
                                 (!partyTravelHold || !CompanionFollowPolicy.IsOrdinaryBuff(bot, spell)) &&
-                                !BotSongTwistPolicy.IsReservedPulse(bot, spell))
+                                !BotSongTwistPolicy.IsReservedPulse(bot, spell) &&
+                                !(ManagesRunemasterBladeturn && CompanionRunemasterBladeturn.IsGroupBladeturnPulse(spell)))
                 .DistinctBy(spell => spell.ID)
                 .ToList();
             if (known.Count == 0)
@@ -2609,7 +2688,10 @@ namespace DOL.AI.Brain
             // support-only actor merely because a group exists.
             bool minstrelAtRange = !groupedSupport && !UsesMinstrelHybridCombat && (eCharacterClass)bot.CharacterClass.ID == eCharacterClass.Minstrel &&
                                     !IsUnderImmediateMeleePressure();
-            if (immediateCombat && !minstrelAtRange)
+            // #860 item 6: in a raid or epic fight a Minstrel or Bard switches to its power-regeneration song while a healer of its
+            // party is short of power (RaidHealerPower); every other fight keeps the song it held, as before.
+            bool raidPowerSong = immediateCombat && !minstrelAtRange && RaidPowerSongDue(bot);
+            if (immediateCombat && !minstrelAtRange && !raidPowerSong)
             {
                 // A combat song (not the speed song) plays on through the fight; a grouped performer whose song needs
                 // its instrument keeps it in hand.
@@ -2663,7 +2745,7 @@ namespace DOL.AI.Brain
             GameLiving[] audience = bot.Group?.GetMembersInTheGroup()
                 .Where(member => member.IsAlive && member.CurrentRegionID == bot.CurrentRegionID &&
                                  bot.IsWithinRadius(member, 2000)).ToArray() ?? [bot];
-            eSpellType? wanted = BotSongTwistPolicy.PerformerHold(_songTraveling, immediateCombat,
+            eSpellType? wanted = raidPowerSong ? eSpellType.PowerRegenBuff : BotSongTwistPolicy.PerformerHold(_songTraveling, immediateCombat,
                 audience.Any(member => Short(member, m => m.MaxMana > 0 && m.ManaPercent < 85)),
                 audience.Any(member => Short(member, m => m.HealthPercent < 85)),
                 audience.Any(member => Short(member, m => m.EndurancePercent < 85)),
@@ -2709,6 +2791,8 @@ namespace DOL.AI.Brain
             {
                 _activeTwistedSongId = song.ID;
                 _songHoldUntil = GameLoop.GameLoopTime + BotSongTwistPolicy.HoldMilliseconds;
+                if (raidPowerSong)
+                    RaidHealerPowerLog.Song(bot, GameLoop.GameLoopTime);
             }
 
             // Actual casts, child lifetimes and skill reuse own the timing, not
@@ -2950,8 +3034,10 @@ namespace DOL.AI.Brain
             if (BotBuffTargetPolicy.UsesPlayerGroupRules(BotBody))
             {
                 int buffPriority = CompanionOptions165.Choice(BotBody, CompanionOptions165.BuffPriorityKey);
-                return BotBuffReservations<GameLiving>.ChooseBest(pool, _ => true,
+                GameLiving chosen = BotBuffReservations<GameLiving>.ChooseBest(pool, _ => true,
                     target => BotBuffTargetPolicy.TargetRank(target, spell.SpellType, buffPriority));
+                // #879: a pet only once no character in reach still lacks a buff of this caster.
+                return chosen != null && !PetMayTake(chosen, spell) ? null : chosen;
             }
             // STR/CON and DEX/QUI reach the tanks and melee damage dealers before the casters.
             return BotBuffReservations<GameLiving>.Choose(pool, target =>
@@ -2983,10 +3069,49 @@ namespace DOL.AI.Brain
             }
         }
 
+        /// <summary>
+        /// #879: whether this pet may take the buff now (<see cref="BotBuffTargetPolicy.PetMayTake"/>): in a player's group,
+        /// not while a character within reach still lacks one of this caster's realm or group buffs that would help it.
+        /// </summary>
+        private bool PetMayTake(GameLiving target, Spell spell)
+        {
+            BotBuffTargetPolicy.TargetKind kind = BotBuffTargetPolicy.KindOf(target, out _);
+            bool playerGroupRules = BotBuffTargetPolicy.UsesPlayerGroupRules(BotBody);
+            if (BotBuffTargetPolicy.PetMayTake(kind, spell.Target, playerGroupRules, false))
+                return true;
+            return BotBuffTargetPolicy.PetMayTake(kind, spell.Target, playerGroupRules, CharacterStillMissesABuff());
+        }
+
+        /// <summary>#879: a character of the group (player, companion or gamebot) within reach lacks a buff this caster gives.</summary>
+        private bool CharacterStillMissesABuff()
+        {
+            GameBot bot = BotBody;
+            if (bot?.Group == null)
+                return false;
+            List<GameLiving> characters = bot.Group.GetMembersInTheGroup()
+                .Where(member => member != null && member.IsAlive && member.ObjectState == GameObject.eObjectState.Active &&
+                    member.CurrentRegionID == bot.CurrentRegionID &&
+                    BotBuffTargetPolicy.KindOf(member, out _) == BotBuffTargetPolicy.TargetKind.Character)
+                .ToList();
+            foreach (Spell buff in (bot.MiscSpells ?? []).Concat(bot.InstantMiscSpells ?? []))
+            {
+                if (!BotBuffTargetPolicy.CountsForCharacters(buff, bot.Level) || !IsMaintainableClassBuff(buff) ||
+                    IsShortCombatShield(buff) || BotBuffTargetPolicy.LeavesBaseBuff(bot, buff))
+                    continue;
+                int range = Math.Max(350, buff.Target == eSpellTarget.GROUP ? buff.Range : buff.CalculateEffectiveRange(bot));
+                foreach (GameLiving member in characters)
+                    if (bot.IsWithinRadius(member, range) && !LivingHasEffect(member, buff) &&
+                        BotBuffTargetPolicy.Benefits(bot, member, buff))
+                        return true;
+            }
+            return false;
+        }
+
         private GameLiving FindMissingPartyPetBuffTarget(Spell spell)
         {
             GameNPC pet = BotGroupPetBuffTargets.Enumerate(BotBody, spell)
-                .FirstOrDefault(candidate => !LivingHasEffect(candidate, spell) && BotBuffTargetPolicy.Benefits(BotBody, candidate, spell));
+                .FirstOrDefault(candidate => !LivingHasEffect(candidate, spell) && BotBuffTargetPolicy.Benefits(BotBody, candidate, spell) &&
+                    PetMayTake(candidate, spell));
             // Native group spells fan out from the caster; realm buffs target one pet.
             return pet == null ? null : spell.Target == eSpellTarget.GROUP ? Body : pet;
         }
@@ -3049,7 +3174,7 @@ namespace DOL.AI.Brain
                 return false;
 
             Spell shield = Body.MiscSpells
-                .Where(spell => IsShortCombatShield(spell) && !AutonomousPetSupport.IsDisabledBotDamageShield(BotBody, spell) &&
+                .Where(spell => IsShortCombatShield(spell) && !AutonomousPetSupport.RequiresManagedPetFocusShield(BotBody, spell) &&
                                 CanCastDefensiveSpell(spell))
                 .OrderByDescending(spell => spell.Level)
                 .FirstOrDefault();
@@ -3314,12 +3439,13 @@ namespace DOL.AI.Brain
                 // non-temporary playerbots until companion behavior is proven.
                 if (!_brain.BotBody.IsTemporaryGroupHelper)
                 {
+                    bool atCamp = PartyCamp.AtCamp(_brain.BotBody); // #846: rests at the camp
                     bool rest = AutonomousRestPolicy.ShouldRest(
-                        leader.CurrentRegionID == _brain.Body.CurrentRegionID &&
+                        atCamp || leader.CurrentRegionID == _brain.Body.CurrentRegionID &&
                             _brain.Body.IsWithinRadius(leader, 350),
                         AutonomousRestPolicy.MovementBlocksRest(
                             _brain.Body.IsMoving,
-                            leader.IsMoving,
+                            leader.IsMoving && !atCamp,
                             _brain._ambientWanderMovement),
                         BotRestRecovery.BlocksRest(_brain.BotBody),
                         _brain.BotBody.IsRecoveryResting,
@@ -3589,6 +3715,9 @@ namespace DOL.AI.Brain
             }
             RedirectPetFromControlledTarget(Body.TargetObject as GameLiving);
             MaintainTankPeel();
+            // #828 step 2 (owner 128A): an autonomous raid's tanks hold its boss for the whole raid: his main tank and off-tank
+            // fight him, and the nearest raid tank taunts him back off a non-tank, whatever party it is in (RaidTanking).
+            GameNPC raidHold = BotBody != null ? RaidTanking.Think(BotBody, GameLoop.GameLoopTime) : null;
             // A tethered boss outside its tether is immune: stop hitting it and lead it home (AutonomousTetherReset).
             if (Body.TargetObject is GameNPC tetheredBoss && AutonomousTetherReset.TryHandle(BotBody, tetheredBoss))
                 return;
@@ -3685,7 +3814,8 @@ namespace DOL.AI.Brain
                         CommandPetAttack(Body.TargetObject as GameLiving);
                 }
 
-                if (protectionTarget != null && TryPriorityTaunt(protectionTarget))
+                // A raid tank holding the raid's boss taunts him, not its own party's attacker (RaidTanking).
+                if (protectionTarget != null && raidHold == null && TryPriorityTaunt(protectionTarget))
                 {
                     // An instant taunt (a Paladin's chant taunt) keeps the swing going like any instant; one with a cast
                     // time still stops it (#571 step 5).
@@ -3884,7 +4014,9 @@ namespace DOL.AI.Brain
             // the approach to a legal enemy player/bot, not random PvE pauses,
             // or to a companion hidden with its hidden player (CompanionStealth).
             // A gamebot stealther travelling hidden (BotStealthTravel, #522) is not idling in stealth either.
-            if (Body.IsStealthed && !CompanionStealth.HoldsStealth(BotBody) && !BotStealthTravel.HoldsStealth(BotBody))
+            // #531 step 2c-2: a bot hidden by Vanish stays hidden for it (the escape), idle or not
+            if (Body.IsStealthed && !CompanionStealth.HoldsStealth(BotBody) && !BotStealthTravel.HoldsStealth(BotBody) &&
+                !RvrRealmActives.Vanished(Body))
                 Body.Stealth(false);
         }
 
@@ -3926,7 +4058,7 @@ namespace DOL.AI.Brain
             return Body.Spells?.Where(spell => spell != null && spell.IsHarmful &&
                     spell.Level <= Body.Level && spell.Target is eSpellTarget.ENEMY or eSpellTarget.AREA or eSpellTarget.CONE &&
                     spell.SpellType is not eSpellType.Charm and not eSpellType.Amnesia and not eSpellType.Confusion and not eSpellType.Taunt &&
-                    !AutonomousPetSupport.IsDisabledBotDamageShield(BotBody, spell) &&
+                    !AutonomousPetSupport.RequiresManagedPetFocusShield(BotBody, spell) &&
                     AnimistSingleTargetPolicy.AllowsAutomatedSpell(BotBody, spell))
                 .Select(spell => spell.Target == eSpellTarget.AREA && spell.Range <= 0
                     ? Math.Max(1, spell.Radius) : Math.Max(1, spell.CalculateEffectiveRange(Body)))
@@ -4056,7 +4188,7 @@ namespace DOL.AI.Brain
                     spell.Target is eSpellTarget.ENEMY or eSpellTarget.AREA or eSpellTarget.CONE &&
                     spell.SpellType is not eSpellType.Charm and not eSpellType.Amnesia and
                         not eSpellType.Confusion and not eSpellType.Taunt &&
-                    !AutonomousPetSupport.IsDisabledBotDamageShield(BotBody, spell) &&
+                    !AutonomousPetSupport.RequiresManagedPetFocusShield(BotBody, spell) &&
                     !BotSpellPower.BlocksAttackerRotation(BotBody, spell) &&
                     !IsOutclassedDamageSpell(spell) &&
                     AnimistSingleTargetPolicy.AllowsAutomatedSpell(BotBody, spell))
@@ -4330,6 +4462,10 @@ namespace DOL.AI.Brain
         private GameLiving FindProtectionTarget()
         {
             if (RvrTacticsProtectionTarget(out GameLiving rvrProtect)) return rvrProtect;
+            // #664 step 3a: in a #663 place a tank of the player's group peels enemy-realm foes in its own order (125A);
+            // only a monster on a groupmate is left to the search below.
+            bool companionPeel = TryCompanionRvrProtectionTarget(out GameLiving companionProtect, out GamePlayer peelLeader);
+            if (companionProtect != null) return companionProtect;
             if (!IsTankClass || Body?.Group == null)
                 return null;
 
@@ -4349,6 +4485,7 @@ namespace DOL.AI.Brain
                 .Where(candidate => candidate?.IsAlive == true &&
                                     candidate.TargetObject is GameLiving victim &&
                                     protectedMembers.Contains(victim) &&
+                                    !(companionPeel && CompanionPvpEngagement.Enemy(peelLeader, candidate)) &&
                                     CanAggroTarget(candidate))
                 .OrderByDescending(candidate => candidate.TargetObject == leader)
                 .ThenByDescending(candidate => candidate.TargetObject is GameBot bot && bot.Brain is BotBrain { IsHealer: true })
@@ -4522,6 +4659,10 @@ namespace DOL.AI.Brain
             // interruptible-spell selector below; handle that command pipeline
             // explicitly while retaining all native cost, queue, range and
             // servant-cast behavior.
+            // #860 item 6: in a raid fight the Necromancer's Gift goes to the raid healer lowest on power (RaidHealerPower).
+            if (TryRaidPowerTransfer())
+                return true;
+
             if (TryIssueNecromancerServantCommand(type))
                 return true;
 
@@ -4532,6 +4673,10 @@ namespace DOL.AI.Brain
             }
             else if (!casted && type == eCheckSpellType.Offensive)
             {
+                // #667 step 2c: the player's PBAoE order first (walk in on his target, hold for the other bombers, bomb).
+                if (TryGroupOrderBomb()) return true;
+                // #667 step 3b: the caster of the player's control order casts its hold first.
+                if (TryGroupOrderControl()) return true;
                 // df-bosses L2: from where the target takes no damage, no attack spell: the caller walks in to range
                 if (BeyondTargetDamageRange()) return false;
                 if (TryPvpCrowdControl()) return true;
@@ -4542,6 +4687,8 @@ namespace DOL.AI.Brain
                 if (TryGroupCelerity()) return true;
                 if (TryShamanPveAddRoot()) return true;
                 if (TryShortCombatShield()) return true;
+                // #879: a Runemaster companion puts its group's pulsing bladeturn back up in the fight
+                if (TryMaintainRunemasterBladeturn()) return true;
                 if (TryNoAttackSpellsBladeturn()) return true;
                 if (BotBody.CharacterClass.ID == (int)eCharacterClass.Cleric)
                 {
@@ -4807,10 +4954,10 @@ namespace DOL.AI.Brain
             // casting on one target too.
             Spell[] debuffs = best.Where(spell => SkillBase.GetSpellByID(spell.SubSpellID) is { } payload && IsServantDebuff(payload)).ToArray();
             Spell command = debuffs.Length > 0
-                ? debuffs[Random.Shared.Next(debuffs.Length)]
+                ? debuffs[BotRandom.Next(debuffs.Length)]
                 : BotBody.IsEndgameCompanion
                     ? TemporaryCompanionBalance.HighestSpell(best)
-                    : best[Random.Shared.Next(best.Length)];
+                    : best[BotRandom.Next(best.Length)];
             GameObject oldTarget = Body.TargetObject;
             Body.TargetObject = target;
             bool cast = Body.CastSpell(command, ResolveKnownSpellLine(command), false);
@@ -4902,7 +5049,11 @@ namespace DOL.AI.Brain
                 int range = spell.Target == eSpellTarget.AREA && spell.Range <= 0
                     ? Math.Max(1, spell.Radius)
                     : Math.Max(1, spell.CalculateEffectiveRange(Body));
-                return Body.IsWithinRadius(target, range);
+                if (!Body.IsWithinRadius(target, range))
+                    return false;
+                // A point blank spell hits around the caster: never one that would wake a mezzed enemy or pull one not in the
+                // fight (the blast rule of TryPointBlankArea; review of #950: this list could cast it on a mezzed pile).
+                return !spell.IsPBAoE || !EvaluateBlast(Body, spell).Vetoed;
             }
 
             return false;
@@ -4954,6 +5105,7 @@ namespace DOL.AI.Brain
             if (spell == null || spell.Level > Body.Level || Body.Mana < BotBody.PowerCost(spell) ||
                 !BotBody.CanAffordConcentration(spell) ||
                 BotSongTwistPolicy.IsReservedPulse(BotBody, spell) ||
+                ManagesRunemasterBladeturn && CompanionRunemasterBladeturn.IsGroupBladeturnPulse(spell) ||   // #879: its own upkeep
                 spell.HasRecastDelay && Body.GetSkillDisabledDuration(spell) > 0)
                 return false;
 
@@ -4978,11 +5130,14 @@ namespace DOL.AI.Brain
                     // Health-cost buffs only once the Savage is actually at its
                     // target, never while still walking up (a level 1 Savage
                     // arrived half dead), and just one of them below level 10.
-                    bool atTarget = Body.TargetObject is GameLiving buffTarget && buffTarget.IsAlive &&
+                    // Read the target once (#869): another service can clear it between two reads (it died this
+                    // tick), and a second cast of Body.TargetObject threw, which removed the bot from the world.
+                    GameLiving buffTarget = Body.TargetObject as GameLiving;
+                    bool atTarget = buffTarget != null && buffTarget.IsAlive &&
                         Body.IsWithinRadius(buffTarget, Body.MeleeAttackRange + 150);
                     if (atTarget &&
                         SavageBotCombatPolicy.ShouldUseBuff(spell.SpellType, Body.HealthPercent, activeSavageBuffs, Body.Level,
-                            ((GameLiving)Body.TargetObject).HealthPercent) &&
+                            buffTarget.HealthPercent) &&
                         !LivingHasEffect(Body, spell))
                         castSpell = true;
                     break;
@@ -5004,7 +5159,8 @@ namespace DOL.AI.Brain
                 case eSpellType.OffensiveProc:
                     if (spell.SpellType == eSpellType.CombatSpeedBuff)
                     {
-                        if (Body.TargetObject != null && !Body.IsWithinRadius(Body.TargetObject, Body.MeleeAttackRange))
+                        GameObject speedTarget = Body.TargetObject;
+                        if (speedTarget != null && !Body.IsWithinRadius(speedTarget, Body.MeleeAttackRange))
                             break;
                     }
 
@@ -5882,7 +6038,9 @@ namespace DOL.AI.Brain
         /// </summary>
         private bool ApproachSupportTarget(GameLiving target)
         {
+            // #846: a camped healer or buffer doesn't walk out of the camp; the player comes back to it.
             if (target == null || target == Body || !InSupportReach(target) || LeavesPlayerToSupport(target) ||
+                PartyCamp.LeavesCamp(BotBody, target) ||
                 !_supportReach.KeepApproaching(target, Body.GetDistanceTo(target), GameLoop.GameLoopTime))
                 return false;
             BotBody.WalkTo(new Point3D(target.X, target.Y, target.Z), BotBody.MaxSpeed);
@@ -5900,6 +6058,9 @@ namespace DOL.AI.Brain
 
             AlreadyCheckedHeals = true;
 
+            // #667 step 3c: the player's rez order first (now, healers first, one rezzer per corpse).
+            if (TryGroupOrderRez())
+                return true;
             if (TryResurrectGroupMember())
                 return true;
             if (TryResurrectSiegeComrade())
@@ -5942,6 +6103,11 @@ namespace DOL.AI.Brain
                 BotHealTriage165.IsBossTarget(AssistedPlayer?.TargetObject) ||
                 BotHealTriage165.IsBossTarget(Body.Group?.LivingLeader?.TargetObject);
             bool periodRules = BotHealTriage165.Applies(BotHealTriage165.On, raidSupport, bossFight);
+            // #860 item 6 (owner decision 90A): in a raid or epic fight a healer under 30% power heals only raiders under 50% until
+            // its power is back to 50% (RaidHealerPower).
+            bool powerTriage = UpdatePowerTriage(IsHealer && InRaidPowerFight(raidSupport, bossFight));
+            // The most hurt patient in reach, for triage when the turn's pick is above its line.
+            GameLiving mostHurt = null;
             // B4's tank: the most hurt living tank in reach, found in the group walk below (no second walk, no allocation).
             GameLiving preHotTank = null;
             int healerNeedAt = BotHealTriage165.HealerNeedAt(periodRules);
@@ -5967,6 +6133,7 @@ namespace DOL.AI.Brain
                     if (deficit > 0)
                     {
                         amountToHeal += deficit;
+                        if (mostHurt == null || member.HealthPercent < mostHurt.HealthPercent) mostHurt = member;
                         if (RaidCurePoison.InDanger(member.HealthPercent, member.IsPoisoned, painRules)) partyInDanger++;
                         int triage = TriageHealth(member);
 
@@ -6141,6 +6308,8 @@ namespace DOL.AI.Brain
                     if (m.IsAlive && m.CurrentRegionID == Body.CurrentRegionID && m.HealthPercent < 80 &&
                         Body.IsWithinRadius(m, 1800) && (raidPatient == null || m.HealthPercent < raidPatient.HealthPercent))
                         raidPatient = m;
+                if (raidPatient != null && (mostHurt == null || raidPatient.HealthPercent < mostHurt.HealthPercent))
+                    mostHurt = raidPatient;
                 if (raidPatient != null && (spellTarget == null || raidPatient.HealthPercent < spellTarget.HealthPercent))
                 {
                     spellTarget = raidPatient;
@@ -6182,6 +6351,28 @@ namespace DOL.AI.Brain
                     amountToHeal = Math.Max(amountToHeal, other.MaxHealth - other.Health);
                     numNeedHealing = Math.Max(1, numNeedHealing);
                     if (other.HealthPercent < 40) numEmergency = Math.Max(1, numEmergency);
+                }
+                else
+                {
+                    spellTarget = null;
+                    numNeedHealing = 0;
+                    numEmergency = 0;
+                }
+            }
+
+            // #860 item 6: a healer in power triage heals only a raider under 50%: the turn's pick if it is one, else the most hurt
+            // patient in reach if that is one and the Green Knight's hold (#412) does not leave it be, else none. Cures and
+            // resurrection are not heals and are unchanged.
+            RaidHealerPower.TriageChoice triageChoice = !powerTriage || spellTarget == null ? RaidHealerPower.TriageChoice.Pick :
+                RaidHealerPower.TriagePatient(spellTarget.HealthPercent, mostHurt?.IsAlive == true ? (int?)mostHurt.HealthPercent : null,
+                    mostHurt != null && EpicEncounterTactics.GreenKnightHoldsHeal(BotBody, mostHurt));
+            if (triageChoice != RaidHealerPower.TriageChoice.Pick)
+            {
+                RaidHealerPowerLog.Held(Body, GameLoop.GameLoopTime);
+                if (triageChoice == RaidHealerPower.TriageChoice.MostHurt)
+                {
+                    spellTarget = mostHurt;
+                    numNeedHealing = Math.Max(1, numNeedHealing);
                 }
                 else
                 {
@@ -6327,7 +6518,7 @@ namespace DOL.AI.Brain
 
             // B4: a heal over time on the tank as a fight wears it down (below 90%, before it needs a heal), never moving
             // or stopping the healer: the tank already in range, a cast-time one only on a healer standing free.
-            if (spellToCast == null && periodPicks && numEmergency == 0 && partyInFight && !BotBody.IsCasting &&
+            if (spellToCast == null && periodPicks && numEmergency == 0 && !powerTriage && partyInFight && !BotBody.IsCasting &&
                 BotBody.HealOverTime is Spell preHot && CheckHealSpell(preHot) &&
                 BotHealTriage165.PreHotHealerFree(preHot.IsInstantCast, Body.IsAttacking, Body.IsMoving))
             {
@@ -6360,6 +6551,29 @@ namespace DOL.AI.Brain
                 spellToCast = CheckHealSpell(BotBody.HealBig) ? BotBody.HealBig :
                     CheckHealSpell(BotBody.HealEfficient) ? BotBody.HealEfficient :
                     CheckHealSpell(BotBody.HealInstant) ? BotBody.HealInstant : null;
+            // #828 step 4: an autonomous raid healer holds a cast-time single heal (the big or the efficient one, a group heal
+            // turned into one above included) on a tank at 50% or more whom another healer's heal already landing brings to 80%,
+            // and heals the most hurt other patient under 80% instead, else nothing this turn (RaidHealHold). A patient a boss
+            // mechanic chose (displaced or marked) keeps its heal. The raid reservation skips a held tank on every turn.
+            bool holdTankHeals = spellToCast != null && spellTarget != null && RaidHealHold.Applies(BotBody.IsAutonomousWorldBot,
+                BotBody.IsPlayerLedGroup, IsHealer, InRaidPowerFight(raidSupport, bossFight));
+            if (holdTankHeals && spellTarget != Body && !raidCureFirst && displacedPatient == null && markedPatient == null &&
+                (spellToCast == BotBody.HealBig || spellToCast == BotBody.HealEfficient) && BotHealTriage165.IsTank(spellTarget) &&
+                spellTarget.HealthPercent >= RaidHealHold.TankAtOrAbovePercent)
+            {
+                double incoming = BotGroupSupport.IncomingHealFromOthers(BotBody, spellTarget);
+                if (RaidHealHold.Holds(true, true, spellTarget.HealthPercent, incoming,
+                        BotGroupSupport.ProjectedHealthPercent(spellTarget.Health, spellTarget.MaxHealth, incoming)))
+                {
+                    RaidHealerPowerLog.TankHeld(Body, GameLoop.GameLoopTime);
+                    GameLiving heldTank = spellTarget;
+                    spellTarget = mostHurt != null && RaidHealHold.NextPatient(mostHurt.IsAlive, mostHurt == heldTank,
+                        mostHurt.HealthPercent, EpicEncounterTactics.GreenKnightHoldsHeal(BotBody, mostHurt), powerTriage)
+                        ? mostHurt : null;
+                    if (spellTarget == null)
+                        spellToCast = null;
+                }
+            }
             if (spellToCast != null && spellTarget != null)
             {
                 // The same spell is already being cast (a cure mezz on a mate who is still mezzed is picked again on
@@ -6367,7 +6581,7 @@ namespace DOL.AI.Brain
                 if (IsAlreadyCastingSpell(BotBody.IsCasting, BotBody.castingComponent?.SpellHandler?.Spell?.ID, spellToCast.ID,
                         BotBody.castingComponent?.SpellHandler?.Target, spellTarget))
                     return true;
-                spellTarget = BotGroupSupport.ReserveHeal(BotBody, spellToCast, spellTarget);
+                spellTarget = BotGroupSupport.ReserveHeal(BotBody, spellToCast, spellTarget, holdTankHeals);
                 if (spellTarget == null) return isCastingHeal;
                 if (!BotBody.IsWithinRadius(spellTarget, BotBody.castingComponent.CalculateSpellRange(spellToCast)))
                 {
@@ -6564,6 +6778,8 @@ namespace DOL.AI.Brain
         }
 
         private long _nextSiegeRaiseScanTick;
+        // #854: the last siege raise, so a raise that did not land backs this healer off that corpse.
+        private readonly AutonomousSiegeResurrection.RaiseMemory<GameBot> _siegeRaises = new();
 
         /// <summary>
         /// A siege attacker's healer raises fallen realm-mates near it, not only its own party (AutonomousSiegeResurrection).
@@ -6580,6 +6796,9 @@ namespace DOL.AI.Brain
             if (resurrection == null || now < _nextSiegeRaiseScanTick || Body.IsCasting)
                 return false;
             _nextSiegeRaiseScanTick = now + 3_000;
+            // #854: a raise that did not land (cancelled under fire, or the cast refused) frees its corpse for another healer.
+            if (_siegeRaises.Settle(Body.IsCasting, dead => !dead.IsAlive && dead.ObjectState == GameObject.eObjectState.Active, now) is { } missed)
+                AutonomousSiegeResurrection.Release(missed, BotBody);
             // An RvR healer of the realm that is not in the siege army itself (a roaming group at the battle) raises the
             // army's dead too, as any realm-mate would (run 27: 20-100 such checks per 5 minutes with dead beside them).
             if (!AutonomousSiegeResurrection.IsSiegeAttacker(BotBody) &&
@@ -6588,7 +6807,10 @@ namespace DOL.AI.Brain
                 _nextSiegeRaiseScanTick = now + 15_000;
                 return false;
             }
-            if (fighting && now - Body.LastAttackedByEnemyTick < AutonomousSiegeResurrection.QuietMilliseconds)
+            // #854: never start a raise that the Resurrect cast's own continue rule (BotGroupSupport.ContinueResurrection, which
+            // runs for a healer in a group) would cancel on the next think.
+            if (!AutonomousSiegeResurrection.MayStartRaise(fighting, Body.Group != null, Body.IsBeingInterruptedByOther, now - Body.LastAttackedByEnemyTick,
+                    Body.attackComponent.AttackerTracker.Attackers.Any(a => a.IsAlive && a.TargetObject == Body)))
             {
                 AutonomousSiegeResurrection.Note(AutonomousSiegeResurrection.Check.UnderAttack);
                 return false;
@@ -6598,7 +6820,7 @@ namespace DOL.AI.Brain
                 AutonomousSiegeResurrection.Note(AutonomousSiegeResurrection.Check.CannotCast);
                 return false;
             }
-            GameBot corpse = AutonomousSiegeResurrection.ClaimCorpse(BotBody, fighting, out bool enemyBlocked);
+            GameBot corpse = AutonomousSiegeResurrection.ClaimCorpse(BotBody, fighting, dead => _siegeRaises.Skips(dead, now), out bool enemyBlocked);
             AutonomousSiegeResurrection.Note(corpse != null ? AutonomousSiegeResurrection.Check.Corpse :
                 enemyBlocked ? AutonomousSiegeResurrection.Check.EnemyByCorpse : AutonomousSiegeResurrection.Check.NoCorpse);
             if (corpse == null)
@@ -6619,11 +6841,13 @@ namespace DOL.AI.Brain
             BotBody.TargetObject = corpse;
             if (BotBody.CastSpell(resurrection, m_mobSpellLine, false))
             {
+                _siegeRaises.Cast(corpse, now);
                 log.Info($"AUTONOMOUS_SIEGE_RESURRECTION healer=\"{BotBody.Name}\" corpse=\"{corpse.Name}\" realm={GlobalConstants.RealmToName(BotBody.Realm)} " +
                          $"region={BotBody.CurrentRegionID} at={BotBody.X},{BotBody.Y},{BotBody.Z}");
                 return true;
             }
             BotBody.TargetObject = previous;
+            AutonomousSiegeResurrection.Release(corpse, BotBody);
             return false;
         }
 

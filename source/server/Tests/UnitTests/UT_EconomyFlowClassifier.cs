@@ -50,7 +50,7 @@ namespace DOL.UnitTests
             Assert.That(EconomyFlowClassifier.Classify(EconomyFlowKind.Unattributed, "BotPotions.cs", "Restock"),
                 Is.EqualTo(EconomyFlowKind.Potion), "by file hint");
             Assert.That(EconomyFlowClassifier.Classify(EconomyFlowKind.Unattributed, "AutonomousWorldBotController.KillTasks.cs", "PayReward"),
-                Is.EqualTo(EconomyFlowKind.KillTask), "True165's kill-task file");
+                Is.EqualTo(EconomyFlowKind.KillTask), "a kill-task file");
         }
 
         [Test]

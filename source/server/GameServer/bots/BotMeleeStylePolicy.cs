@@ -13,7 +13,7 @@ namespace DOL.GS
     /// after its landed opener first, then a back or side style when the bot is there (StyleProcessor checks the position), then
     /// reactive styles, the opener of a chain the bot knows, and plain styles by growth rate; taunt styles only for a grouped
     /// tank (whose deliberate taunt queue is kept as before); and two near-equal plain styles take turns.
-    /// Scoring ported from rambodolphin13/DividedRealms 0146664a (by rambodolphin13), merged with our #123: which styles are
+    /// Scoring merged with #123: which styles are
     /// eligible (<see cref="IsEligible"/>, <see cref="NeedsPosition"/>) stays ours.
     /// </summary>
     public static class BotMeleeStylePolicy
@@ -168,7 +168,7 @@ namespace DOL.GS
                 if (SavageBotCombatPolicy.IsReliableAnytimeStyle(style) && !IsTauntStyle(style) && Better(style, anytime)) anytime = style;
             }
             bot.styleComponent.NextCombatBackupStyle = anytime;
-            return Choose(scored, lastAttack?.Style, Random.Shared.NextDouble());
+            return Choose(scored, lastAttack?.Style, BotRandom.NextDouble());
         }
     }
 }

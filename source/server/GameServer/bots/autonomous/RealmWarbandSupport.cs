@@ -17,6 +17,7 @@ namespace DOL.GS
         public sealed record Roster(object Scope, GameLiving[] Members, bool Battleground = false);
         private static Dictionary<Group, Roster> _groups = new();
         private static Dictionary<Group, Group> _leads = new();
+        private static Dictionary<Group, string> _leadIds = new();
         private static Dictionary<string, object> _scopes = new();
         private static long _next;
         public static Roster Get(GameBot bot) => bot?.Group != null &&
@@ -34,6 +35,13 @@ namespace DOL.GS
         /// </summary>
         public static Group BattlegroupLeadOf(Group group) =>
             group != null && Volatile.Read(ref _leads).TryGetValue(group, out Group lead) ? lead : null;
+
+        /// <summary>
+        /// #604 step 4: the battlegroup id of a battlegroup's lead group (a bot battlegroup or zerg, or a battleground
+        /// battlegroup, with at least one follower group), as of the last pulse; null for any other group. Lock-free.
+        /// </summary>
+        public static string BattlegroupIdOfLead(Group group) =>
+            group != null && Volatile.Read(ref _leadIds).TryGetValue(group, out string id) ? id : null;
 
         /// <summary>Rebuilds the rosters every ten seconds; <paramref name="immediately"/>: now (the RvR fight rehearsal, #520).</summary>
         public static void Pulse(long now, bool immediately = false)
@@ -53,6 +61,7 @@ namespace DOL.GS
             }
             var groups = new Dictionary<Group, Roster>();
             var leads = new Dictionary<Group, Group>();
+            var leadIds = new Dictionary<Group, string>();
             var scopes = new Dictionary<string, object>();
             foreach (var pair in grouped)
             {
@@ -77,8 +86,11 @@ namespace DOL.GS
                 // #599 step 2: each follower group's lead, for the battlegroup's one target call.
                 Group lead = AutonomousBotGroupCoordinator.BattlegroupGroup(battlegroup.LeadForceId);
                 if (lead != null && System.Array.IndexOf(linked, lead) >= 0)
+                {
+                    leadIds[lead] = key;
                     foreach (Group group in linked)
                         if (group != lead) leads[group] = lead;
+                }
             }
             // #599 step 4: each realm's battleground parties at one keep, one roster and one lead party (step 2's call).
             foreach (AutonomousRvrEventLayer.BattlegroundBattlegroupView battlegroup in AutonomousRvrEventLayer.BattlegroundBattlegroupsNow())
@@ -97,12 +109,18 @@ namespace DOL.GS
                 foreach (Group group in linked) groups[group] = roster;
                 Group lead = AutonomousBotGroupCoordinator.BattlegroundBattlegroupGroup(battlegroup.LeadPartyId);
                 if (lead != null && System.Array.IndexOf(linked, lead) >= 0)
+                {
+                    leadIds[lead] = key;
                     foreach (Group group in linked)
                         if (group != lead) leads[group] = lead;
+                }
             }
             _scopes = scopes;
             Volatile.Write(ref _leads, leads);
+            Volatile.Write(ref _leadIds, leadIds);
             Volatile.Write(ref _groups, groups);
+            // #604 step 4 (108B): a battlegroup that ended closes its chat group.
+            RvrBattlegroupChat.Sweep(leadIds.Values);
         }
     }
 }

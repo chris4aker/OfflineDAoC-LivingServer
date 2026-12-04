@@ -10,8 +10,7 @@ namespace DOL.GS.ServerRules;
 /// otherwise picks whichever realm happens to be first in the database.
 /// The client's zonejump.csv also has 71 (MidBoss) and 77 (LordExit, by Legion's hall), which the released world has no
 /// rows for, so clicking them did nothing. Their rows come from <see cref="BuiltInExits"/>, in memory, when the world
-/// has none: nothing is written to the world. Found and fixed by rambodolphin13 (DividedRealms 428ccd7d, 2026-11-03, as
-/// a world edit); ported 2026-11-08 with his rows, whose targets are the realm homes every other DF exit uses.
+/// has none: nothing is written to the world. Added 2026-11-08; the rows' targets are the realm homes every other DF exit uses.
 /// </summary>
 public static class DarknessFallsExitPolicy
 {
@@ -20,7 +19,7 @@ public static class DarknessFallsExitPolicy
     public static bool IsExitRequest(ushort currentRegion, ushort zonePointId) =>
         currentRegion == RegionId && zonePointId is >= 70 and <= 77;
 
-    /// <summary>The rows for 71 and 77 the released world lacks (rambodolphin13's, 2026-11-03): one per realm, to its home.</summary>
+    /// <summary>The rows for 71 and 77 the released world lacks: one per realm, to its home.</summary>
     public static readonly IReadOnlyList<DbZonePoint> BuiltInExits =
     [
         Exit(71, eRealm.Albion, 16127, 16077, 17772, "DF MIDBOSS EXIT ALB"),

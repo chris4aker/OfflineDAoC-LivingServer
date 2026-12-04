@@ -5,9 +5,8 @@ using System.Threading;
 namespace DOL.GS
 {
     // Living Server 1.2, AI_PROFILE ("measure before adding", audit 2026-11-03 §8.4). The list of what the profiler
-    // times. The idea of a fixed list of named phases, timed with two timestamps each, comes from stefanrows's
-    // BotThinkProfiler (BotThinkPhase, refs/forks/stefanrows/main, GPL-3.0); the split of brain turns by the kind of
-    // bot comes from lometur's HearthDAoC bot CPU meter (BotCpuKind, #137/#148, GPL-3.0).
+    // times: a fixed list of named phases, timed with two timestamps each, and brain turns split by the kind of bot
+    // (#137/#148).
 
     /// <summary>
     /// A system the AI profiler times. Each one has a short dotted name (<see cref="AiSystemNames.Of"/>) used in the

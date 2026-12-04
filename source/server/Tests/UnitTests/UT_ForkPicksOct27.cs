@@ -9,7 +9,7 @@ namespace DOL.UnitTests
     [TestFixture]
     public class UT_ForkPicksOct27
     {
-        // Found by stefanrows/OfflineDAoC 0.345.0: before the first pass, now - long.MinValue overflowed and the live clock
+        // Before the first pass, now - long.MinValue overflowed and the live clock
         // always returned early.
         [Test]
         public void TheFirstLiveSiegeExpiryPassRuns()
@@ -27,7 +27,7 @@ namespace DOL.UnitTests
             Assert.That(AutonomousRvrEventLayer.ExpireThrottled(999_000, 1_000_000), Is.False, "a clock behind the last pass runs");
         }
 
-        // From stefanrows/OfflineDAoC 714a9e20 via rambodolphin13 88e7414: a cure mezz on a still-mezzed mate was stopped
+        // A cure mezz on a still-mezzed mate was stopped
         // and restarted every turn.
         [Test]
         public void AHealerLetsTheSameSpellFinishInsteadOfRestartingIt()
@@ -41,7 +41,7 @@ namespace DOL.UnitTests
             Assert.That(DOL.AI.Brain.BotBrain.IsAlreadyCastingSpell(true, 4321, 4321, null, null), Is.False);
         }
 
-        // From rambodolphin13/OfflineDAoC 092701e: with nothing to sell the bot held at the medallion merchant until the
+        // With nothing to sell the bot held at the medallion merchant until the
         // fifteen-minute watchdog.
         [Test]
         public void AFullBackpackWaitsAtTheMedallionMerchantOnlyWhileASaleMadeRoom()
@@ -51,7 +51,7 @@ namespace DOL.UnitTests
             Assert.That(AutonomousFrontierTransport.KeepWaitingForMedallionRoom(backpackFull: false, soldTrash: false), Is.False);
         }
 
-        // From rambodolphin13/OfflineDAoC 7a8ae69: an ended effect left in the service pulsed forever.
+        // An ended effect left in the service pulsed forever.
         [Test]
         public void EndedEffectsLeaveTheServiceUnlessRestarting()
         {

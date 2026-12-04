@@ -1945,5 +1945,96 @@
     ]
    }
   ]
+ },
+ {
+  "Path": "CHANGELOG.md",
+  "Released": "2359001eebae2110e7bceffb82ff5d31bc225eadce3ada1bcc8004de4bf40a55",
+  "Fixed": "fc0b8115156143639c91c6841410e9388df549a719b82b19b3da679322b0eeda",
+  "Size": 605,
+  "File": "content/base-docs/CHANGELOG.md"
+ },
+ {
+  "Path": "READ ME FIRST.txt",
+  "Released": "1438931200d0a9d1d127301ea25a454b5a57dfe26c930ad64e452b86a13aa1ef",
+  "Fixed": "c1fd8b41985467e11c57113bf7995ed9599c0546d599788523c204d00c5289f4",
+  "Size": 2186,
+  "File": "content/base-docs/READ ME FIRST.txt"
+ },
+ {
+  "Path": "README.md",
+  "Released": "94daf5d0668f098692affa58c7b6d3b4a732d50d3daed2d26b9265115dc682be",
+  "Fixed": "b9415c496bb0036b43973c96caeceea54f7244a52f6ae8ed640d9629fc53d8db",
+  "Size": 799,
+  "File": "content/base-docs/README.md"
+ },
+ {
+  "Path": "RELEASE VERIFICATION.txt",
+  "Released": "f1db328a5b65232c9dd7944abff694f2af9d15507e88bf1db7cbdbec3d773875",
+  "Fixed": "28799d6332cf8c74ee50db200fca6f3094a0f27827062a2ddd08fdf64d2a1e26",
+  "Size": 397,
+  "File": "content/base-docs/RELEASE VERIFICATION.txt"
+ },
+ {
+  "Path": "docs/NEW-CLIENT.md",
+  "Released": "4e2371302462761a98c94616c374f865724b50f0030dbf80502a2f4ab3211a16",
+  "Fixed": "ca3aed796c695a4574733e74ef386f206392d0063c8f7a588dccc74aeb115b09",
+  "Size": 645,
+  "File": "content/base-docs/docs/NEW-CLIENT.md"
+ },
+ {
+  "Path": "docs/PLAY.md",
+  "Released": "a03bd945569332ec31b8eea2043c4c10e163e63c4001ad71f3bda5831dc40f48",
+  "Fixed": "e1062bc8ddd11576d9112525c6b558e78409825546dfbc09a0fb4374daadce88",
+  "Size": 608,
+  "File": "content/base-docs/docs/PLAY.md"
+ },
+ {
+  "Path": "docs/RELEASE-0.36.md",
+  "Released": "ea72cf19901e79f5a2b62c6bb17385db64bcd35dada80f56c7eed4de7d7b35a7",
+  "Fixed": "adda183f4774b91f6215d1b4e62530e3cc33d42ef97ac8d6ba5ef303169be6a7",
+  "Size": 621,
+  "File": "content/base-docs/docs/RELEASE-0.36.md"
+ },
+ {
+  "Path": "docs/RELEASE-0.37.md",
+  "Released": "6052c10a858a72823b234a72b422741ab556d34171274340ad6468b01dc23ec7",
+  "Fixed": "0e94c7af312d72a4d498eb208d533b0c73dbe7e2e6cd91497a4a7595cccad99f",
+  "Size": 614,
+  "File": "content/base-docs/docs/RELEASE-0.37.md"
+ },
+ {
+  "Path": "docs/TRANSFER-PROGRESS.md",
+  "Released": "1848ddc3f782244c4d6bcb76d30da7ae86df41c7c5c5ed1536911f26870b6c41",
+  "Fixed": "615dba8217c409f4de3fd5ee9dabd8dac0698e4311d253e7fffa779548366774",
+  "Size": 726,
+  "File": "content/base-docs/docs/TRANSFER-PROGRESS.md"
+ },
+ {
+  "Path": "EDITION.txt",
+  "Released": "5b0993dbf49a253e5251362dc33ff79a53ddabf5a7ee0c944e801d81f90138c2",
+  "Fixed": "6e460ad233c69f3c99a5d80812db50c18170b2d3f04a112617f9c438f1da88ce",
+  "Size": 85,
+  "File": "content/base-docs/EDITION.txt"
+ },
+ {
+  "Path": "QUICK COMMANDS.txt",
+  "Released": "8f157b9a32aff3ee83f37afa7c3a38d5c0598c93c6c07465c92c77dc71c6373a",
+  "Fixed": "f676c2387aa2e0ae442822a2da9fa24b683bcca243eedbb3deccbf1ebd060cee",
+  "Size": 2801,
+  "File": "content/base-docs/QUICK COMMANDS.txt"
+ },
+ {
+  "Path": "ALL SERVER COMMANDS.txt",
+  "Released": "3144c1c544c410349e2a2ec56208622acfe02a11edfdb37f3a57756719f3b13d",
+  "Fixed": "04c6a2ba5bec9f00ea89ef236b62a21a1e027e9efcb3fc27a33a33a6dfabd050",
+  "Size": 85526,
+  "File": "content/base-docs/ALL SERVER COMMANDS.txt"
+ },
+ {
+  "Path": "START OFFLINE DAOC.cmd",
+  "Released": "11f67b07ccf4865e3e4ed4e13fb5c246c31b7b71bca2b299a554e7eb409c82a9",
+  "Fixed": "ce26ac5c4bb315652437d8b99b34f74ea84bfb1c74124f815260a68b281139ce",
+  "Size": 521,
+  "File": "content/base-docs/START OFFLINE DAOC.cmd"
  }
 ]

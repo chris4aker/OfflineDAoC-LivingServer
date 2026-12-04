@@ -7,8 +7,26 @@ name: build-and-test
 on:
   # Every push, main included, so main is tested again after each merge.
   push:
+    # tmp/ branches carry reviewers' deliberate breaks for targeted-tests (#961); they never run the full CI.
+    # gh-readonly-queue/ branches are the merge queue's own (#969): their merge_group run below is their CI, so a push run
+    # there would only run everything twice on the same commit.
+    branches-ignore: ['tmp/**', 'gh-readonly-queue/**']
   pull_request:
+  # The merge queue (#969): each queued pull request is tested merged onto main and the pull requests ahead of it, and
+  # main's ruleset waits for the same six required checks on that commit. Every required job runs here under the same
+  # name; candidate-install (not required) runs after the merge, on main's push run. A user-owned repository has no merge
+  # queue, so nothing starts these runs today (#975: merge-next instead); kept for an organization. docs/CI.md.
+  merge_group:
+    types: [checks_requested]
+  # By hand, and by merge-next (#975) on a pull request's branch after it updated it with main: a push made with the
+  # workflow's token starts no push or pull_request run, and a dispatched run's jobs are the same six required checks on
+  # that commit. merge-next passes candidate_install false (30-45 runner minutes that gate nothing).
   workflow_dispatch:
+    inputs:
+      candidate_install:
+        description: "Also run candidate-install (Setup from this commit, fresh install and updates; 30-45 minutes)"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -35,12 +53,17 @@ jobs:
   encounter-catalog:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read   # the merge-group guard looks up the bot/generated-files pull request's head (#969)
     steps:
       - uses: actions/checkout@v4
         with:
           # The generated-file guard (#817) needs history: on a pull request run, its merge commit and main before it;
-          # on a push run, the whole history, so origin/main and the merge base with it are there.
-          fetch-depth: ${{ github.event_name == 'push' && '0' || '2' }}
+          # on a push run, the whole history, so origin/main and the merge base with it are there; on a merge-group run
+          # (#969), the whole history too, so the group's base, each merge commit and each pull request's branch are there.
+          # A dispatched run (#975) guards like a push run, so it needs the whole history too.
+          fetch-depth: ${{ github.event_name == 'pull_request' && '2' || '0' }}
       - name: Check the epic encounter catalog is up to date
         run: |
           python3 source/tools/epic_encounter_catalog.py --check
@@ -60,9 +83,31 @@ jobs:
           github.event_name == 'pull_request' && !(github.head_ref == 'bot/generated-files' &&
           github.event.pull_request.head.repo.full_name == github.repository)
         run: python3 tools/grafana/generated_guard.py --base HEAD^1 --strict
+      # #975: also on a dispatched run (merge-next's run on an updated pull request branch), which would otherwise be the
+      # only run on that commit and carry no guard.
       - name: The branch doesn't commit the files main generates
-        if: github.event_name == 'push' && github.ref_name != 'main' && github.ref_name != 'bot/generated-files'
+        if: >-
+          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref_name != 'main' &&
+          github.ref_name != 'bot/generated-files'
         run: python3 tools/grafana/generated_guard.py --base origin/main --strict
+      # #969: a merge group is main's tip (merge_group.base_sha) plus one merge commit per queued pull request. Each pull
+      # request in it is checked on its own (its merge commit's second parent against the first), so the bot exception
+      # can't hide another pull request's copy of the files. The exception holds only for the open bot/generated-files
+      # pull request of this repository, by its exact head commit, and that one may change nothing but the two files
+      # (stricter than its pull request run). A commit that isn't a two-parent merge gets no exception; --strict fails if
+      # git can't read the group or the group is empty. The lookup failing fails the step.
+      - name: No pull request in the merge group commits the files main generates
+        if: github.event_name == 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        run: |
+          set -euo pipefail
+          exempt=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:bot/generated-files" \
+            --jq ".[] | select(.head.repo.full_name == \"$GITHUB_REPOSITORY\") | .head.sha")
+          args=()
+          for sha in $exempt; do args+=(--exempt-head "$sha"); done
+          python3 tools/grafana/generated_guard.py --merge-group "$BASE_SHA" "${args[@]}" --strict
       - name: Check the Grafana kit
         run: |
           python3 tools/grafana/kit.py --check
@@ -335,10 +380,11 @@ jobs:
           if (!(Test-Path "$built/GameServer.dll")) { throw "No GameServer.dll in $built" }
           Copy-Item "$built/GameServer.dll", "$built/GameServer.pdb" $dir
           Copy-Item tools/fork-build/INSTALL.cmd, tools/fork-build/ROLLBACK.cmd, tools/fork-build/PREPARE-FOR-UPDATE.cmd, tools/fork-build/install-server-build.ps1, tools/fork-build/rollback-server-build.ps1, tools/fork-build/fork-build-common.ps1, tools/fork-build/README.txt, tools/fork-build/content-patches.json $dir
-          # Whole files the content patches ship (content-patches.json "File" entries): Living Server's loading screen.
+          # Whole files the content patches ship (content-patches.json "File" entries): Living Server's loading screen, and
+          # its own readme and notes over the base game's (base-docs, #847).
           Copy-Item tools/fork-build/content "$dir/content" -Recurse
           Copy-Item tools/claude-version/set_bot_guilds.py, tools/claude-version/set_bot_social.py, tools/claude-version/set_xp_by_level.py, tools/claude-version/carry_social_tables.py, tools/claude-version/epic_chains.py, tools/claude-version/epic_chains_data.json, tools/claude-version/lore_books.py "$dir/tools/claude-version"
-          Copy-Item docs/BOT-GUILDS.md, docs/BOT-PERSONALITIES.md, docs/XP-BY-LEVEL-RANGE.md, docs/LIVING-SERVER.md, docs/KNOWN-ISSUES.md, docs/PLAY-WITH-FRIENDS.md "$dir/docs"
+          Copy-Item docs/BOT-GUILDS.md, docs/BOT-PERSONALITIES.md, docs/XP-BY-LEVEL-RANGE.md, docs/LIVING-SERVER.md, docs/KNOWN-ISSUES.md, docs/PLAY-WITH-FRIENDS.md, docs/PLAY.md, docs/TRANSFER-PROGRESS.md, docs/QUICK-COMMANDS.md "$dir/docs"
           $launcher = "source/tools/DAoCLivingServer.Launcher/bin/Release/net10.0-windows"
           New-Item -ItemType Directory -Path "$dir/launcher" -Force | Out-Null
           $launcherInfo = @()
@@ -395,7 +441,7 @@ jobs:
   candidate-install:
     needs: server
     if: >-
-      (github.event_name == 'workflow_dispatch' && github.ref_name != 'bot/generated-files') ||
+      (github.event_name == 'workflow_dispatch' && github.ref_name != 'bot/generated-files' && inputs.candidate_install != false) ||
       (github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'integration/1.2' ||
         startsWith(github.ref_name, 'release/') || startsWith(github.ref_name, 'ci/')))
     concurrency:
@@ -409,7 +455,8 @@ jobs:
       package_artifact: ${{ needs.server.outputs.artifact }}
 
   # The frozen update contract (update-contract.yml, #685): the newest released launcher and Setup take this commit's
-  # package as their update. About 5 runner minutes, no game download, so on every push and pull request.
+  # package as their update. About 5 runner minutes, no game download, so on every push and pull request, and on every
+  # merge-group run (#969: its job is a required check, so the queue waits for it under the same name).
   update-contract:
     needs: server
     permissions:

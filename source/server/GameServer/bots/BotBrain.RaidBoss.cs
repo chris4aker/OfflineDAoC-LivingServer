@@ -3,7 +3,7 @@ using DOL.GS;
 namespace DOL.AI.Brain
 {
     /// <summary>
-    /// A raid boss's own rules that a gamebot plays by, from Offline DAoC True 1.65 (shadowofze, BotBrain.RaidBoss): the
+    /// A raid boss's own rules that a gamebot plays by: the
     /// damage range of <see cref="IRaidBossTraits"/> (Legion) and the boss pets cannot hurt (Summoner Lossren). The traits
     /// are read once when the bot's target changes and kept with the target reference: no scan, no allocation per think.
     /// </summary>

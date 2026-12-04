@@ -1734,7 +1734,7 @@ namespace DOL.GS
 		/// <returns>True if the NPC should show quest indicator, false otherwise</returns>
 		public virtual eQuestIndicator GetQuestIndicator(GamePlayer player)
 		{
-			// One set of rules for every NPC (QuestIndicators.For, from HearthDAoC): turn in, then the current step, then a
+			// One set of rules for every NPC (QuestIndicators.For): turn in, then the current step, then a
 			// quest to take whose minimum level is at most 15 below the player's. The lists are copied under their locks.
 			AbstractQuest[] scripted;
 			lock (_questListToGiveLock)
@@ -1823,7 +1823,7 @@ namespace DOL.GS
 			AbstractQuest quest = HasQuest(questType);
 			if (quest != null)
 			{
-				// Building the quest saves its record, so a full journal refuses first (HearthDAoC).
+				// Building the quest saves its record, so a full journal refuses first.
 				if (QuestJournal.IsFull(player.ActiveQuestCount))
 				{
 					player.Out.SendMessage(QuestJournal.FullText, eChatType.CT_System, eChatLoc.CL_SystemWindow);
@@ -3000,12 +3000,17 @@ namespace DOL.GS
 
 			if (killer != null)
 			{
-				if (this is GameBot)
+				if (this is GameBot bot)
 				{
+					// An RvR kill gets the classic realm-coloured "X was just killed by Y" line (GameBotDeathMessages, #528);
+					// a PvE or same-realm death, or one over the region's rate cap, keeps the local "X dies!" line.
 					// Owner 2026-10-07: an enemy gamebot's real name showed in the death line. Each viewer reads the name
 					// they see (its race for an enemy realm's gamebot; AutonomousNameMask).
-					foreach (GamePlayer viewer in GetPlayersInRadius(WorldMgr.INFO_DISTANCE))
-						viewer.Out.SendMessage($"{AutonomousNameMask.NameFor(viewer, this, 0, true)} dies!", eChatType.CT_PlayerDied, eChatLoc.CL_SystemWindow);
+					if (!GameBotDeathMessages.TryAnnounce(bot, killer))
+					{
+						foreach (GamePlayer viewer in GetPlayersInRadius(WorldMgr.INFO_DISTANCE))
+							viewer.Out.SendMessage($"{AutonomousNameMask.NameFor(viewer, this, 0, true)} dies!", eChatType.CT_PlayerDied, eChatLoc.CL_SystemWindow);
+					}
 				}
 				else
 				{
@@ -3301,7 +3306,11 @@ namespace DOL.GS
 
 		public override void OnAttackedByEnemy(AttackData ad)
 		{
-			Flags &= ~eFlags.STEALTH;
+			// An autonomous gamebot is uncovered by the player's rule instead (GameLiving.OnAttackedByEnemy: a hit, never under
+			// Vanish; #531 step 2c-2). Clearing the flag here skipped Stealth(false), so Vanish and the uncover timer outlived the
+			// stealth. Companions and every other NPC keep today's rule (any attack uncovers them; #521).
+			if (!DOL.GS.ServerRules.PvpRules.IsAutonomousGamebot(this))
+				Flags &= ~eFlags.STEALTH;
 			if (this is not GameBot && Brain is IControlledBrain)
 				CompanionRvrEngage.NoteHit(this, ad); // #664: a bot's pet under /hold answers the first spell hit
 

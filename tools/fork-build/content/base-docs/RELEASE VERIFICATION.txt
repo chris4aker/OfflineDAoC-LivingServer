@@ -1,0 +1,8 @@
+RELEASE VERIFICATION
+
+This file was the base game's own release check. DAoC - Living Server replaced it when it
+was installed: every Living Server update is checked against its SHA-256 before it installs, and
+BUILD-INFO.txt in each update names its files' SHA-256.
+
+Start with READ ME FIRST.txt in the game folder.
+ROLLBACK.cmd (removing Living Server) puts the base game's own file back.

@@ -11,7 +11,7 @@ using NUnit.Framework;
 namespace DOL.UnitTests
 {
     /// <summary>
-    /// Crafting 2.0 WP1: RecipeCatalog (ported from DividedRealms' BuildCatalog, 93c25b69) loads every recipe at once,
+    /// Crafting 2.0 WP1: RecipeCatalog loads every recipe at once,
     /// matching ids without case as the server does (the M0 audit: 2 broken recipes ignoring case, 1,608 counting case),
     /// and hides a recipe by the server's own rule (RecipeDB.FindProblem), so a bot's plan and a player's click agree.
     /// </summary>

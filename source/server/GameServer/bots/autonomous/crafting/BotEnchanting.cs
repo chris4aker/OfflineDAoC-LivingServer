@@ -12,16 +12,15 @@ namespace DOL.GS;
 
 /// <summary>
 /// Crafter gamebots have the best piece of a session enchanted by their realm's spellcrafter and alchemist gamebots,
-/// who must have the skill and are paid (Crafting 2.0 WP4). Ported from shadowofze's True165 (BotEnchant165,
-/// 5f31c2b → a8c793e), GPL-3.0: the gems and the tincture come from real recipes the enchanters can make, with the real
+/// who must have the skill and are paid (Crafting 2.0 WP4): the gems and the tincture come from real recipes the
+/// enchanters can make, with the real
 /// gem bonuses and imbue limits (the item's maximum from its level and quality, the spellcrafter's cap of skill / 20, no
 /// overcharge, so nothing ever explodes) and the real tincture effects (a proc, or charges by quality); the crafter pays
 /// every recipe's materials plus a 10% fee to each enchanter, and the enchanters gain skill as for the gems or the
 /// tincture they made.
-/// <para>Changes in the port: the imbue arithmetic is <see cref="SpellcraftRules"/> (not True165's copy); the recipes are
+/// <para>The imbue arithmetic is <see cref="SpellcraftRules"/>; the recipes are
 /// the registered catalog (WP1); the enchanters are crafters of the roster (Crafter-type gamebots whose order is
-/// spellcraft or alchemy) and gain by the player's chance (CraftRules) at the bot pace; gated by bot_crafters instead of
-/// True 1.65 Mode.</para>
+/// spellcraft or alchemy) and gain by the player's chance (CraftRules) at the bot pace; gated by bot_crafters.</para>
 /// </summary>
 public static class BotEnchanting
 {
@@ -91,7 +90,7 @@ public static class BotEnchanting
 
     #endregion
 
-    #region What fits the item (True165)
+    #region What fits the item
 
     /// <summary>A crafted weapon, armour piece, shield or instrument worth enchanting (level 15+, quality 94%+).</summary>
     public static bool IsWorthEnchanting(DbInventoryItem item) =>
@@ -153,7 +152,7 @@ public static class BotEnchanting
     #region Planning (pure)
 
     /// <summary>
-    /// The gems to put on the item (True165's PickGems): one per free slot, bonus types not already on it, each from a
+    /// The gems to put on the item (PickGems): one per free slot, bonus types not already on it, each from a
     /// recipe the spellcrafter can make, the total imbue within the item's maximum (no overcharge) and the spellcrafter's
     /// cap, the materials plus the fee within the budget; tiers raised evenly. Best bonus first; empty when nothing fits.
     /// </summary>
@@ -220,7 +219,7 @@ public static class BotEnchanting
     }
 
     /// <summary>
-    /// The tincture to put on the item (True165's PickTincture): one that fits it, from a recipe the alchemist can make,
+    /// The tincture to put on the item (PickTincture): one that fits it, from a recipe the alchemist can make,
     /// whose level requirement is not above the item's level, within the budget. A proc beats charges; then the highest
     /// level requirement; ties broken by the roll.
     /// </summary>
@@ -400,7 +399,7 @@ public static class BotEnchanting
 
     /// <summary>
     /// A crafter's fresh best piece (before it is listed): maybe have it enchanted by the realm's best spellcrafter and
-    /// alchemist gamebots, paying materials and fees (True165's TryEnchant). The item must be a unique copy. Returns what
+    /// alchemist gamebots, paying materials and fees (TryEnchant). The item must be a unique copy. Returns what
     /// was done (Done false when nothing).
     /// </summary>
     public static Result TryEnchant(GameBot crafter, DbInventoryItem item, Random random = null)
@@ -421,7 +420,7 @@ public static class BotEnchanting
         if (spellcrafter == null && alchemist == null)
             return result;
 
-        // At most half of its coin: the rest buys its next materials (True165).
+        // At most half of its coin: the rest buys its next materials.
         long budget = money / 2;
         Catalog catalog = CatalogOf(crafter.Realm);
         int spellSkill = AutonomousBotCrafting.SkillValue(spellcrafter, eCraftingSkill.SpellCrafting);

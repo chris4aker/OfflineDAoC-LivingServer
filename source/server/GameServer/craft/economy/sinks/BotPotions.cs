@@ -11,18 +11,17 @@ namespace DOL.GS.CraftingEconomy
     /// <summary>
     /// Crafting 2.0 WP7: gamebots drink the draughts they carry and rich ones keep a heal draught, bought at a natural
     /// task break from a real merchant.
-    /// <para>Ported from shadowofze's True165 (<c>mode165/BotPotions165.cs</c>, e7f6f8d → 2e4212e), GPL-3.0. Its pure rules
-    /// and constants are kept as they were (and its unit tests run unchanged in UT_BotSinks): a heal draught at 35% health
+    /// <para>The pure rules and constants (pinned in UT_BotSinks): a heal draught at 35% health
     /// or less when hit while neither casting nor swinging; after a kill with an add still on the bot, a heal draught at
     /// 50% or less, a power draught at 20% power or less (casters) or an endurance draught at 20% or less (fighters); the
     /// item's shared reuse timer and charges as a player's; a bot with no draught does not look in its bag again for 30
     /// seconds or until it buys one; a gamebot of level 20+ keeps one heal draught when its coin is five times its reserve
-    /// after paying, two at twenty times (True165's reserve, max(50, 4 x level²) copper). Changes in the port: gated by
-    /// <c>bot_upkeep</c> (with <c>bot_crafters</c>), autonomous gamebots only (True165 also lets hired companions drink);
+    /// after paying, two at twenty times (the shopping reserve, max(50, 4 x level²) copper). Gated by
+    /// <c>bot_upkeep</c> (with <c>bot_crafters</c>), autonomous gamebots only;
     /// the purchase is a merchant <see cref="IBotServiceStep"/> at a task break; the per-bot marks live on the bot
     /// (a weak table, so nothing to forget when it leaves); the bag revision is this package's own count of its purchases
-    /// (True165 used an inventory revision added to AutonomousBotEconomy, which WP7 does not own); every coin move names
-    /// <see cref="EconomyFlowKind.Potion"/> and is summed in the hourly ECON_CONSUMABLE line (True165's BOT_POTION_165
+    /// (not an inventory revision in AutonomousBotEconomy, which WP7 does not own); every coin move names
+    /// <see cref="EconomyFlowKind.Potion"/> and is summed in the hourly ECON_CONSUMABLE line (the BOT_POTION_165
     /// keys in the per-purchase line).</para>
     /// </summary>
     public static class BotPotions
@@ -36,7 +35,7 @@ namespace DOL.GS.CraftingEconomy
         public const int MinBuyLevel = 20;
         public const int RichReserveMultiple = 5;
         public const int VeryRichReserveMultiple = 20;
-        /// <summary>A potion merchant is looked for within this radius of the bot's merchant (True165).</summary>
+        /// <summary>A potion merchant is looked for within this radius of the bot's merchant.</summary>
         public const int MerchantRadius = 2500;
 
         public enum Kind { None, Heal, Power, Endurance }
@@ -63,7 +62,7 @@ namespace DOL.GS.CraftingEconomy
         internal static readonly BotSinks.HourlySums Bought = new();
         internal static readonly BotSinks.HourlySums Drunk = new();
 
-        #region True165's pure rules
+        #region Pure rules
 
         /// <summary>Which drink a spell type is ("Heal", "PowerHeal", "EnduranceHeal"; anything else is not drunk).</summary>
         public static Kind KindOf(string spellType) => spellType switch
@@ -120,7 +119,7 @@ namespace DOL.GS.CraftingEconomy
             return coin - price >= RichReserveMultiple * reserve ? 1 : 0;
         }
 
-        /// <summary>True165's shopping reserve (AutonomousWorldBotController.ShoppingReserve): max(50, 4 x level²) copper.</summary>
+        /// <summary>The shopping reserve (AutonomousWorldBotController.ShoppingReserve): max(50, 4 x level²) copper.</summary>
         public static long Reserve(int level) => Math.Max(50L, level * level * 4L);
 
         #endregion
@@ -293,7 +292,7 @@ namespace DOL.GS.CraftingEconomy
         }
 
         /// <summary>
-        /// True165's RestockHealDraughts at a task break: a rich gamebot of level 20+ buys heal draughts from a potion
+        /// RestockHealDraughts at a task break: a rich gamebot of level 20+ buys heal draughts from a potion
         /// merchant near its merchant, up to what <see cref="HealDraughtsWanted"/> says. Returns how many it bought.
         /// </summary>
         public static int RestockHealDraughts(GameBot bot, GameMerchant at, out DbItemTemplate draught)

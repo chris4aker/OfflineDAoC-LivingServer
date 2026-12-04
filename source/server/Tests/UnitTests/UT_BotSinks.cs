@@ -16,8 +16,8 @@ using NUnit.Framework;
 namespace DOL.UnitTests
 {
     /// <summary>
-    /// Crafting 2.0 WP7 (sinks). shadowofze's True165 tests first, ported unchanged but for the class names
-    /// (UT_BotPotions165 and UT_RepairErrand165 at 2e4212e, GPL-3.0), then ours: the switches, wear for autonomous gamebots
+    /// Crafting 2.0 WP7 (sinks). The potion and repair errand rule tests first
+    /// (UT_BotPotions165 and UT_RepairErrand165), then the switches, wear for autonomous gamebots
     /// only by the player's formula, the repair rules and prices, paid poisons, the luxury budget, the governor, the siege
     /// supply and the registration. Tests only: nothing here was seen in game.
     /// </summary>
@@ -154,7 +154,7 @@ namespace DOL.UnitTests
             CraftingEconomyProperties.BOT_UPKEEP = on;
         }
 
-        #region True165's UT_BotPotions165 (2e4212e), on BotPotions
+        #region UT_BotPotions165, on BotPotions
 
         [Test]
         public void ABagWithNoDraughtIsNotLookedAtOnEveryHit() => Assert.Multiple(() =>
@@ -226,7 +226,7 @@ namespace DOL.UnitTests
 
         #endregion
 
-        #region True165's UT_RepairErrand165 (36358de), on BotGearWear
+        #region UT_RepairErrand165, on BotGearWear
 
         [Test]
         public void RepairErrandFollowsThePeriodRepairPoint()
@@ -239,7 +239,7 @@ namespace DOL.UnitTests
         [Test]
         public void TheReserveIsTrue165sShoppingReserve() => Assert.Multiple(() =>
         {
-            Assert.That(BotPotions.Reserve(20), Is.EqualTo(1_600), "the level-20 reserve of True165's test");
+            Assert.That(BotPotions.Reserve(20), Is.EqualTo(1_600), "the level-20 shopping reserve");
             Assert.That(BotPotions.Reserve(1), Is.EqualTo(50));
             Assert.That(BotPotions.Reserve(50), Is.EqualTo(10_000));
         });

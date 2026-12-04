@@ -75,6 +75,40 @@ public static class AutonomousFrontierTransport
     public const int BoardingWindowMilliseconds = 30_000;
     public const long WarbandWaitMilliseconds = 60_000;
     private const string BlockedSinceKey = "RvrFrontierBlockedSince";
+    /// <summary>When this bot's warband last held it (#1003 part 3): a hold not renewed within
+    /// <see cref="WarbandHoldGapMilliseconds"/> is over.</summary>
+    private const string BlockedLastKey = "RvrFrontierBlockedLast";
+
+    /// <summary>
+    /// #1003 part 3 (rc.5, e3e9016: <c>heldForWarband=11010s</c>, Ogg): the hold's stamp was removed only on a departure, so
+    /// a bot held once that then left the porter without boarding kept it, and a later visit read hours of "hold" (and its
+    /// warband's 60-s wait was skipped at once). A hold renewed within this long is one hold; after it a new one starts.
+    /// The gap is one and a half of the porters' ceremony interval (<c>of_teleport_interval</c>, 120 s by default: 180 s), so
+    /// a held bot, seen again at every ceremony, renews its hold before the gap ends at any interval; a fixed gap shorter
+    /// than the interval would restart the hold at every ceremony and its partial departure would never come.
+    /// </summary>
+    public static long WarbandHoldGap(int teleportIntervalSeconds) => Math.Max(1, teleportIntervalSeconds) * 1_500L;
+
+    /// <summary><see cref="WarbandHoldGap"/> for the server's <c>of_teleport_interval</c>.</summary>
+    public static long WarbandHoldGapMilliseconds => WarbandHoldGap(ServerProperties.Properties.OF_REPORT_INTERVAL);
+
+    /// <summary>When the warband hold seen at <paramref name="now"/> started (pure): the old start while the hold was renewed
+    /// within <paramref name="gap"/>, else now.</summary>
+    public static long HoldSince(long since, long lastHeld, long now, long gap) =>
+        since > 0 && lastHeld > 0 && now >= lastHeld && now - lastHeld <= gap ? since : now;
+
+    /// <summary>The seconds of the current warband hold (pure): 0 with none, or when it was not renewed within
+    /// <paramref name="gap"/>.</summary>
+    public static long HeldSeconds(long since, long lastHeld, long now, long gap) =>
+        since <= 0 || lastHeld <= 0 || now < lastHeld || now - lastHeld > gap ? 0 : Math.Max(0, now - since) / 1000;
+
+    /// <summary>
+    /// #1003 part 2 (pure): a bot inside a dungeon (outside the three frontier regions) with no route to its frontier leaves
+    /// the dungeon first instead of waiting for a porter there. rc.5: 27 RVR_FRONTIER_WAIT_LONG from Krondon (region 61),
+    /// <c>declined:outside-the-frontiers-or-relic porter=none</c>, 300 s and more; no porter ever comes to a dungeon.
+    /// </summary>
+    public static bool LeavesDungeonFirst(ushort currentRegion, bool inDungeon) =>
+        inDungeon && currentRegion is not (1 or 100 or 200);
 
     /// <summary>
     /// A wait at a porter longer than this is logged (RVR_FRONTIER_WAIT_LONG, #418), and again each time this much more has
@@ -96,7 +130,7 @@ public static class AutonomousFrontierTransport
     /// <summary>
     /// A full backpack at the medallion merchant keeps the bot there only while a sale actually made room.
     /// With nothing sellable it used to hold "Making room for frontier medallion" every turn until the
-    /// fifteen-minute watchdog sent it to its capital (from rambodolphin13/OfflineDAoC 092701e).
+    /// fifteen-minute watchdog sent it to its capital.
     /// </summary>
     public static bool KeepWaitingForMedallionRoom(bool backpackFull, bool soldTrash) => backpackFull && soldTrash;
 
@@ -111,31 +145,150 @@ public static class AutonomousFrontierTransport
         // Stable per character, not per warband: no shared endpoint at the NPC.
         ulong seed = unchecked((ulong)botId * 11400714819323198485UL);
         double angle = ((seed >> 16) % 65536) * (Math.PI * 2 / 65536) + attempt * 2.399963229728653;
-        float radius = 220 + (float)(seed % 191);
+        float radius = WaitingRingInner + (float)(seed % (WaitingRingOuter - WaitingRingInner + 1));
         return new((float)Math.Cos(angle) * radius, (float)Math.Sin(angle) * radius, 0);
     }
 
+    /// <summary>The waiting ring's inner radius (2D): clear of the porter itself, so no shared endpoint at the NPC.</summary>
+    public const int WaitingRingInner = 220;
+    /// <summary>The waiting ring's outer radius (2D) before the floor snap (#418: was 410).</summary>
+    public const int WaitingRingOuter = 350;
+
+    /// <summary>
+    /// How far a walk can end from its waiting spot and still count as there: <c>IsRouteDestinationReached</c> stops a bot
+    /// within 48 units in 2D and 96 in height of it (sqrt(48^2 + 96^2) is about 107), so a spot must leave this much of the boarding
+    /// circle to spare (#418).
+    /// </summary>
+    public const int WaitingSpotArrivalSlack = 110;
+
+    /// <summary>
+    /// The farthest a waiting spot may be from its porter, in 3D (#418). It was 450: a bot stopped by the arrival rule up to
+    /// ~107 units off a spot 450 out could stand past the 500-unit boarding circle, "Boarding frontier teleporter" with
+    /// notReady=outside-circle until the 15-minute watchdog (rc.3: 34 of 57 long waits).
+    /// </summary>
+    public const int WaitingSpotMaxDistance = BoardingRadius - WaitingSpotArrivalSlack;
+
+    /// <summary>Whether a floor point is a waiting spot for a porter at <paramref name="center"/>: inside the circle with
+    /// the arrival slack to spare, and at least 200 units clear of the porter in 2D. Pure.</summary>
+    public static bool WaitingSpotFits(Vector3 center, Vector3 floor) =>
+        Vector3.Distance(center, floor) <= WaitingSpotMaxDistance &&
+        Vector2.Distance(new(center.X, center.Y), new(floor.X, floor.Y)) >= 200;
+
+    /// <summary>Within this distance of its porter a bot is at the porter: a wait outside the circle starts to count.</summary>
+    public const int WaitingApproachRadius = 1000;
+    /// <summary>A bot this long at its porter and still outside the boarding circle gives its waiting spot up (#418).</summary>
+    public const long OutsideCircleGiveUpMilliseconds = 30_000;
+
+    /// <summary>
+    /// #1003 part 1: whether a boarding turn counts as a wait at the porter (RVR_FRONTIER_WAIT_LONG's clock). Only within
+    /// <see cref="WaitingApproachRadius"/> of it; a bot farther out with its ticket is still walking to its waiting spot,
+    /// and that walk is not a wait (the watchdog sees a stalled walk). rc.5 (e3e9016): 31 boarding rows with porterDist
+    /// 4,535 to 253,097 (median 50,628), none within 2,000. Pure.
+    /// </summary>
+    public static bool CountsAsPorterWait(int porterDistance) => porterDistance >= 0 && porterDistance <= WaitingApproachRadius;
+    /// <summary>Waiting spots on the ring a bot tries before it waits on the floor beside the porter itself (#418).</summary>
+    public const int WaitingSpotTries = 3;
+
+    /// <summary>
+    /// Whether a bot at its porter gives its waiting spot up (#418): it is not inside the boarding circle, and it either
+    /// stands at the spot (the spot is outside the circle) or has been at the porter, outside the circle, for
+    /// <see cref="OutsideCircleGiveUpMilliseconds"/> (the spot can't be reached). Pure.
+    /// </summary>
+    public static bool GiveUpWaitingSpot(bool insideCircle, bool atSpot, long outsideSince, long now) =>
+        !insideCircle && (atSpot || outsideSince > 0 && now - outsideSince >= OutsideCircleGiveUpMilliseconds);
+
     public static bool TryWaitingPoint(GameBot bot, OFTeleporter porter, out Vector3 point)
+        => TryWaitingPoint(bot, porter, 0, out point, out _);
+
+    public static bool TryWaitingPoint(GameBot bot, OFTeleporter porter, int firstAttempt, out Vector3 point, out int attemptUsed)
         => TryWaitingPoint(PathfindingProvider.Instance, porter.CurrentZone, new(porter.X, porter.Y, porter.Z),
-            bot.Realm, bot.DatabaseID, out point);
+            bot.Realm, bot.DatabaseID, firstAttempt, out point, out attemptUsed);
 
     public static bool TryWaitingPoint(IPathfindingMgr nav, Zone zone, Vector3 center, eRealm realm, long botId, out Vector3 point)
+        => TryWaitingPoint(nav, zone, center, realm, botId, 0, out point, out _);
+
+    /// <summary>
+    /// A waiting spot on the ring around a porter, trying eight angles from <paramref name="firstAttempt"/> on (a bot that
+    /// gave a spot up asks again from the attempt after it). <paramref name="attemptUsed"/> is the attempt that gave the spot.
+    /// </summary>
+    public static bool TryWaitingPoint(IPathfindingMgr nav, Zone zone, Vector3 center, eRealm realm, long botId,
+        int firstAttempt, out Vector3 point, out int attemptUsed)
     {
         point = default;
+        attemptUsed = -1;
         if (zone == null || !nav.IsAvailable || !nav.HasNavmesh(zone)) return false;
+        return FirstFittingAttempt(firstAttempt, attempt =>
+        {
+            Vector3? floor = nav.GetClosestPoint(zone, center + WaitingOffset(botId, attempt), 32, 32, 96, nav.DefaultFilters);
+            return floor.HasValue && WaitingSpotFits(center, floor.Value) &&
+                   AutonomousRealmBoundary.Allows(realm, zone.ZoneRegion.ID, zone.ID) &&
+                   AutonomousZoneItinerary.HasCompleteCorridor(nav, zone, center, floor.Value) ? floor : null;
+        }, out point, out attemptUsed);
+    }
+
+    /// <summary>
+    /// The ring search's attempt loop (#418 review): eight attempts from <paramref name="firstAttempt"/> (at least 0), the
+    /// first whose <paramref name="candidate"/> gives a spot wins, and <paramref name="attemptUsed"/> is <b>that</b> attempt,
+    /// not the first asked, so the next search (from attemptUsed + 1) never hands the same spot back. Pure.
+    /// </summary>
+    public static bool FirstFittingAttempt(int firstAttempt, Func<int, Vector3?> candidate, out Vector3 point, out int attemptUsed)
+    {
+        point = default;
+        attemptUsed = -1;
+        int first = Math.Max(0, firstAttempt);
+        for (int attempt = first; attempt < first + 8; attempt++)
+        {
+            if (candidate(attempt) is not Vector3 spot) continue;
+            point = spot;
+            attemptUsed = attempt;
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>The small ring beside the porter for the last-resort spot (2D): clear of the porter's model, well inside the circle.</summary>
+    public const int FloorRingInner = 60;
+    public const int FloorRingOuter = 180;
+
+    /// <summary>
+    /// A bot's offset on the small ring beside the porter, stable per character like <see cref="WaitingOffset"/> (so bots
+    /// that fall back don't stack on one point at the NPC, which made the porter hard to click). Pure.
+    /// </summary>
+    public static Vector3 FloorOffset(long botId, int attempt = 0)
+    {
+        ulong seed = unchecked((ulong)botId * 0x9E3779B97F4A7C15UL + 0x632BE59BD9B4E019UL);
+        double angle = ((seed >> 20) % 65536) * (Math.PI * 2 / 65536) + attempt * 2.399963229728653;
+        float radius = FloorRingInner + (float)(seed % (FloorRingOuter - FloorRingInner + 1));
+        return new((float)Math.Cos(angle) * radius, (float)Math.Sin(angle) * radius, 0);
+    }
+
+    /// <summary>Whether a floor point is a last-resort spot beside a porter at <paramref name="center"/>: within
+    /// <see cref="WaitingSpotMaxDistance"/> in 3D and at least <see cref="FloorRingInner"/> - 32 clear in 2D. Pure.</summary>
+    public static bool FloorSpotFits(Vector3 center, Vector3 floor) =>
+        Vector3.Distance(center, floor) <= WaitingSpotMaxDistance &&
+        Vector2.Distance(new(center.X, center.Y), new(floor.X, floor.Y)) >= FloorRingInner - 32;
+
+    /// <summary>
+    /// The last resort for a bot that could not wait inside the circle from the ring (#418): its own spot on a small ring
+    /// beside the porter (<see cref="FloorOffset"/>, 60-180 across), with the same corridor check as the ring spots, so a
+    /// spot on ground under a raised dais or on a navmesh island is refused.
+    /// </summary>
+    public static bool TryPorterFloor(IPathfindingMgr nav, Zone zone, Vector3 center, eRealm realm, long botId, out Vector3 point)
+    {
+        point = default;
+        if (zone == null || !nav.IsAvailable || !nav.HasNavmesh(zone) ||
+            !AutonomousRealmBoundary.Allows(realm, zone.ZoneRegion.ID, zone.ID)) return false;
         for (int attempt = 0; attempt < 8; attempt++)
         {
-            Vector3 desired = center + WaitingOffset(botId, attempt);
-            Vector3? floor = nav.GetClosestPoint(zone, desired, 32, 32, 96, nav.DefaultFilters);
-            if (!floor.HasValue || Vector3.Distance(center, floor.Value) > 450 ||
-                Vector2.Distance(new(center.X, center.Y), new(floor.Value.X, floor.Value.Y)) < 200 ||
-                !AutonomousRealmBoundary.Allows(realm, zone.ZoneRegion.ID, zone.ID) ||
+            Vector3? floor = nav.GetClosestPoint(zone, center + FloorOffset(botId, attempt), 32, 32, 96, nav.DefaultFilters);
+            if (!floor.HasValue || !FloorSpotFits(center, floor.Value) ||
                 !AutonomousZoneItinerary.HasCompleteCorridor(nav, zone, center, floor.Value)) continue;
             point = floor.Value;
             return true;
         }
         return false;
     }
+
     public sealed record Passage(ushort Region, string Medallion, GameLocation Location);
     public sealed record Request(OFTeleporter Porter, Passage Passage, string ForceId);
 
@@ -240,8 +393,9 @@ public static class AutonomousFrontierTransport
     /// <summary>Seconds this bot's warband has held it back at the circle (0 when not held).</summary>
     public static long SecondsHeldForWarband(GameBot bot)
     {
-        long since = bot?.TempProperties.GetProperty<long>(BlockedSinceKey, 0L) ?? 0;
-        return since == 0 ? 0 : (GameLoop.GameLoopTime - since) / 1000;
+        if (bot == null) return 0;
+        return HeldSeconds(bot.TempProperties.GetProperty<long>(BlockedSinceKey, 0L),
+            bot.TempProperties.GetProperty<long>(BlockedLastKey, 0L), GameLoop.GameLoopTime, WarbandHoldGapMilliseconds);
     }
 
     public static bool CanBoardForObjective(eRealm realm, eAutonomousObjectiveKind objective, Passage passage)
@@ -304,8 +458,11 @@ public static class AutonomousFrontierTransport
             if (!group.All(MemberReady))
             {
                 long now = GameLoop.GameLoopTime;
-                long since = bot.TempProperties.GetProperty<long>(BlockedSinceKey, 0L);
-                if (since == 0) bot.TempProperties.SetProperty(BlockedSinceKey, now);
+                // #1003 part 3: a hold not renewed within the gap is over; this one starts now.
+                long since = HoldSince(bot.TempProperties.GetProperty<long>(BlockedSinceKey, 0L),
+                    bot.TempProperties.GetProperty<long>(BlockedLastKey, 0L), now, WarbandHoldGapMilliseconds);
+                bot.TempProperties.SetProperty(BlockedSinceKey, since);
+                bot.TempProperties.SetProperty(BlockedLastKey, now);
                 if (!PartialDepartureDue(since, now)) continue;
                 group = group.Where(MemberReady).ToArray();
             }
@@ -333,6 +490,7 @@ public static class AutonomousFrontierTransport
                 member.Inventory.RemoveItem(ticket);
                 member.TempProperties.RemoveProperty(RequestKey);
                 member.TempProperties.RemoveProperty(BlockedSinceKey);
+                member.TempProperties.RemoveProperty(BlockedLastKey);
                 member.ForcePathReplot();
                 AutonomousBotEconomy.MarkInventoryChanged(member);
                 AutonomousStuckWatchdog.MarkProgress(member,eAutonomousProgressKind.Movement);

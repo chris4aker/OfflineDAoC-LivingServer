@@ -30,11 +30,23 @@ namespace DOL.GS
             IReadOnlyList<RealmRaidDungeonRoute.BossDanger> dangers = null) =>
             TryResolve(nav, zone, center, slot, occupied, out position, out _, dangers);
 
+        /// <summary>As the search with <paramref name="dangerOnly"/>, and <paramref name="bounds"/>: areas every post stays inside (RealmRaidDungeonRoute.PostBounds while
+        /// the raid regroups, #852). Null or empty: none.</summary>
+        public static bool TryResolve(IPathfindingMgr nav, Zone zone, Vector3 center, int slot,
+            IReadOnlyCollection<Vector3> occupied, out Vector3 position, out bool dangerOnly,
+            IReadOnlyList<RealmRaidDungeonRoute.BossDanger> dangers, IReadOnlyList<RealmRaidDungeonRoute.BossDanger> bounds) =>
+            TryResolve(nav, zone, center, slot, occupied, out position, out dangerOnly, dangers, bounds, true);
+
         /// <summary>As above; <paramref name="dangerOnly"/>: no post was found, but one would have been without
         /// <paramref name="dangers"/> (found in the same search: no second one, re-review of 06b9cb2c0).</summary>
         public static bool TryResolve(IPathfindingMgr nav, Zone zone, Vector3 center, int slot,
             IReadOnlyCollection<Vector3> occupied, out Vector3 position, out bool dangerOnly,
-            IReadOnlyList<RealmRaidDungeonRoute.BossDanger> dangers)
+            IReadOnlyList<RealmRaidDungeonRoute.BossDanger> dangers) =>
+            TryResolve(nav, zone, center, slot, occupied, out position, out dangerOnly, dangers, null, true);
+
+        private static bool TryResolve(IPathfindingMgr nav, Zone zone, Vector3 center, int slot,
+            IReadOnlyCollection<Vector3> occupied, out Vector3 position, out bool dangerOnly,
+            IReadOnlyList<RealmRaidDungeonRoute.BossDanger> dangers, IReadOnlyList<RealmRaidDungeonRoute.BossDanger> bounds, bool _)
         {
             position = default;
             dangerOnly = false;
@@ -48,7 +60,7 @@ namespace DOL.GS
                 AutonomousZoneItinerary.HasCompleteCorridor(nav, zone, floor, center);
             Vector3? Floor(Vector3 raw) => nav.GetClosestPoint(zone, raw, 48, 48, 128, nav.DefaultFilters);
             return Resolve(epicInterior ? 22 : 6, center, slot, occupied, Floor, Valid,
-                dangers is { Count: > 0 } ? p => RealmRaidDungeonRoute.InBossDangerStrict(p, dangers) : null,
+                dangers is { Count: > 0 } || bounds is { Count: > 0 } ? p => RealmRaidDungeonRoute.PostRefused(p, dangers, bounds) : null,
                 out position, out dangerOnly);
         }
 

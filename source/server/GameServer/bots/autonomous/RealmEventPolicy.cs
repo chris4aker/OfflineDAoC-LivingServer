@@ -38,6 +38,29 @@ namespace DOL.GS
 
         public static bool RetakeFollowsPlayerCapture(double roll) => roll < PlayerCaptureRetakeChance;
 
+        /// <summary>
+        /// #530 step 5c, the small strike (siege.md finding 1; owner direction 2026-11-05, docs/NIGHT-SIEGES-AND-MARFACH.md
+        /// section 3: "small raiding parties or attacks are still realistic from time to time"). Period (reference.md 5.6): an
+        /// undefended front keep fell to 1-3 full groups in 10-20 minutes. A strike is up to three eights.
+        /// </summary>
+        public const int StrikeAttackers = 24;
+
+        /// <summary>A strike musters for four minutes (siege.md: 3-5), with no extension.</summary>
+        public const long StrikeMusterMilliseconds = 4 * 60_000L;
+
+        /// <summary>A keep is thinly held when at most one eight of its realm's gamebots stand inside its fighting ring.</summary>
+        public const int StrikeThinDefenders = 8;
+
+        /// <summary>
+        /// The share of new automatic keep sieges on a thinly held keep that open as a strike. 0 until the owner answers
+        /// question 138 on #530 (recommended there: a 1-in-3 roll), so no strike opens in play yet.
+        /// </summary>
+        public const double StrikeShare = 0;
+
+        /// <summary>Whether a new automatic siege opens as a strike: never a relic keep; a thinly held keep on a passing roll. Pure.</summary>
+        public static bool OpensStrike(bool relic, int defendersNear, double roll, double share) =>
+            !relic && defendersNear >= 0 && defendersNear <= StrikeThinDefenders && roll < share;
+
         public static bool CanRespond(bool defender, bool attackObserved, bool battleStarted, bool thirdRealmIntervenes,
             long sinceBattleMilliseconds) =>
             defender ? attackObserved || battleStarted
@@ -86,6 +109,51 @@ namespace DOL.GS
         /// </summary>
         public static bool BreaksOffToDefend(int defenders, int defenderCap, int attackers, int marchedAttackers, int forceSize) =>
             defenders * 2 < defenderCap && attackers - forceSize >= (Math.Max(attackers, marchedAttackers) + 1) / 2;
+
+        /// <summary>
+        /// The same rule for a defending warband (#854): it leaves one defense of its realm for another that has begun and is
+        /// under half its cap, only while the defense it leaves keeps at least half of the larger of its defenders and its cap.
+        /// rc.3 PC log (build 1226c04e6f56): Dun Crauchon fell with 2 of 96 defenders while 89-121 Hibernians held Dun Bolg, and
+        /// Caer Berkstead with 0 of 87 while Midgard held Fensalir Faste with 111 against 52.
+        /// </summary>
+        public static bool DefenderBreaksOffToDefend(int homeDefenders, int homeCap, int sourceDefenders, int sourceCap, int forceSize) =>
+            BreaksOffToDefend(homeDefenders, homeCap, sourceDefenders, sourceCap, forceSize);
+
+        /// <summary>
+        /// Whether a defense may send its warbands to another of its realm's keeps (#854). A keep that holds a relic now
+        /// (<paramref name="mountedRelics"/>: the relics mounted there at this moment) never does: it keeps its full defence,
+        /// and only other keeps send help under DefenderBreaksOffToDefend. A relic keep whose relic has been taken sends help
+        /// like any other keep. Any keep can still receive help. Owner, 2026-12-01 (89A: "a keep that holds a relic").
+        /// </summary>
+        public static bool DefenseSendsHelp(int mountedRelics) => mountedRelics <= 0;
+
+        /// <summary>
+        /// #854 (rc.5 diagnostic: no defence-to-defence breakoff in 60 second-siege moments): the first condition that keeps
+        /// a warband defending one keep from answering another of its realm's defences, in the order the event layer checks
+        /// them, or <c>none</c> when it would move (then exactly when <see cref="DefenderBreaksOffToDefend"/> holds with the
+        /// gates open): <c>source-reaction</c> (the defence it holds answers a player attack), <c>source-holds-relic</c> (89A,
+        /// <see cref="DefenseSendsHelp"/>), <c>target-reaction</c>, <c>target-not-started</c> (that siege's battle hasn't begun),
+        /// <c>target-held</c> (the other defence has at least half its cap) and <c>source-thin</c> (leaving would put the
+        /// source under <see cref="SourceKeepsAtLeast"/>). Pure; changes no threshold.
+        /// </summary>
+        public static string DefenderBreakOffRefusal(bool sourceReaction, int sourceMountedRelics, bool targetReaction,
+            bool targetStarted, int homeDefenders, int homeCap, int sourceDefenders, int sourceCap, int forceSize)
+        {
+            if (sourceReaction) return "source-reaction";
+            if (!DefenseSendsHelp(sourceMountedRelics)) return "source-holds-relic";
+            if (targetReaction) return "target-reaction";
+            if (!targetStarted) return "target-not-started";
+            if (homeDefenders * 2 >= homeCap) return "target-held";
+            if (!DefenderBreaksOffToDefend(homeDefenders, homeCap, sourceDefenders, sourceCap, forceSize)) return "source-thin";
+            return "none";
+        }
+
+        /// <summary>The defenders a defence must keep after a warband leaves it (#854): half of the larger of its defenders and
+        /// its cap, rounded up, the source side of <see cref="BreaksOffToDefend"/>. Pure.</summary>
+        public static int SourceKeepsAtLeast(int sourceDefenders, int sourceCap) => (Math.Max(sourceDefenders, sourceCap) + 1) / 2;
+
+        /// <summary>How full a defense is: its defenders over its cap (#854: a free defender answers the emptiest first). Pure.</summary>
+        public static double DefenseFill(int defenders, int cap) => defenders / (double)Math.Max(1, cap);
 
         /// <summary>
         /// Whether a bot siege calls its keep's realm when the attacking army marches (scouts see it leave its border keep), not
