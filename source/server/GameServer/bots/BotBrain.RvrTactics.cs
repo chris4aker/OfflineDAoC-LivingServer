@@ -68,12 +68,14 @@ namespace DOL.AI.Brain
         /// #600 step 2: the fight profile the tactics act on for this bot now, checked afresh, or
         /// <see cref="RvrTacticsProfile.Off"/>: the master switch, an autonomous gamebot that no player has, in a battle
         /// region, and its <see cref="RvrTacticsScope.ProfileOf(GameBot)"/> on under the server's switches (the field, and
-        /// the battleground with rvr_bot_battleground_tactics; never a raid, a keep fight, a siege job, a relic carrier,
-        /// a companion or a player's group).
+        /// the battleground, keep and player's-group profiles under their switches; never a raid, a siege job, a relic
+        /// carrier or a companion).
         /// </summary>
         public static RvrTacticsProfile RvrTacticsProfileOf(GameBot bot)
         {
-            if (!Properties.RVR_BOT_FIELD_TACTICS || bot?.IsAutonomousWorldBot != true || bot.IsPlayerLedGroup ||
+            // #600 step 5 (107A): a gamebot in a group a player leads is no longer left out here; the scope gives it the
+            // player's-group profile (rvr_bot_player_group_tactics). Companions stay out.
+            if (!Properties.RVR_BOT_FIELD_TACTICS || bot?.IsAutonomousWorldBot != true ||
                 bot.IsTemporaryGroupHelper || bot.IsHiredCompanion || !AutonomousWorldBotController.IsBattleground(bot))
                 return RvrTacticsProfile.Off;
             RvrTacticsProfile profile = RvrTacticsScope.ProfileOf(bot);
@@ -185,6 +187,10 @@ namespace DOL.AI.Brain
             using var aiProfile = AiProfile.Scope(AiSystem.RvrTactics);
             RvrFightPlan plan = RvrPlan();
             if (plan == null)
+                return null;
+            // #600 step 5 (107A): the plan never overrides the player's choices; an order he gave owns the targets.
+            if (BotBody?.PlayerGroupLeader is { } orderGiver &&
+                RvrPlayerGroupProfile.DefersTo(PlayerGroupOrders.Current(orderGiver)))
                 return null;
             long now = GameLoop.GameLoopTime;
             if (Properties.RVR_BOT_INTERRUPTS && RvrInterruptTarget(plan, now) is { } subject)
@@ -490,7 +496,7 @@ namespace DOL.AI.Brain
         /// </summary>
         public bool TryRvrTacticsSupport()
         {
-            if (!RvrTacticsActive())
+            if (!RvrTacticsActive() || !RvrPlayerGroupProfile.PlanMoves(RvrTacticsProfileNow()))
                 return false;
             return Properties.RVR_BOT_POSITIONING && TryRvrPlaceSupport();
         }
@@ -509,7 +515,8 @@ namespace DOL.AI.Brain
         /// </summary>
         public bool RvrTacticsPeel()
         {
-            if (!RvrTacticsActive() || !Properties.RVR_BOT_PEEL)
+            // #600 step 5: in the player's group the player's-group peel (#663) guards the player first.
+            if (!RvrTacticsActive() || !Properties.RVR_BOT_PEEL || !RvrPlayerGroupProfile.PlanMoves(RvrTacticsProfileNow()))
                 return false;
             return TryRvrPeel();
         }
@@ -522,7 +529,7 @@ namespace DOL.AI.Brain
         public bool RvrTacticsProtectionTarget(out GameLiving target)
         {
             target = null;
-            if (!RvrTacticsActive() || !Properties.RVR_BOT_PEEL)
+            if (!RvrTacticsActive() || !Properties.RVR_BOT_PEEL || !RvrPlayerGroupProfile.PlanMoves(RvrTacticsProfileNow()))
                 return false;
             return TryRvrProtectionTarget(out target);
         }
@@ -534,7 +541,8 @@ namespace DOL.AI.Brain
         /// </summary>
         public bool TryRvrTacticsMove(GameLiving target)
         {
-            if (!RvrTacticsActive() || !(Properties.RVR_BOT_POSITIONING || Properties.RVR_BOT_STEALTH_OPENERS))
+            if (!RvrTacticsActive() || !(Properties.RVR_BOT_POSITIONING || Properties.RVR_BOT_STEALTH_OPENERS) ||
+                !RvrPlayerGroupProfile.PlanMoves(RvrTacticsProfileNow()))
                 return false;
             // Work package 6: a hidden melee stealther at melee range opens from stealth (BotRvrAmbush.TryStealthOpener),
             // before any work package 3 placement step.

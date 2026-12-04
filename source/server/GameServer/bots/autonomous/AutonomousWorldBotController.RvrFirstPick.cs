@@ -19,7 +19,8 @@ public sealed partial class AutonomousWorldBotController
     /// tactics apply to the bot (an autonomous gamebot no player has, in a battle region, in <see cref="RvrTacticsScope"/>).
     /// </summary>
     public static bool FirstPickApplies(GameBot bot) =>
-        Properties.RVR_BOT_ASSIST && BotBrain.RvrTacticsApplyTo(bot);
+        Properties.RVR_BOT_ASSIST && BotBrain.RvrTacticsProfileOf(bot) is var profile && profile != RvrTacticsProfile.Off &&
+        RvrPlayerGroupProfile.PlanMoves(profile); // #600 step 5: in a player's group the player picks
 
     /// <summary>
     /// The plan's first pick from <paramref name="proposed"/> (the scan's targets after its gates), or null when there is

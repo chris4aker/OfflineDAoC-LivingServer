@@ -42,7 +42,8 @@ namespace DOL.AI.Brain
             GameBot bot = BotBody;
             if (bot == null) return null; // the switch is in Applies (#667 step 2a: spread turns it on, stack off)
             GamePlayer leader = CompanionRvrEngage.GroupLeader(bot);
-            return leader != null && CompanionRvrFormation.Applies(bot, leader) && !RvrTacticsActive() ? leader : null;
+            return leader != null && CompanionRvrFormation.Applies(bot, leader) &&
+                RvrPlayerGroupProfile.KeepsPlayersFormation(RvrTacticsProfileNow()) ? leader : null;
         }
 
         /// <summary>Hook: AttackMostWanted, after the gamebots' tactics. True when the formation used the turn to walk. Under the
