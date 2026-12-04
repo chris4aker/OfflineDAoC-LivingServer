@@ -1,3 +1,4 @@
+using DAoCLivingServer.Launcher;
 using System.Reflection;
 using System.Data.SQLite;
 using NUnit.Framework;
@@ -203,8 +204,18 @@ public sealed class LauncherPresentationTests
         Assert.That(helpTip.GetToolTip(performanceValue), Does.Contain("1,000 ms equals one second"));
         Assert.That(controls.OfType<TabControl>().SelectMany(tab => tab.TabPages.Cast<TabPage>()).Select(page => page.Text),
             Does.Not.Contain("Realm Status"));
+        // #1084 (owner 2026-12-04): Active Population (the default), World, Exchange and Settings; the World tab holds the
+        // dashboards that were tabs of their own, and Settings what the Options, Living Server and Bot Goals Setting tabs held.
+        TabControl topTabs = controls.OfType<TabControl>().First(tab => tab.TabPages.Cast<TabPage>().Any(page => page.Text == "Settings"));
+        Assert.That(topTabs.TabPages.Cast<TabPage>().Select(page => page.Text), Is.EqualTo(new[] { "Active Population", "World", "Exchange", "Settings" }));
+        Assert.That(topTabs.SelectedIndex, Is.LessThanOrEqualTo(0), "the roster is the default tab (-1 until the window is shown, then the first)");
+        TabControl worldTabs = controls.OfType<TabControl>().First(tab => tab.TabPages.Cast<TabPage>().Any(page => page.Text == "Active RvR"));
+        Assert.That(worldTabs.TabPages.Cast<TabPage>().Select(page => page.Text),
+            Is.EqualTo(new[] { "Active Groups", "Active RvR", "Battlegrounds", "Realm Events", "Realm Records" }));
         Assert.That(controls.OfType<TabControl>().SelectMany(tab => tab.TabPages.Cast<TabPage>()).Select(page => page.Text),
-            Does.Contain("Options"));
+            Is.SupersetOf(new[] { "Records", "Bestiary" }));
+        Assert.That(controls.OfType<TabControl>().SelectMany(tab => tab.TabPages.Cast<TabPage>()).Select(page => page.Text),
+            Has.None.EqualTo("Options").And.None.EqualTo("Living Server").And.None.EqualTo("Bot Goals Setting"));
         Assert.That(controls.OfType<DataGridView>(), Is.Not.Empty);
         Assert.That(controls.OfType<DataGridView>().All(grid => !grid.RowHeadersVisible), Is.True);
         var populationGrid = (DataGridView)mainFormType.GetField("_grid", HiddenInstance)!.GetValue(form)!;
@@ -213,9 +224,13 @@ public sealed class LauncherPresentationTests
         Assert.That(controls.Any(control => control.GetType().FullName == "DAoCLivingServer.Launcher.FantasyBanner"), Is.True);
         Assert.That(controls.Count(control => control.GetType().FullName == "DAoCLivingServer.Launcher.RealmShieldPicture"), Is.EqualTo(1));
 
-        var playerRate = (ComboBox)mainFormType.GetField("_playerXpRate", HiddenInstance)!.GetValue(form)!;
-        var botRate = (ComboBox)mainFormType.GetField("_botXpRate", HiddenInstance)!.GetValue(form)!;
+        // The XP rates are in Settings, Pace and progress (#1084), with the same choices.
+        var settings = (SettingsControl)mainFormType.GetField("_settings", HiddenInstance)!.GetValue(form)!;
+        var playerRate = (ComboBox)settings.EditorOf("xp_rate");
+        var botRate = (ComboBox)settings.EditorOf("bot_xp_rate");
         Assert.That(playerRate, Is.Not.SameAs(botRate));
+        var roster = populationGrid.Columns.Cast<DataGridViewColumn>().Select(column => column.HeaderText).ToArray();
+        Assert.That(roster, Is.EqualTo(new[] { "Name", "Realm", "Race", "Gender", "Class", "Lvl", "Zone", "Task left", "Activity", "State", "Personality", "Skill", "Guild" }));
         Assert.That(playerRate.Items.Cast<object>().Select(item => item.ToString()),
             Is.EqualTo(new[] { "1×  Original", "2×", "3×", "5×", "10×" }));
         Assert.That(botRate.Items.Cast<object>().Select(item => item.ToString()),
@@ -230,7 +245,7 @@ public sealed class LauncherPresentationTests
     }
 
     [Test]
-    public void StopStateIsImmediateRedAndXpControlsExplainTheirLockedAndApplyingStates()
+    public void StopStateIsImmediateRed()
     {
         Type mainFormType = Launcher.GetType("DAoCLivingServer.Launcher.MainForm")!;
         using var form = (Form)Activator.CreateInstance(mainFormType)!;
@@ -245,27 +260,9 @@ public sealed class LauncherPresentationTests
         Assert.That(serverState.ForeColor.R, Is.GreaterThan(serverState.ForeColor.B));
         Assert.That(new[] { start, stop, play }.All(button => !button.Enabled), Is.True);
 
-        Type snapshotType = mainFormType.GetNestedType("DashboardSnapshot", BindingFlags.NonPublic)!;
-        object runningSnapshot = snapshotType.GetConstructors(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
-            .Single(constructor => constructor.GetParameters().Length == 13)
-            .Invoke(new object[] { "Running", null!, null!, 0, 0d, null!, 1d, 1d, false, null!, true, true, false });
-        mainFormType.GetField("_stoppingServer", HiddenInstance)!.SetValue(form, false);
-        mainFormType.GetMethod("UpdateXpRateControls", HiddenInstance)!.Invoke(form, new[] { runningSnapshot });
-        var playerRate = (ComboBox)mainFormType.GetField("_playerXpRate", HiddenInstance)!.GetValue(form)!;
-        var botRate = (ComboBox)mainFormType.GetField("_botXpRate", HiddenInstance)!.GetValue(form)!;
-        var xpStatus = (Label)mainFormType.GetField("_xpSettingsStatus", HiddenInstance)!.GetValue(form)!;
-        Assert.That(playerRate.Enabled || botRate.Enabled, Is.False);
-        var gm = (CheckBox)mainFormType.GetField("_makeMeGm", HiddenInstance)!.GetValue(form)!;
-        Assert.That(gm.Enabled, Is.False);
-        var lean = (CheckBox)mainFormType.GetField("_leanMemory", HiddenInstance)!.GetValue(form)!;
-        Assert.That(lean.Enabled, Is.False, "Lean server memory is locked while the server runs, like the other options.");
-        Assert.That(xpStatus.Text, Does.Contain("OPTIONS LOCKED"));
-
-        mainFormType.GetMethod("ShowXpRateApplying", HiddenInstance)!.Invoke(form, new object[] { "3×", true });
-        Assert.That(xpStatus.Text, Does.StartWith("APPLYING 3× TO YOUR PLAYER XP"));
-        Assert.That(xpStatus.ForeColor.G, Is.GreaterThan(xpStatus.ForeColor.R));
-        Assert.That(playerRate.Enabled || botRate.Enabled || start.Enabled, Is.False);
-        Assert.That(form.UseWaitCursor, Is.False, "Applying a rate must not leave a busy cursor on child controls.");
+        // The XP rates' lock while the server runs is the Settings tab's since #1084
+        // (LauncherSettingsRedesignTests.XpRatesOnlyChangeWhileTheServerIsStoppedAndNothingSavesWhileItRuns).
+        Assert.That(form.UseWaitCursor, Is.False);
     }
 
     [Test]
@@ -337,8 +334,8 @@ public sealed class LauncherPresentationTests
         preview.Save(Path.Combine(TestContext.CurrentContext.WorkDirectory, "launcher-v0.2-preview.png"));
 
         TabControl mainTabs = Descendants(form).OfType<TabControl>()
-            .First(tab => tab.TabPages.Cast<TabPage>().Any(page => page.Text == "Options"));
-        mainTabs.SelectedTab = mainTabs.TabPages.Cast<TabPage>().First(page => page.Text == "Options");
+            .First(tab => tab.TabPages.Cast<TabPage>().Any(page => page.Text == "Settings"));
+        mainTabs.SelectedTab = mainTabs.TabPages.Cast<TabPage>().First(page => page.Text == "Settings");
         Application.DoEvents();
         using var xpPreview = new Bitmap(form.Width, form.Height);
         form.DrawToBitmap(xpPreview, new Rectangle(Point.Empty, xpPreview.Size));

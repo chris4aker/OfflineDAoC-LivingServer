@@ -50,5 +50,11 @@ namespace DOL.GS
 		/// <param name="killer"></param>
 		/// <returns>List of ItemTemplates</returns>
 		LootList GenerateLoot(GameNPC mob, GameObject killer);
+
+		/// <summary>
+		/// The loot with the kill's item drop rate (#1083, <see cref="ItemDropRate"/>): a generator that rolls its own chance
+		/// scales that roll by <paramref name="itemDropRate"/>; 1.0 is exactly <see cref="GenerateLoot(GameNPC, GameObject)"/>.
+		/// </summary>
+		LootList GenerateLoot(GameNPC mob, GameObject killer, double itemDropRate) => GenerateLoot(mob, killer);
 	}
 }

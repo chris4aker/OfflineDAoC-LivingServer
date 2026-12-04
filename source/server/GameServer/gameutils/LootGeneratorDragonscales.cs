@@ -39,7 +39,10 @@ namespace DOL.GS
 		/// <param name="mob"></param>
 		/// <param name="killer"></param>
 		/// <returns></returns>
-		public override LootList GenerateLoot(GameNPC mob, GameObject killer)
+		public override LootList GenerateLoot(GameNPC mob, GameObject killer) => GenerateLoot(mob, killer, 1.0);
+
+		/// <summary>The loot, its chance roll scaled by the kill's item drop rate (#1083, ItemDropRate; 1.0 rolls as before).</summary>
+		public override LootList GenerateLoot(GameNPC mob, GameObject killer, double itemDropRate)
 		{
 			LootList loot = base.GenerateLoot(mob, killer);
 			
@@ -94,8 +97,10 @@ namespace DOL.GS
 						// Mobs range from 55 to 75, and we want an up to 10% bonus to drop chance based on that
 						// I dislike losing accuracy rounding things, and it's a lot faster to do this in 1/10ths 
 						//	of a percent than to convert to doubles and to multiply rather than divide.
-						if (Util.Random(1000) < (10 * ServerProperties.Properties.LOOTGENERATOR_DRAGONSCALES_BASE_CHANCE 
-							+ 5 * (mob.Level - 55)))
+						// #1083: in tenths of a percent; away from 1 the item drop rate scales the exact fraction.
+						int perMille = 10 * ServerProperties.Properties.LOOTGENERATOR_DRAGONSCALES_BASE_CHANCE
+							+ 5 * (mob.Level - 55);
+						if (itemDropRate == 1.0 ? Util.Random(1000) < perMille : ItemDropRate.Roll(perMille / 10.0, itemDropRate))
 						{
 							if (mob.Name.ToLower() != mob.Name)
 								// Named critter

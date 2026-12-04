@@ -17,22 +17,44 @@ internal sealed class BotGoalsSettingsControl : UserControl
     private bool _loading, _loadFailed, _savedFile;
     private string _notice = "";
     public bool HasUnsavedChanges => ReadValues() != _saved || _loadFailed;
+    /// <summary>The table differs from the default percentages (the Settings tab's changed dot).</summary>
+    internal bool ChangedFromDefault => ReadValues() != BotGoalSettings.Defaults;
+    /// <summary>Every row totals 100%.</summary>
+    internal bool IsValid => Enumerable.Range(0, 3).All(row => Row(row).Total == 100);
+    internal string StatusText => _status.Text;
+    /// <summary>A value, the defaults, a load or a save changed the table (the Settings tab follows it).</summary>
+    internal event Action? Changed;
 
-    public BotGoalsSettingsControl(string path, Func<bool> serverStopped)
+    public BotGoalsSettingsControl(string path, Func<bool> serverStopped) : this(path, serverStopped, inline: false) { }
+
+    /// <summary>
+    /// <paramref name="inline"/>: the table inside the Settings tab's Population section (#1084). The tab's own bar saves and
+    /// undoes it, so its title and buttons are hidden; its table, row totals, help text and status line are the same.
+    /// </summary>
+    public BotGoalsSettingsControl(string path, Func<bool> serverStopped, bool inline)
     {
         _path = path;
         _serverStopped = serverStopped;
-        Dock = DockStyle.Fill;
         BackColor = DaocTheme.Panel;
         ForeColor = DaocTheme.Text;
-        AutoScroll = true;
+        if (inline)
+        {
+            AutoSize = true;
+            AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        }
+        else
+        {
+            Dock = DockStyle.Fill;
+            AutoScroll = true;
+        }
         var body = new FlowLayoutPanel
         {
             Dock = DockStyle.Top, AutoSize = true, FlowDirection = FlowDirection.TopDown,
-            WrapContents = false, Padding = new Padding(16),
+            WrapContents = false, Padding = new Padding(inline ? 0 : 16),
         };
-        body.Controls.Add(new Label { Text = "Bot Goals Setting", AutoSize = true,
-            Font = new Font(Font.FontFamily, 15, FontStyle.Bold), ForeColor = DaocTheme.GoldLight });
+        if (!inline)
+            body.Controls.Add(new Label { Text = "Bot Goals Setting", AutoSize = true,
+                Font = new Font(Font.FontFamily, 15, FontStyle.Bold), ForeColor = DaocTheme.GoldLight });
         body.Controls.Add(new Label { AutoSize = true, MaximumSize = new Size(850, 0), Margin = new Padding(3, 10, 3, 15),
             Text = "Choose the goal mix for each level bracket. Each row must total 100%.\n0% disables a goal; 100% selects only that goal. Applies to autonomous gamebots in all three realms." });
         var table = new TableLayoutPanel { AutoSize = true, ColumnCount = 6, RowCount = 4, Margin = new Padding(3, 3, 3, 15) };
@@ -48,7 +70,7 @@ internal sealed class BotGoalsSettingsControl : UserControl
                     Margin = new Padding(3, 5, 3, 8), AccessibleName = headings[col] + " " + row,
                     BackColor = DaocTheme.Panel, ForeColor = DaocTheme.Text };
                 _values[row, col] = value;
-                value.ValueChanged += (_, _) => { if (!_loading) { _notice = ""; UpdateState(); } };
+                value.ValueChanged += (_, _) => { if (!_loading) { _notice = ""; UpdateState(); Changed?.Invoke(); } };
                 table.Controls.Add(value, col + 1, row + 1);
             }
             _totals[row] = new Label { AutoSize = true, Padding = new Padding(0, 8, 0, 8) };
@@ -66,14 +88,14 @@ internal sealed class BotGoalsSettingsControl : UserControl
                 "Percentages are population targets, not exact head counts at every moment. Existing allowed tasks finish normally.\n" +
                 "Group-only bots wait for a complete eight-member role roster; they never fall back to a 0% goal.\n" +
                 "Normal training, selling, recovery and town breaks remain. Player characters, /spawn helpers and hired companions are unchanged." });
-        var buttons = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 14, 0, 10) };
+        var buttons = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 14, 0, 10), Visible = !inline };
         buttons.Controls.AddRange([_save, _undo, _defaults]);
         body.Controls.Add(buttons);
         body.Controls.Add(_status);
         Controls.Add(body);
         _save.Click += (_, _) => SaveSettings();
         _undo.Click += (_, _) => LoadSettings();
-        _defaults.Click += (_, _) => { SetValues(BotGoalSettings.Defaults); _notice = "Default percentages loaded. Click Save settings to apply."; UpdateState(); };
+        _defaults.Click += (_, _) => RestoreDefaults();
         LoadSettings();
         _poll.Tick += (_, _) => UpdateState();
         _poll.Start();
@@ -110,7 +132,16 @@ internal sealed class BotGoalsSettingsControl : UserControl
         _loading = false;
     }
 
-    private void LoadSettings()
+    /// <summary>The default percentages, not saved yet (Restore defaults; the Settings tab's section restore).</summary>
+    internal void RestoreDefaults()
+    {
+        SetValues(BotGoalSettings.Defaults);
+        _notice = "Default percentages loaded. Click Save settings to apply.";
+        UpdateState();
+        Changed?.Invoke();
+    }
+
+    internal void LoadSettings()
     {
         try
         {
@@ -127,10 +158,13 @@ internal sealed class BotGoalsSettingsControl : UserControl
             _notice = "Cannot read saved goals: " + ex.Message + " Review these values and Save to repair the settings file.";
         }
         UpdateState();
+        Changed?.Invoke();
     }
 
-    private void SaveSettings()
+    /// <summary>Saves the table to bot-goals.json (server stopped, every row 100%); true when it was saved.</summary>
+    internal bool SaveSettings()
     {
+        bool done = false;
         try
         {
             var values = ReadValues();
@@ -139,9 +173,12 @@ internal sealed class BotGoalsSettingsControl : UserControl
             _savedFile = true;
             _loadFailed = false;
             _notice = "Saved. These goals will apply on the next server start.";
+            done = true;
         }
         catch (Exception ex) { _notice = "Not saved: " + ex.Message; }
         UpdateState();
+        Changed?.Invoke();
+        return done;
     }
 
     public void UpdateState()
