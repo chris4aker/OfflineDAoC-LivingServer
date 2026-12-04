@@ -932,7 +932,7 @@ public static partial class AutonomousRvrEventLayer
     /// companions never make a keep look defended. Pure.
     /// </summary>
     public static bool CountsAsDefender(bool autonomousGamebot, eRealm botRealm, eRealm keepRealm, bool insideRing) =>
-        autonomousGamebot && botRealm == keepRealm && insideRing;
+        autonomousGamebot && insideRing;
 
     /// <summary>
     /// The realm that lost a keep to a player's attack makes one organised attempt to take it back: a short muster at
