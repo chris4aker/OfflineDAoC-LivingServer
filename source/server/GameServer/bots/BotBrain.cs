@@ -400,7 +400,6 @@ namespace DOL.AI.Brain
 
         protected virtual GameLiving CleanUpAggroListAndGetHighestModifiedThreat()
         {
-            FollowGonePetsToOwners();   // #867: a dead pet's owner is the next pick, in this same turn
             OrderedAggroList.Clear();
 
             int attackRange = Body.attackComponent.AttackRange;
@@ -3520,7 +3519,6 @@ namespace DOL.AI.Brain
                 if (_aggroEndTime == long.MaxValue)
                     _aggroEndTime = GameLoop.GameLoopTime + LEAVE_WHEN_OUT_OF_COMBAT_FOR;
                 // #867: the pet the bot was fighting died; its owner takes its place before an empty list ends the fight.
-                _brain.FollowGonePetsToOwners();
 
                 if (_brain._returnToFormationAfterPull && _brain.ActiveOrderedPullTarget == null &&
                     _brain.CalculateNextAttackTarget() == null)
