@@ -214,7 +214,7 @@ public static class RvrCrowdControlPlan
             return null;
         facts ??= RvrFieldFacts.Empty;
         if (!switches.FieldTactics || !switches.CrowdControlPlan || board == null || !RvrAssist.StanceRunsPlan(plan.Stance) ||
-            RvrAssist.Heads(board).Count < 2)
+            RvrAssist.Heads(board).Count < 2 || !RvrPlayerGroupProfile.PlanRunsControl(plan, board))
             return plan.CrowdControl.IsEmpty ? plan : plan with { CrowdControl = ImmutableArray<RvrAssignment>.Empty };
 
         List<RvrCombatant> noticed = RvrAssist.Noticed(board);

@@ -14,6 +14,9 @@ internal static class RvrEventTestState
         AutonomousRvrEventLayer.SiegeScheduling = false;
         // The siege balance is process-wide too: a fixture that ended sieges must not trim the next one's attackers.
         SiegeDefenseBalance.Reset();
+        // #530 138A: these fixtures document full sieges, so the strike roll (a 1-in-3 on a thinly held keep) is pinned off,
+        // and no fixture inherits another's share. UT_KeepStrike530 sets its own share for the strike cases.
+        typeof(AutonomousRvrEventLayer).GetField("StrikeShareNow", BindingFlags.Static | BindingFlags.NonPublic).SetValue(null, 0d);
         foreach (string name in new[] { "Events", "CarrierEvents", "CarrierTargets", "Cooldowns", "ReleasedForces", "SelectedKeeps", "SelectedRelics", "DefenseAlarms", "DefenseWarnings", "KeepCombatPressure", "Campaigns", "CarrierOrigins", "CarrierMountedSeen", "ClaimHolds" })
         {
             object value = typeof(AutonomousRvrEventLayer).GetField(name, BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);

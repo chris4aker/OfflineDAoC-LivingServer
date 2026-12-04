@@ -48,7 +48,7 @@ class LivingServerOnByDefaultText(unittest.TestCase):
         said = [line for line in lines if "by default" in line]
         self.assertEqual(len(said), 1, "one closing line about the defaults")
         self.assertRegex(said[0], r"Living Server features are ON by default")
-        self.assertIn("Living Server tab", said[0])
+        self.assertIn("Settings tab", said[0])
         self.assertIn("diagnostics and test switches stay off", said[0])
 
     def test_the_package_readme_lists_them_as_on(self):

@@ -676,7 +676,7 @@ public class SocialExpansionSettingsTests
         var rate = (NumericUpDown)panel.EditorOf("mana_regen_amount_modifier");
         var halved = (CheckBox)panel.EditorOf("mana_regen_amount_halved_below_50_percent");
         var inYourGuild = (CheckBox)panel.EditorOf("bot_player_guild_economy");
-        Assert.That((rate.Value, halved.Checked, inYourGuild.Checked), Is.EqualTo((1.5m, true, false)));
+        Assert.That((rate.Value, halved.Checked, inYourGuild.Checked), Is.EqualTo((1.5m, true, true)), "#1096: bots in your guild are locked on");
         rate.Value = 2m;
         halved.Checked = false;
         inYourGuild.Checked = true;
@@ -837,16 +837,16 @@ public class SocialExpansionSettingsTests
         T Field<T>(string id) where T : Control => (T)panel.EditorOf(id);
         Assert.That((Field<CheckBox>("bot_crafters").Checked, Field<NumericUpDown>("bot_crafter_share_percent").Value, Field<ComboBox>("realm_commissions").SelectedIndex,
                 Field<NumericUpDown>("exchange_tax_percent").Value, Field<CheckBox>("launcher_level50_kit").Checked, Field<NumericUpDown>("bot_nolifer_buffbot_percent").Value),
-            Is.EqualTo((true, 7m, 2, 50m, false, 30m)));
-        // Since #1084 a setting that needs bot crafters hangs under it and is hidden while it is off (it was dimmed).
+            Is.EqualTo((true, 7m, 1, 50m, false, 30m)), "#1096: realm commissions saved off load at doubled (index 1)");
+        // #1096: bot crafters and craft orders are locked on and never shown; realm commissions stay a Classic/Doubled choice; the
+        // crafting pace that hangs under bot crafters is always shown, and the crafters' numbers are out of view.
         panel.ShowSection("craft");
         panel.ShowMore(true);
-        Assert.That(panel.IsShown("bot_craft_orders"), Is.True, "craft orders are shown while bot crafters are on");
-        Field<CheckBox>("bot_crafters").Checked = false;
-        Assert.That(panel.IsShown("bot_craft_orders"), Is.False, "craft orders are hidden while bot crafters are off");
-        Field<CheckBox>("bot_crafters").Checked = true;
-        Assert.That(panel.IsShown("bot_craft_orders"), Is.True);
-        Field<CheckBox>("bot_craft_orders").Checked = true;
+        Assert.That(panel.IsShown("bot_crafters") || panel.IsShown("bot_craft_orders"), Is.False);
+        Assert.That(panel.IsShown("realm_commissions"), Is.True, "Classic or Doubled is still the player's choice");
+        Assert.That(Field<ComboBox>("realm_commissions").Items.Count, Is.EqualTo(2), "no Off");
+        Assert.That(panel.IsShown("bot_crafting_pace"), Is.True, "its parent is locked on");
+        Assert.That(panel.IsShown("bot_crafter_share_percent") || panel.IsShown("bot_crafter_chat_rate"), Is.False, "out of view");
         Field<NumericUpDown>("exchange_tax_percent").Value = 5m;
         Field<ComboBox>("bot_crafting_pace").SelectedIndex = 1;
         Field<NumericUpDown>("bot_crafter_chat_rate").Value = 2.5m;
@@ -895,28 +895,32 @@ public class SocialExpansionSettingsTests
     [Test] public void TheTabFollowsTheServerStateAndDependencies()
     {
         using var panel = Panel();
-        // Since 1.2 bot guilds are on by default, so their parts are shown and hide when bot guilds are switched off (#1084:
-        // hidden, no longer dimmed). Since Beta 1.1 voices are on by default, and debates hide when voices are switched off.
+        // Since 1.2 bot guilds are on by default. #1096: their parts are locked on and never shown; bot voices are locked on, so
+        // the debates under them are always shown, and the holiday chatter still hides Thanksgiving when it is off.
         panel.ShowSection("guild");
         panel.ShowMore(true);
         Assert.That(panel.Value("bot_guilds_enabled"), Is.EqualTo("True"), "bot guilds are on by default");
-        Assert.That(panel.IsShown("bot_guild_claims_keeps"), Is.True);
+        Assert.That(panel.IsShown("bot_guilds_enabled"), Is.True);
+        Assert.That(panel.IsShown("bot_guild_claims_keeps"), Is.False, "locked on, never shown");
         Assert.That(panel.CanSave, Is.False, "nothing to save yet");
         panel.Edit("bot_guilds_enabled", "False");
-        Assert.That(panel.IsShown("bot_guild_claims_keeps"), Is.False, "guild parts are hidden until bot guilds are on");
         panel.ShowSection("chat");
-        Assert.That(panel.Value("bot_voices_enabled"), Is.EqualTo("True"), "bot voices are on by default");
+        panel.ShowMore(true);
+        Assert.That(panel.Value("bot_voices_enabled"), Is.EqualTo("True"), "bot voices are locked on");
         Assert.That(panel.IsShown("bot_voices_debates"), Is.True);
         panel.Edit("bot_voices_enabled", "False");
-        Assert.That(panel.IsShown("bot_voices_debates"), Is.False, "debates are hidden until voices are on");
+        Assert.That(panel.Value("bot_voices_enabled"), Is.EqualTo("True"), "an edit to a locked switch does nothing");
+        Assert.That(panel.IsShown("bot_living_holidays_thanksgiving"), Is.True);
+        panel.Edit("bot_living_holidays", "False");
+        Assert.That(panel.IsShown("bot_living_holidays_thanksgiving"), Is.False, "Thanksgiving is hidden until holiday chatter is on");
 
         panel.Edit("bot_guilds_enabled", "True");
-        panel.Edit("bot_voices_enabled", "True");
-        Assert.That(panel.IsShown("bot_voices_debates"), Is.True);
+        panel.Edit("bot_living_holidays", "True");
+        Assert.That(panel.IsShown("bot_living_holidays_thanksgiving"), Is.True);
         Assert.That(panel.CanSave, Is.False, "back on the defaults: nothing to save");
-        panel.Edit("bot_personalities_enabled", "False");
+        panel.Edit("bot_living_storylines", "False");
         Assert.That(panel.CanSave, Is.True);
-        Assert.That(new[] { "bot_guilds_enabled", "bot_guild_claims_keeps", "bot_voices_enabled", "bot_voices_debates" }.All(id => panel.EditorOf(id).Enabled),
+        Assert.That(new[] { "bot_guilds_enabled", "bot_living_holidays", "bot_voices_debates" }.All(id => panel.EditorOf(id).Enabled),
             Is.True, "switches are never disabled (unreadable on the dark theme)");
 
         var xp = panel.EditorOf("xp_rate_by_level");
@@ -933,15 +937,17 @@ public class SocialExpansionSettingsTests
         Assert.That(panel.CanSave, Is.False, "nothing is saved while the server runs");
         Assert.That(panel.StatusText, Does.StartWith("SERVER RUNNING"));
         panel.SaveSettings();
-        Assert.That(Rows().ContainsKey("bot_personalities_enabled"), Is.False);
+        Assert.That(Rows().ContainsKey("bot_living_storylines"), Is.False);
 
         _stopped = true;
         panel.UpdateState();
         panel.SaveSettings();
         var rows = Rows();
-        Assert.That(rows["bot_personalities_enabled"], Is.EqualTo("False"));
-        // Guilds and voices were switched off and on again: still the default (on since 1.2 and Beta 1.1), so nothing is written.
-        Assert.That(rows.ContainsKey("bot_guilds_enabled") || rows.ContainsKey("bot_voices_enabled"), Is.False);
+        Assert.That(rows["bot_living_storylines"], Is.EqualTo("False"));
+        // Guilds and holidays were switched off and on again: still the default, so nothing is written. #1096: the locked
+        // features are written on by every save.
+        Assert.That(rows.ContainsKey("bot_guilds_enabled") || rows.ContainsKey("bot_living_holidays"), Is.False);
+        Assert.That((rows["bot_voices_enabled"], rows["bot_personalities_enabled"]), Is.EqualTo(("True", "True")));
         Assert.That(rows["xp_rate_by_level"], Is.EqualTo(SocialExpansionSettings.SuggestedPlayerXp));
         Assert.That(panel.HasUnsavedChanges, Is.False);
 
@@ -949,7 +955,8 @@ public class SocialExpansionSettingsTests
         panel.SaveSettings();
         rows = Rows();
         Assert.That(rows["bot_guilds_enabled"], Is.EqualTo("False"));
-        Assert.That(rows["bot_voices_enabled"], Is.EqualTo("False"), "ALL OFF switches the new default off too");
+        Assert.That(rows["bot_voices_enabled"], Is.EqualTo("True"), "#1096: ALL OFF leaves the locked core features on");
+        Assert.That(rows["bot_living_storylines"], Is.EqualTo("False"), "and switches the rest off");
         Assert.That(rows["xp_rate_by_level"], Is.EqualTo(""));
     }
 

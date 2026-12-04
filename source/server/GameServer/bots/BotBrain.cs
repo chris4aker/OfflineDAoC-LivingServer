@@ -1361,6 +1361,18 @@ namespace DOL.AI.Brain
         /// <summary>Beyond this distance from its slot, a gamebot following the player paths instead of walking straight.</summary>
         public const int GamebotPathFollowDistance = 600;
 
+        /// <summary>
+        /// #486 decision A: a gamebot away ("brb") in a player's group follows him in formation (the camp holds it, as always)
+        /// and does nothing else: no pull, no fight, no cast, no rest walk.
+        /// </summary>
+        private void AwayFollow()
+        {
+            if (AssistedPlayer is { IsAlive: true })
+                FollowFormation();
+            else if (Body.IsMoving)
+                Body.StopMoving();
+        }
+
         private void FollowFormation(bool ambientWander = false)
         {
             // Any FOLLOW entry or support path must honor a temporary caster's
@@ -1543,6 +1555,19 @@ namespace DOL.AI.Brain
             // the player until the window closes (at most two minutes; a fight ends it at once). Off with bot_crafter_commerce.
             if (DOL.GS.CraftingEconomy.BotTrades.HoldsStill(BotBody))
                 return;
+            // #486: a gamebot that said "brb" is away until its "back", its time runs out, or its group fights
+            // (BotWordsWithActs). In a group with a real player it stays on follow but takes no pulls, fights or casts
+            // (owner decision A, 2026-12-04); elsewhere it stands still and does nothing.
+            switch (BotWordsWithActs.Away(BotBody))
+            {
+                case BotWordsWithActs.AwayKind.FollowOnly:
+                    AwayFollow();
+                    return;
+                case BotWordsWithActs.AwayKind.StandStill:
+                    if (BotBody.IsMoving)
+                        BotBody.StopMoving();
+                    return;
+            }
             // Beggars (bot_living_beggars): a few Crafters live on a corner of their capital and do nothing else.
             if (AutonomousBeggars.Think(this))
                 return;

@@ -86,6 +86,8 @@ public sealed record RvrCombatant
     public bool Casting { get; init; }
     /// <summary>Swinging or in combat.</summary>
     public bool Fighting { get; init; }
+    /// <summary>#600 step 5: swinging at its target now (GameLiving.IsAttacking), not only in combat.</summary>
+    public bool Attacking { get; init; }
     public RvrControlState Control { get; init; }
     /// <summary>Who it had targeted (null: nobody, or not a living thing).</summary>
     public GameLiving Target { get; init; }

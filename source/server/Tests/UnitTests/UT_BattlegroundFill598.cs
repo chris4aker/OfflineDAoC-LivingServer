@@ -104,7 +104,7 @@ namespace DOL.UnitTests
         [Test]
         public void TheUpgradeRunsOnceThroughTheSettingsVersion()
         {
-            Assert.That(LivingServerSettingsUpgrade.Version, Is.EqualTo("1.2.3.1"));
+            Assert.That(LivingServerSettingsUpgrade.Version, Is.EqualTo("1.2.3.2"));
             Assert.That(LivingServerSettingsUpgrade.PlanFileChanges("1.2.1").Select(change => change.File),
                 Is.EqualTo(new[] { BotGoalSettings.FileName }));
             Assert.That(LivingServerSettingsUpgrade.PlanFileChanges(""), Has.Length.EqualTo(1), "a world that never recorded a build");

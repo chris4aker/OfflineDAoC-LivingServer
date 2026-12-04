@@ -4,7 +4,7 @@ DAOC - LIVING SERVER                       (github.com/chris4aker/OfflineDAoC-Li
 Living Server for the base game (also on games of the older Sluaghbinder and new-client
 editions) makes the world feel like a live 2003 server. It replaces the server (GameServer.dll and,
 from 1.1.2, its libraries CoreBase, CoreDatabase and CoreServer) and the launcher
-(DAoCLivingServer.exe from 1.2.3, with its Living Server tab; the game's OfflineDAoC.exe becomes a
+(DAoCLivingServer.exe from 1.2.3, with its Settings tab; the game's OfflineDAoC.exe becomes a
 copy that opens it, so the game's start file and your shortcuts keep working).
 Credits: CREDITS.md in the repository and the launcher's About.
 
@@ -28,7 +28,7 @@ ALWAYS ON (the bots' own game, nothing to switch):
     region; flickering casting hands; arrow / bolt / poison info. Untested in game so far.
     What is held back and why: docs\CLIENT-SCRIPTS-1.2.md
 
-ON BY DEFAULT (each has its switch in the launcher -> Living Server tab; since 1.2 every Living
+ON BY DEFAULT (their switches are in the launcher -> Settings tab; since 1.2 every Living
 Server feature is on by default, and only diagnostics and test switches stay off):
   - Bot guilds .................... docs\BOT-GUILDS.md
   - Bot personalities, voices
@@ -39,9 +39,9 @@ Server feature is on by default, and only diagnostics and test switches stay off
     nemeses, breaks,
     linkdeads and body
     language ...................... docs\LIVING-SERVER.md
-  - Camelot Herald (a news page; button in the Living Server tab)
+  - Camelot Herald (a news page; button in the launcher -> Settings tab)
 
-YOUR CHOICE (launcher -> Living Server tab):
+YOUR CHOICE (launcher -> Settings tab):
   - XP rate by level range ........ docs\XP-BY-LEVEL-RANGE.md
     Off with INSTALL.cmd until you pick Suggested or Custom; Setup's first install picks
     Suggested unless you untick that option. (The suggested values keep levels 1-34 worth
@@ -108,12 +108,12 @@ CHANGING THE SWITCHES
 ---------------------
 The features are on after the install: a world from an earlier build moves to the new defaults
 once, only for a switch it still holds at the old default the server wrote; a switch you set in
-the Living Server tab stays as you set it.
+the Settings tab stays as you set it.
 
 A fresh world has no bots: add some with the + Lv.1 / + Lv.50 buttons on the launcher's main
 screen first (a realm needs 8 bots of level 5 or higher before it forms a bot guild).
 
-Open the launcher as usual (START OFFLINE DAOC.cmd) and go to the Living Server tab. With the
+Open the launcher as usual (START OFFLINE DAOC.cmd) and go to the Settings tab. With the
 server stopped, untick what you don't want, pick the XP-by-level rates (Off, Suggested or Custom) and
 click Save settings. They apply the next time you start the server. ALL OFF switches everything off.
 The server life switches are only in the tab (no scripts).
@@ -130,7 +130,7 @@ Without --apply they only show what they would change. All of them back up the d
 
 UNDO
 ----
-Turning a feature off: untick it in the Living Server tab (or ALL OFF), Save settings, restart
+Turning a feature off: turn it off in the Settings tab (or ALL OFF), SAVE SETTINGS, restart
 the server.
 
 If you used bot guilds: turning them off keeps their guilds, alliances and claimed keeps in your
