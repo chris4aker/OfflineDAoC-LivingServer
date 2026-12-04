@@ -13,11 +13,27 @@ namespace DOL.UnitTests
     /// #867 (FarmVibes, 2026-11-30): bots killed an enemy Necromancer's pet and then left the 1 HP Necromancer alone until a
     /// real player hit it. A dead pet now hands its aggro to its owner in the same AI turn (<see cref="PetOwnerFollowUp"/>).
     /// </summary>
-    [TestFixture]
+    [TestFixture, NonParallelizable]
     public class UT_PetOwnerFollowUp867
     {
         private static readonly BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
         private readonly HashSet<GameNPC> _gone = [];
+        private EpicTestServerScope _server;
+
+        // GameObject's static constructor reads the quest cache from the server's database: an empty stand-in, so the
+        // fixture runs on its own (#1069 review: alone, every test hit TypeInitializationException).
+        [OneTimeSetUp]
+        public void StandInServer()
+        {
+            DOL.Logging.LoggerManager.InitializeWithExplicitLibrary(null, DOL.Logging.LogLibrary.None);
+            _server = new EpicTestServerScope();
+        }
+
+        [OneTimeTearDown]
+        public void PutServerBack() => _server?.Dispose();
+
+        [SetUp]
+        public void Forget() => _gone.Clear();
 
         private bool IsGone(GameNPC npc) => _gone.Contains(npc);
 
