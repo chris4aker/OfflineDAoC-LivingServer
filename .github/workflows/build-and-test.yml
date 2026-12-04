@@ -5,12 +5,13 @@
 name: build-and-test
 
 on:
-  # Every push, main included, so main is tested again after each merge.
+  # Pushes only to the branches releases and checks come from (#739, owner 2026-11-26): main (tested again after each
+  # merge, and publish-release's source), integration/, release/ and ci/ (candidate-install runs there). A pull request's
+  # branch runs once, from pull_request below; a branch with no pull request gets no CI (open a draft at the first commit,
+  # AGENTS.md). tmp/ (targeted-tests' deliberate breaks, #961) and gh-readonly-queue/ (the merge queue's, #969) are not
+  # listed, so they never run the full CI, as before.
   push:
-    # tmp/ branches carry reviewers' deliberate breaks for targeted-tests (#961); they never run the full CI.
-    # gh-readonly-queue/ branches are the merge queue's own (#969): their merge_group run below is their CI, so a push run
-    # there would only run everything twice on the same commit.
-    branches-ignore: ['tmp/**', 'gh-readonly-queue/**']
+    branches: [main, 'integration/**', 'release/**', 'ci/**']
   pull_request:
   # The merge queue (#969): each queued pull request is tested merged onto main and the pull requests ahead of it, and
   # main's ruleset waits for the same six required checks on that commit. Every required job runs here under the same
@@ -30,6 +31,13 @@ on:
 
 permissions:
   contents: read
+
+# #739: a pull request's newer commit cancels its older run (one group per pull request). Every other run (a push to main
+# or a release branch, a merge-group run, a dispatched run such as merge-next's) has a group of its own, so it is never
+# cancelled or replaced: each merge to main gets its full run, and publish_release.py check-jobs finds it complete.
+concurrency:
+  group: build-and-test-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # README.md, ForkBuildInfo.BuildName and the newest released changelog heading must name the same release (audit
@@ -148,6 +156,14 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+
+      # #739: the NuGet package cache, one per job's solution (no lock files, so keyed on every project and props file; a
+      # miss restores from nuget.org as before).
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-server-${{ hashFiles('source/**/*.csproj', 'source/**/*.props') }}
+          restore-keys: nuget-${{ runner.os }}-server-
 
       # The embedded bot-voice corpus must be what its .lines sources build, and names chosen in code
       # must pass the corpus's out-of-era rules (audit 2026-10-16).
@@ -478,6 +494,13 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      # #739: the NuGet package cache, one per job's solution (no lock files, so keyed on every project and props file; a
+      # miss restores from nuget.org as before).
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-launcher-${{ hashFiles('source/**/*.csproj', 'source/**/*.props') }}
+          restore-keys: nuget-${{ runner.os }}-launcher-
       - name: Test launcher
         shell: bash
         run: |
