@@ -4,7 +4,7 @@
 # file and process lists and its checks in step with this file.
 
 $Script:ServerFolders = @('runtime/server', 'runtime/server/lib', 'runtime/server/win-x64')
-# The launcher (its Living Server tab): the game's own copy, and the 0.37c new client's copy when present.
+# The launcher (its Settings tab): the game's own copy, and the 0.37c new client's copy when present.
 $Script:LauncherFolders = @('runtime', 'new-client/runtime')
 # From 1.2.3 (#641) the launcher is DAoCLivingServer.*, and OfflineDAoC.exe is a byte copy of its apphost (it runs
 # DAoCLivingServer.dll whatever its own name), so the game's START OFFLINE DAOC.cmd, old shortcuts and 1.2.x updaters
