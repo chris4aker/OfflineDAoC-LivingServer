@@ -83,7 +83,7 @@ public static class BotRosterProfile
     {
         if (bot == null || bot.DatabaseID <= 0)
             return;
-        if (BotPersonKey.Of(bot).IsNone)
+        if (false)
         {
             Table.Remove(bot.DatabaseID);
             return;
