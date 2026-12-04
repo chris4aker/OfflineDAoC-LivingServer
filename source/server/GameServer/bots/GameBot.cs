@@ -5711,8 +5711,7 @@ namespace DOL.GS
 
         private bool EnsureConfiguredMeleeOffhand()
         {
-            if (StowStrayOffhandWeapon())
-                return true;
+
             if (!RequiresMeleeOffhand || PreferredOffhandWeaponType == 0)
                 return false;
 
