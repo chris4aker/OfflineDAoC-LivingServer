@@ -177,7 +177,7 @@ internal static class LauncherSettingsCatalog
                 draft = item.Set!(draft, on);
         }
         foreach (SettingInfo item in Items.Where(item => item.HasValue && NoOff.ContainsKey(item.Key)))
-            if (string.Equals(item.Get!(draft), NoOff[item.Key], StringComparison.OrdinalIgnoreCase))
+            if (item.Get!(draft) != item.Get!(SettingsDraft.Defaults))
                 draft = item.Set!(draft, item.Get!(SettingsDraft.Defaults));
         return draft;
     }
