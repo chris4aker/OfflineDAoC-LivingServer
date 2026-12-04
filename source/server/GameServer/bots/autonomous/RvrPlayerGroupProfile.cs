@@ -107,7 +107,7 @@ public static class RvrPlayerGroupProfile
     /// Whether the plan's own point-blank bomb (BotBrain.RvrBomb: the bomber walks in as the first mez wears off) runs:
     /// every profile but the player's group, where the player's "pbaoe" order (#667 step 2c) owns the bomb and its veto. Pure.
     /// </summary>
-    public static bool PlanBombs(RvrTacticsProfile profile) => profile != RvrTacticsProfile.PlayerGroup;
+    public static bool PlanBombs(RvrTacticsProfile profile) => true;
 
     /// <summary>Whether the player's-group formation (#665) places this bot: when the plan is off for it, or it is in the player's group. Pure.</summary>
     public static bool KeepsPlayersFormation(RvrTacticsProfile profile) =>
