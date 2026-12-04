@@ -2437,7 +2437,8 @@ namespace DOL.GS.ServerProperties
 		[ServerProperty("classes", "volley_roof_check", "Enables roof obstruction checks for Volley", false)]
 		public static bool VOLLEY_ROOF_CHECK;
 
-		[ServerProperty("classes", "ground_target_snap_max_distance", "Max snap distance for ground-targets onto a walkable surface. Failed checks invalidate the ground target. (0 = disabled)", 32f)]
+		// #1049: the key is kept so stored values still apply; it now governs only where an Animist's pet is summoned.
+		[ServerProperty("classes", "ground_target_snap_max_distance", "Max distance to look for a walkable surface near the ground target when a player summons an Animist pet; no surface in reach fails the summon. Ground targets themselves are no longer moved. (0 = disabled)", 32f)]
 		public static float GROUND_TARGET_SNAP_MAX_DISTANCE;
 
 		#endregion
