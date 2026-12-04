@@ -245,7 +245,7 @@ public static class RealmMinstrels
         if (facts.Dead) return new(false, "dead");
         if (facts.Fighting) return new(false, "fighting");
         if (facts.Urgent != null) return new(false, facts.Urgent);
-        if (listeners >= Cap(crowd)) return new(false, "crowd-full");
+        // mutation: crowd cap removed
         (double chance, string why) = StopChance(facts, crowd);
         if (chance <= 0) return new(false, why);
         return roll < chance ? new(true, why) : new(false, "walked-on");
