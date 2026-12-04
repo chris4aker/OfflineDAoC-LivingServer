@@ -117,6 +117,12 @@ namespace DOL.GS.CraftingEconomy
         };
 
         /// <summary>
+        /// #1088: the personality trait Patience (0-9, BotPersonalityTraits) as the 0-100 the crafter's rules read
+        /// (<see cref="WantsUpFront"/>, CrafterHaggle.Answer): 0 is 0, 9 is 100, rounded to the nearest. Pure.
+        /// </summary>
+        public static int PatiencePercent(int trait) => (int)Math.Round(Math.Clamp(trait, 0, 9) * 100 / 9.0);
+
+        /// <summary>
         /// Whether the crafter wants the coin up front (into the order's escrow) or on delivery (in the trade window when it
         /// hands the piece over): up front from a stranger it is not patient with (patience under 50) and from anyone who
         /// stiffed it, on delivery from regulars, friends and guildmates. Pure.

@@ -20,7 +20,7 @@ namespace DOL.GS.CraftingEconomy
 
         public sealed record CrafterFacts(string Name, eRealm Realm, string Skills, eCraftingSkill Primary, int Skill, string Title,
             IReadOnlyList<CraftRecipeInfo> Makeable, IReadOnlyList<StockPiece> Stock, double MinutesToBreak, bool AtBreak,
-            int SecondsPerPiece, string Zone, int Patience, bool FreeToTrade = false)
+            int SecondsPerPiece, string Zone, int Patience, bool FreeToTrade = false) // Patience: 0-100 (CrafterCustomers.PatiencePercent)
         {
             /// <summary>It may open a trade window for a stock piece now: at its break, or free to trade mid-task (the player asks).</summary>
             public bool CanTradeNow => AtBreak || FreeToTrade;
