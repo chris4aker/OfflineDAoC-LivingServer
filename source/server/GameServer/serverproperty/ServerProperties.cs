@@ -2774,6 +2774,12 @@ namespace DOL.GS.ServerProperties
 		public static bool RVR_BOT_KEEP_ATTACK_TACTICS;
 
 		/// <summary>
+		/// #600 step 5 (owner 107A): the player's-group fight profile of the RvR group plan (RvrPlayerGroupProfile).
+		/// </summary>
+		[ServerProperty("bots", "rvr_bot_player_group_tactics", "RvR fight profiles (#600): Autonomous gamebots in a group with a real player fight with the group plan, with the player as main assist (owner 107A): they take his target while he attacks or casts at it, crowd-control and interrupt the others, and a player who stops attacking ends the call. They never pick a target of their own, never open a fight he did not start and take no stance of their own (no size-up fall-back, no stance retreat); a group order he gives owns their targets while it lasts. Peel, places and formation stay with the player's group (peel guards the player first). Companions (/spawn helpers, hired companions, /bot companions) are not affected. Needs rvr_bot_field_tactics. Log: RVR_FIGHT_BOARD profile=PlayerGroup, RVR_ASSIST_CALL, RVR_CC_ASSIGN.", true)]
+		public static bool RVR_BOT_PLAYER_GROUP_TACTICS;
+
+		/// <summary>
 		/// 1.2 work package 6 (roamers): the population split of RvR gamebots not in a siege (owner decision 2, 2026-11-16).
 		/// </summary>
 		[ServerProperty("bots", "rvr_roam_population_split", "Of the RvR gamebots not in a siege, the percent in warbands / role-built eight-man groups / soloers, duos and stealthers (owner decision 2026-11-16: 55/30/15; an assumption, no source gives the 2003 proportions). Three numbers; anything else reads as 55/30/15. Needs rvr_roaming_parties.", "55/30/15")]

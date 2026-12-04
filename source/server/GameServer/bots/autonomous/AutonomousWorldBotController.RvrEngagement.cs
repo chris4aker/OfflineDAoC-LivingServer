@@ -34,7 +34,8 @@ public sealed partial class AutonomousWorldBotController
     /// </summary>
     private GameLiving[] RvrStanceGateThreats(BotBrain brain, GameBot bot, GameLiving[] visible)
     {
-        if (visible == null || visible.Length == 0 || bot?.Group == null || !RvrStanceSwitchesOn || brain?.RvrTacticsActive() != true)
+        if (visible == null || visible.Length == 0 || bot?.Group == null || !RvrStanceSwitchesOn || brain?.RvrTacticsActive() != true ||
+            !RvrPlayerGroupProfile.PlanMoves(brain.RvrTacticsProfileNow()))
             return visible;
         using var aiProfile = AiProfile.Scope(AiSystem.RvrTactics);
         long now = GameLoop.GameLoopTime;

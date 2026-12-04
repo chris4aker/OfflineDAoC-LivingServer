@@ -105,7 +105,8 @@ public static class RvrInterruptPlan
             return null;
         facts ??= RvrFieldFacts.Empty;
         List<RvrCombatant> heads = RvrAssist.Heads(board);
-        if (!switches.FieldTactics || !switches.Interrupts || board == null || !RvrAssist.StanceRunsPlan(plan.Stance) || heads.Count < 2)
+        if (!switches.FieldTactics || !switches.Interrupts || board == null || !RvrAssist.StanceRunsPlan(plan.Stance) || heads.Count < 2 ||
+            !RvrPlayerGroupProfile.PlanRunsControl(plan, board)) // #600 step 5: a player's group, only while he attacks
             return plan.Interrupts.IsEmpty ? plan : plan with { Interrupts = ImmutableArray<RvrAssignment>.Empty };
 
         var casters = new List<RvrCombatant>();

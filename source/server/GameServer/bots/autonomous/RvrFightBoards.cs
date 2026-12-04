@@ -377,6 +377,7 @@ public static class RvrFightBoards
             PowerPercent = living.ManaPercent,
             Casting = living.IsCasting,
             Fighting = living.IsAttacking || living.InCombat,
+            Attacking = living.IsAttacking,
             Control = control,
             Target = target,
             TargetRealm = target?.Realm ?? eRealm.None,

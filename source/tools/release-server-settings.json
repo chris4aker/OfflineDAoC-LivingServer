@@ -166,6 +166,7 @@
   "rvr_bot_keep_attack_tactics": "True",
   "rvr_bot_keep_defense_tactics": "True",
   "rvr_bot_peel": "True",
+  "rvr_bot_player_group_tactics": "True",
   "rvr_bot_perception": "True",
   "rvr_bot_perception_bots": "True",
   "rvr_bot_positioning": "True",

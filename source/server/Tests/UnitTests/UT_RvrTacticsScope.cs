@@ -22,7 +22,7 @@ namespace DOL.UnitTests
     {
         private const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
 
-private bool _fieldTactics, _battlegroundTactics, _keepAttackTactics, _keepDefenseTactics;
+        private bool _fieldTactics, _battlegroundTactics, _keepAttackTactics, _keepDefenseTactics, _playerGroupTactics;
 
         /// <summary>A default install: the master switch and the battleground profile on (#600 step 2, 105A).</summary>
         [SetUp]
@@ -35,6 +35,8 @@ _keepAttackTactics = Properties.RVR_BOT_KEEP_ATTACK_TACTICS;
             Properties.RVR_BOT_KEEP_ATTACK_TACTICS = true; // #600 step 3 (106A)
             _keepDefenseTactics = Properties.RVR_BOT_KEEP_DEFENSE_TACTICS;
             Properties.RVR_BOT_KEEP_DEFENSE_TACTICS = true; // #600 step 4 (106A)
+            _playerGroupTactics = Properties.RVR_BOT_PLAYER_GROUP_TACTICS;
+            Properties.RVR_BOT_PLAYER_GROUP_TACTICS = true; // #600 step 5 (107A)
         }
 
         [TearDown]
@@ -44,6 +46,7 @@ _keepAttackTactics = Properties.RVR_BOT_KEEP_ATTACK_TACTICS;
             (Properties.RVR_BOT_FIELD_TACTICS, Properties.RVR_BOT_BATTLEGROUND_TACTICS) = (_fieldTactics, _battlegroundTactics);
 Properties.RVR_BOT_KEEP_ATTACK_TACTICS = _keepAttackTactics;
             Properties.RVR_BOT_KEEP_DEFENSE_TACTICS = _keepDefenseTactics;
+            Properties.RVR_BOT_PLAYER_GROUP_TACTICS = _playerGroupTactics;
         }
 
         // ---- the pure rule ---------------------------------------------------------------------------------------------
@@ -53,8 +56,8 @@ Properties.RVR_BOT_KEEP_ATTACK_TACTICS = _keepAttackTactics;
         [TestCase(Kind.RvrEvent, true, true)]
         [TestCase(Kind.RealmRaid, false, false)]
         [TestCase(Kind.BattlegroundWave, false, true)] // #600 step 2: the battleground profile, on by default (105A)
-        [TestCase(Kind.BotLedGroupWithPlayer, false, false)]
-        [TestCase(Kind.PlayerGroup, false, false)]
+        [TestCase(Kind.BotLedGroupWithPlayer, false, true)] // #600 step 5: the player's-group profile, on by default (107A)
+        [TestCase(Kind.PlayerGroup, false, true)]
         public void Every_lease_kind_is_in_or_out(Kind duty, bool field, bool allowed)
         {
             Assert.That(RvrTacticsScope.Allows(duty), Is.EqualTo(allowed));
@@ -126,8 +129,12 @@ Properties.RVR_BOT_KEEP_ATTACK_TACTICS = _keepAttackTactics;
             Assert.That(RvrTacticsScope.Allows(Kind.None), Is.True);
             Assert.That(RvrTacticsScope.Allows(Kind.None, autonomousGamebot: false), Is.False);
             Assert.That(RvrTacticsScope.Allows(Kind.None, companion: true), Is.False);
-            Assert.That(RvrTacticsScope.Allows(Kind.None, playerLedGroup: true), Is.False);
-            Assert.That(RvrTacticsScope.Allows(Kind.BotGroupSession, playerInGroup: true), Is.False);
+            Assert.That(RvrTacticsScope.Allows(Kind.None, playerLedGroup: true), Is.True, "#600 step 5: the player-group profile");
+            Assert.That(RvrTacticsScope.Allows(Kind.BotGroupSession, playerInGroup: true), Is.True, "#600 step 5: a player in the group");
+            Properties.RVR_BOT_PLAYER_GROUP_TACTICS = false;
+            Assert.That(RvrTacticsScope.Allows(Kind.None, playerLedGroup: true), Is.False, "switched off: today's rules");
+            Assert.That(RvrTacticsScope.Allows(Kind.BotGroupSession, playerInGroup: true), Is.False, "switched off: today's rules");
+            Properties.RVR_BOT_PLAYER_GROUP_TACTICS = true;
             Assert.That(RvrTacticsScope.Allows(Kind.BotGroupSession, onRealmRaid: true), Is.False);
             Assert.That(RvrTacticsScope.Allows(Kind.None, battlegroundAssault: true), Is.True, "#600 step 2: the battleground profile");
             Assert.That(RvrTacticsScope.AllowsField(RvrScopeFacts.FreeGamebot with { BattlegroundAssault = true }), Is.False);
@@ -164,21 +171,24 @@ Properties.RVR_BOT_KEEP_ATTACK_TACTICS = _keepAttackTactics;
         /// profile and nothing else; with rvr_bot_battleground_tactics off, the scope before #600 again.
         /// </summary>
         [Test]
-        public void The_field_profile_is_exactly_todays_scope_and_a_default_install_adds_only_the_battleground()
+        public void The_field_profile_is_exactly_todays_scope_and_a_default_install_adds_all_built_profiles()
         {
             RvrTacticsSwitches current = RvrTacticsSwitches.Current;
             Assert.That(current.BattlegroundProfile, Is.True);
+            Assert.That(current.PlayerGroupProfile, Is.True, "#600 step 5");
             foreach (RvrScopeFacts facts in EveryFactCombination())
             {
                 RvrTacticsProfile profile = RvrTacticsScope.ProfileOf(facts);
                 bool today = RvrTacticsScope.Refusal(facts) == RvrScopeRefusal.None;
-bool battleground = profile is RvrTacticsProfile.Battleground or RvrTacticsProfile.KeepAttack or RvrTacticsProfile.KeepDefense;
+                bool builtProfile = profile is RvrTacticsProfile.Battleground or RvrTacticsProfile.KeepAttack
+                    or RvrTacticsProfile.KeepDefense or RvrTacticsProfile.PlayerGroup;
                 Assert.That(profile == RvrTacticsProfile.Field, Is.EqualTo(today), facts.ToString());
                 Assert.That(RvrTacticsScope.AllowsField(facts), Is.EqualTo(today), "the field readers are unchanged: " + facts);
-                Assert.That(RvrTacticsScope.Allows(facts), Is.EqualTo(today || battleground), facts.ToString());
-                Assert.That(RvrTacticsScope.Acts(profile, current), Is.EqualTo(today || battleground), facts.ToString());
-                Assert.That(RvrTacticsScope.Acts(profile, current with { BattlegroundProfile = false, KeepAttackProfile = false, KeepDefenseProfile = false }), Is.EqualTo(today),
-                    "switched off: the scope before #600 step 2: " + facts);
+                Assert.That(RvrTacticsScope.Allows(facts), Is.EqualTo(today || builtProfile), facts.ToString());
+                Assert.That(RvrTacticsScope.Acts(profile, current), Is.EqualTo(today || builtProfile), facts.ToString());
+                Assert.That(RvrTacticsScope.Acts(profile, current with { BattlegroundProfile = false, KeepAttackProfile = false,
+                    KeepDefenseProfile = false, PlayerGroupProfile = false }), Is.EqualTo(today),
+                    "switched off: the scope before #600: " + facts);
             }
         }
 
@@ -243,12 +253,12 @@ bool battleground = profile is RvrTacticsProfile.Battleground or RvrTacticsProfi
             Properties.RVR_BOT_KEEP_DEFENSE_TACTICS = false;
             Assert.That(RvrTacticsSwitches.Current.ProfileOn(RvrTacticsProfile.KeepDefense), Is.False, "the setting turns it off");
             Properties.RVR_BOT_KEEP_DEFENSE_TACTICS = true;
-            foreach (RvrTacticsProfile profile in new[] { RvrTacticsProfile.PlayerGroup })
-            {
-                Assert.That(on.ProfileOn(profile), Is.False, profile + ": not built yet, so not in a default install");
-                Assert.That(RvrTacticsSwitches.Current.ProfileOn(profile), Is.False, profile + ": off until its #600 step");
-                Assert.That(on.For(profile), Is.EqualTo(RvrTacticsSwitches.AllOff), profile + ": its plan runs on nothing");
-            }
+            // #600 step 5: PlayerGroup is built and on by default.
+            Assert.That(on.ProfileOn(RvrTacticsProfile.PlayerGroup), Is.True, "PlayerGroup: built in step 5 (107A)");
+            Assert.That(RvrTacticsSwitches.Current.ProfileOn(RvrTacticsProfile.PlayerGroup), Is.True, "rvr_bot_player_group_tactics");
+            Properties.RVR_BOT_PLAYER_GROUP_TACTICS = false;
+            Assert.That(RvrTacticsSwitches.Current.ProfileOn(RvrTacticsProfile.PlayerGroup), Is.False, "the setting turns it off");
+            Properties.RVR_BOT_PLAYER_GROUP_TACTICS = true;
             Assert.That(on.For(RvrTacticsProfile.Field), Is.EqualTo(on));
             Assert.That((on with { BattlegroundProfile = true }).ProfileOn(RvrTacticsProfile.Battleground), Is.True);
             Assert.That((on with { KeepAttackProfile = false }).ProfileOn(RvrTacticsProfile.KeepAttack), Is.False);
@@ -404,7 +414,7 @@ bool battleground = profile is RvrTacticsProfile.Battleground or RvrTacticsProfi
             JoinPlayersGroup(invited, player);
             Assert.That(RvrTacticsScope.Refusal(invited), Is.EqualTo(RvrScopeRefusal.PlayerGroup), "the player leads");
             Assert.That(RvrTacticsScope.ProfileOf(invited), Is.EqualTo(RvrTacticsProfile.PlayerGroup));
-            Assert.That(RvrTacticsScope.Allows(invited), Is.False, "the player's-group profile is off until #600 step 4");
+            Assert.That(RvrTacticsScope.Allows(invited), Is.True, "#600 step 5: the player's-group profile is on (107A)");
             Assert.That(RvrTacticsScope.ProfileOf(Companion()), Is.EqualTo(RvrTacticsProfile.Off));
 
             // a bot-led group the player joined: the lease says so ...

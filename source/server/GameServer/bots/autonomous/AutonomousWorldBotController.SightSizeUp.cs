@@ -58,7 +58,7 @@ public sealed partial class AutonomousWorldBotController
         int members = bot.Group?.MemberCount ?? 1;
         // #600 step 3: a group at a keep fight (siege fighters, defenders) fights on there (owner 101B): no size-up fall-back.
         return RvrSightSizeUp.CoversParty(members, members >= 2 && RvrStanceSwitchesOn && brain?.RvrTacticsActive() == true &&
-            RvrKeepFight.SizesUpOnSight(brain.RvrTacticsProfileNow()));
+            RvrKeepFight.SizesUpOnSight(brain.RvrTacticsProfileNow()) && RvrPlayerGroupProfile.PlanMoves(brain.RvrTacticsProfileNow()));
     }
 
     /// <summary>The same roll for a bot and its contact for a minute, so the call does not flicker scan to scan.</summary>

@@ -107,7 +107,8 @@ namespace DOL.AI.Brain
         {
             if (_rvrBombSpell != null)
                 return ContinueRvrBomb(now);
-            if (now < _nextRvrBombLook || !Properties.RVR_BOT_CC_PLAN || !RvrTacticsActive())
+            if (now < _nextRvrBombLook || !Properties.RVR_BOT_CC_PLAN || !RvrTacticsActive() ||
+                !RvrPlayerGroupProfile.PlanBombs(RvrTacticsProfileNow()))
                 return false;
             _nextRvrBombLook = now + 1_000;
             if (Body.IsBeingInterrupted || now < _pointBlankBackoffUntil || Body.MaxSpeed <= 0 || EnemyOnCaster())
@@ -144,6 +145,7 @@ namespace DOL.AI.Brain
         {
             Spell spell = _rvrBombSpell;
             if (_rvrBombCentre is not { IsAlive: true } centre || !PointBlankReady(spell) || !RvrTacticsActive() ||
+                !RvrPlayerGroupProfile.PlanBombs(RvrTacticsProfileNow()) ||
                 !RvrHoldAllows(centre))
             {
                 EndRvrBomb(5_000);

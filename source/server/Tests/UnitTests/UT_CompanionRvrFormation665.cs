@@ -137,8 +137,8 @@ namespace DOL.GS.Tests
                 Assert.That(formation, Does.Contain(": StartRvrPlaceWalk(bot, spot, RvrPlaceWalk.Place, now);"), "the game's walk");
                 Assert.That(formation, Does.Contain("if (bot.IsCasting || bot.IsIncapacitated || bot.IsCrowdControlled"),
                     "no walk starts out of a cast");
-                Assert.That(formation, Does.Contain("&& !RvrTacticsActive() ? leader : null;"),
-                    "the autonomous gamebots' own RvR tactics keep their groups");
+                Assert.That(formation, Does.Contain("RvrPlayerGroupProfile.KeepsPlayersFormation(RvrTacticsProfileNow()) ? leader : null;"),
+                    "the autonomous gamebots' own RvR tactics keep their groups; the player's group keeps its formation (#600 step 5)");
                 Assert.That(formation.IndexOf("CompanionFormationHealDue(bot))", StringComparison.Ordinal),
                     Is.LessThan(formation.IndexOf("if (ContinueRvrPlaceWalk(bot, now))", StringComparison.Ordinal)),
                     "heals come before a walk under way");

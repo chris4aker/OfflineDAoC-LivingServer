@@ -404,10 +404,11 @@ public readonly record struct RvrTacticsSwitches
     /// </summary>
     public RvrTacticsSwitches For(RvrTacticsProfile profile) => ProfileOn(profile) ? this : AllOff;
 
-    /// <summary>Every switch on: a default install. The profiles not yet built (#600 steps 3-4) are not in it.</summary>
+    /// <summary>Every switch on: a default install.</summary>
     public static RvrTacticsSwitches AllOn => new()
     {
         KeepDefenseProfile = true, // #600 step 4 (106A)
+        PlayerGroupProfile = true, // #600 step 5 (107A)
         FieldTactics = true, PerceptionBots = true, GroupLookers = true, Assist = true, CrowdControlPlan = true,
         Interrupts = true, Peel = true, Positioning = true, SizeUp = true, Disengage = true, Regroup = true,
         MarchLanes = true, RoamLanes = true, RoamingParties = true, RoamChecks = true, StealthOpeners = true,
@@ -439,5 +440,6 @@ public readonly record struct RvrTacticsSwitches
         StealthOpeners = Properties.RVR_BOT_STEALTH_OPENERS,
         BattlegroundProfile = Properties.RVR_BOT_BATTLEGROUND_TACTICS,
         KeepAttackProfile = Properties.RVR_BOT_KEEP_ATTACK_TACTICS,
+        PlayerGroupProfile = Properties.RVR_BOT_PLAYER_GROUP_TACTICS, // #600 step 5 (107A)
     };
 }
