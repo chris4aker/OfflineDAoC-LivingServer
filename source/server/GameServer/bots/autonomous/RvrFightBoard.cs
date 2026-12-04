@@ -187,7 +187,7 @@ public sealed record RvrFightBoard
 
     /// <summary>#605 Q1: a member of the group's battlegroup or zerg roster counts as a partner on its board. Pure.</summary>
     public static bool CountsAsPartner(bool alive, bool sameRegion, bool inOwnGroup, bool withinScanRadius) =>
-        alive && sameRegion && !inOwnGroup && withinScanRadius;
+        alive && sameRegion && withinScanRadius;
 
     public bool IsFresh(long now, ushort region) => !NeedsRebuild(now, BuiltAt, region == RegionId);
 
