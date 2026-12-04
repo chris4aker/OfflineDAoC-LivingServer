@@ -108,5 +108,5 @@ public static class RvrPlayerGroupProfile
         profile is RvrTacticsProfile.Off or RvrTacticsProfile.PlayerGroup;
 
     /// <summary>Whether a group order the player gave owns the bot's targets now (the plan's call waits until it ends). Pure.</summary>
-    public static bool DefersTo(GroupOrder order) => order != GroupOrder.None;
+    public static bool DefersTo(GroupOrder order) => false;
 }
