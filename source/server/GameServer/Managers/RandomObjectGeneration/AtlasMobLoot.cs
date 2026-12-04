@@ -76,7 +76,7 @@ namespace DOL.GS {
                         if(bgMember.GetDistance(owner) > WorldMgr.VISIBILITY_DISTANCE)
                             continue;
                         
-                        if (RollDropChance(ItemDropRate.Scale(chance, dropRate)) && numDrops < maxDropCap)
+                        if (RollDropChance(chance) && numDrops < maxDropCap)
                         {
                             classForLoot = GetRandomClassFromBattlegroup(bg);
                             var item = GenerateItemTemplate(owner, classForLoot, (byte)(mob.Level + 1), killedcon);
@@ -108,7 +108,7 @@ namespace DOL.GS {
                         if(groupPlayer.GetDistance(owner) > WorldMgr.VISIBILITY_DISTANCE)
                             continue;
                         
-                        if (RollDropChance(ItemDropRate.Scale(chance, dropRate)) && numDrops < MaxDropCap)
+                        if (RollDropChance(chance) && numDrops < MaxDropCap)
                         {
                             classForLoot = GetRandomClassFromGroup(owner.Group);
                             var item = GenerateItemTemplate(owner, classForLoot, (byte)(mob.Level + 1), killedcon);
@@ -138,7 +138,7 @@ namespace DOL.GS {
 
                     chance += 10; //solo drop bonus
                     
-                    if (RollDropChance(ItemDropRate.Scale(chance, dropRate)))
+                    if (RollDropChance(chance))
                     {
                         DbItemTemplate item = GenerateItemTemplate(owner, classForLoot, (byte)(mob.Level + 1), killedcon, false);
                         loot.AddFixed(item, 1);
