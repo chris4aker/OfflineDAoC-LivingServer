@@ -399,13 +399,26 @@ namespace DOL.AI.Brain
         }
 
         /// <summary>
-        /// The aggro list by object id. A ConcurrentDictionary keyed by GameLiving enumerates in the order of the objects' hash
-        /// codes, which differ from one run to the next, so two targets with the same threat were picked by chance (batch 8:
-        /// Scenario 8's two runs of one seed parted when A03Mercenary took M05Healer once and M06Healer the next time). The
-        /// rule is unchanged: the first of equal threats is now the lower id.
+        /// Whether a threat of <paramref name="effective"/> (object <paramref name="objectId"/>) beats the best so far. The aggro
+        /// list is a ConcurrentDictionary keyed by GameLiving and enumerates in hash-code order, which differs from run to run,
+        /// so two equal threats used to be picked by chance (batch 8: Scenario 8's two runs of one seed parted when A03Mercenary
+        /// took M05Healer once and M06Healer the next). The rule is unchanged: higher threat wins, and a tie goes to the lower
+        /// object id. No sort, no allocation. Pure.
         /// </summary>
-        internal IEnumerable<KeyValuePair<GameLiving, AggroAmount>> AggroInIdOrder() =>
-            AggroList.OrderBy(pair => pair.Key.ObjectID).ThenBy(pair => pair.Key.CurrentRegionID);
+        public static bool BeatsThreat(long effective, int objectId, long bestEffective, int bestObjectId) =>
+            effective > bestEffective || effective == bestEffective && objectId < bestObjectId;
+
+        private static int IdOf(GameLiving living) => living?.ObjectID ?? int.MaxValue;
+
+        /// <summary>The aggro entry with the lowest object id (null when empty): the fallback pick, the same every run.</summary>
+        private GameLiving LowestIdAggro()
+        {
+            GameLiving lowest = null;
+            foreach (var pair in AggroList)
+                if (pair.Key != null && (lowest == null || pair.Key.ObjectID < lowest.ObjectID))
+                    lowest = pair.Key;
+            return lowest;
+        }
 
         protected virtual GameLiving CleanUpAggroListAndGetHighestModifiedThreat()
         {
@@ -417,6 +430,7 @@ namespace DOL.AI.Brain
             KeyValuePair<GameLiving, AggroAmount> currentTarget = default;
             long highestEffectiveAggro = -1;
             long highestEffectiveAggroInAttackRange = -1;
+            GameLiving inRangeThreat = null;
 
             // A mesmerized or rooted monster waits while anything else is in the fight (BotBrain.CrowdControlRespect).
             bool uncontrolledAvailable = false;
@@ -434,7 +448,7 @@ namespace DOL.AI.Brain
             if (!uncontrolledAvailable && !AggroList.IsEmpty)
                 uncontrolledAvailable = UncontrolledFightRule(false, GroupFightsUncontrolled());
 
-            foreach (var pair in AggroInIdOrder())
+            foreach (var pair in AggroList)
             {
                 GameLiving living = pair.Key;
 
@@ -460,19 +474,19 @@ namespace DOL.AI.Brain
                                         (long)Math.Ceiling(aggroAmount.Base * (EFFECTIVE_AGGRO_AMOUNT_CALCULATION_DISTANCE_THRESHOLD / distance)) :
                                         aggroAmount.Base;
 
-                if (aggroAmount.Effective > highestEffectiveAggroInAttackRange)
+                // Higher threat wins as before; a tie goes to the lower object id (BeatsThreat), whatever the list's order.
+                if (distance <= attackRange &&
+                    BeatsThreat(aggroAmount.Effective, living.ObjectID, highestEffectiveAggroInAttackRange, IdOf(inRangeThreat)))
                 {
-                    if (distance <= attackRange)
-                    {
-                        highestEffectiveAggroInAttackRange = aggroAmount.Effective;
-                        LastHighestThreatInAttackRange = living;
-                    }
+                    highestEffectiveAggroInAttackRange = aggroAmount.Effective;
+                    inRangeThreat = living;
+                    LastHighestThreatInAttackRange = living;
+                }
 
-                    if (aggroAmount.Effective > highestEffectiveAggro)
-                    {
-                        highestEffectiveAggro = aggroAmount.Effective;
-                        highestThreat = living;
-                    }
+                if (BeatsThreat(aggroAmount.Effective, living.ObjectID, highestEffectiveAggro, IdOf(highestThreat)))
+                {
+                    highestEffectiveAggro = aggroAmount.Effective;
+                    highestThreat = living;
                 }
             }
 
@@ -483,7 +497,7 @@ namespace DOL.AI.Brain
             }
             else
             {
-                return AggroInIdOrder().FirstOrDefault().Key?.ControlledBrain?.Body;
+                return LowestIdAggro()?.ControlledBrain?.Body;
             }
 
             return highestThreat;
