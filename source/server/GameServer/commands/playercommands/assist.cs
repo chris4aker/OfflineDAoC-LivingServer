@@ -26,7 +26,7 @@ namespace DOL.GS.Commands
 
                 GamePlayer assistPlayer = null;
 
-                foreach (GamePlayer plr in client.Player.GetPlayersInRadius(2048))
+                foreach (GamePlayer plr in client.Player.GetPlayersInRadius(AssistRange))
                 {
                     if (!plr.Name.Equals(args[1], System.StringComparison.CurrentCultureIgnoreCase))
                         continue;
@@ -136,6 +136,19 @@ namespace DOL.GS.Commands
                             return;
                         }
                     }
+                }
+
+                // #1044: a companion bot (or a gamebot) of the player's own group is an NPC, so the search among players
+                // never found it, and "/assist <name>" in a macro said nobody of that name was around.
+                GameLiving groupMember = FindGroupMember(client.Player, args[1]);
+
+                if (groupMember != null)
+                {
+                    if (!HasTarget(client, groupMember))
+                        return;
+
+                    YouAssist(client, groupMember.Name, groupMember.TargetObject);
+                    return;
                 }
 
                 client.Out.SendMessage(LanguageMgr.GetTranslation(client.Account.Language, "Scripts.Players.Assist.MemberNotFound"), eChatType.CT_System, eChatLoc.CL_SystemWindow);
@@ -436,6 +449,33 @@ namespace DOL.GS.Commands
             client.Out.SendMessage(LanguageMgr.GetTranslation(client.Account.Language, "Scripts.Players.Assist.SelectMember"), eChatType.CT_System, eChatLoc.CL_SystemWindow);
             return;
         }
+
+        /// <summary>The range the command looks for a player in; a group member is looked for in the same range.</summary>
+        public const int AssistRange = 2048;
+
+        /// <summary>The member of the player's own group with that name (bots included), or null (#1044).</summary>
+        private static GameLiving FindGroupMember(GamePlayer player, string name)
+        {
+            if (player?.Group == null || string.IsNullOrWhiteSpace(name))
+                return null;
+
+            foreach (GameLiving member in player.Group.GetMembersInTheGroup())
+            {
+                if (member != null && IsAssistableGroupMember(member == player, member.IsAlive,
+                        member.Name?.Equals(name, System.StringComparison.CurrentCultureIgnoreCase) == true,
+                        member.CurrentRegionID == player.CurrentRegionID, player.IsWithinRadius(member, AssistRange)))
+                    return member;
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// #1044: whether a member of the player's group answers "/assist name": not the player (handled first), alive, of
+        /// that name, in the player's region and within <see cref="AssistRange"/>, as a player would have to be. Pure.
+        /// </summary>
+        public static bool IsAssistableGroupMember(bool isThePlayer, bool alive, bool nameMatches, bool sameRegion, bool inRange) =>
+            !isThePlayer && alive && nameMatches && sameRegion && inRange;
 
         private static bool HasTarget(GameClient client, GameLiving livingToCheck)
         {

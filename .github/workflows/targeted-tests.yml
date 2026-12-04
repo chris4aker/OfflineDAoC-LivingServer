@@ -50,6 +50,14 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      # #739: the NuGet package cache, one per job's solution (no lock files, so keyed on every project and props file; a
+      # miss restores from nuget.org as before).
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-server-${{ hashFiles('source/**/*.csproj', 'source/**/*.props') }}
+          restore-keys: nuget-${{ runner.os }}-server-
+
       - name: Create local server config (build only needs it to exist)
         shell: bash
         run: cp source/server/CoreServer/config/serverconfig.example.xml source/server/CoreServer/config/serverconfig.xml

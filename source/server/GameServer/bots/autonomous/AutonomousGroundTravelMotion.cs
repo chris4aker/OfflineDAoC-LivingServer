@@ -13,10 +13,24 @@ namespace DOL.GS
         public readonly record struct Motion(Vector3 Velocity, double HorizontalSpeed, int ArrivalMilliseconds);
 
         public static bool Applies(GameNPC owner, bool fixedSpeed, GameObject followTarget) =>
-            owner is GameBot { IsAutonomousWorldBot: true, IsTemporaryGroupHelper: false, IsPlayerLedGroup: false,
-                IsOnStableMasterRoute: false, IsAttacking: false } &&
-            !fixedSpeed && followTarget == null &&
+            owner is GameBot { IsOnStableMasterRoute: false } bot &&
+            AppliesTo(bot.IsAutonomousWorldBot && !bot.IsTemporaryGroupHelper && !bot.IsPlayerLedGroup,
+                bot.IsPlayerCompanion || bot.IsPlayerLedGroup || bot.IsTemporaryGroupHelper, bot.IsAttacking, followTarget != null) &&
+            !fixedSpeed &&
             (owner.Flags & (GameNPC.eFlags.FLYING | GameNPC.eFlags.SWIMMING)) == 0;
+
+        /// <summary>
+        /// Which bots keep their speed over the ground on a slope, as a player's character does (pure). Never while attacking.
+        /// <list type="bullet">
+        /// <item>A gamebot travelling the world on its own, following nobody (as before).</item>
+        /// <item>#1046: a companion, a bot in a player-led group or a group helper, following or not: it walked at its speed
+        /// along the slope, so it dropped behind its player on every hill.</item>
+        /// <item>#1046: any bot following someone (a gamebot behind its group's leader, who travels at ground speed).</item>
+        /// </list>
+        /// Monsters, guards and pets are not bots and keep their speed along the slope.
+        /// </summary>
+        public static bool AppliesTo(bool travelsOnItsOwn, bool companionOrPlayerLed, bool attacking, bool follows) =>
+            !attacking && (companionOrPlayerLed || follows || travelsOnItsOwn);
 
         public static bool TryCalculate(Vector3 direction, short speed, out Motion motion)
         {

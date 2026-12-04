@@ -16,6 +16,10 @@ namespace DOL.GS
     /// Off never casts it (and ends a running one). Every other companion reads Automatic.</item>
     /// <item>Never where a boss eats bladeturns (Legion: <c>EpicEncounterTactics.NoBladeturnHere</c>): a running chant ends
     /// there.</item>
+    /// <item>#1051: a Theurgist companion (the Earth line's pulsing group bladeturn) too, companions only, always on
+    /// Automatic: it starts the chant only with a third of its power pool to spare (<see cref="TheurgistReservePercent"/>),
+    /// ends it when its power falls to a fifth of the pool or one pulse (<see cref="EndsForPower"/>), and leaves it to a
+    /// groupmate in reach who already pulses one.</item>
     /// </list>
     /// Pure.
     /// </summary>
@@ -49,7 +53,18 @@ namespace DOL.GS
         /// group). Both are kept, so every companion case stays managed as before, a lone one included.
         /// </summary>
         public static bool Manages(bool companion, bool playerGroupRules, eCharacterClass characterClass) =>
-            (companion || playerGroupRules) && characterClass == eCharacterClass.Runemaster;
+            (companion || playerGroupRules) && characterClass == eCharacterClass.Runemaster ||
+            companion && characterClass == eCharacterClass.Theurgist;   // #1051: companions only
+
+        /// <summary>#1051: a Theurgist starts the chant only with this share of its power pool left after the cast.</summary>
+        public const int TheurgistReservePercent = 33;
+
+        /// <summary>#1051: a Theurgist's running chant ends at or below this share of its power pool (or one pulse).</summary>
+        public const int TheurgistEndPercent = 20;
+
+        /// <summary>#1051: whether a Theurgist's running chant ends to save its power (pure). Runemasters keep theirs.</summary>
+        public static bool EndsForPower(bool theurgist, int mana, int pulseCost, int maxMana) =>
+            theurgist && mana <= Math.Max(pulseCost, maxMana * TheurgistEndPercent / 100);
 
         /// <summary>Live form of <see cref="Manages(bool, bool, eCharacterClass)"/>.</summary>
         public static bool Manages(GameBot bot) =>
@@ -63,6 +78,10 @@ namespace DOL.GS
         public static int Reserve(int choice, int pulseCost, int maxMana) =>
             Math.Max(Math.Max(0, pulseCost) * ReservePulses, choice == Automatic ? maxMana * AutomaticReservePercent / 100 : 0);
 
+        /// <summary>The power the chant leaves for everything else; #1051: a Theurgist keeps a third of its pool.</summary>
+        public static int Reserve(int choice, int pulseCost, int maxMana, bool theurgist) =>
+            theurgist ? Math.Max(Reserve(choice, pulseCost, maxMana), maxMana * TheurgistReservePercent / 100) : Reserve(choice, pulseCost, maxMana);
+
         /// <summary>
         /// Whether to start the chant now: not chosen Off, none running, a groupmate within reach to cover, no boss that eats
         /// it, the caster free to cast (<paramref name="busy"/>: casting, stunned, silenced, resting, on a route, raising the
@@ -70,9 +89,11 @@ namespace DOL.GS
         /// cast plus <see cref="Reserve"/> affordable.
         /// </summary>
         public static bool ShouldStart(int choice, bool running, bool groupmateInReach, bool bossFeeds, bool busy, bool fighting,
-            bool traveling, int mana, int powerCost, int pulseCost, int maxMana) =>
+            bool traveling, int mana, int powerCost, int pulseCost, int maxMana, bool theurgist = false,
+            bool groupmatePulsesOne = false) =>
             choice != Off && !running && groupmateInReach && !bossFeeds && !busy && (fighting || !traveling) &&
-            mana >= powerCost + Reserve(choice, pulseCost, maxMana);
+            !(theurgist && groupmatePulsesOne) &&   // #1051
+            mana >= powerCost + Reserve(choice, pulseCost, maxMana, theurgist);
 
         /// <summary>When to look again after a cast or a try.</summary>
         public static long NextCheck(long now, int castTimeMilliseconds) =>

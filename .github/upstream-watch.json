@@ -5,15 +5,15 @@
       "name": "OpenDAoC-Core",
       "url": "https://github.com/OpenDAoC/OpenDAoC-Core",
       "branch": "master",
-      "reviewed": "428927b33163234a578a14cd2762b9d50fd927f9",
-      "note": "Our server base. Reviewed through 2026-11-23 in the 2026-11-24 harvest (base was about d51233cb, 2026-03-13)."
+      "reviewed": "ff62648bea07f6d27de4675101d104c0b692cac8",
+      "note": "Our server base. Reviewed through ff62648b in the 2026-12-03 review (earlier: through 2026-11-23 in the 2026-11-24 harvest; base was about d51233cb, 2026-03-13)."
     },
     {
       "name": "OfflineDAoC-True165",
       "url": "https://github.com/zomboden/OfflineDAoC-True165",
       "branch": "main",
-      "reviewed": "e2af3f2d2fdcfe0deed73c0ff4591bdf1bf2756d",
-      "note": "shadowofze's current home (True 1.65). GPL-3.0. Bot AI source: its pre-v0.7 bots/ files were mostly never ported. Reviewed in the 2026-11-24 harvest (docs/upstream/HARVEST-2026-11.md, issues #567-#574)."
+      "reviewed": "2ca69b734ca7c6c1e66fcd176e91ec966ad5675b",
+      "note": "shadowofze's current home (True 1.65). GPL-3.0. Bot AI source: its pre-v0.7 bots/ files were mostly never ported. Reviewed in the 2026-11-24 harvest (docs/upstream/HARVEST-2026-11.md, issues #567-#574) and again through 2ca69b73 on 2026-12-03."
     },
     {
       "name": "DividedRealms",
@@ -33,15 +33,8 @@
       "name": "FelixGagnonB-OfflineDAoC",
       "url": "https://github.com/FelixGagnonB/OfflineDAoC",
       "branch": "main",
-      "reviewed": "1729e070c1e121af9dccee9776d92060aacc0541",
-      "note": "GPL-3.0. A 0.37 fork with an engine fix (two singers). Reviewed in the 2026-11-24 harvest."
-    },
-    {
-      "name": "FelixGagnonB-OfflineDAoC-pvp-8v8",
-      "url": "https://github.com/FelixGagnonB/OfflineDAoC",
-      "branch": "pvp-8v8-m11",
-      "reviewed": "277d68fcb7b138729099a6a69a823fd72ec5e541",
-      "note": "GPL-3.0. The 8v8 PvP group AI (bots/pvp/). Milestone branches (m2..m11) move on: when the watch can't read this branch, point it at the newest pvp-8v8-m* branch. Reviewed in the 2026-11-24 harvest."
+      "reviewed": "659b10ac94eb2cd746396d08e343dab671f76677",
+      "note": "GPL-3.0. A 0.37 fork with engine fixes and, since late November, the 8v8 PvP group AI on main (bots/pvp/). Reviewed through 659b10ac on 2026-12-03."
     }
   ]
 }

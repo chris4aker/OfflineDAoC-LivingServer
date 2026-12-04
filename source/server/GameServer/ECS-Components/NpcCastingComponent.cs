@@ -66,7 +66,9 @@ namespace DOL.GS
             if (LeftTheWorld(_npcOwner, target))
                 return false;
 
-            SpellWaitingForLosCheck spellWaitingForLosCheck = new(spell, spellLine);
+            // The ability the spell comes from waits with it: a realm ability that casts a spell starts its reuse from that
+            // cast, and a resumed cast without it left the ability ready again at once (#1042).
+            SpellWaitingForLosCheck spellWaitingForLosCheck = new(spell, spellLine, spellCastingAbilityHandler);
 
             lock (_spellsWaitingForLosCheckLock)
             {
@@ -168,6 +170,15 @@ namespace DOL.GS
             if (target == null)
                 return;
 
+            HandleLosCheckResponse(losChecker, response, target);
+        }
+
+        /// <summary>The answer for <paramref name="target"/>: every spell that waited for it is cast, or dropped.</summary>
+        public void HandleLosCheckResponse(GamePlayer losChecker, LosCheckResponse response, GameObject target)
+        {
+            if (target == null)
+                return;
+
             lock (_spellsWaitingForLosCheckLock)
             {
                 if (!_spellsWaitingForLosCheck.Remove(target, out var list))
@@ -181,7 +192,7 @@ namespace DOL.GS
                     SpellLine spellLine = spellWaitingForLosCheck.SpellLine;
 
                     if (success && spellLine != null && spell != null)
-                        base.RequestCastSpellInternal(spell, spellLine, null, target as GameLiving, losChecker);
+                        ResumeCastAfterLosCheck(spell, spellLine, spellWaitingForLosCheck.Ability, target as GameLiving, losChecker);
                     else
                         OnNoLos(target);
                 }
@@ -204,6 +215,13 @@ namespace DOL.GS
                 brain.RemoveFromAggroList(living);
         }
 
+        /// <summary>
+        /// Casts a spell whose line-of-sight answer came back yes, with the ability it was cast from (null for a plain spell).
+        /// </summary>
+        protected virtual bool ResumeCastAfterLosCheck(Spell spell, SpellLine spellLine, ISpellCastingAbilityHandler ability,
+            GameLiving target, GamePlayer losChecker) =>
+            base.RequestCastSpellInternal(spell, spellLine, ability, target, losChecker);
+
         /// <summary>Whether an NPC forgets a target it can't see to cast at (pure).</summary>
         public static bool ForgetsTargetOnNoLos(bool isGameBot, bool casterGuardOrImmobile) => !isGameBot && casterGuardOrImmobile;
 
@@ -211,11 +229,13 @@ namespace DOL.GS
         {
             public readonly Spell Spell;
             public readonly SpellLine SpellLine;
+            public readonly ISpellCastingAbilityHandler Ability;
 
-            public SpellWaitingForLosCheck(Spell spell, SpellLine spellLine)
+            public SpellWaitingForLosCheck(Spell spell, SpellLine spellLine, ISpellCastingAbilityHandler ability)
             {
                 Spell = spell;
                 SpellLine = spellLine;
+                Ability = ability;
             }
         }
     }

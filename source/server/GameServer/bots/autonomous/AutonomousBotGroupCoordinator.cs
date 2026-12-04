@@ -2053,6 +2053,8 @@ public static partial class AutonomousBotGroupCoordinator
                                      candidate.Realm == leader.Realm &&
                                      (pve || candidate.CurrentRegionID == leader.CurrentRegionID) &&
                                      LevelsCompatible(leader.Level, candidate.Level) &&
+                                     // #536 (owner 1A): within five levels, only while the party keeps a level it can hunt
+                                     (!pve || AutonomousGroupLevelSpread.FitsLeader(leader.Level, candidate.Level)) &&
                                      (!pve ||
                                       !AutonomousBotBonds.WontGroup(leader, candidate,
                                           AutonomousGroupMatchmakingPatience.PairStage(leaderStage, PatienceOf(candidate))) &&

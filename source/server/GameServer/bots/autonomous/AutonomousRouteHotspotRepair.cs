@@ -134,6 +134,13 @@ public static class AutonomousRouteHotspotRepair
         new(51, new(426265, 417158), 500, new(426905, 416817, 5712), new(426604, 416383, 5715), 5715,
             RequireDisconnectedSource: true),
         new(200, new(312250, 472500), 4_000, ConnachtMainRoad, ConnachtMainNetworkWitness),
+        // Krondon (region 61, #1003, owner decision A 2026-12-03): a 4-polygon floor in the thrawn ogre ceorl room
+        // (x 31,310-31,440, y 35,270-35,380 at 15,193-15,206; navmesh-v1 zone061.nav, tools/navmesh/dfprobe) that the
+        // way in (33013, 31379, 15704) never reaches. Every rc.5 dungeon RVR_FRONTIER_WAIT_LONG (26 rows, 3 spots) stood on
+        // it. Escape: the room's connected floor 135 units south; witness: the way in. Connected ground at the same
+        // height shares the room, so only a bot with no corridor to the escape is moved.
+        new(61, new(31374, 35320), 120, new(31399, 35235, 15199), new(33013, 31379, 15704), 15199,
+            RequireDisconnectedSource: true),
 
         // Four measured Lough Derg terrain pockets are locally present but do
         // not connect to the ordinary travel/formation network. Each escape was

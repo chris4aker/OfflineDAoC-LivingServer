@@ -859,6 +859,16 @@ namespace DOL.GS.ServerProperties
 		/// </summary>
 		[ServerProperty("rates", "money_drop", "Money Drop Modifier - Edit this to change the amount of money which is dropped e.g 1.5 is 50% more 2.0 is twice the amount (100%) 0.5 is half the amount (50%)", 1.0)]
 		public static double MONEY_DROP;
+
+		/// <summary>
+		/// The item drop rate (#1083): multiplies the chance of every random item drop, capped at 100, for kills whose loot
+		/// goes to a real player or the player's group (the top damage dealer, not the killing blow). Steps 0.25, 0.5, 0.75,
+		/// 1, 1.5, 2 (other values are clamped to the nearest); low chances scale exactly. Unchanged: fixed drops, named
+		/// monsters, epic and raid bosses (dragons included), one-time and timed drops, keep lords' seals, lore books (one
+		/// copy with a cooldown), coin (money_drop) and the money chests, and gamebots' own loot.
+		/// </summary>
+		[ServerProperty("rates", "item_drop_rate", "Item Drop Rate - multiplies the chance of every random item drop when the loot goes to you or your group (the top damage dealer): 0.25, 0.5, 0.75, 1, 1.5 or 2 (1 is normal). Covers loot-table items, generated items, Atlantean Glass, Aurulite, dragon scales, Glowing Dreaded Seals and random drops. Unchanged: fixed drops, named monsters, epic and raid bosses, one-time and timed drops, keep lords' seals, lore books, coin and chests, and gamebots' own loot.", 1.0)]
+		public static double ITEM_DROP_RATE;
 		
 		/// <summary>
 		/// The small chest drop chance
@@ -2437,7 +2447,8 @@ namespace DOL.GS.ServerProperties
 		[ServerProperty("classes", "volley_roof_check", "Enables roof obstruction checks for Volley", false)]
 		public static bool VOLLEY_ROOF_CHECK;
 
-		[ServerProperty("classes", "ground_target_snap_max_distance", "Max snap distance for ground-targets onto a walkable surface. Failed checks invalidate the ground target. (0 = disabled)", 32f)]
+		// #1049: the key is kept so stored values still apply; it now governs only where an Animist's pet is summoned.
+		[ServerProperty("classes", "ground_target_snap_max_distance", "Max distance to look for a walkable surface near the ground target when a player summons an Animist pet; no surface in reach fails the summon. Ground targets themselves are no longer moved. (0 = disabled)", 32f)]
 		public static float GROUND_TARGET_SNAP_MAX_DISTANCE;
 
 		#endregion
@@ -2745,10 +2756,22 @@ namespace DOL.GS.ServerProperties
 		public static bool RVR_BOT_STEALTH_OPENERS;
 
 		/// <summary>
+		/// #600 step 4 (owner 106A): the keep-defence fight profile of the RvR group plan.
+		/// </summary>
+		[ServerProperty("bots", "rvr_bot_keep_defense_tactics", "RvR fight profiles (#600): Autonomous gamebots committed to defending their realm's keep, at that keep, fight with their group's plan: the assist train on the attackers in range, crowd control with immunity, interrupts and peel. They keep the posts the keep defence gave them (walls, gate, interior: no positioning moves) and fight on at the keep instead of retreating; a lone defender fights on too instead of bailing (owner 2026-12-02). The plan never calls a guard, door or lord. Companions and the player's group are not affected. Needs rvr_bot_field_tactics. Log: RVR_FIGHT_BOARD profile=KeepDefense, RVR_ASSIST_CALL, RVR_CC_ASSIGN.", true)]
+		public static bool RVR_BOT_KEEP_DEFENSE_TACTICS;
+
+		/// <summary>
 		/// #600 step 2 (owner 105A): the battleground fight profile of the RvR group plan.
 		/// </summary>
 		[ServerProperty("bots", "rvr_bot_battleground_tactics", "RvR fight profiles (#600): Autonomous gamebots in a battleground keep assault (gathering for the wave, holding at the keep rally, storming) fight with their group's plan, as in the open field: the assist train, crowd control with immunity, interrupts, peel, positioning, size-up and the retreat to their guards. The wave's gather hold still decides what they may fight (only what comes at the muster or what the rally saw), the storm keeps its own gate and lord targeting, and a stormer fights on instead of retreating. Companions and the player's group are not affected. Needs rvr_bot_field_tactics. Log: RVR_FIGHT_BOARD profile=Battleground, RVR_ASSIST_CALL, RVR_CC_ASSIGN.", true)]
 		public static bool RVR_BOT_BATTLEGROUND_TACTICS;
+
+		/// <summary>
+		/// #600 step 3 (owner 106A): the keep-attack fight profile of the RvR group plan.
+		/// </summary>
+		[ServerProperty("bots", "rvr_bot_keep_attack_tactics", "RvR fight profiles (#600): Autonomous gamebots committed to a siege, at the keep they attack, fight with their group's plan, as in the open field: the assist train on the defenders who come out, crowd control with immunity, interrupts, peel, positioning and realm actives. They fight on at the keep instead of retreating (no stance retreat, no size-up fall-back), never chase into the keep's guards, and the plan never calls a guard, door or lord. Siege engine operators, companions and the player's group are not affected. Needs rvr_bot_field_tactics. Log: RVR_FIGHT_BOARD profile=KeepAttack, RVR_ASSIST_CALL, RVR_CC_ASSIGN.", true)]
+		public static bool RVR_BOT_KEEP_ATTACK_TACTICS;
 
 		/// <summary>
 		/// 1.2 work package 6 (roamers): the population split of RvR gamebots not in a siege (owner decision 2, 2026-11-16).

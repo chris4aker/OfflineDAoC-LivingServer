@@ -1723,6 +1723,8 @@ namespace DOL.GS
                     return true;
                 }
 
+                // #536 (owner 2A): a member walking to its meetup goes around monsters above its party's pull ceiling
+                GuardMeetupTravel(bot, approach);
                 if (!IssuePath(bot, approach, preciseArrival: true))
                 {
                     AutonomousBotGroupCoordinator.ReportUnreachableRendezvous(

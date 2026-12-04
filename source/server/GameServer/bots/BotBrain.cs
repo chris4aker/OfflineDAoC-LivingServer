@@ -400,6 +400,7 @@ namespace DOL.AI.Brain
 
         protected virtual GameLiving CleanUpAggroListAndGetHighestModifiedThreat()
         {
+            FollowGonePetsToOwners();   // #867: a dead pet's owner is the next pick, in this same turn
             OrderedAggroList.Clear();
 
             int attackRange = Body.attackComponent.AttackRange;
@@ -2854,6 +2855,15 @@ namespace DOL.AI.Brain
                         member.CurrentRegionID == bot.CurrentRegionID &&
                         bot.IsWithinRadius(member, GROUP_DEFENSE_ASSIST_RADIUS) && member.InCombat) == true;
                 bool traveling = bot.IsMoving || bot.IsReturningAfterRelease || bot.Group?.LivingLeader?.IsMoving == true;
+                // #1045: an autonomous Warden keeps its travel chant through short stops (a cast, a turn, a route pause).
+                // Wardens never run the performers' song hold, so its travel fields serve here. Companions and Wardens in a
+                // player's group follow the player's own movement, as before.
+                if (bot.IsAutonomousWorldBot && !bot.IsPlayerLedGroup && !bot.IsPlayerCompanion)
+                {
+                    bool routeIntent = traveling || bot.movementComponent is { IsDestinationValid: true, IsAtDestination: false };
+                    traveling = _songTraveling = BotSongTwistPolicy.KeepWardenTravelAnchor(routeIntent, GameLoop.GameLoopTime,
+                        _songTraveling, ref _songStoppedSince);
+                }
                 eSpellType anchor = BotSongTwistPolicy.WardenAnchor(traveling, combat,
                     bot.Group?.MemberCount > 1, chants.Any(spell => spell.SpellType == eSpellType.Bladeturn));
                 // A faster speed in the group (a performer's song) replaces the
@@ -3518,6 +3528,8 @@ namespace DOL.AI.Brain
                 _brain.AlreadyCheckedHeals = false;
                 if (_aggroEndTime == long.MaxValue)
                     _aggroEndTime = GameLoop.GameLoopTime + LEAVE_WHEN_OUT_OF_COMBAT_FOR;
+                // #867: the pet the bot was fighting died; its owner takes its place before an empty list ends the fight.
+                _brain.FollowGonePetsToOwners();
 
                 if (_brain._returnToFormationAfterPull && _brain.ActiveOrderedPullTarget == null &&
                     _brain.CalculateNextAttackTarget() == null)

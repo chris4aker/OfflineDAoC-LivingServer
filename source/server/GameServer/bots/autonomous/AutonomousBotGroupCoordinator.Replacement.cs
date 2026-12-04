@@ -122,13 +122,18 @@ public static partial class AutonomousBotGroupCoordinator
     private static GameBot FindRecruit(Session session, GameBot[] members, GameBot leader, BotPveGroupRole role)
     {
         int partyLevel = members.Length == 0 ? leader.Level : (int)Math.Round(members.Average(member => (int)member.Level));
+        // #536 (owner 1A): the party with the recruit must keep a level it can hunt: every bot, the leader (even when not
+        // listed) and every real player in the group (a hosted player counts in the band and the pull ceiling too)
+        int[] memberLevels = AutonomousGroupLevelSpread.PartyLevels(members.Select(member => (int)member.Level), leader.Level,
+            session.Group?.GetPlayersInTheGroup().Select(player => (int)player.Level));
         bool hosting = HostedPlayerPresent(session);
         eDutyLeaseKind kind = hosting ? eDutyLeaseKind.BotLedGroupWithPlayer : eDutyLeaseKind.BotGroupSession;
         // Cheap checks first; the route estimate only for a few of those left, nearest in a straight line first.
         GameBot[] pool = AutonomousBotRegistry.Snapshot()
             .Where(bot => bot.Realm == leader.Realm && bot.Group == null && bot.CharacterClass != null && !bot.IsTemporaryGroupHelper &&
                           BotPartyRoles.CanFill((eCharacterClass)bot.CharacterClass.ID, role) &&
-                          AutonomousPartyReplacement.LevelFits(partyLevel, bot.Level))
+                          AutonomousPartyReplacement.LevelFits(partyLevel, bot.Level) &&
+                          AutonomousGroupLevelSpread.FitsParty(memberLevels, bot.Level))
             .OrderBy(bot => bot.CurrentRegionID == leader.CurrentRegionID ? bot.GetDistanceTo(leader) : int.MaxValue)
             .Take(ReplacementCandidatesPerTry * 2).ToArray();
         var candidates = new List<(GameBot Bot, AutonomousPartyReplacement.Candidate View)>();

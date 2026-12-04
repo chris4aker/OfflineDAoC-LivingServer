@@ -20,6 +20,17 @@ namespace DOL.UnitTests
     [TestFixture]
     public class UT_BattlegroundKeepStorm855
     {
+        // #1041: making a guard runs GameObject's type initializer, which reads the data quests from GameServer.Database. Run
+        // alone, no other class had set a server up, the initializer threw and every later GameObject test in the run failed
+        // with it. Every test now has a server with an empty database (as #1019 gave UT_RaidRoesiaLoop850 its logger).
+        private EpicTestServerScope _server;
+
+        [SetUp]
+        public void SetUp() => _server = new EpicTestServerScope();
+
+        [TearDown]
+        public void TearDown() => _server.Dispose();
+
         private static T Guard<T>() where T : GameKeepGuard => (T)RuntimeHelpers.GetUninitializedObject(typeof(T));
 
         [Test]
@@ -46,12 +57,12 @@ namespace DOL.UnitTests
             });
         }
 
-        [TestCase(false, false, 600f, 0f, Rally.ClearStep.Strike)]
-        [TestCase(false, false, 600f, 140f, Rally.ClearStep.Strike)]
-        [TestCase(false, false, 600f, 170f, Rally.ClearStep.Approach)]   // a melee bot down the slope from its guard
-        [TestCase(false, false, 600f, -170f, Rally.ClearStep.Approach)]
-        [TestCase(false, true, 1_000f, 200f, Rally.ClearStep.Approach)]  // a caster in reach but off the floor
-        [TestCase(false, true, 1_000f, 0f, Rally.ClearStep.Strike)]
+        [TestCase(false, false, 150f, 0f, Rally.ClearStep.Strike)]
+        [TestCase(false, false, 150f, 140f, Rally.ClearStep.Strike)]
+        [TestCase(false, false, 150f, 170f, Rally.ClearStep.Approach)]   // a melee bot down the slope from its guard
+        [TestCase(false, false, 150f, -170f, Rally.ClearStep.Approach)]
+        [TestCase(false, true, 700f, 200f, Rally.ClearStep.Approach)]    // a caster in reach but off the floor
+        [TestCase(false, true, 700f, 0f, Rally.ClearStep.Strike)]
         [TestCase(true, false, 600f, 200f, Rally.ClearStep.StandBack)]   // healers heal from where they stand
         public void AStormerWhoseGuardIsOffItsFloorWalksToIt(bool healer, bool ranged, float toGuard, float heightGap,
             Rally.ClearStep step) =>
@@ -64,8 +75,10 @@ namespace DOL.UnitTests
             // stands is one StrikesFromHere keeps (before #855 a melee bot 170 under its guard was stopped by both, in turn).
             foreach (float gap in new[] { -250f, -170f, -151f, -150f, 0f, 150f, 151f, 250f })
             foreach (bool ranged in new[] { false, true })
-                if (Rally.ClearAction(false, ranged, 600, gap) == Rally.ClearStep.Strike)
-                    Assert.That(Rally.StrikesFromHere(false, 600, System.Math.Abs(gap)), Is.True, $"gap {gap}, ranged {ranged}");
+            foreach (float toGuard in new[] { 50f, 150f, 600f, 700f, 1_000f })
+                if (Rally.ClearAction(false, ranged, toGuard, gap) == Rally.ClearStep.Strike)
+                    Assert.That(Rally.StrikesFromHere(false, toGuard, System.Math.Abs(gap)), Is.True,
+                        $"gap {gap}, ranged {ranged}, toGuard {toGuard}");
         }
 
         // Thidranki Faste's gate guards (flat distance to the gate, height, can be fought), from the world rows above.

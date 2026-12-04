@@ -127,15 +127,24 @@ namespace DOL.UnitTests
             foreach (var entry in _rogDefaults) entry.Key.SetValue(null, entry.Value);
         }
 
+        // #1089: registering a gamebot (AutonomousBotRegistry.Register) logs its skill profile (BotSkill.OnLoggedIn). Run alone,
+        // no other class had set that logger up and Log.Info threw. Every test now has one, as #1019 gave UT_RaidRoesiaLoop850.
+        private TestLogCapture _logs;
+
         [SetUp]
         public void SetUp()
         {
             _previousServer = GameServer.Instance;
             GameServer.LoadTestDouble((LootServer)RuntimeHelpers.GetUninitializedObject(typeof(LootServer)));
+            _logs = new TestLogCapture(nameof(BotSkill), nameof(AutonomousBotRegistry));
         }
 
         [TearDown]
-        public void TearDown() { GameServer.LoadTestDouble(_previousServer); }
+        public void TearDown()
+        {
+            _logs?.Dispose();
+            GameServer.LoadTestDouble(_previousServer);
+        }
 
         private static void Field(Type type, object target, string name, object value)
         {
