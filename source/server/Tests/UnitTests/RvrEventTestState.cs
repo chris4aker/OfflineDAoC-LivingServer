@@ -14,6 +14,8 @@ internal static class RvrEventTestState
         AutonomousRvrEventLayer.SiegeScheduling = false;
         // The siege balance is process-wide too: a fixture that ended sieges must not trim the next one's attackers.
         SiegeDefenseBalance.Reset();
+        // #530 138A: the strike share back to the live 1-in-3, so no fixture inherits another's pinned share.
+        typeof(AutonomousRvrEventLayer).GetField("StrikeShareNow", BindingFlags.Static | BindingFlags.NonPublic).SetValue(null, RealmEventPolicy.StrikeShare);
         foreach (string name in new[] { "Events", "CarrierEvents", "CarrierTargets", "Cooldowns", "ReleasedForces", "SelectedKeeps", "SelectedRelics", "DefenseAlarms", "DefenseWarnings", "KeepCombatPressure", "Campaigns", "CarrierOrigins", "CarrierMountedSeen", "ClaimHolds" })
         {
             object value = typeof(AutonomousRvrEventLayer).GetField(name, BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
