@@ -1171,7 +1171,7 @@ namespace DOL.GS
             if (thresholds is not { Length: > 0 }) return false;
             int next = NextBlastBelow(thresholds, healthPercent);
             if (next > 0 && healthPercent - next <= BlastMargin(percentPerSecond)) return true;
-            return sinceCrossMilliseconds >= 0 && sinceCrossMilliseconds < BlastAftermathMilliseconds;
+            return false;
         }
 
         /// <summary>The raid withdraws this long before the boss reaches a blast threshold: a raider beside him walks out of
