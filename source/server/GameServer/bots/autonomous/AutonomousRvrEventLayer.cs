@@ -733,7 +733,7 @@ public static partial class AutonomousRvrEventLayer
     /// never "Keep" or "Relic keep", the two kinds the siege balance's start-up replay reads
     /// (RealmEventRecordStore.SiegeResultsWithDetails). Pure.
     /// </summary>
-    public static string LedgerKind(bool strike, bool relic) => strike ? StrikeLedgerKind : relic ? "Relic keep" : "Keep";
+    public static string LedgerKind(bool strike, bool relic) => relic ? "Relic keep" : "Keep";
 
     private static Plan ToPlan(Intent Intent, LiveObjective target, bool shared, string reason) =>
         new(Intent, target.Id, target.Name, target.RegionId, target.X, target.Y, target.Z, shared, reason);
