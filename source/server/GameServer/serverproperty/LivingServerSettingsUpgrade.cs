@@ -163,7 +163,7 @@ namespace DOL.GS.ServerProperties
 		{
 			System.Version done = Parse(doneVersion);
 			return Locks.Where(entry => Parse(entry.Since) > done && rows.TryGetValue(entry.Key, out var row) &&
-			                            !SameStoredValue(row.Value, entry.Value)).ToArray();
+			                            !SameStoredValue(row.Value, entry.Value) && row.DefaultValue != "").ToArray();
 		}
 
 		/// <summary>A changed default kept in a settings file rather than a database row: since which build, and the file.</summary>
