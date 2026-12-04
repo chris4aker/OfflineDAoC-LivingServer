@@ -56,7 +56,7 @@ namespace DOL.GS
         /// keep realm's gamebots inside its fighting ring) that open as a strike: a 1-in-3 roll (owner 138A, 2026-12-04, #530).
         /// Strikes stay out of the siege balance (139A): their ledger kind is "Keep strike".
         /// </summary>
-        public const double StrikeShare = 1.0 / 3.0;
+        public const double StrikeShare = 0;
 
         /// <summary>Whether a new automatic siege opens as a strike: never a relic keep; a thinly held keep on a passing roll. Pure.</summary>
         public static bool OpensStrike(bool relic, int defendersNear, double roll, double share) =>
