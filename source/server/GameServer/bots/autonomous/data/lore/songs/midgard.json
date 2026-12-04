@@ -1,0 +1,90 @@
+{
+  "id": "midgard",
+  "realm": "Midgard",
+  "intro": "Hear me, you on the road! The skald sings {title}, and the old ones listen too.",
+  "outro": "So it was sung to me, and so I sing it. Bragi keep the words from rust.",
+  "greetings": [
+    "Sit, or stand, or walk on. The song does not mind. But it is better heard.",
+    "I sing it as the old ones sang it. If I change a word, the grandmothers of Gotar will know.",
+    "Another song soon. Bring a horn of something, if you have one to spare."
+  ],
+  "songs": [
+    {
+      "id": "gram-and-the-worm",
+      "title": "Gram and the Worm",
+      "era": "mid-era-jarls",
+      "provenance": "original",
+      "source": "Original verse retelling the history/midgard facts of the reforged sword Gram, the two pits and the dragon Fafnir (Volsunga saga).",
+      "verses": [
+        "Sigmund's sword broke on Odin's own spear in his last fight, / and his son carried the two halves to Regin the smith wrapped in a cloth.",
+        "Regin forged, and the young Volsung struck the anvil, and the blade shattered; he forged again, and it shattered again. / The third time it split the anvil to its foot, and they called the sword Gram.",
+        "On Gnitaheath the worm Fafnir went down each day to drink, and his belly wore a road into the stone, / and the young Volsung dug a pit across that road and lay down in it in the dark.",
+        "An old man at the crossing had told him to dig a second pit for the blood to run into. / He dug it, or he would have drowned; and Midgard's dragon-hunters still dig the second one.",
+        "The worm came over and the sky went black with its belly, and the venom ran down into the pit, / and up went Gram to the hilt in the soft of it, and the whole heath shook.",
+        "Dying, Fafnir warned him the gold was cursed, and he took it anyway, as young men will; / he roasted the heart, burned his thumb, tasted the blood, and heard the birds talking.",
+        "The birds said the smith meant to kill him for the hoard, so he struck first. / Sing it on: the boy who heard birds had a short life and a bright one."
+      ]
+    },
+    {
+      "id": "hairy-breeches",
+      "title": "Hairy-Breeches",
+      "era": "mid-era-jarls",
+      "provenance": "original",
+      "source": "Original verse retelling the history/midgard facts of Thora Town-Hart's lindworm, the snake pit and the death-song (the saga of the hairy-breeched king).",
+      "verses": [
+        "Jarl Herraud of Gautland gave his daughter Thora a little worm in a box for a gift, / and it lay on gold and grew, and grew, until it lay coiled round her whole bower.",
+        "No man would go near it, for its breath browned the grass; then a young man came / in breeches of shaggy hide boiled in tar and rolled in sand, so stiff they stood up by themselves.",
+        "The venom ran off the tar, and the sand turned the worm's teeth, / and he drove his spear in and twisted it, and left the spearhead in the wound.",
+        "The jarl fitted the headless shaft to the spearhead to find his man, / and so Thora Town-Hart was wed to Ragnar, and the North called him Hairy-Breeches ever after.",
+        "Long after, a king of Northumbria threw old Hairy-Breeches into a pit of snakes, / and from the pit he made his own death-song, counting his battles one by one.",
+        "When the news came to his sons, Björn gripped his spear till the shaft kept the shape of his hand, / and Ivar asked only how the old man had died, and began to plan.",
+        "Drink to him in the long hall, then: the man who wore his armour on his legs, / and went laughing among the snakes, hoping for ale from the curved horns in Odin's hall."
+      ]
+    },
+    {
+      "id": "the-fires-of-samsey",
+      "title": "The Fires of Samsey",
+      "era": "mid-era-jarls",
+      "provenance": "original",
+      "source": "Original verse retelling the history/midgard facts of the waking of the dead sons of Arngrim and the sword Tyrfing (Hervarar saga).",
+      "verses": [
+        "At sunset on Samsey the shepherd drove his flock off the island, for the barrows were burning, / and a young man named Hervard walked up among the grave-fires alone.",
+        "No young man: it was Hervor, Angantyr's daughter, in a man's cloak, / come to wake the twelve sons of Arngrim in their mounds and ask her father for his sword.",
+        "'Wake, Hjorvard! Wake, Hervard and Hrani! Wake, father!' She called them each by name, / and the mounds opened, and a voice came up out of the fire like wind out of a cellar.",
+        "'Daughter, the sword Tyrfing is never drawn without a death, and it will eat your kin.' / 'Then rot in the mound with your brothers,' she said, 'unless you give it.'",
+        "Out of the burning grave the hilt came up into her hand, / and the dead lay down again, and the fires of Samsey went out one by one behind her.",
+        "She walked down to the shore with a dead man's sword, and did not run. / Skalds have a word for that, and the word is her name."
+      ]
+    },
+    {
+      "id": "three-lives",
+      "title": "Three Lives",
+      "era": "mid-era-jarls",
+      "provenance": "original",
+      "source": "Original verse retelling the history/midgard facts of Starkad's three lifetimes, Vikar's hanging and Hather's blow (Gautreks saga, Gesta Danorum).",
+      "verses": [
+        "He was of giant stock, and at the gods' meeting Odin gave him three lifetimes; / Thor, who hated his blood, answered: 'And in each he does a nithing's deed.'",
+        "Odin gave him victory in every fight; Thor answered: 'And a wound in every fight.' / Odin gave him the gift of verse; Thor answered: 'And he keeps none of it in his head.'",
+        "In a storm the ships drew lots for Odin, and the lot fell on his own king, Vikar. / He made a mock hanging with a calf's gut and a reed, and the gut became a rope, and the reed a spear.",
+        "That was the first nithing's deed. He lived long, and fought everywhere, and grew grey and huge, / and in his old age he killed a king for gold, and was sorry for it ever after.",
+        "So the old giant-man hung the gold round his neck and went looking for one to kill him, / for a warrior of the gods does not die in his bed, and young Hather, whose father he had slain, took the gold.",
+        "'Strike quick,' said Starkad, 'and leap between head and body before they fall.' / Hather struck, and did not leap, and the head bit the grass, and the gold was his."
+      ]
+    },
+    {
+      "id": "the-hall-under-the-mere",
+      "title": "The Hall Under the Mere",
+      "era": "mid-era-jarls",
+      "provenance": "original",
+      "source": "Original verse retelling the history/midgard fact of Beowulf, Grendel and Grendel's mother (the Old English poem).",
+      "verses": [
+        "In the Danish king's hall the mead-benches stood empty, for something came at night out of the fen / and carried the sleepers off, and the king sat alone in the dark of his own hall.",
+        "Beowulf came over the sea with fourteen Geats and lay down in the hall without a sword, / and when Grendel came in, he took it by the arm and would not let go.",
+        "The roof-beams cracked and the benches broke, and the arm came away at the shoulder; / they hung it under the gable, and Grendel ran bleeding to the mere to die.",
+        "The next night the mother came for her son's arm, and Beowulf went after her, down / through the water, most of a day deep, to a hall at the bottom where a fire burned under the lake.",
+        "His own blade would not bite her, but on the wall hung a sword made by giants, too heavy for other men; / he swung it, and she fell, and the blade melted in her blood like ice in spring.",
+        "He came up with the hilt and Grendel's head, and four men carried the head on a spear. / The grandmothers of Gotar still sing it, and the Gautar say he was one of theirs."
+      ]
+    }
+  ]
+}

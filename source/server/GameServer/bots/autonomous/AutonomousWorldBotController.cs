@@ -683,6 +683,10 @@ namespace DOL.GS
                 if (bot.IsCasting && !BotSongTwistPolicy.HasMobileSongCast(bot))
                     return true;
 
+                // #1098: a realm performer is singing nearby; a free bot may stop to listen (RealmMinstrels.Decide).
+                if (HandleMinstrelListening(bot, nowTick))
+                    return true;
+
                 // Bots as people WP4: tagging along or a wrong road owns the walk for a while; when one ends the route is replanned.
                 if (_way.Walk(bot, nowTick, _issuedRouteDestination, out bool wayEnded))
                     return true;

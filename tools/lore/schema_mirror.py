@@ -219,7 +219,7 @@ def classkey(k):
 def knows(k): return bool(k and k.strip()) and (k.strip() in ids or classkey(k) in adds)
 
 # Parse
-locs, bosses, hists = [], [], []
+locs, bosses, hists, songs = [], [], [], []
 for path in sorted(glob.glob(LD + "/**/*.json", recursive=True)):
     rel = os.path.relpath(path, LD).replace("\\", "/")
     raw = open(path, encoding="utf-8").read()
@@ -303,6 +303,8 @@ for path in sorted(glob.glob(LD + "/**/*.json", recursive=True)):
             facs.append(dict(id=s(e, "id"), name=s(e, "name"), summary=s(e, "summary"), text=s(e, "text"), related=related(e, w)))
         hid = s(root, "id") or s(root, "realm").lower()
         hists.append(dict(f=f, id=hid, realm=s(root, "realm"), eras=eras, factions=facs))
+    elif rel.startswith("songs/"):
+        songs.append((rel, root))   # the realm performers' songs (#1098): RealmSongs.Parse, checked below
     else:
         P.append(f"{rel}: lore files go in locations/, bosses/ or history/")
 
@@ -443,6 +445,48 @@ for l in locs: links(l["f"], l["realm"], l["era"], l["factions"], l["related"], 
 for b in bosses:
     home = loc_by.get(b["loc"].lower())
     links(b["f"], home["realm"] if home else b["realm"], b["era"], b["factions"], b["related"], b["id"])
+
+# Songs (RealmSongs.Parse, #1098): the realm performers' song books.
+SONG_BOOK_KEYS = ["id", "realm", "intro", "outro", "greetings", "songs"]
+SONG_KEYS = ["id", "title", "era", "provenance", "source", "verses"]
+all_eras = {e["id"] for h in hists for e in h["eras"]}
+def song_line(t, what, w):
+    if not t.strip(): P.append(f"{w}: an empty {what}")
+    elif len(t) > 200: P.append(f"{w}: {what} is {len(t)} characters (max 200): {t}")
+    elif "[" in t or (what != "intro" and "{" in t): P.append(f"{w}: {what} lines are said as written: {t}")
+song_realms = Counter()
+for rel, root in songs:
+    unknown(root, SONG_BOOK_KEYS, rel)
+    realm, sid = s(root, "realm"), s(root, "id")
+    need(realm in ["Albion", "Midgard", "Hibernia"], f"{rel}: realm must be Albion, Midgard or Hibernia")
+    need(sid == realm.lower() and rel == f"songs/{sid}.json", f"{rel}: the id is the realm in lower case, and the file is named songs/<id>.json")
+    song_realms[realm] += 1
+    song_line(s(root, "intro"), "intro", rel); song_line(s(root, "outro"), "outro", rel)
+    need("{title}" in s(root, "intro"), f"{rel}: the intro names the song with {{title}}")
+    gs = strs(root, "greetings", rel)
+    need(len(gs) > 0, f"{rel}: at least one greeting")
+    for g in gs: song_line(g, "greeting", rel)
+    lst = root.get("songs")
+    if not isinstance(lst, list): P.append(f"{rel}: \"songs\" must be a list"); lst = []
+    ids = []
+    for e in lst:
+        if not isinstance(e, dict): P.append(f"{rel}: a song must be an object"); continue
+        w = f"{rel} song \"{s(e, 'id')}\""
+        unknown(e, SONG_KEYS, w); ids.append(s(e, "id"))
+        need(bool(ID_RE.match(s(e, "id"))), f"{w}: the id must be lower-case kebab")
+        t = s(e, "title")
+        need(t.strip() != "" and len(t) <= 60 and "[" not in t and "{" not in t, f"{w}: a title of 1-60 characters, said as written")
+        need(s(e, "era").strip() != "" and s(e, "era") in all_eras, f"{w}: era \"{s(e, 'era')}\" is in no history file")
+        need(s(e, "provenance") == "original", f"{w}: every verse is our own writing: provenance \"original\"")
+        need(s(e, "source").strip() != "", f"{w}: the source names the legend it retells")
+        vs = strs(e, "verses", w)
+        need(len(vs) >= 4, f"{w}: at least 4 verses")
+        for v in vs: song_line(v, "verse", w)
+    need(len(lst) >= 3, f"{rel}: at least 3 songs")
+    for k, n in Counter(ids).items():
+        if n > 1: P.append(f"{rel}: song id \"{k}\" is there twice")
+for r, n in song_realms.items():
+    if n > 1: P.append(f"songs: {r} has {n} song books")
 
 print(f"schema mirror: {len(locs)} locations, {len(bosses)} bosses, {len(hists)} history files, {len(P)} problem(s)")
 for p in P: print("PROBLEM", p)
