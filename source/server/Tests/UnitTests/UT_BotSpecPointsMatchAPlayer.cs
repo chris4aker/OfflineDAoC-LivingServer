@@ -135,6 +135,27 @@ namespace DOL.UnitTests
             new object[] { eCharacterClass.Ranger, 20 },
         ];
 
+        /// <summary>#1084: a status save writes the gamebot's personality and skill tier for the launcher's roster
+        /// (UT_BotRosterProfile has the formats); a hired companion's row holds NULL.</summary>
+        [Test]
+        public void AStatusSaveWritesTheRosterProfile()
+        {
+            long id = ++_nextId;
+            GameBot bot = Track(new GameBot(Record(eCharacterClass.Armsman, 20, id)));
+            OfflineWorldBotRecord saved = bot.PrepareAutonomousStateSnapshot();
+            BotPersonality personality = AutonomousBotPersonality.For(id);
+            Assert.That(saved.PersonalityType, Is.EqualTo(AutonomousBotPersonality.DisplayName(personality.Type)));
+            Assert.That(saved.PersonalityTraits, Is.EqualTo(BotRosterProfile.TraitsText(personality.Traits)));
+            Assert.That(saved.SkillTier, Is.EqualTo(BotSkill.TierOf(bot).ToString()));
+
+            GameBot hired = Hired(eCharacterClass.Armsman, 20, 0);
+            hired.PersistentRecord.PersonalityType = "Leveler";
+            OfflineWorldBotRecord companion = hired.PrepareAutonomousStateSnapshot();
+            Assert.That(companion.PersonalityType, Is.Null);
+            Assert.That(companion.PersonalityTraits, Is.Null);
+            Assert.That(companion.SkillTier, Is.Null);
+        }
+
         [Test]
         public void TheCasesCoverEveryClassWithAutotrainLines()
         {
