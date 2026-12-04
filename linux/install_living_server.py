@@ -4,7 +4,7 @@
 A faithful port of the add-on's own install-server-build.ps1 (INSTALL.cmd needs Windows PowerShell):
 same checks, same backup layout and install-record.json, so the add-on's ROLLBACK.cmd still understands it.
 Follows install-server-build.ps1 as of Living Server 1.2: it also installs the server's own libraries
-(core/: CoreBase, CoreDatabase, CoreServer, since 1.1.2), backs up the world database first, and (since 1.2) updates
+(core/: CoreBase, CoreDatabase, CoreServer, since 1.1.2; OpenTelemetry since #873), backs up the world database first, and (since 1.2) updates
 a Living Server file of its own over an earlier Living Server version of it (content-patches.json "Replaces", the
 1.1 loading screen), recording "Released" and "Keep" so ROLLBACK.cmd leaves the loading screen in place.
 
@@ -29,7 +29,12 @@ LAUNCHER_DLL, LEGACY_LAUNCHER_DLL = "DAoCLivingServer.dll", "OfflineDAoC.dll"
 # The server's own libraries beside GameServer.dll (Living Server 1.1.2+ ships them in the build's core/ folder; a
 # new GameServer.dll with the released CoreDatabase.dll stops at start). Each replaces the folder's copy only where the
 # folder has one; its .pdb goes with it where the folder has a .pdb too.
-CORE_FILES = ["CoreBase.dll", "CoreDatabase.dll", "CoreServer.dll"]
+# OpenTelemetry too (#873): the base release's copies (0.37: 1.15.0) don't bind to a GameServer.dll built against
+# 1.20.1, so MetricsEnabled=true stopped the server at start.
+CORE_FILES = ["CoreBase.dll", "CoreDatabase.dll", "CoreServer.dll",
+              "OpenTelemetry.dll", "OpenTelemetry.Api.dll", "OpenTelemetry.Api.ProviderBuilderExtensions.dll",
+              "OpenTelemetry.Exporter.Console.dll", "OpenTelemetry.Exporter.OpenTelemetryProtocol.dll",
+              "OpenTelemetry.Extensions.Hosting.dll", "OpenTelemetry.Instrumentation.Runtime.dll"]
 DB_KEEP = 3   # world database copies kept in deployment-backups (newest installs); older data/ folders are removed
 PROCESS_NAMES = {"CoreServer", "DOLServer", "DAoCLivingServer", "OfflineDAoC", "game", "camelot", "connect",
                  "Godot_v4.7.2-stable_mono_win64"}

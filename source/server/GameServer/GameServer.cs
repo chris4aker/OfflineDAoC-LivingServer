@@ -644,10 +644,13 @@ namespace DOL.GS
 			}
 			catch (Exception e)
 			{
+				// Metrics are diagnostics: a failure here (#873, a missing or older OpenTelemetry assembly) turns them off
+				// for this run instead of stopping the whole server.
 				if (log.IsErrorEnabled)
-					log.Error(e);
+					log.Error("Metrics could not start and are off for this run; the server keeps running. " +
+						"Check that runtime/server has the OpenTelemetry assemblies GameServer.dll was built with (#873).", e);
 
-				return false;
+				return true;
 			}
 		}
 

@@ -402,7 +402,11 @@ jobs:
           # released ones (playtest 2026-11-04), so they always ship with it.
           New-Item -ItemType Directory -Path "$dir/core" -Force | Out-Null
           $coreInfo = @()
-          foreach ($file in "lib/CoreBase.dll", "lib/CoreBase.pdb", "lib/CoreDatabase.dll", "lib/CoreDatabase.pdb", "CoreServer.dll", "CoreServer.pdb") {
+          # OpenTelemetry (#873): GameServer.dll is built against GameServer.csproj's version and the base release's older
+          # copies don't bind (MetricsEnabled=true stopped the server at start), so they ship with it too. They are NuGet
+          # assemblies, so they land beside CoreServer.dll (the exe copies its dependencies), not in lib/.
+          $otel = @("OpenTelemetry.dll", "OpenTelemetry.Api.dll", "OpenTelemetry.Api.ProviderBuilderExtensions.dll", "OpenTelemetry.Exporter.Console.dll", "OpenTelemetry.Exporter.OpenTelemetryProtocol.dll", "OpenTelemetry.Extensions.Hosting.dll", "OpenTelemetry.Instrumentation.Runtime.dll")
+          foreach ($file in @("lib/CoreBase.dll", "lib/CoreBase.pdb", "lib/CoreDatabase.dll", "lib/CoreDatabase.pdb", "CoreServer.dll", "CoreServer.pdb") + $otel) {
             $from = "source/server/Release/$file"
             if (!(Test-Path $from)) { throw "No $from" }
             Copy-Item $from "$dir/core"
