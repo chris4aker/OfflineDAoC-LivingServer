@@ -73,7 +73,7 @@ namespace DOL.UnitTests
                 dir = System.IO.Path.GetDirectoryName(dir);
             Assume.That(dir, Is.Not.Null, "the sources are next to the tests");
             string chatter = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "GameServer", "bots", "autonomous", "AutonomousBotGroupChatter.cs"));
-            Assert.That(chatter, Does.Contain("BotWordsWithActs.NoteOwnLine(bot.DatabaseID, text, GameLoop.GameLoopTime);"));
+            Assert.That(chatter, Does.Contain("BotWordsWithActs.NoteOwnLine(bot, text, GameLoop.GameLoopTime);"));
         }
 
         [Test]

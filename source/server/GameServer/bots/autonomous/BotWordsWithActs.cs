@@ -37,7 +37,9 @@ public static class BotWordsWithActs
         @"\b(?:brb|afk|bio)\b\W*(?:in\s+|for\s+)?(\d{1,2})\s*(?:m|min|mins|minute|minutes)?\b",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-    private static readonly ConcurrentDictionary<long, long> IdleUntil = new();
+    // Keyed by the bot's id, holding the bot object itself (as AutonomousBotSchedule's linkdead table does): a note made for
+    // another object with the same id (a bot logged out and in again, a test world reusing ids) holds nobody.
+    private static readonly ConcurrentDictionary<long, (GameBot Bot, long Until)> IdleUntil = new();
 
     /// <summary>
     /// How long a bot stays away after this line, or 0 when the line says no "brb": the minutes it named (1 to 15), or
@@ -58,7 +60,10 @@ public static class BotWordsWithActs
     /// <summary>
     /// A bot's own chat line: a "brb" starts its time away, a "back" ends it. Called only for lines a bot speaks.
     /// </summary>
-    public static void NoteOwnLine(long botId, string text, long now)
+    public static void NoteOwnLine(GameBot bot, string text, long now) => NoteOwnLine(bot?.DatabaseID ?? 0, text, now, bot);
+
+    /// <summary>The same by id (tests, and the bot object when known): a note without the bot object holds nobody.</summary>
+    public static void NoteOwnLine(long botId, string text, long now, GameBot bot = null)
     {
         if (botId <= 0 || string.IsNullOrWhiteSpace(text))
             return;
@@ -67,7 +72,7 @@ public static class BotWordsWithActs
         {
             if (IdleUntil.Count > 2_048)
                 IdleUntil.Clear();
-            IdleUntil[botId] = now + idle;
+            IdleUntil[botId] = (bot, now + idle);
             if (Log.IsInfoEnabled) Log.Info($"BOT_BRB_IDLE id={botId} seconds={idle / 1000}");
         }
         else if (AutonomousChatEngagement.SaysBack(text) && IdleUntil.TryRemove(botId, out _))
@@ -88,8 +93,9 @@ public static class BotWordsWithActs
     /// </summary>
     public static bool HoldsStill(GameBot bot)
     {
-        if (bot == null || IdleUntil.IsEmpty || !IdleUntil.TryGetValue(bot.DatabaseID, out long until))
+        if (bot == null || IdleUntil.IsEmpty || !IdleUntil.TryGetValue(bot.DatabaseID, out var note) || !ReferenceEquals(note.Bot, bot))
             return false;
+        long until = note.Until;
         long now = GameLoop.GameLoopTime;
         bool groupFighting = bot.Group?.GetMembersInTheGroup() is { } members &&
             System.Linq.Enumerable.Any(members, member => member.IsAlive && member.InCombat);
