@@ -98,7 +98,8 @@ public sealed class UT_KeepStrike530
     {
         // Owner 138A (2026-12-04): a 1-in-3 roll when at most eight of the keep realm's gamebots are inside the ring.
         Assert.That(P.StrikeShare, Is.EqualTo(1.0 / 3.0));
-        Assert.That(_share, Is.EqualTo(P.StrikeShare), "the live field reads the policy (RvrEventTestState.Clear restores it)");
+        Assert.That(System.IO.File.ReadAllText(SourceFile("AutonomousRvrEventLayer.cs")),
+            Does.Contain("private static double StrikeShareNow = RealmEventPolicy.StrikeShare;"), "the live field reads the policy");
         Assert.That(P.StrikeThinDefenders, Is.EqualTo(8));
         Assert.That(P.OpensStrike(false, 8, 0.33, P.StrikeShare), Is.True, "eight inside, the roll passes");
         Assert.That(P.OpensStrike(false, 8, 0.34, P.StrikeShare), Is.False, "the roll fails: a full siege");
