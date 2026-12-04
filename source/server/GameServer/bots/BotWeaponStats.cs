@@ -110,7 +110,7 @@ namespace DOL.GS
             if (slot == eInventorySlot.TwoHandWeapon && item.Item_Type != Slot.TWOHAND) return false;
             // #997: a weapon in the left hand only for a class that fights with one (dual wield, celtic dual, left axe,
             // hand to hand). A Hero, Armsman or Warrior never takes a sword into its shield hand; it would never swing it.
-            if (OffhandWeaponUnusable(bot.CharacterClass?.CanUseLefthandedWeapon, slot)) return false;
+
             // a hired companion's hands are its player's choice: the left-axe plan binds gamebots only
             bool leftAxePlan = bot.BotSpec?.SpecType == eSpecType.LeftAxe && !bot.IsHiredCompanion;
             if (slot == eInventorySlot.LeftHandWeapon && leftAxePlan)
