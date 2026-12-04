@@ -310,11 +310,15 @@ namespace DOL.GS
             // Determine the weapon and animation to use.
             if (_leftHandSwingCount > 0)
             {
+                // #1048: the both-weapons animation only when it really swings both hands; a monster's double attack with an
+                // empty left hand swings its main weapon twice.
                 if (swingsBothHands)
+                {
                     _owner.attackComponent.UsedHandOnLastDualWieldAttack = 2;
 
-                if (style == null)
-                    animationId = -2; // Virtual code for both weapons swing animation.
+                    if (style == null)
+                        animationId = -2; // Virtual code for both weapons swing animation.
+                }
             }
             else if (mainWeapon != null)
             {
@@ -363,15 +367,20 @@ namespace DOL.GS
 
             for (int i = 0; i < _leftHandSwingCount; i++)
             {
-                // Savage swings - main, left, main, left.
-                if (i % 2 == 0)
-                    leftHandAttackData = _owner.attackComponent.MakeAttack(this, _target, _leftWeapon, null, _effectiveness, _interval, _isDualWieldAttack);
-                else
-                    leftHandAttackData = _owner.attackComponent.MakeAttack(this, _target, _attackWeapon, null, _effectiveness, _interval, _isDualWieldAttack);
-
+                leftHandAttackData = _owner.attackComponent.MakeAttack(this, _target, ExtraSwingWeapon(i, _attackWeapon, _leftWeapon), null,
+                    _effectiveness, _interval, _isDualWieldAttack);
                 MakeAttack(leftHandAttackData);
             }
         }
+
+        /// <summary>
+        /// The weapon of extra swing <paramref name="swing"/> (0 first): Savage swings go left, main, left, main. #1048: a
+        /// monster with a double attack but nothing in its left hand makes its extra swing with its main weapon (before, with
+        /// no weapon at all: no damage type of its weapon and no two-handed modifier). Players, gamebots and companions get
+        /// no extra swing without a left-hand weapon. Pure.
+        /// </summary>
+        public static DbInventoryItem ExtraSwingWeapon(int swing, DbInventoryItem mainWeapon, DbInventoryItem leftWeapon) =>
+            swing % 2 == 0 ? leftWeapon ?? mainWeapon : mainWeapon;
 
         private void MakeAttack(AttackData attackData)
         {
