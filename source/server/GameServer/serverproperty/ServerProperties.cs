@@ -859,6 +859,16 @@ namespace DOL.GS.ServerProperties
 		/// </summary>
 		[ServerProperty("rates", "money_drop", "Money Drop Modifier - Edit this to change the amount of money which is dropped e.g 1.5 is 50% more 2.0 is twice the amount (100%) 0.5 is half the amount (50%)", 1.0)]
 		public static double MONEY_DROP;
+
+		/// <summary>
+		/// The item drop rate (#1083): multiplies the chance of every random item drop, capped at 100, for kills whose loot
+		/// goes to a real player or the player's group (the top damage dealer, not the killing blow). Steps 0.25, 0.5, 0.75,
+		/// 1, 1.5, 2 (other values are clamped to the nearest); low chances scale exactly. Unchanged: fixed drops, named
+		/// monsters, epic and raid bosses (dragons included), one-time and timed drops, keep lords' seals, lore books (one
+		/// copy with a cooldown), coin (money_drop) and the money chests, and gamebots' own loot.
+		/// </summary>
+		[ServerProperty("rates", "item_drop_rate", "Item Drop Rate - multiplies the chance of every random item drop when the loot goes to you or your group (the top damage dealer): 0.25, 0.5, 0.75, 1, 1.5 or 2 (1 is normal). Covers loot-table items, generated items, Atlantean Glass, Aurulite, dragon scales, Glowing Dreaded Seals and random drops. Unchanged: fixed drops, named monsters, epic and raid bosses, one-time and timed drops, keep lords' seals, lore books, coin and chests, and gamebots' own loot.", 1.0)]
+		public static double ITEM_DROP_RATE;
 		
 		/// <summary>
 		/// The small chest drop chance
