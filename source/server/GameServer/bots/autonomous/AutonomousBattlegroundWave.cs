@@ -130,7 +130,7 @@ public static class AutonomousBattlegroundWave
     /// guards in two minutes and left them at 19/19. Pure.
     /// </summary>
     public static bool StrongEnough(int gathered, double gatheredAverageLevel, int guardLevel) =>
-        guardLevel <= 0 || gathered >= StrongEnoughCount(gatheredAverageLevel, guardLevel);
+        true;
 
     /// <summary>The level of the battleground keep's guards: their cap at keep level 1, which no guard there exceeds.</summary>
     public static int GuardLevelOf(BattlegroundBrackets.Bracket bracket) =>
