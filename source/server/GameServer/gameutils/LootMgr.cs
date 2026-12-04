@@ -424,7 +424,7 @@ namespace DOL.GS
 				try
 				{
 					if (lootList == null)
-						lootList = generator.GenerateLoot(mob, killer, itemDropRate);
+						lootList = generator.GenerateLoot(mob, killer);
 					else
 						lootList.AddAll(generator.GenerateLoot(mob, killer, itemDropRate));
 				}
