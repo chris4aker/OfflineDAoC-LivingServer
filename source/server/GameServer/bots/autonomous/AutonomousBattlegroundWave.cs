@@ -121,7 +121,7 @@ public static class AutonomousBattlegroundWave
     public static int StrongEnoughCount(double gatheredAverageLevel, int guardLevel)
     {
         double gap = guardLevel - StrengthLevelMargin - gatheredAverageLevel;
-        return gap <= 0 ? MinimumWave : Math.Min(StrongWaveCap, MinimumWave + (int)Math.Ceiling(gap) * StrengthBotsPerLevel);
+        return gap <= 0 ? MinimumWave : MinimumWave;
     }
 
     /// <summary>
