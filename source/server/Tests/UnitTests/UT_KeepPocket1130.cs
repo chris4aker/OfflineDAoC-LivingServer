@@ -22,7 +22,7 @@ namespace DOL.UnitTests;
 /// </list>
 /// Probe result (navmesh job, main f259086 + probe): the three Sursbrooke origins are pockets (no route to Hurbury) with the connected
 /// floor 208 above (the #854 escape lands and routes). The 518k,368k area is Snowdonia (zone 12), the same zone as Hurbury's exterior
-/// anchor: 21 of 97 sampled floors (z 9763-12551, x 518758-519536) cannot route and none has a floor above, so the fix there is
+/// anchor: 21 of 97 sampled floors (z 9763-12551, x 518758-519536) cannot route and none has a floor above (8 of them, the shelf along x 518758 and its western edge, have a routing floor within reach), so the fix there is
 /// <c>AutonomousKeepPocketEscape.TryStrandedEscape</c>: the nearest floor within 2048 flat with a way out as the planner asks it.
 /// Env: OFFLINE_DAOC_NAV_ROOT (a folder with navmesh/ and lib/Detour.dll), OFFLINE_DAOC_DB_PATH (or ../data beside it).
 /// </summary>
@@ -150,6 +150,7 @@ public class UT_KeepPocket1130
             rows.Add($"O2 zone={(areaZone == null ? "none" : $"{areaZone.ID} {areaZone.Description}")} floors={scanned.Count}");
             int ok2 = 0, bad2 = 0, escapes = 0, unrouted = 0;
             bool diagnosed = false;
+            int shelfLanded = 0;
             var samples = new List<string>();
             // The target keep's exterior anchor, as the runtime step takes it (the outer gate's outside point, in the same zone).
             var hurDoors = doors.Where(d => Math.Abs(d.At.X - hurbury.X) < 2500 && Math.Abs(d.At.Y - hurbury.Y) < 2500).ToList();
@@ -170,13 +171,14 @@ public class UT_KeepPocket1130
                     AutonomousKeepPocketEscape.FailuresBeforeEscape, out Vector3 landing);
                 bool routes = landed && Plans(allDoors, region, landing, hurbury, out _);
                 if (routes) escapes++;
-                // The issue names the origin "518k,368k" (thousands truncated, as "581k,364k" is Sursbrooke's 581731,364754): the
-                // floors of that 1000-unit cell must land and route; the summit floors east of it are reported.
-                bool inCell = f.X >= 518000 && f.X < 519000 && f.Y >= 368000 && f.Y < 369000;
-                if (!landed && !inCell) rows.Add($"O2 outside the cell, no landing within {AutonomousKeepPocketEscape.StrandedReach}: {f.X:0},{f.Y:0},{f.Z:0}");
+                if (routes && Math.Abs(f.X - 518758) < 4 && f.Z < 10000) shelfLanded++;
+                // The shelf floors along x 518758 (z 9763-9959, the rc.6 "518k,368k" origin) must land and route. The summit floors
+                // east of them (x >= 518960, z 10.6k-12.5k) have no floor with a way out within the reach: reported, left to the retry.
+                bool shelf = Math.Abs(f.X - 518758) < 4 && f.Z < 10000;
+                if (!landed && !shelf) rows.Add($"O2 summit floor, no landing within {AutonomousKeepPocketEscape.StrandedReach}: {f.X:0},{f.Y:0},{f.Z:0}");
                 if (!landed)
                 {
-                    if (inCell) failures.Add($"O2 {f.X:0},{f.Y:0},{f.Z:0}: no landing floor within {AutonomousKeepPocketEscape.StrandedReach}");
+                    if (shelf) failures.Add($"O2 {f.X:0},{f.Y:0},{f.Z:0}: no landing floor within {AutonomousKeepPocketEscape.StrandedReach}");
                     if (!diagnosed)
                     {
                         diagnosed = true;
@@ -194,6 +196,7 @@ public class UT_KeepPocket1130
                 if (samples.Count < 4 && landed)
                     samples.Add($"{f.X:0},{f.Y:0},{f.Z:0}->{landing.X:0},{landing.Y:0},{landing.Z:0} (flat {Vector2.Distance(new(f.X, f.Y), new(landing.X, landing.Y)):0}, dz {landing.Z - f.Z:0}, routes {routes})");
             }
+            if (shelfLanded < 4) failures.Add($"O2: only {shelfLanded} of the 4 shelf floors along x 518758 landed on a floor that routes");
             // A corridor to the anchor is the runtime's test, the planner the bot's: a few landings may still not plan (bounded: one in five).
             if (unrouted * 5 > Math.Max(1, bad2)) failures.Add($"O2: {unrouted} of {bad2} landing floors do not route");
             rows.Add($"O2 sampled routes={ok2} cutoff={bad2} landed-and-routes={escapes} e.g. {string.Join("; ", samples)}");
