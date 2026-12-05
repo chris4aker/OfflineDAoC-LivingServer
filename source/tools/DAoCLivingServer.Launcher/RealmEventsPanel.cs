@@ -58,7 +58,13 @@ internal sealed partial class MainForm
         _eventKind.Items.AddRange(["All events", "Keep", "Relic keep", "Relic", "Dragon", "Open-world boss", "Epic dungeon", "Neutral raid"]);
         _eventActingRealm.Items.AddRange(["Albion", "Midgard", "Hibernia"]);
         _eventRealm.SelectedIndex = _eventKind.SelectedIndex = _eventActingRealm.SelectedIndex = 0;
-        filters.Controls.AddRange([_eventRealm, _eventKind, _eventSearch, _eventActiveOnly,
+        // #1119 A: opens the selected event's bots in the list's place (and back); beside the filters, which wrap at 960 wide.
+        _eventBotsButton = ActionButton("BOTS IN THIS EVENT ▸", DaocTheme.Iron);
+        _eventBotsButton.Width = 175;
+        _eventBotsButton.Height = 24;
+        _eventBotsButton.Margin = new Padding(3, 1, 3, 1);
+        _eventBotsButton.Click += (_, _) => ShowEventMembers(!EventMembersShown);
+        filters.Controls.AddRange([_eventRealm, _eventKind, _eventSearch, _eventActiveOnly, _eventBotsButton,
             new Label { Text = "Select an event, then BOTS IN THIS EVENT (or double-click it) to inspect its assigned bots", AutoSize = true, ForeColor = DaocTheme.GoldLight, Padding = new Padding(3, 6, 0, 0) }]);
         _eventRealm.SelectedIndexChanged += (_, _) => RenderRealmEvents();
         _eventKind.SelectedIndexChanged += (_, _) => RenderRealmEvents();
@@ -138,11 +144,7 @@ internal sealed partial class MainForm
         _eventStart.Width = 145;
         _eventReset.Width = 175;
         _eventStop.Width = 145;
-        _eventBotsButton = ActionButton("BOTS IN THIS EVENT ▸", DaocTheme.Iron);
-        _eventBotsButton.Width = 185;
-        _eventBotsButton.Click += (_, _) => ShowEventMembers(!EventMembersShown);
-        actions.WrapContents = true;
-        actions.Controls.AddRange([_eventBotsButton, new Label { Text = "Acting realm:", AutoSize = true, ForeColor = DaocTheme.GoldLight, Padding = new Padding(0, 6, 0, 0) }, _eventActingRealm, _eventStart, _eventReset, _eventStop]);
+        actions.Controls.AddRange([new Label { Text = "Acting realm:", AutoSize = true, ForeColor = DaocTheme.GoldLight, Padding = new Padding(0, 6, 0, 0) }, _eventActingRealm, _eventStart, _eventReset, _eventStop]);
         _eventStart.Click += async (_, _) => await SendEventCommandAsync("start");
         _eventReset.Click += async (_, _) => await SendEventCommandAsync("reset-cooldown");
         _eventStop.Click += async (_, _) => await SendEventCommandAsync("stop");

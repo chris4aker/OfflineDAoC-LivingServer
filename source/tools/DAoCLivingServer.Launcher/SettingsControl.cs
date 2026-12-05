@@ -83,7 +83,8 @@ internal sealed class SettingsControl : UserControl
         ForeColor = DaocTheme.Text;
 
         // The bar at the bottom: the unsaved count or the state, UNDO EDITS and SAVE SETTINGS.
-        var footer = new InsetPanel { Dock = DockStyle.Bottom, Height = 60, Accent = DaocTheme.Gold, Padding = new Padding(18, 8, 18, 8) };
+        // #1119 A: 50 px (was 60) so a smaller window still shows four settings; the buttons are 32 px.
+        var footer = new InsetPanel { Dock = DockStyle.Bottom, Height = 50, Accent = DaocTheme.Gold, Padding = new Padding(18, 6, 18, 6) };
         var footerGrid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, BackColor = Color.Transparent };
         footerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         footerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -659,7 +660,7 @@ internal sealed class SettingsControl : UserControl
             Root = new TableLayoutPanel
             {
                 AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 2, RowCount = 5, BackColor = Color.Transparent,
-                Margin = new Padding(depth * Indent, 0, 0, 0), Padding = new Padding(depth > 0 ? 10 : 0, 10, 0, 10), Visible = false,
+                Margin = new Padding(depth * Indent, 0, 0, 0), Padding = new Padding(depth > 0 ? 10 : 0, 7, 0, 7), Visible = false,
                 AccessibleName = info.Label,
             };
             // Both columns are set by Fit from the row's width and the control's preferred width, so the row is exactly as wide
