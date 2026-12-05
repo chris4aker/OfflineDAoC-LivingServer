@@ -181,7 +181,8 @@ public sealed partial class AutonomousWorldBotController
                 _keepTravelFailures = Math.Min(4, _keepTravelFailures + 1);
                 if (failure == "No connected exterior route" &&
                     (TryEscapeKeepPocket(bot, destination, current, queries) ||
-                     TryRestartKeepTravelAtArrival(bot, destination, current, queries)))
+                     TryRestartKeepTravelAtArrival(bot, destination, current, queries) ||
+                     TryEscapeStrandedFloor(bot, destination, current, queries)))
                     return true;
                 _keepTravelRetry = now + _keepTravelFailures * 30_000 + Math.Abs(bot.DatabaseID % 3000);
                 bot.StopMovingOnPath(); bot.StopMoving();
@@ -330,7 +331,7 @@ public sealed partial class AutonomousWorldBotController
 
     /// <summary>
     /// #854, owner decision Q 854-D1 = A: a keep route that keeps failing "No connected exterior route" from a navmesh
-    /// pocket inside a keep the bot's realm holds starts again from the connected floor straight above the pocket, within
+    /// pocket inside a keep (#1130: of any realm) starts again from the connected floor straight above the pocket, within
     /// 260 (AutonomousKeepPocketEscape), under the unseen-move rule. Logs RVR_KEEP_ROUTE_RESTART with how=keep_pocket.
     /// Autonomous gamebots only: keep travel is theirs, and the unseen-move rule covers no player or companion.
     /// </summary>
@@ -346,13 +347,14 @@ public sealed partial class AutonomousWorldBotController
         if (keeps == null) return false;
         foreach (var keep in keeps.OfType<DOL.GS.Keeps.GameKeep>())
         {
-            if (keep.Realm != bot.Realm) continue;
+            // #1130: any realm's keep. The planner's navigation (ForRealm) keeps another realm's shut doors shut, so a
+            // floor above counts as a way out only through gates the bot may walk (broken or open ones).
             var center = new Vector3(keep.X, keep.Y, keep.Z);
             if (!AutonomousKeepPocketEscape.TryOutsidePoint(center,
                     keep.Doors.Values.Select(d => (new Vector3(d.X, d.Y, d.Z), d.Heading, d.IsPostern)),
                     out Vector3 outsideRaw, out float ring) ||
                 !AutonomousKeepPocketEscape.InsideWalls(center, ring, current)) continue;
-            // Every door of the bot's own keep is friendly to its walk, as in the keep planner.
+            // The bot's walk is the keep planner's: every door of a keep its realm holds is friendly, others' shut doors block.
             var nav = AutonomousKeepApproachNavigation.ForRealm(raw, region, bot.Realm);
             Zone outsideZone = region.GetZone((int)outsideRaw.X, (int)outsideRaw.Y);
             if (outsideZone != zone) return false;
@@ -380,6 +382,54 @@ public sealed partial class AutonomousWorldBotController
             return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// #1130: a keep route that keeps failing "No connected exterior route" from a cut-off patch of mesh that no recovery above
+    /// covers (rc.6 overnight: an Albion bot on a mountain shelf at 518758,368000 z 9800 in Snowdonia, no floor above it, in
+    /// no keep's walls, far from the arrival point) starts again from the nearest floor, within
+    /// <see cref="AutonomousKeepPocketEscape.StrandedReach"/>, that has a way out as the keep planner asks it (a complete
+    /// corridor to the target keep's exterior anchor, the point beyond its outer gate, and a same-zone approach to the keep), under the unseen-move rule. A bot whose own floor has such a
+    /// corridor is not moved. Logs RVR_KEEP_ROUTE_RESTART with how=keep_stranded. Autonomous gamebots only.
+    /// </summary>
+    private bool TryEscapeStrandedFloor(GameBot bot, CampDestination destination, Vector3 current, int queries)
+    {
+        if (_keepTravelFailures < AutonomousKeepPocketEscape.FailuresBeforeEscape || !bot.IsAutonomousWorldBot ||
+            bot.IsHiredCompanion) return false;
+        Region region = bot.CurrentRegion;
+        Zone zone = region?.GetZone((int)current.X, (int)current.Y);
+        var raw = PathfindingProvider.Instance;
+        if (zone == null || raw == null || !raw.IsAvailable || !raw.HasNavmesh(zone)) return false;
+        var target = GameServer.KeepManager?.GetKeepsOfRegion(bot.CurrentRegionID)?.OfType<DOL.GS.Keeps.GameKeep>()
+            .FirstOrDefault(k => $"rvr-keep-{k.KeepID}" == destination.Id);
+        if (target == null) return false;
+        if (!AutonomousKeepPocketEscape.TryOutsidePoint(new Vector3(target.X, target.Y, target.Z),
+                target.Doors.Values.Select(d => (new Vector3(d.X, d.Y, d.Z), d.Heading, d.IsPostern)), out Vector3 outsideRaw, out _) ||
+            region.GetZone((int)outsideRaw.X, (int)outsideRaw.Y) != zone) return false;
+        var nav = AutonomousKeepApproachNavigation.ForRealm(raw, region, bot.Realm);
+        Vector3? outside = nav.GetClosestPoint(zone, outsideRaw, 96, 96, 512, nav.DefaultFilters);
+        if (outside == null ||
+            !AutonomousKeepPocketEscape.TryStrandedEscape(nav, zone, current, new Vector3(target.X, target.Y, target.Z), outside.Value,
+                _keepTravelFailures, out Vector3 floor))
+            return false;
+        // #532 step 1a: not in sight of a player; the ordinary retry runs meanwhile and asks again at its next failure.
+        if (AutonomousRvrUnseenMove.Holds(bot, floor, "keep_stranded_restart"))
+            return false;
+        if (!bot.MoveInRegion(bot.CurrentRegionID, (int)Math.Round(floor.X), (int)Math.Round(floor.Y), (int)Math.Round(floor.Z),
+                bot.Heading, true))
+            return false;
+        Log.Warn($"RVR_KEEP_ROUTE_RESTART bot=\"{bot.Name}\" id={bot.DatabaseID} realm={GlobalConstants.RealmToName(bot.Realm)} " +
+                 $"target=\"{destination.Id}\" region={bot.CurrentRegionID} from={(int)current.X},{(int)current.Y},{(int)current.Z} " +
+                 $"to={(int)floor.X},{(int)floor.Y},{(int)floor.Z} failures={_keepTravelFailures} queries={queries} " +
+                 $"how=keep_stranded keep={target.KeepID}");
+        _keepTravelKey = null; _keepTravelPoints = null; _keepPlanning = null;
+        _keepTravelRetry = 0; _keepTravelFailures = 0; _keepHop = null;
+        ResetRouteOrderState();
+        bot.MarkAutonomousStateDirty();
+        AutonomousStuckWatchdog.MarkProgress(bot, eAutonomousProgressKind.Recovery);
+        SetRvrStatus(bot, "Keep route restart", destination.MonsterName,
+            "No route off that cut-off ground; starting the keep route again from the nearest floor that leads on");
+        return true;
     }
 
     /// <summary>Very long same-zone legs are walked in navmesh-proven chunks.</summary>
