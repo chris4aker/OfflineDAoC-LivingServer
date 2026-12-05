@@ -207,6 +207,9 @@ internal sealed class SettingsControl : UserControl
         UpdateState();
     }
 
+    /// <summary>#1123: what the last SAVE SETTINGS wrote to the world database (null before one).</summary>
+    internal SettingsSaveResult? LastSaveResult { get; private set; }
+
     internal void SaveSettings()
     {
         SettingsDraft draft = _editor.Draft, saved = _editor.Saved;
@@ -215,25 +218,28 @@ internal sealed class SettingsControl : UserControl
             if (_loadFailed) throw new InvalidOperationException("the saved settings couldn't be read, so saving could overwrite them.");
             if (Invalid() is { } invalid) throw new InvalidOperationException(invalid);
             if (!_serverStopped()) throw new InvalidOperationException("Stop the server first. Settings can only change while it is stopped.");
-            // The Living Server settings: what changed, plus the rows being repaired (SocialExpansionSettings.Save, as before).
-            // #1096: every save also writes the locked core features, on (a world that held one off gets it back on here too).
-            draft.Social.Save(_database, saved.Social, _serverStopped, _repairKeys.Concat(LauncherSettingsCatalog.ServerLocked));
-            saved = saved with { Social = draft.Social };
+            // #1123: the Living Server settings (what changed, plus the rows being repaired and, #1096, the locked core features)
+            // and the launcher options, checked first and written in one transaction: all of it or nothing.
+            SettingsSaveResult result = LauncherSettingsSave.SaveDatabase(_database, draft.Social, saved.Social,
+                _repairKeys.Concat(LauncherSettingsCatalog.ServerLocked), draft.Options, saved.Options, _account, _serverStopped);
+            LastSaveResult = result;
+            if (!result.Saved) throw new InvalidOperationException(result.Message);
+            saved = saved with { Social = draft.Social, Options = draft.Options };
             _repairKeys.Clear();
             _editor.MarkSaved(saved);
-            // The old Options tab's settings and the loot rates, each as before.
-            if (draft.Options != saved.Options)
+            // The Bot Goals table (bot-goals.json), as its tab saved it, after the database commit: a failure here leaves the
+            // database parts saved, and the result and the notice say both (#1123).
+            if (_goals.HasUnsavedChanges)
             {
-                if (!File.Exists(_database)) throw new InvalidOperationException("The world database is missing: " + _database);
-                using var connection = new SQLiteConnection($"Data Source={_database};Version=3;Pooling=False;Default Timeout=10");
-                connection.Open();
-                draft.Options.Save(connection, saved.Options, _account);
-                saved = saved with { Options = draft.Options };
-                _editor.MarkSaved(saved);
+                bool goalsSaved = _goals.SaveSettings();
+                LastSaveResult = result = result.WithGoals(goalsSaved, goalsSaved ? null : _goals.StatusText);
+                if (!goalsSaved)
+                {
+                    SetNotice("PARTLY SAVED. " + result.Message, error: true);
+                    UpdateState();
+                    return;
+                }
             }
-            // The Bot Goals table (bot-goals.json), as its tab saved it.
-            if (_goals.HasUnsavedChanges && !_goals.SaveSettings())
-                throw new InvalidOperationException("the bot goals: " + _goals.StatusText);
             SetNotice("SAVED. These settings will be used on the next server startup.", error: false);
         }
         catch (Exception ex) { SetNotice("NOT SAVED: " + ex.Message, error: true); }
