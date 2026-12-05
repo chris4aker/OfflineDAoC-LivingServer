@@ -128,6 +128,14 @@ internal sealed class SettingsControl : UserControl
     internal bool CanSave => _save.Enabled;
     internal string StatusText => _status.Text;
     internal string CurrentSection => _section;
+    /// <summary>The scrolling list that holds every setting's row (the page), for the launcher's layout tests.</summary>
+    internal FlowLayoutPanel Page => _list;
+    /// <summary>The rows on screen now (their section is open, or the search found them).</summary>
+    internal IReadOnlyList<Control> ShownRows => _rows.Where(row => row.Root.Visible).Select(row => (Control)row.Root).ToList();
+    /// <summary>A setting's whole row (label, summary, control, explanation).</summary>
+    internal Control RowControl(string id) => RowOf(id).Root;
+    /// <summary>The row puts its control on its own line under the label (too little room beside it).</summary>
+    internal bool IsStacked(string id) => RowOf(id).Stacked;
 
     /// <summary>Changes a setting as the player would, through its control.</summary>
     internal void Edit(string id, string value)
@@ -207,9 +215,16 @@ internal sealed class SettingsControl : UserControl
         UpdateState();
     }
 
+    // The three parts a save writes, as SaveStatus names them (#1116).
+    internal const string SocialPart = "the Living Server settings";
+    internal const string OptionsPart = "the rates and launcher options";
+    internal const string GoalsPart = "the bot goals";
+
     internal void SaveSettings()
     {
         SettingsDraft draft = _editor.Draft, saved = _editor.Saved;
+        var done = new List<string>();
+        string part = "";
         try
         {
             if (_loadFailed) throw new InvalidOperationException("the saved settings couldn't be read, so saving could overwrite them.");
@@ -217,27 +232,51 @@ internal sealed class SettingsControl : UserControl
             if (!_serverStopped()) throw new InvalidOperationException("Stop the server first. Settings can only change while it is stopped.");
             // The Living Server settings: what changed, plus the rows being repaired (SocialExpansionSettings.Save, as before).
             // #1096: every save also writes the locked core features, on (a world that held one off gets it back on here too).
+            part = SocialPart;
             draft.Social.Save(_database, saved.Social, _serverStopped, _repairKeys.Concat(LauncherSettingsCatalog.ServerLocked));
             saved = saved with { Social = draft.Social };
             _repairKeys.Clear();
             _editor.MarkSaved(saved);
+            done.Add(SocialPart);
             // The old Options tab's settings and the loot rates, each as before.
             if (draft.Options != saved.Options)
             {
+                part = OptionsPart;
                 if (!File.Exists(_database)) throw new InvalidOperationException("The world database is missing: " + _database);
                 using var connection = new SQLiteConnection($"Data Source={_database};Version=3;Pooling=False;Default Timeout=10");
                 connection.Open();
                 draft.Options.Save(connection, saved.Options, _account);
                 saved = saved with { Options = draft.Options };
                 _editor.MarkSaved(saved);
+                done.Add(OptionsPart);
             }
             // The Bot Goals table (bot-goals.json), as its tab saved it.
-            if (_goals.HasUnsavedChanges && !_goals.SaveSettings())
-                throw new InvalidOperationException("the bot goals: " + _goals.StatusText);
+            if (_goals.HasUnsavedChanges)
+            {
+                part = GoalsPart;
+                if (!_goals.SaveSettings())
+                    throw new InvalidOperationException(_goals.StatusText.StartsWith("Not saved: ", StringComparison.Ordinal)
+                        ? _goals.StatusText["Not saved: ".Length..] : _goals.StatusText);
+                done.Add(GoalsPart);
+            }
             SetNotice("SAVED. These settings will be used on the next server startup.", error: false);
         }
-        catch (Exception ex) { SetNotice("NOT SAVED: " + ex.Message, error: true); }
+        catch (Exception ex) { SetNotice(SaveFailure(done, part, ex.Message), error: true); }
         UpdateState();
+    }
+
+    /// <summary>
+    /// The status after a save that failed (#1116): NOT SAVED when nothing was written, else PARTLY SAVED naming the parts
+    /// that were saved and the part that was not, with the reason.
+    /// </summary>
+    internal static string SaveFailure(IReadOnlyList<string> saved, string failedPart, string reason)
+    {
+        if (saved.Count == 0)
+            return "NOT SAVED: " + (failedPart is "" or SocialPart ? "" : failedPart + ": ") + reason;
+        // Every part's name is plural ("the bot goals", "the ... settings", "the ... options").
+        string parts = saved.Count == 1 ? saved[0] : string.Join(", ", saved.Take(saved.Count - 1)) + " and " + saved[^1];
+        return $"PARTLY SAVED: {parts} were saved, but {failedPart} were " +
+               "NOT SAVED: " + reason + " Fix that and click SAVE SETTINGS again.";
     }
 
     /// <summary>Why the edits can't be saved, or null.</summary>
@@ -283,7 +322,12 @@ internal sealed class SettingsControl : UserControl
             if (row.Info.StoppedOnly) row.Editor.Enabled = stopped && !_loadFailed;
             if (row.Info.Id == "action.all_off") row.Editor.Enabled = !_loadFailed && _editor.AllOffChangesSomething;
             if (row.Info.Id == "action.reset_keeps") row.Editor.Enabled = _resetKeepsRelics != null && _canResetKeepsRelics();
-            if (row.Info.Kind == SettingKind.XpRange) row.XpRange!.ShowError(SocialExpansionSettings.XpError("NOT VALID", row.XpRange.Value));
+            if (row.Info.Kind == SettingKind.XpRange)
+            {
+                row.XpRange!.ShowError(SocialExpansionSettings.XpError("NOT VALID", row.XpRange.Value));
+                // Off, Suggested and Custom are different widths: the row moves its control under the label when short of room.
+                row.Fit();
+            }
         }
         foreach (SettingSection section in LauncherSettingsCatalog.Sections)
         {
@@ -395,9 +439,10 @@ internal sealed class SettingsControl : UserControl
 
     private void LayoutRows()
     {
-        int width = Math.Max(300, _list.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 12);
+        // #1116: in 96-DPI pixels scaled by UiScale; a row's indent is its (scaled) left margin.
+        int width = Math.Max(UiScale.Px(this, 300), _list.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - UiScale.Px(this, 12));
         _list.SuspendLayout();
-        foreach (Row row in _rows) row.SetWidth(width - row.Depth * Indent);
+        foreach (Row row in _rows) row.SetWidth(width - row.Root.Margin.Horizontal);
         foreach (LinkLabel link in _moreLinks.Values) link.Width = width;
         _noHits.MaximumSize = new Size(width, 0);
         _subtitle.MaximumSize = _note.MaximumSize = new Size(width, 0);
@@ -557,11 +602,14 @@ internal sealed class SettingsControl : UserControl
     // As MainForm.StyleInput: the launcher's dark parchment inputs.
     internal static void StyleInput(Control input)
     {
-        input.BackColor = Color.FromArgb(59, 53, 43);
+        input.BackColor = DaocTheme.Input;
         input.ForeColor = DaocTheme.Text;
         input.Font = InputFont;
         input.Margin = new Padding(0, 0, 8, 0);
         if (input is TextBox textBox) textBox.BorderStyle = BorderStyle.FixedSingle;
+        // #1116: number boxes readable (their inner edit box coloured) and drop-down lists dark, not white.
+        if (input is NumericUpDown number) DaocTheme.StyleNumber(number);
+        if (input is ComboBox { DropDownStyle: ComboBoxStyle.DropDownList } combo) DaocTheme.StyleCombo(combo);
     }
 
     /// <summary>
@@ -570,7 +618,11 @@ internal sealed class SettingsControl : UserControl
     /// </summary>
     private sealed class Row
     {
-        private const int ControlWidth = 300;
+        // #1116: the label and summary keep at least this much room beside the control (96-DPI pixels, scaled by UiScale);
+        // with less, the control goes on its own line under them. Row layout: 0 text and control, 1 the control when it
+        // is under the text, 2 the explanation, 3 the XP-range error, 4 the Bot goals table.
+        private const int MinTextWidth = 220;
+        private const int ControlRow = 1, DetailsRow = 2, ErrorRow = 3, GoalsRow = 4;
         public readonly SettingInfo Info;
         public readonly int Depth;
         public readonly TableLayoutPanel Root;
@@ -579,7 +631,12 @@ internal sealed class SettingsControl : UserControl
         public readonly Control Editor;
         public readonly XpRangeEditor? XpRange;
         private readonly Label _title;
-        private readonly Control? _goals;
+        private readonly BotGoalsSettingsControl? _goals;
+        private readonly FlowLayoutPanel _control;
+        private int _width;
+        private bool _fitting, _fitted;
+        /// <summary>The control sits on its own line under the label and summary.</summary>
+        public bool Stacked { get; private set; }
         /// <summary>Changed from its default (the gold dot).</summary>
         public bool Changed;
         public event Action<string>? Edited;
@@ -590,12 +647,14 @@ internal sealed class SettingsControl : UserControl
             Depth = depth;
             Root = new TableLayoutPanel
             {
-                AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 2, RowCount = 4, BackColor = Color.Transparent,
+                AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 2, RowCount = 5, BackColor = Color.Transparent,
                 Margin = new Padding(depth * Indent, 0, 0, 0), Padding = new Padding(depth > 0 ? 10 : 0, 10, 0, 10), Visible = false,
                 AccessibleName = info.Label,
             };
+            // Both columns are set by Fit from the row's width and the control's preferred width, so the row is exactly as wide
+            // as the page (an AutoSize control column grew past it: #1116).
             Root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 400));
-            Root.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            Root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 300));
             Root.Paint += (_, e) =>
             {
                 using var line = new Pen(Color.FromArgb(58, 51, 40));
@@ -624,7 +683,7 @@ internal sealed class SettingsControl : UserControl
             text.Controls.AddRange([titleLine, Summary, Where]);
             Root.Controls.Add(text, 0, 0);
 
-            var control = new FlowLayoutPanel { AutoSize = true, WrapContents = false, BackColor = Color.Transparent, Anchor = AnchorStyles.Right | AnchorStyles.Top, Margin = Padding.Empty };
+            var control = _control = new FlowLayoutPanel { AutoSize = true, WrapContents = false, BackColor = Color.Transparent, Anchor = AnchorStyles.Right | AnchorStyles.Top, Margin = Padding.Empty };
             switch (info.Kind)
             {
                 case SettingKind.Toggle:
@@ -690,20 +749,30 @@ internal sealed class SettingsControl : UserControl
                 Text = info.Details + Environment.NewLine + Environment.NewLine + "Affects: " + info.Affects +
                        (defaults == "" ? "" : " · Default: " + defaults) + (info.Kind == SettingKind.Action ? "" : " · Applies: next server start"),
             };
-            Root.Controls.Add(Details, 0, 1);
+            Root.Controls.Add(Details, 0, DetailsRow);
             Root.SetColumnSpan(Details, 2);
             if (info.Kind == SettingKind.XpRange)
             {
-                Root.Controls.Add(XpRange!.Error, 0, 2);
+                Root.Controls.Add(XpRange!.Error, 0, ErrorRow);
                 Root.SetColumnSpan(XpRange.Error, 2);
             }
             if (info.Kind == SettingKind.Goals)
             {
                 _goals = goals;
                 goals.Margin = new Padding(0, 6, 0, 0);
-                Root.Controls.Add(goals, 0, 3);
+                Root.Controls.Add(goals, 0, GoalsRow);
                 Root.SetColumnSpan(goals, 2);
             }
+        }
+
+        /// <summary>The control's width on one line: its parts side by side (the XP-range editor as its mode shows it).</summary>
+        private int ControlPreferredWidth()
+        {
+            int width = _control.Padding.Horizontal;
+            foreach (Control part in _control.Controls)
+                width += (XpRange != null && part == XpRange.Root ? XpRange.PreferredWidth()
+                    : part.AutoSize ? part.GetPreferredSize(Size.Empty).Width : part.Width) + part.Margin.Horizontal;
+            return width;
         }
 
         public void ToggleDetails()
@@ -712,15 +781,62 @@ internal sealed class SettingsControl : UserControl
             Why.Text = Details.Visible ? "Hide" : "What does this do?";
         }
 
+        /// <summary>The row's whole width (the page's width less the row's indent).</summary>
         public void SetWidth(int width)
         {
-            int text = Math.Max(200, width - ControlWidth - Root.Padding.Horizontal);
-            Root.ColumnStyles[0].Width = text;
-            Summary.MaximumSize = new Size(text, 0);
-            _title.MaximumSize = new Size(text - 120, 0);
-            Details.MaximumSize = new Size(Math.Max(200, width - Root.Padding.Horizontal - 4), 0);
-            if (XpRange != null) XpRange.Error.MaximumSize = new Size(width, 0);
-            if (_goals != null) _goals.Width = Math.Max(200, width - Root.Padding.Horizontal - 4);
+            _width = width;
+            Fit();
+        }
+
+        /// <summary>
+        /// #1116: the control column is as wide as the control needs; the label and summary take the rest. When that leaves
+        /// them less than <see cref="MinTextWidth"/>, the control goes on its own line under them and may wrap there. The row
+        /// is never wider than <see cref="SetWidth"/>'s width. #1113: the Bot goals table is fitted to the same width.
+        /// </summary>
+        public void Fit()
+        {
+            if (_width <= 0 || _fitting) return;
+            _fitting = true;
+            try
+            {
+                int inside = Math.Max(1, _width - Root.Padding.Horizontal);
+                int want = Math.Min(inside, ControlPreferredWidth() + _control.Margin.Horizontal);
+                bool stacked = inside - want < UiScale.Px(Root, MinTextWidth);
+                int text = stacked ? inside : inside - want;
+                Root.SuspendLayout();
+                if (!_fitted || stacked != Stacked)
+                {
+                    Root.SetCellPosition(_control, new TableLayoutPanelCellPosition(stacked ? 0 : 1, stacked ? ControlRow : 0));
+                    Root.SetColumnSpan(_control, stacked ? 2 : 1);
+                    _control.Anchor = stacked ? AnchorStyles.Left | AnchorStyles.Top : AnchorStyles.Right | AnchorStyles.Top;
+                    _control.Margin = stacked ? new Padding(0, UiScale.Px(Root, 6), 0, 0) : Padding.Empty;
+                    _control.WrapContents = stacked;
+                    Stacked = stacked;
+                    _fitted = true;
+                }
+                SetIfChanged(Root.ColumnStyles[0], text);
+                SetIfChanged(Root.ColumnStyles[1], inside - text);
+                var max = new Size(stacked ? inside : 0, 0);
+                if (_control.MaximumSize != max) _control.MaximumSize = max;
+                if (XpRange != null)
+                {
+                    var xpMax = new Size(inside, 0);
+                    if (XpRange.Root.MaximumSize != xpMax) XpRange.Root.MaximumSize = xpMax;
+                    XpRange.Error.MaximumSize = xpMax;
+                }
+                Summary.MaximumSize = Where.MaximumSize = new Size(text, 0);
+                _title.MaximumSize = new Size(Math.Max(UiScale.Px(Root, 80), text - UiScale.Px(Root, 120)), 0);
+                Details.MaximumSize = new Size(Math.Max(1, inside - UiScale.Px(Root, 4)), 0);
+                _goals?.FitWidth(inside - _goals.Margin.Horizontal - UiScale.Px(Root, 4));
+                Root.ResumeLayout(true);
+            }
+            finally { _fitting = false; }
+        }
+
+        private static void SetIfChanged(ColumnStyle column, int width)
+        {
+            if (column.SizeType != SizeType.Absolute) column.SizeType = SizeType.Absolute;
+            if (Math.Abs(column.Width - width) > 0.5f) column.Width = width;
         }
 
         /// <summary>Shows a value in the control (without reporting it as an edit: the caller guards).</summary>
@@ -775,7 +891,8 @@ internal sealed class XpRangeEditor
     private readonly TextBox _text = new() { Width = 190 };
     private readonly Label _hint = new() { AutoSize = true, Font = new Font("Georgia", 8.25f), ForeColor = DaocTheme.Parchment, Margin = new Padding(4, 5, 0, 0) };
     private bool _setting;
-    public readonly FlowLayoutPanel Root = new() { AutoSize = true, WrapContents = false, BackColor = Color.Transparent, Margin = Padding.Empty };
+    // Wraps only when its row gives it less than its width (Row.Fit sets MaximumSize to the row's width).
+    public readonly FlowLayoutPanel Root = new() { AutoSize = true, WrapContents = true, BackColor = Color.Transparent, Margin = Padding.Empty };
     public readonly Label Error = new() { AutoSize = true, Font = new Font("Georgia", 8.5f, FontStyle.Italic), ForeColor = DaocTheme.Danger, Margin = new Padding(0, 4, 0, 0) };
     public event Action? Changed;
 
@@ -803,6 +920,12 @@ internal sealed class XpRangeEditor
     }
 
     internal ComboBox Mode => _mode;
+
+    /// <summary>The editor's width on one line as its mode shows it (Off hides the ranges box).</summary>
+    internal int PreferredWidth() =>
+        Root.Padding.Horizontal + _mode.Width + _mode.Margin.Horizontal +
+        (_mode.SelectedIndex == Off ? 0 : _text.Width + _text.Margin.Horizontal) +
+        _hint.GetPreferredSize(Size.Empty).Width + _hint.Margin.Horizontal;
     internal TextBox Text => _text;
 
     public string Value
