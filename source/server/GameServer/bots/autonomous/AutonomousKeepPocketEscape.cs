@@ -34,8 +34,9 @@ public static class AutonomousKeepPocketEscape
     public const float StrandedReach = 2048;
     /// <summary>#1130: floors off another island that are checked for a way out before the search gives up.</summary>
     public const int StrandedChecks = 16;
-    private const float StrandedRing = 128;
-    private const int StrandedDirections = 12;
+    /// <summary>#1130: floors looked at (nearest first) before the search gives up.</summary>
+    public const int StrandedVisits = 300;
+    private const float StrandedStep = 192;
     private const float StrandedLayer = 512;
     private const float StrandedLowest = -4096;
 
@@ -102,47 +103,53 @@ public static class AutonomousKeepPocketEscape
     /// <summary>
     /// #1130, the decision, pure apart from the delegates: after <see cref="FailuresBeforeEscape"/> failures, when
     /// <paramref name="pocket"/> has no way out, the nearest of <paramref name="floors"/> (within <see cref="StrandedReach"/>
-    /// flat, off the pocket's own island: <paramref name="sharesIsland"/>) that has one. At most <see cref="StrandedChecks"/>
-    /// floors are asked about, nearest first.
+    /// flat) that has one. A floor joined to the pocket, or to a floor already found to be a dead end
+    /// (<paramref name="connected"/>), is skipped without being asked about; at most <see cref="StrandedChecks"/> floors are
+    /// asked about and <see cref="StrandedVisits"/> looked at, nearest first.
     /// </summary>
     public static bool TryStrandedLanding(int failures, Vector3 pocket, IEnumerable<Vector3> floors, Func<Vector3, bool> hasWayOut,
-        Func<Vector3, bool> sharesIsland, out Vector3 floor)
+        Func<Vector3, Vector3, bool> connected, out Vector3 floor)
     {
         floor = default;
-        if (failures < FailuresBeforeEscape || floors == null || hasWayOut == null || sharesIsland == null) return false;
+        if (failures < FailuresBeforeEscape || floors == null || hasWayOut == null || connected == null) return false;
         if (hasWayOut(pocket)) return false;
-        int asked = 0;
+        var dead = new List<Vector3> { pocket };
+        int asked = 0, visited = 0;
         foreach (var f in floors.Where(f => Vector2.Distance(new(f.X, f.Y), new(pocket.X, pocket.Y)) <= StrandedReach)
                      .OrderBy(f => Vector3.DistanceSquared(f, pocket)))
         {
-            if (sharesIsland(f)) continue;
+            if (visited++ >= StrandedVisits) break;
+            if (dead.Any(d => connected(d, f))) continue;
             if (asked++ >= StrandedChecks) break;
-            if (!hasWayOut(f)) continue;
-            floor = f;
-            return true;
+            if (hasWayOut(f))
+            {
+                floor = f;
+                return true;
+            }
+            dead.Add(f);
         }
         return false;
     }
 
     /// <summary>
-    /// Every navmesh floor within <see cref="StrandedReach"/> of <paramref name="pocket"/>: a 128-ring by 12-direction scan, at
-    /// 512-high layers from 512 above to 4096 below, de-duplicated (96 flat, 48 high).
+    /// Every navmesh floor within <see cref="StrandedReach"/> of <paramref name="pocket"/>: a 192-step grid, at 512-high layers
+    /// from 512 above to 4096 below, de-duplicated (128 flat, 48 high).
     /// </summary>
     public static List<Vector3> NearbyFloors(IPathfindingMgr nav, Zone zone, Vector3 pocket)
     {
         var found = new List<Vector3>();
         if (nav == null || zone == null) return found;
-        for (float r = StrandedRing; r <= StrandedReach; r += StrandedRing)
-            for (int k = 0; k < StrandedDirections; k++)
+        for (float dx = -StrandedReach; dx <= StrandedReach; dx += StrandedStep)
+            for (float dy = -StrandedReach; dy <= StrandedReach; dy += StrandedStep)
             {
-                double angle = k * 2 * Math.PI / StrandedDirections;
-                float x = pocket.X + (float)(Math.Cos(angle) * r), y = pocket.Y + (float)(Math.Sin(angle) * r);
+                if (dx * dx + dy * dy > StrandedReach * StrandedReach) continue;
+                float x = pocket.X + dx, y = pocket.Y + dy;
                 for (float dz = StrandedLayer; dz >= StrandedLowest; dz -= StrandedLayer)
                 {
-                    Vector3? f = nav.GetClosestPoint(zone, new(x, y, pocket.Z + dz), 64, 64, 384, nav.DefaultFilters);
+                    Vector3? f = nav.GetClosestPoint(zone, new(x, y, pocket.Z + dz), StrandedStep / 2, StrandedStep / 2, 384, nav.DefaultFilters);
                     if (!f.HasValue) continue;
                     var v = f.Value;
-                    if (found.Any(o => Vector2.DistanceSquared(new(o.X, o.Y), new(v.X, v.Y)) < 96 * 96 && Math.Abs(o.Z - v.Z) < 48)) continue;
+                    if (found.Any(o => Vector2.DistanceSquared(new(o.X, o.Y), new(v.X, v.Y)) < 128 * 128 && Math.Abs(o.Z - v.Z) < 48)) continue;
                     found.Add(v);
                 }
             }
@@ -152,7 +159,7 @@ public static class AutonomousKeepPocketEscape
     /// <summary>
     /// The whole #1130 step on a loaded navmesh: the floor under <paramref name="current"/>, then
     /// <see cref="TryStrandedLanding"/> with "a way out" as a complete corridor to <paramref name="outside"/> (the target
-    /// keep's exterior anchor, in the same zone) and "same island" as a complete corridor from the pocket floor.
+    /// keep's exterior anchor, in the same zone) and "same island" as a complete corridor between two floors.
     /// </summary>
     public static bool TryStrandedEscape(IPathfindingMgr nav, Zone zone, Vector3 current, Vector3 outside, int failures, out Vector3 floor)
     {
@@ -163,7 +170,7 @@ public static class AutonomousKeepPocketEscape
         if (AutonomousZoneItinerary.HasCompleteCorridor(nav, zone, pocket.Value, outside)) return false;
         return TryStrandedLanding(failures, pocket.Value, NearbyFloors(nav, zone, pocket.Value),
             p => AutonomousZoneItinerary.HasCompleteCorridor(nav, zone, p, outside),
-            p => AutonomousZoneItinerary.HasCompleteCorridor(nav, zone, pocket.Value, p), out floor);
+            (a, b) => AutonomousZoneItinerary.HasCompleteCorridor(nav, zone, a, b), out floor);
     }
 
     /// <summary>
