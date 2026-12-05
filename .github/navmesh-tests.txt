@@ -42,3 +42,4 @@ UT_AnimistInstalledCatalog  # the Animist spell and template catalog in the worl
 UT_InstalledClassicMeleeAudit  # the Classic styles and poisons in the world (#687)
 UT_SiegeMerchantCatalog  # the siege merchants' lists in the world (#687)
 UT_SeptemberNineInstalledRoutes  # the installed portal approaches; an off-edge capture plans from its floor step (#704)
+UT_KeepPocket1130  # the #1130 rc.6 Caer Hurbury route failures on the meshes: the three Sursbrooke origins are pockets whose #854 escape lands on a floor that routes to Hurbury; the cut-off floors of the Snowdonia area (518k,368k) land, by the stranded-floor escape, on a floor that routes (#1130)
