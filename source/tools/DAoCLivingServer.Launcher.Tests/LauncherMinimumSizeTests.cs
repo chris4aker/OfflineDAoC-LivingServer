@@ -60,8 +60,10 @@ public sealed class LauncherMinimumSizeTests
             main.ShowEventMembers(true);
             LayoutAll(root);
             Assert.That((events.Visible, members.Visible, main.EventMembersShown), Is.EqualTo((false, true, true)), "the bots view replaces the list");
-            Assert.That(members.Height, Is.GreaterThan(events.Parent!.Height / 2), "the bots view has the list's height");
-            foreach (string field in new[] { "_eventStart", "_eventReset", "_eventStop", "_eventBackButton", "_eventBotsButton" })
+            Assert.That(members.Height, Is.EqualTo(events.Parent!.ClientSize.Height), "the bots view has the list's full height");
+            var toggle = (Button)type.GetField("_eventBotsButton", HiddenInstance)!.GetValue(form)!;
+            Assert.That(toggle.Text, Does.Contain("BACK TO EVENTS"), "a clear way back");
+            foreach (string field in new[] { "_eventStart", "_eventReset", "_eventStop", "_eventBotsButton" })
                 Assert.That(((Control)type.GetField(field, HiddenInstance)!.GetValue(form)!).Visible, Is.True, field + " is in reach with the bots open");
             main.ShowEventMembers(false);
             LayoutAll(root);

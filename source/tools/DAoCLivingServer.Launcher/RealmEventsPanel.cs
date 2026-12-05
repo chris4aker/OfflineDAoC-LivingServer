@@ -20,9 +20,11 @@ internal sealed partial class MainForm
     // #1119 (owner, 2026-12-05, A): the selected event's bots open in place of the events list (BOTS IN THIS EVENT, a double
     // click or Enter on an event; BACK TO EVENTS, or Esc, returns), so each list gets the tab's full height. The event
     // controls below stay in reach in both views.
-    private readonly TableLayoutPanel _eventMembersView = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Visible = false, Margin = Padding.Empty };
-    private readonly Label _eventMembersTitle = new() { AutoSize = true, ForeColor = DaocTheme.GoldLight, Font = new Font("Georgia", 9f, FontStyle.Bold), Padding = new Padding(6, 7, 0, 0) };
-    private Button? _eventBotsButton, _eventBackButton;
+    private readonly Panel _eventMembersView = new() { Dock = DockStyle.Fill, Visible = false, Margin = Padding.Empty };
+    private const string EventHint = "Double-click an event, or BOTS IN THIS EVENT, to see its bots";
+    // The line beside the filters: the hint, or which event's bots are shown.
+    private readonly Label _eventHint = new() { Text = EventHint, AutoSize = true, ForeColor = DaocTheme.GoldLight, Padding = new Padding(3, 6, 0, 0) };
+    private Button? _eventBotsButton;
 
     /// <summary>The selected event's bots are shown (in place of the events list).</summary>
     internal bool EventMembersShown => _eventMembersView.Visible;
@@ -34,8 +36,9 @@ internal sealed partial class MainForm
         {
             RenderEventParticipants();
             string name = _rvrObjectivesGrid.CurrentRow?.DataBoundItem is RvrObjective objective ? objective.Name : "";
-            _eventMembersTitle.Text = name == "" ? "Bots in the selected event" : "Bots in " + name;
+            _eventHint.Text = (name == "" ? "Bots in the selected event" : "Bots in " + name) + " · Esc or BACK TO EVENTS returns";
         }
+        else _eventHint.Text = EventHint;
         _eventMembersView.Visible = show;
         _rvrObjectivesGrid.Visible = !show;
         if (_eventBotsButton != null) _eventBotsButton.Text = show ? "◂ BACK TO EVENTS" : "BOTS IN THIS EVENT ▸";
@@ -52,7 +55,15 @@ internal sealed partial class MainForm
         // #1119 (A): the events list, or the selected event's bots in its place, takes the tab's height; the controls below.
         panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        panel.Controls.Add(_rvrUpdated, 0, 0);
+        // #1119 A: the hint shares the top line with the update time, so the filters keep to one line at 960 wide.
+        var top = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty, Padding = Padding.Empty };
+        top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        top.Controls.Add(_rvrUpdated, 0, 0);
+        _eventHint.Padding = new Padding(3, 4, 6, 0);
+        _eventHint.Anchor = AnchorStyles.Right | AnchorStyles.Top;
+        top.Controls.Add(_eventHint, 1, 0);
+        panel.Controls.Add(top, 0, 0);
         var filters = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true };
         _eventRealm.Items.AddRange(["All realms", "Albion", "Midgard", "Hibernia"]);
         _eventKind.Items.AddRange(["All events", "Keep", "Relic keep", "Relic", "Dragon", "Open-world boss", "Epic dungeon", "Neutral raid"]);
@@ -64,8 +75,7 @@ internal sealed partial class MainForm
         _eventBotsButton.Height = 24;
         _eventBotsButton.Margin = new Padding(3, 1, 3, 1);
         _eventBotsButton.Click += (_, _) => ShowEventMembers(!EventMembersShown);
-        filters.Controls.AddRange([_eventRealm, _eventKind, _eventSearch, _eventActiveOnly, _eventBotsButton,
-            new Label { Text = "Select an event, then BOTS IN THIS EVENT (or double-click it) to inspect its assigned bots", AutoSize = true, ForeColor = DaocTheme.GoldLight, Padding = new Padding(3, 6, 0, 0) }]);
+        filters.Controls.AddRange([_eventRealm, _eventKind, _eventSearch, _eventActiveOnly, _eventBotsButton]);
         _eventRealm.SelectedIndexChanged += (_, _) => RenderRealmEvents();
         _eventKind.SelectedIndexChanged += (_, _) => RenderRealmEvents();
         _eventSearch.TextChanged += (_, _) => RenderRealmEvents();
@@ -183,16 +193,9 @@ internal sealed partial class MainForm
             e.Handled = e.SuppressKeyPress = true;
             ShowEventMembers(false);
         };
-        _eventBackButton = ActionButton("◂ BACK TO EVENTS", DaocTheme.Iron);
-        _eventBackButton.Width = 165;
-        _eventBackButton.Click += (_, _) => ShowEventMembers(false);
-        var membersBar = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = new Padding(0, 0, 0, 4) };
-        membersBar.Controls.AddRange([_eventBackButton, _eventMembersTitle]);
-        _eventMembersView.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        _eventMembersView.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        _eventMembersView.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        _eventMembersView.Controls.Add(membersBar, 0, 0);
-        _eventMembersView.Controls.Add(_eventMembers, 0, 1);
+        // The bots view is the bots grid alone, so it has the list's full height; the button beside the filters (now
+        // "◂ BACK TO EVENTS") and Esc return to the events.
+        _eventMembersView.Controls.Add(_eventMembers);
         return panel;
     }
 
