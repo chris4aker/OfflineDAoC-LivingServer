@@ -179,8 +179,8 @@ internal sealed partial class MainForm : Form
         _logsDirectory = Path.Combine(_root, "logs");
 
         Text = WindowTitle(_newClient);
-        MinimumSize = new Size(960, 620);
-        Size = new Size(1100, 700);
+        MinimumSize = MinimumWindowSize;
+        Size = DefaultWindowSize;
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = DaocTheme.Void;
         ForeColor = DaocTheme.Text;
@@ -370,6 +370,14 @@ internal sealed partial class MainForm : Form
         return $"{member.NameWithMeetUpTimer}{role}   •   Level {member.Level} {member.ClassName}   •   {member.ZoneName}";
     }
 
+    /// <summary>
+    /// #1119 (owner, 2026-12-04): at the smallest window every tab body still shows about ten grid rows (the roster, Active RvR,
+    /// the Exchange), about five in each of Realm Events' two grids and about four settings. Was 960x620 (tab bodies of about
+    /// 150 px). UiScale.Apply still caps it to the screen's working area.
+    /// </summary>
+    internal static readonly Size MinimumWindowSize = new(960, 800);
+    internal static readonly Size DefaultWindowSize = new(1100, Math.Max(700, MinimumWindowSize.Height));
+
     // The header's title, subtitle and version (#1119: laid out by LayoutTitle so nothing is cut off in a narrow window).
     private const int HeaderRowHeight = 132;
     private readonly RowStyle _headerRow = new(SizeType.Absolute, HeaderRowHeight);
@@ -446,7 +454,7 @@ internal sealed partial class MainForm : Form
             // most to just under the subtitle.
             int baseRow = Px(HeaderRowHeight);
             int panelAtBase = titlePanel.ClientSize.Height - (int)Math.Round(_headerRow.Height - baseRow);
-            int versionTop = Math.Max(_subtitleLabel.Bottom + Px(3), Math.Min(Px(79), panelAtBase - version.Height));
+            int versionTop = Math.Max(_subtitleLabel.Bottom, Math.Min(Px(79), panelAtBase - version.Height));
             _versionLabel.SetBounds(_versionLabel.Left, versionTop, version.Width, version.Height);
             int bottom = _versionLabel.Bottom;
             if (_updateStrip.Parent == titlePanel) bottom = Math.Max(bottom, LayoutUpdateStrip(titlePanel, right));
