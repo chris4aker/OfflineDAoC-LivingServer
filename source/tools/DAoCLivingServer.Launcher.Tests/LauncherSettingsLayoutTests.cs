@@ -222,7 +222,7 @@ public sealed class LauncherSettingsLayoutTests
         Assert.That(SettingsControl.SaveStatus(SettingsSaveResult.Failure("", "Stop the server first.")), Is.EqualTo("NOT SAVED: Stop the server first."));
         Assert.That(SettingsControl.SaveStatus(SettingsSaveResult.Failure("server", "Stop the server first.")), Is.EqualTo("NOT SAVED: Stop the server first."));
         Assert.That(SettingsControl.SaveStatus(SettingsSaveResult.Failure(LauncherOptions.XpRatesPart, "database is locked")),
-            Is.EqualTo("NOT SAVED: XP rates: database is locked"));
+            Is.EqualTo("NOT SAVED: XP rates: database is locked."));
 
         Assert.That(SettingsControl.SaveStatus(database.WithGoals(false, "access denied.")),
             Is.EqualTo("PARTLY SAVED: Living Server settings and XP rates saved, but bot goals NOT SAVED: access denied. " + again));
