@@ -3,6 +3,7 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using DOL.GS;
+using Group = DOL.GS.Group;
 using NUnit.Framework;
 
 namespace DOL.UnitTests
