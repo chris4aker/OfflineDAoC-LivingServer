@@ -32,12 +32,10 @@ public static class AutonomousKeepPocketEscape
     /// the route to Caer Hurbury for hours; the #854 escape only looks straight up, inside a keep's walls.
     /// </summary>
     public const float StrandedReach = 2048;
-    /// <summary>#1130: floors off another island that are checked for a way out before the search gives up.</summary>
-    public const int StrandedChecks = 64;
-    /// <summary>#1130: floors looked at (nearest first) before the search gives up.</summary>
-    public const int StrandedVisits = 250;
-    /// <summary>#1130: how many of the latest dead-end floors a later floor is compared with (either way) for "same island".</summary>
-    public const int StrandedDeadEnds = 8;
+    /// <summary>#1130: floors, nearest first, that are asked about a way out before the search gives up.</summary>
+    public const int StrandedChecks = 24;
+    /// <summary>#1130: a landing floor is at least this far (3-D) from the pocket floor.</summary>
+    public const float StrandedMinimumMove = 32;
     private const float StrandedStep = 192;
     private const float StrandedLayer = 512;
     private const float StrandedLowest = -4096;
@@ -103,33 +101,27 @@ public static class AutonomousKeepPocketEscape
     }
 
     /// <summary>
-    /// #1130, the decision, pure apart from the delegates: after <see cref="FailuresBeforeEscape"/> failures, when
+    /// #1130, the decision, pure apart from the delegate: after <see cref="FailuresBeforeEscape"/> failures, when
     /// <paramref name="pocket"/> has no way out, the nearest of <paramref name="floors"/> (within <see cref="StrandedReach"/>
-    /// flat) that has one. A floor joined (<paramref name="connected"/>) to a floor already found to be a dead end is skipped
-    /// without being asked about (the pocket's own island costs one check: its corridor to the keep can fail on length alone
-    /// while a floor next to it succeeds, as on the rc.6 shelf); at most <see cref="StrandedChecks"/> floors are
-    /// asked about and <see cref="StrandedVisits"/> looked at, nearest first.
+    /// flat) that has one. At most <see cref="StrandedChecks"/> floors are asked about, nearest first. A floor is not skipped
+    /// because it joins one already refused: on the rc.6 Snowdonia plateau the way out is the planner's, which refuses a floor
+    /// and accepts one 128 away on the same ground.
     /// </summary>
     public static bool TryStrandedLanding(int failures, Vector3 pocket, IEnumerable<Vector3> floors, Func<Vector3, bool> hasWayOut,
-        Func<Vector3, Vector3, bool> connected, out Vector3 floor)
+        out Vector3 floor)
     {
         floor = default;
-        if (failures < FailuresBeforeEscape || floors == null || hasWayOut == null || connected == null) return false;
+        if (failures < FailuresBeforeEscape || floors == null || hasWayOut == null) return false;
         if (hasWayOut(pocket)) return false;
-        var dead = new List<Vector3>();
-        int asked = 0, visited = 0;
+        int asked = 0;
         foreach (var f in floors.Where(f => Vector2.Distance(new(f.X, f.Y), new(pocket.X, pocket.Y)) <= StrandedReach)
+                     .Where(f => Vector3.DistanceSquared(f, pocket) >= StrandedMinimumMove * StrandedMinimumMove)
                      .OrderBy(f => Vector3.DistanceSquared(f, pocket)))
         {
-            if (visited++ >= StrandedVisits) break;
-            if (dead.TakeLast(StrandedDeadEnds).Any(d => connected(d, f) || connected(f, d))) continue;
             if (asked++ >= StrandedChecks) break;
-            if (hasWayOut(f))
-            {
-                floor = f;
-                return true;
-            }
-            dead.Add(f);
+            if (!hasWayOut(f)) continue;
+            floor = f;
+            return true;
         }
         return false;
     }
@@ -170,8 +162,7 @@ public static class AutonomousKeepPocketEscape
 
     /// <summary>
     /// The whole #1130 step on a loaded navmesh: the floor under <paramref name="current"/>, then
-    /// <see cref="TryStrandedLanding"/> with "a way out" as <see cref="HasPlannedWayOut"/> and "same island" as a complete
-    /// corridor between two floors.
+    /// <see cref="TryStrandedLanding"/> with "a way out" as <see cref="HasPlannedWayOut"/>.
     /// </summary>
     public static bool TryStrandedEscape(IPathfindingMgr nav, Zone zone, Vector3 current, Vector3 keepCenter, Vector3 outside,
         int failures, out Vector3 floor)
@@ -181,8 +172,7 @@ public static class AutonomousKeepPocketEscape
         Vector3? pocket = nav.GetClosestPoint(zone, current, 64, 64, 64, nav.DefaultFilters);
         if (pocket == null) return false;
         return TryStrandedLanding(failures, pocket.Value, NearbyFloors(nav, zone, pocket.Value),
-            p => HasPlannedWayOut(nav, zone, p, keepCenter, outside),
-            (a, b) => AutonomousZoneItinerary.HasCompleteCorridor(nav, zone, a, b), out floor);
+            p => HasPlannedWayOut(nav, zone, p, keepCenter, outside), out floor);
     }
 
     /// <summary>
