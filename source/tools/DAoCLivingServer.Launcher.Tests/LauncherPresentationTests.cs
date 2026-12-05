@@ -285,23 +285,202 @@ public sealed class LauncherPresentationTests
     }
 
     [Test]
-    public void SnapshotReadDisablesEveryButtonAndRestoresEachPriorState()
+    public void SnapshotReadDisablesOnlyTheDashboardButtonsAndRestoresEachPriorState()
     {
         Type mainFormType = Launcher.GetType("DAoCLivingServer.Launcher.MainForm")!;
         using var form = (Form)Activator.CreateInstance(mainFormType)!;
+        Button Field(string name) => (Button)mainFormType.GetField(name, HiddenInstance)!.GetValue(form)!;
+        Button refresh = Field("_refreshButton"), stop = Field("_stopButton"), exchange = Field("_refreshExchangeButton"),
+            deleteBot = Field("_deleteBotButton");
+        stop.Enabled = true;
+        exchange.Enabled = true;
+        refresh.Enabled = true;
+        deleteBot.Enabled = false;
         List<Button> buttons = Descendants(form).OfType<Button>().ToList();
-        Assert.That(buttons.Count, Is.GreaterThan(5));
-        buttons[0].Enabled = false;
         Dictionary<Button, bool> originalStates = buttons.ToDictionary(button => button, button => button.Enabled);
 
-        object savedStates = mainFormType.GetMethod("CaptureAndDisableButtonsForSnapshot", HiddenInstance)!
-            .Invoke(form, null)!;
-        Assert.That(buttons.All(button => !button.Enabled), Is.True);
+        object saved = mainFormType.GetMethod("CaptureAndDisableButtonsForSnapshot", HiddenInstance)!.Invoke(form, null)!;
+        Assert.That(refresh.Enabled, Is.False);
+        Assert.That(stop.Enabled, Is.True, "#1125: STOP SERVER stays available for the whole read");
+        Assert.That(exchange.Enabled, Is.True, "#1125: the Exchange refresh is not the dashboard's button");
         Assert.That(form.UseWaitCursor, Is.False, "Snapshot feedback is provided by disabled buttons and READING text.");
 
-        mainFormType.GetMethod("RestoreButtonsAfterSnapshot", HiddenStatic)!
-            .Invoke(null, new[] { savedStates });
+        mainFormType.GetMethod("RestoreButtonsAfterSnapshot", HiddenStatic)!.Invoke(null, new[] { saved });
         Assert.That(buttons.All(button => button.Enabled == originalStates[button]), Is.True);
+    }
+
+    [Test]
+    public void AButtonChangedDuringASnapshotKeepsItsNewState()
+    {
+        using var refresh = new Button { Enabled = true };
+        using var other = new Button { Enabled = true };
+        using var untouched = new Button { Enabled = false };
+        ButtonSnapshot snapshot = ButtonSnapshot.CaptureAndDisable(new[] { refresh, other, untouched, null });
+        Assert.That(new[] { refresh.Enabled, other.Enabled, untouched.Enabled }, Is.All.False);
+
+        refresh.Enabled = true; // enabled by something else while the read runs
+        snapshot.Restore();
+
+        Assert.That(refresh.Enabled, Is.True, "a change made meanwhile is kept");
+        Assert.That(other.Enabled, Is.True, "an untouched button gets its captured state back");
+        Assert.That(untouched.Enabled, Is.False);
+    }
+
+    [Test]
+    public void DeletesAndStandingReadsRunOffTheCallersThread()
+    {
+        int caller = Environment.CurrentManagedThreadId;
+        int work = OffUiThread.RunAsync(() => Environment.CurrentManagedThreadId).GetAwaiter().GetResult();
+        Assert.That(work, Is.Not.EqualTo(caller));
+
+        string missing = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".db");
+        Assert.That(BotStandingReader.ReadAsync(missing, 1, CancellationToken.None).GetAwaiter().GetResult(), Is.Null);
+
+        string db = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".db");
+        try
+        {
+            using (var connection = new System.Data.SQLite.SQLiteConnection($"Data Source={db};Version=3;Pooling=False"))
+            {
+                connection.Open();
+                using var create = connection.CreateCommand();
+                create.CommandText = "CREATE TABLE offline_bot_nemesis (BotId INTEGER, KillerName TEXT, KillerRealm INTEGER, Kills INTEGER, LastUtc TEXT)";
+                create.ExecuteNonQuery();
+            }
+            BotStanding.Result? standing = BotStandingReader.ReadAsync(db, 1, CancellationToken.None).GetAwaiter().GetResult();
+            Assert.That(standing, Is.Not.Null);
+            Assert.That(standing!.Nemesis, Is.EqualTo("None"));
+            Assert.That(BotStandingReader.Read(db, 1, new CancellationToken(true)), Is.Null, "a cancelled read is dropped");
+        }
+        finally
+        {
+            System.Data.SQLite.SQLiteConnection.ClearAllPools();
+            try { File.Delete(db); } catch (IOException) { }
+        }
+    }
+
+    private static T Get<T>(object form, string field) =>
+        (T)form.GetType().GetField(field, HiddenInstance)!.GetValue(form)!;
+
+    private static Form NewMainForm() => (Form)Activator.CreateInstance(Launcher.GetType("DAoCLivingServer.Launcher.MainForm")!)!;
+
+    [Test]
+    public void ADeleteRunsOffTheUiThreadWithTheGuardOnAndClearsItAfterSuccessAndError()
+    {
+        using Form form = NewMainForm();
+        Type type = form.GetType();
+        MethodInfo run = type.GetMethod("RunDeleteAsync", HiddenInstance)!;
+        FieldInfo deleting = type.GetField("_deleting", HiddenInstance)!;
+        int caller = Environment.CurrentManagedThreadId;
+        int workThread = -1;
+        bool guardDuringWork = false;
+
+        var ok = (Task<bool>)run.Invoke(form, new object[]
+        {
+            (Func<bool>)(() => { workThread = Environment.CurrentManagedThreadId; guardDuringWork = (bool)deleting.GetValue(form)!; return true; }),
+            "Deleting…"
+        })!;
+        Assert.That(ok.GetAwaiter().GetResult(), Is.True);
+        Assert.That(workThread, Is.Not.EqualTo(caller));
+        Assert.That(guardDuringWork, Is.True);
+        Assert.That((bool)deleting.GetValue(form)!, Is.False);
+        Assert.That(Get<Label>(form, "_footer").Text, Is.EqualTo("Deleting…"));
+
+        var failed = (Task<bool>)run.Invoke(form, new object[]
+        {
+            (Func<bool>)(() => throw new InvalidOperationException("busy")), "Deleting…"
+        })!;
+        Assert.Throws<InvalidOperationException>(() => failed.GetAwaiter().GetResult());
+        Assert.That((bool)deleting.GetValue(form)!, Is.False, "an error clears the guard");
+    }
+
+    [Test]
+    public void WhileADeleteRunsStartResetAndCloseAreHeldBack()
+    {
+        using Form form = NewMainForm();
+        Type type = form.GetType();
+        type.GetField("_deleting", HiddenInstance)!.SetValue(form, true);
+        var footer = Get<Label>(form, "_footer");
+
+        footer.Text = "";
+        type.GetMethod("OnStartButton", HiddenInstance)!.Invoke(form, null);
+        Assert.That(footer.Text, Does.Contain("delete is still running"));
+
+        footer.Text = "";
+        ((Task)type.GetMethod("ResetKeepsRelicsAsync", HiddenInstance)!.Invoke(form, null)!).GetAwaiter().GetResult();
+        Assert.That(footer.Text, Does.Contain("delete is still running"));
+        Assert.That(Get<bool>(form, "_resettingKeepsRelics"), Is.False);
+
+        int asked = 0;
+        bool answer = false;
+        type.GetField("_askCloseDuringDelete", HiddenInstance)!.SetValue(form, (Func<bool>)(() => { asked++; return answer; }));
+        MethodInfo confirm = type.GetMethod("ConfirmClose", HiddenInstance)!;
+        Assert.That(confirm.Invoke(form, new object[] { CloseReason.UserClosing }), Is.False);
+        Assert.That(asked, Is.EqualTo(1), "closing asks while a delete runs");
+        answer = true;
+        Assert.That(confirm.Invoke(form, new object[] { CloseReason.UserClosing }), Is.True, "Yes closes");
+        Assert.That(confirm.Invoke(form, new object[] { CloseReason.WindowsShutDown }), Is.True);
+        Assert.That(asked, Is.EqualTo(2), "Windows shutting down is never asked");
+    }
+
+    [Test]
+    public void TheDeleteButtonsReadTheCachedProbeAndUnknownCountsAsRunning()
+    {
+        Type type = Launcher.GetType("DAoCLivingServer.Launcher.MainForm")!;
+        var counts = (Func<bool?, bool>)Delegate.CreateDelegate(typeof(Func<bool?, bool>), type.GetMethod("ServerCountsAsRunning", HiddenStatic)!);
+        Assert.That(counts(null), Is.True);
+        Assert.That(counts(false), Is.True);
+        Assert.That(counts(true), Is.False);
+
+        using Form form = NewMainForm();
+        using var release = new ManualResetEventSlim();
+        int probeThread = -1;
+        type.GetField("_serverProbeInstance", HiddenInstance)!.SetValue(form, new ServerStateProbe(() =>
+        {
+            probeThread = Environment.CurrentManagedThreadId;
+            release.Wait(TimeSpan.FromSeconds(20));
+            return true;
+        }));
+        try
+        {
+            // The probe blocks until released: UpdateDeleteButton must return anyway, so it never probes inline.
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            type.GetMethod("UpdateDeleteButton", HiddenInstance)!.Invoke(form, null);
+            Assert.That(watch.Elapsed, Is.LessThan(TimeSpan.FromSeconds(10)));
+            SpinWait.SpinUntil(() => Volatile.Read(ref probeThread) != -1, TimeSpan.FromSeconds(10));
+            Assert.That(probeThread, Is.Not.EqualTo(Environment.CurrentManagedThreadId));
+        }
+        finally { release.Set(); }
+    }
+
+    [Test]
+    public void TheRosterDetailsReadStandingOnlyThroughTheWorkerThreadReader()
+    {
+        string? dir = AppContext.BaseDirectory;
+        string? roster = null;
+        while (dir != null && roster == null)
+        {
+            string candidate = Path.Combine(dir, "source", "tools", "DAoCLivingServer.Launcher", "MainForm.Roster.cs");
+            if (File.Exists(candidate)) roster = candidate;
+            dir = Path.GetDirectoryName(dir);
+        }
+        if (roster == null) Assert.Inconclusive("source tree not found");
+        string source = File.ReadAllText(roster!);
+        Assert.That(source, Does.Contain("BotStandingReader.ReadAsync"));
+        Assert.That(source, Does.Not.Contain("new SQLiteConnection"), "no SQLite open on the UI thread (#1125)");
+        Assert.That(File.ReadAllText(Path.Combine(Path.GetDirectoryName(roster)!, "MainForm.cs")),
+            Does.Contain("await RunDeleteAsync(QueueOrDeleteAllBots").And.Contain("await RunDeleteAsync(() => QueueOrDeleteBot(botId)"));
+    }
+
+    [Test]
+    public void ANewerReadCancelsTheStaleOne()
+    {
+        var latest = new LatestRead();
+        CancellationToken first = latest.Begin();
+        CancellationToken second = latest.Begin();
+        Assert.That(first.IsCancellationRequested, Is.True);
+        Assert.That(second.IsCancellationRequested, Is.False);
+        latest.Cancel();
+        Assert.That(second.IsCancellationRequested, Is.True);
     }
 
     [Test]

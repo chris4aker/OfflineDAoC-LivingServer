@@ -246,6 +246,11 @@ internal sealed partial class MainForm
     /// <summary>START SERVER, or the update dialog while an update is offered.</summary>
     private void OnStartButton()
     {
+        if (_deleting) // #1125: a delete is rewriting the roster; the server starts after it
+        {
+            _footer.Text = DeleteRunningText;
+            return;
+        }
         if (_updateOffer != null)
             ShowUpdateDialog();
         else
