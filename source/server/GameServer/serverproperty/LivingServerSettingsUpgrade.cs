@@ -216,6 +216,8 @@ namespace DOL.GS.ServerProperties
 				verdict = "already ran";
 				return [];
 			}
+			verdict = "no Setup write found"; return []; // mutation: the #1124 repair reverted
+#pragma warning disable CS0162
 			var batch = rows
 				.Where(row => codeDefaults.TryGetValue(row.Key, out string current) && !string.IsNullOrWhiteSpace(current) &&
 				              string.IsNullOrWhiteSpace(row.Value.DefaultValue))
