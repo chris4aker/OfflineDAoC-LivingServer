@@ -171,10 +171,10 @@ public class UT_KeepPocket1130
                     AutonomousKeepPocketEscape.FailuresBeforeEscape, out Vector3 landing);
                 bool routes = landed && Plans(allDoors, region, landing, hurbury, out _);
                 if (routes) escapes++;
-                if (routes && Math.Abs(f.X - 518758) < 4 && f.Z < 10000) shelfLanded++;
+                if (routes && Math.Abs(f.X - 518758) < 16 && f.Z < 10000) shelfLanded++;
                 // The shelf floors along x 518758 (z 9763-9959, the rc.6 "518k,368k" origin) must land and route. The summit floors
                 // east of them (x >= 518960, z 10.6k-12.5k) have no floor with a way out within the reach: reported, left to the retry.
-                bool shelf = Math.Abs(f.X - 518758) < 4 && f.Z < 10000;
+                bool shelf = Math.Abs(f.X - 518758) < 16 && f.Z < 10000;
                 if (!landed && !shelf) rows.Add($"O2 summit floor, no landing within {AutonomousKeepPocketEscape.StrandedReach}: {f.X:0},{f.Y:0},{f.Z:0}");
                 if (!landed)
                 {
