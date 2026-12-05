@@ -20,6 +20,10 @@ namespace DOL.UnitTests;
 /// <item>for the 518k,368k area: a floor scan, the planner from each floor to Caer Hurbury, and for the floors that cannot route,
 /// whether a floor straight above (within <see cref="AutonomousKeepPocketEscape.AboveReach"/>) can.</item>
 /// </list>
+/// Probe result (navmesh job, build f259086 + probe): the three Sursbrooke origins are pockets (no route to Hurbury) with the connected
+/// floor 208 above (escape lands and routes); the 518k,368k area is Snowdonia (zone 12): 21 of 97 sampled floors cannot route, the
+/// ones listed (z 9763-9959, a shelf along x 518758) have no floor above, so <c>TryStrandedEscape</c> (the nearest floor of another
+/// island with a corridor to the keep's exterior anchor) is the fix there.
 /// Env: OFFLINE_DAOC_NAV_ROOT (a folder with navmesh/ and lib/Detour.dll), OFFLINE_DAOC_DB_PATH (or ../data beside it).
 /// </summary>
 [TestFixture, Explicit("Read-only installed keep pocket probe (#1130)"), NonParallelizable]
@@ -56,6 +60,7 @@ public class UT_KeepPocket1130
     [Test]
     public void TheTwoCaerHurburyPocketsHaveAWayOut()
     {
+        var failures = new List<string>();
         string root = Environment.GetEnvironmentVariable("OFFLINE_DAOC_NAV_ROOT");
         Assert.That(root, Is.Not.Null.And.Not.Empty, "set OFFLINE_DAOC_NAV_ROOT to a folder with navmesh/ and lib/");
         string previous = Environment.CurrentDirectory;
@@ -115,7 +120,11 @@ public class UT_KeepPocket1130
                         AutonomousKeepPocketEscape.FailuresBeforeEscape, out Vector3 landed);
                     escape = ok ? $"to z{landed.Z:0}(+{landed.Z - floor.Value.Z:0})" : "none";
                     if (ok) after = Plans(allDoors, region, landed, hurbury, out _) ? " lands-routes" : " lands-no-route";
+                    if (!ok) failures.Add($"O1 {at.X:0},{at.Y:0}: no escape");
+                    else if (after != " lands-routes") failures.Add($"O1 {at.X:0},{at.Y:0}: the landing floor does not route");
                 }
+                else failures.Add($"O1 {at.X:0},{at.Y:0}: no outside anchor in the origin's zone");
+                if (planned) failures.Add($"O1 {at.X:0},{at.Y:0}: the origin routes (not a pocket)");
                 rows.Add($"O1 {at.X:0},{at.Y:0}: floor z{floor.Value.Z:0} inside={AutonomousKeepPocketEscape.InsideWalls(sursbrooke, ring, at)} " +
                          $"sameZone={outsideZone == zone} plan={planned}({q1}q) escape={escape}{after}");
             }
@@ -141,6 +150,14 @@ public class UT_KeepPocket1130
             rows.Add($"O2 zone={(areaZone == null ? "none" : $"{areaZone.ID} {areaZone.Description}")} floors={scanned.Count}");
             int ok2 = 0, bad2 = 0, escapes = 0;
             var samples = new List<string>();
+            // The target keep's exterior anchor, as the runtime step takes it (the outer gate's outside point, in the same zone).
+            var hurDoors = doors.Where(d => Math.Abs(d.At.X - hurbury.X) < 2500 && Math.Abs(d.At.Y - hurbury.Y) < 2500).ToList();
+            Assert.That(AutonomousKeepPocketEscape.TryOutsidePoint(hurbury, hurDoors, out Vector3 hurOutsideRaw, out _), Is.True, "Caer Hurbury's outer gate");
+            Zone hurZone = region.GetZone((int)hurOutsideRaw.X, (int)hurOutsideRaw.Y);
+            rows.Add($"O2 Hurbury anchor zone={(hurZone == null ? "none" : hurZone.ID.ToString())} sameZoneAsArea={hurZone == areaZone}");
+            Assert.That(hurZone, Is.SameAs(areaZone), "Caer Hurbury's exterior anchor is in the 518k,368k zone");
+            Vector3? hurOutside = allDoors.GetClosestPoint(hurZone, hurOutsideRaw, 96, 96, 512, nav.DefaultFilters);
+            Assert.That(hurOutside, Is.Not.Null, "a floor outside Caer Hurbury's outer gate");
             // Plan from a bounded sample of floors (every 3rd) to keep the run short.
             for (int i = 0; i < scanned.Count; i += 3)
             {
@@ -148,12 +165,16 @@ public class UT_KeepPocket1130
                 if (Plans(allDoors, region, f, hurbury, out _)) { ok2++; continue; }
                 bad2++;
                 Zone zone = region.GetZone((int)f.X, (int)f.Y);
-                var above = AutonomousKeepPocketEscape.FloorsAbove(nav, zone, f);
-                Vector3? landing = above.Where(a => Plans(allDoors, region, a, hurbury, out _)).Cast<Vector3?>().FirstOrDefault();
-                if (landing != null) escapes++;
-                if (samples.Count < 4) samples.Add($"{f.X:0},{f.Y:0},{f.Z:0}{(landing != null ? $"^+{landing.Value.Z - f.Z:0}" : $" above={above.Count}")}");
+                bool landed = AutonomousKeepPocketEscape.TryStrandedEscape(allDoors, zone, f, hurOutside.Value,
+                    AutonomousKeepPocketEscape.FailuresBeforeEscape, out Vector3 landing);
+                bool routes = landed && Plans(allDoors, region, landing, hurbury, out _);
+                if (routes) escapes++;
+                if (!landed) failures.Add($"O2 {f.X:0},{f.Y:0},{f.Z:0}: no landing floor within {AutonomousKeepPocketEscape.StrandedReach}");
+                else if (!routes) failures.Add($"O2 {f.X:0},{f.Y:0},{f.Z:0}: the landing floor {landing.X:0},{landing.Y:0},{landing.Z:0} does not route");
+                if (samples.Count < 4 && landed)
+                    samples.Add($"{f.X:0},{f.Y:0},{f.Z:0}->{landing.X:0},{landing.Y:0},{landing.Z:0} (flat {Vector2.Distance(new(f.X, f.Y), new(landing.X, landing.Y)):0}, dz {landing.Z - f.Z:0}, routes {routes})");
             }
-            rows.Add($"O2 sampled routes={ok2} cutoff={bad2} cutoff-with-routing-floor-above={escapes} e.g. {string.Join("; ", samples)}");
+            rows.Add($"O2 sampled routes={ok2} cutoff={bad2} landed-and-routes={escapes} e.g. {string.Join("; ", samples)}");
         }
         finally
         {
@@ -164,7 +185,6 @@ public class UT_KeepPocket1130
         string summary = Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY");
         if (!string.IsNullOrEmpty(summary))
             File.AppendAllLines(summary, new[] { "### UT_KeepPocket1130 (#1130)", "```" }.Concat(rows).Append("```"));
-        // PROBE (commit 1): the numbers are the evidence; the failure line carries them to the run page.
-        Assert.Fail("PROBE " + string.Join(" | ", rows));
+        Assert.That(failures, Is.Empty, string.Join(" | ", failures) + " || " + string.Join(" | ", rows));
     }
 }
