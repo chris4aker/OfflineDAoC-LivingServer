@@ -267,6 +267,13 @@ namespace DOL.GS
                 bot.IsWithinRadius(member, range) && member.TempProperties.GetProperty<GameLiving>("RESURRECT_CASTER") == null);
         }
 
+        /// <summary>#1139: the group's members through one read of the group; a vanished group has none.</summary>
+        public static List<GameLiving> MembersOfGroup(Func<Group> groupOf)
+        {
+            Group group = groupOf();
+            return group == null ? new List<GameLiving>() : group.GetMembersInTheGroup();
+        }
+
         public static string DescribeResurrectionBlock(GameBot bot, Spell spell, GameLiving corpse)
         {
             if (bot.IsCasting) return "casting another spell";
