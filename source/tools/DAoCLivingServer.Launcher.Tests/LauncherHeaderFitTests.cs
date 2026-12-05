@@ -43,7 +43,7 @@ public sealed class LauncherHeaderFitTests
             var parts = HeaderParts.Select(field => (Control)type.GetField(field, HiddenInstance)!.GetValue(form)!).ToList();
             for (int i = 0; i < parts.Count; i++)
                 for (int j = i + 1; j < parts.Count; j++)
-                    Assert.That(parts[i].Bounds.IntersectsWith(parts[j].Bounds), Is.False,
+                    Assert.That(OnScreen(parts[i]).IntersectsWith(OnScreen(parts[j])), Is.False,
                         $"At {size} {Describe(parts[i])} overlaps {Describe(parts[j])}");
         });
     }
@@ -55,9 +55,9 @@ public sealed class LauncherHeaderFitTests
         WithLauncher(1920, 1040, (_, form, type) =>
         {
             var row = (RowStyle)type.GetField("_headerRow", HiddenInstance)!.GetValue(form)!;
-            Assert.That(row.Height, Is.EqualTo(132f), "the header row keeps its height");
             var version = (Control)type.GetField("_versionLabel", HiddenInstance)!.GetValue(form)!;
             var title = (Control)type.GetField("_titleLabel", HiddenInstance)!.GetValue(form)!;
+            Assert.That(row.Height, Is.EqualTo(132f), $"the header row keeps its height (title {Describe(title)}, version {Describe(version)}, panel {version.Parent!.ClientSize})");
             Assert.That(title.Font.Size, Is.EqualTo(28f), "the title keeps its size");
             foreach (string field in new[] { "_checkUpdatesLink", "_autoUpdateCheck", "_testBuildsCheck", "_updateStatus" })
             {
@@ -103,6 +103,8 @@ public sealed class LauncherHeaderFitTests
                 $"At {size} {name} ({inParent}) is cut off by {Describe(parent)} ({parent.ClientRectangle})");
         }
     }
+
+    private static Rectangle OnScreen(Control control) => control.RectangleToScreen(control.ClientRectangle);
 
     private static string Describe(Control control) =>
         $"{control.GetType().Name}{(string.IsNullOrEmpty(control.Text) ? "" : $" '{control.Text}'")} at {control.Bounds}";

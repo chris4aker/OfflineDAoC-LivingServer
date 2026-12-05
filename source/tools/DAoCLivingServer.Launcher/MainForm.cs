@@ -437,13 +437,15 @@ internal sealed partial class MainForm : Form
             // The subtitle wraps inside the column; the version goes under it.
             var subtitleMax = new Size(Math.Max(1, right - _subtitleLabel.Left), 0);
             if (_subtitleLabel.MaximumSize != subtitleMax) _subtitleLabel.MaximumSize = subtitleMax;
-            _subtitleLabel.Top = Math.Max(Px(57), _titleLabel.Bottom + Px(4));
-            _versionLabel.Top = Math.Max(Px(79), _subtitleLabel.Bottom + Px(7));
+            // As before where the lines fit (57 and 79); lower only so they never overlap.
+            _subtitleLabel.Top = Math.Max(Px(57), _titleLabel.Bottom + Px(1));
+            _versionLabel.Top = Math.Max(Px(79), _subtitleLabel.Bottom + Px(3));
             int bottom = _versionLabel.Bottom;
             if (_updateStrip.Parent == titlePanel) bottom = Math.Max(bottom, LayoutUpdateStrip(titlePanel, right));
 
             // The header row grows by what the content needs below the panel's bottom (and shrinks back when it fits).
-            int extra = bottom - titlePanel.ClientSize.Height;
+            // (The version line as it always stood, at 79, counts as fitting: the row only grows for lines added under it.)
+            int extra = bottom - Math.Max(titlePanel.ClientSize.Height, Px(79) + _versionLabel.Height);
             float height = Math.Max(Px(HeaderRowHeight), _headerRow.Height + extra);
             if (extra > 0 || (extra < 0 && _headerRow.Height > Px(HeaderRowHeight)))
                 if (Math.Abs(_headerRow.Height - height) >= 1f) _headerRow.Height = height;
