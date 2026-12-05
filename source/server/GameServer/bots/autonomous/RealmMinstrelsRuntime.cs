@@ -204,7 +204,7 @@ public static class RealmMinstrelsRuntime
                 AutonomousWorldBotController.MinstrelTown town = towns.First(t => t.Candidate == pick.Town);
                 if (!AutonomousWorldBotController.TryChooseMinstrelSpot(town, out Point3D spot, out ushort heading))
                 {
-                    Log.Warn($"MINSTREL_UNPLACED realm={realm} town=\"{pick.Town.Name}\" reason=no-spot");
+                    Log.Warn($"MINSTREL_UNPLACED realm={GlobalConstants.RealmToName(realm)} town=\"{pick.Town.Name}\" reason=no-spot");
                     continue;
                 }
                 var performer = new RealmPerformer
@@ -230,14 +230,14 @@ public static class RealmMinstrelsRuntime
                 };
                 if (!performer.AddToWorld())
                 {
-                    Log.Warn($"MINSTREL_UNPLACED realm={realm} town=\"{pick.Town.Name}\" reason=add-failed");
+                    Log.Warn($"MINSTREL_UNPLACED realm={GlobalConstants.RealmToName(realm)} town=\"{pick.Town.Name}\" reason=add-failed");
                     continue;
                 }
                 int first = RealmMinstrels.FirstGapMs(Random.Shared.NextDouble());
                 performer.Timer = new ECSGameTimer(performer, _ => Tick(performer));
                 performer.Timer.Start(first);
                 placed.Add(performer);
-                LivingRows.Emit($"MINSTREL_PLACED realm={realm} town=\"{pick.Town.Name}\" source={pick.Source} score={pick.Score} " +
+                LivingRows.Emit($"MINSTREL_PLACED realm={GlobalConstants.RealmToName(realm)} town=\"{pick.Town.Name}\" source={pick.Source} score={pick.Score} " +
                                 $"spots={spots.Count} region={town.Candidate.Region} x={spot.X} y={spot.Y} z={spot.Z} firstInSeconds={first / 1000}");
             }
         }
@@ -268,7 +268,7 @@ public static class RealmMinstrelsRuntime
                 Sing(performer, book.IntroFor(performance.Song));
                 int audience = RealmMinstrels.Census(performer.GetPlayersInRadius(RealmMinstrels.HearingRadius).Cast<GameObject>()
                     .Concat(performer.GetNPCsInRadius(RealmMinstrels.HearingRadius)));
-                LivingRows.Emit($"MINSTREL_PERFORMANCE realm={performer.Realm} town=\"{performer.Town}\" song={performance.Song.Id} " +
+                LivingRows.Emit($"MINSTREL_PERFORMANCE realm={GlobalConstants.RealmToName(performer.Realm)} town=\"{performer.Town}\" song={performance.Song.Id} " +
                                 $"verses={performance.Song.Verses.Length} crowd={(performance.Crowd ? 1 : 0)} " +
                                 $"cap={RealmMinstrels.Cap(performance.Crowd)} audience={audience}");
                 return RealmMinstrels.VerseGapMs;
@@ -285,7 +285,7 @@ public static class RealmMinstrelsRuntime
             Sing(performer, book.Outro);
             performer.Emote(eEmote.Bow);
             performer.End();
-            LivingRows.Emit($"MINSTREL_PERFORMANCE_END realm={performer.Realm} town=\"{performer.Town}\" song={performance.Song.Id} " +
+            LivingRows.Emit($"MINSTREL_PERFORMANCE_END realm={GlobalConstants.RealmToName(performer.Realm)} town=\"{performer.Town}\" song={performance.Song.Id} " +
                             $"listeners={performance.Count} peak={performance.Peak}");
             return RealmMinstrels.NextGapMs(Random.Shared.NextDouble());
         }
@@ -345,7 +345,7 @@ public static class RealmMinstrelsRuntime
         if (!LivingRows.Enabled || !LivingRows.Take(kind == "passed" ? "MINSTREL_LISTENER_PASSED" : "MINSTREL_LISTENER",
                 kind == "passed" ? 20 : 60))
             return;
-        LivingRows.Emit($"MINSTREL_LISTENER event={kind} botId={botId} realm={performer.Realm} town=\"{performer.Town}\" " +
+        LivingRows.Emit($"MINSTREL_LISTENER event={kind} botId={botId} realm={GlobalConstants.RealmToName(performer.Realm)} town=\"{performer.Town}\" " +
                         $"song={performance.Song.Id} reason={reason} seconds={seconds} listeners={performance.Count}");
     }
 }
