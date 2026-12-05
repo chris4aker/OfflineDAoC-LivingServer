@@ -28,15 +28,18 @@ internal static class GridHeaderWidth
 }
 
 /// <summary>
-/// #1115: fits a grid's columns to its width. Every column fills (its share is its 96-DPI width), never narrower than its
-/// heading (<see cref="GridHeaderWidth"/>) or its content minimum; when the minimums don't fit, the columns in the hide order
-/// step aside, first to last, and come back when there is room. So the grid never needs a sideways scroll.
+/// #1115: fits a grid's columns to its width. Each column's share of the width follows its 96-DPI width (its weight), never
+/// narrower than its heading (<see cref="GridHeaderWidth"/>) or its content minimum; when the minimums don't fit, the columns
+/// in the hide order step aside, first to last, and come back when there is room. The widths are worked out here (not by the
+/// grid's own fill mode, which on CI gave one column all the room and overflowed by a few pixels), so the shown columns
+/// never need a sideways scroll.
 /// </summary>
 internal sealed class GridColumnFit
 {
     private readonly DataGridView _grid;
     private readonly IReadOnlyDictionary<string, int> _contentMinimums;
     private readonly IReadOnlyList<string> _hideOrder;
+    private readonly Dictionary<string, int> _weights = new(StringComparer.Ordinal);
     private bool _fitting;
 
     private GridColumnFit(DataGridView grid, IReadOnlyDictionary<string, int> contentMinimums, IReadOnlyList<string> hideOrder)
@@ -47,18 +50,19 @@ internal sealed class GridColumnFit
     }
 
     /// <summary>
-    /// Makes every column of <paramref name="grid"/> fill by its current width and fits them now and at every resize.
-    /// Columns are found by <see cref="DataGridViewColumn.Name"/>, else by <see cref="DataGridViewColumn.DataPropertyName"/>.
+    /// Fits the columns of <paramref name="grid"/> now and at every resize, each weighted by its current (96-DPI) width.
+    /// Columns are found by <see cref="DataGridViewColumn.Name"/>, set to <see cref="DataGridViewColumn.DataPropertyName"/>
+    /// when empty.
     /// </summary>
     public static GridColumnFit Attach(DataGridView grid, IReadOnlyDictionary<string, int>? contentMinimums = null, IReadOnlyList<string>? hideOrder = null)
     {
+        var fit = new GridColumnFit(grid, contentMinimums ?? new Dictionary<string, int>(), hideOrder ?? []);
         foreach (DataGridViewColumn column in grid.Columns)
         {
             if (string.IsNullOrEmpty(column.Name)) column.Name = column.DataPropertyName;
-            column.FillWeight = Math.Max(1, column.Width);
-            column.AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
+            fit._weights[column.Name] = Math.Max(1, column.Width);
+            column.AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
         }
-        var fit = new GridColumnFit(grid, contentMinimums ?? new Dictionary<string, int>(), hideOrder ?? []);
         grid.Resize += (_, _) => fit.Fit();
         grid.HandleCreated += (_, _) => fit.Fit();
         grid.FontChanged += (_, _) => fit.Fit();
@@ -73,6 +77,36 @@ internal sealed class GridColumnFit
     public int Minimum(DataGridViewColumn column) =>
         Math.Max(GridHeaderWidth.Of(_grid, column),
             _contentMinimums.TryGetValue(column.Name, out int content) ? UiScale.Px(_grid, content) : 0);
+
+    /// <summary>
+    /// The widths for <paramref name="available"/> pixels: each column its weighted share, raised to its minimum, the rest
+    /// shared again among the columns above their minimums; the total is at most <paramref name="available"/> whenever the
+    /// minimums fit.
+    /// </summary>
+    public static Dictionary<string, int> Share(IReadOnlyList<(string Name, int Weight, int Minimum)> columns, int available)
+    {
+        var widths = new Dictionary<string, int>(StringComparer.Ordinal);
+        var free = columns.ToList();
+        int room = available;
+        bool changed = true;
+        while (changed && free.Count > 0)
+        {
+            changed = false;
+            double weight = free.Sum(c => (double)c.Weight);
+            foreach (var column in free.ToList())
+                if (room * column.Weight / weight < column.Minimum)
+                {
+                    widths[column.Name] = column.Minimum;
+                    room -= column.Minimum;
+                    free.Remove(column);
+                    changed = true;
+                }
+        }
+        double rest = free.Sum(c => (double)c.Weight);
+        foreach (var column in free)
+            widths[column.Name] = Math.Max(column.Minimum, (int)Math.Floor(Math.Max(0, room) * column.Weight / rest));
+        return widths;
+    }
 
     public void Fit()
     {
@@ -90,24 +124,20 @@ internal sealed class GridColumnFit
                 if (Sum() <= available) break;
                 hidden.Add(name);
             }
-            bool shownChanged = false;
+            var shown = minimums.Where(pair => !hidden.Contains(pair.Key.Name))
+                .Select(pair => (pair.Key.Name, _weights.GetValueOrDefault(pair.Key.Name, pair.Key.Width), pair.Value)).ToList();
+            Dictionary<string, int> widths = Share(shown, available);
             foreach (var (column, minimum) in minimums)
             {
                 bool visible = !hidden.Contains(column.Name);
-                if (column.Visible != visible)
-                {
-                    column.Visible = visible;
-                    shownChanged = true;
-                }
-                if (column.MinimumWidth != minimum) column.MinimumWidth = Math.Max(2, minimum);
-            }
-            // A column shown again during a resize can leave the sideways scroll bar from the narrower layout; setting the
-            // scroll bars again makes the grid work them out afresh.
-            if (shownChanged && _grid.IsHandleCreated)
-            {
-                ScrollBars bars = _grid.ScrollBars;
-                _grid.ScrollBars = ScrollBars.None;
-                _grid.ScrollBars = bars;
+                if (column.Visible != visible) column.Visible = visible;
+                int width = widths.TryGetValue(column.Name, out int share) ? share : Math.Max(column.Width, minimum);
+                int least = Math.Max(2, minimum);
+                if (column.Width == width && column.MinimumWidth == least) continue;
+                // The minimum is lowered first, so a narrower width is never refused, then set to the heading's width.
+                column.MinimumWidth = 2;
+                column.Width = Math.Max(least, width);
+                column.MinimumWidth = least;
             }
         }
         finally { _fitting = false; }
