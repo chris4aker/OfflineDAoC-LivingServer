@@ -212,15 +212,24 @@ public sealed class LauncherSettingsLayoutTests
     }
 
     [Test]
-    public void SaveFailureTextSaysWhatWasAndWasNotSaved()
+    public void SaveStatusIsBuiltFromTheSaveResult()
     {
-        Assert.That(SettingsControl.SaveFailure([], "", "Stop the server first."), Is.EqualTo("NOT SAVED: Stop the server first."));
-        Assert.That(SettingsControl.SaveFailure([], SettingsControl.SocialPart, "database is locked"), Is.EqualTo("NOT SAVED: database is locked"));
-        Assert.That(SettingsControl.SaveFailure([SettingsControl.SocialPart], SettingsControl.OptionsPart, "database is locked"),
-            Is.EqualTo("PARTLY SAVED: the Living Server settings were saved, but the rates and launcher options were NOT SAVED: " +
-                       "database is locked Fix that and click SAVE SETTINGS again."));
-        Assert.That(SettingsControl.SaveFailure([SettingsControl.SocialPart, SettingsControl.OptionsPart], SettingsControl.GoalsPart, "access denied."),
-            Does.StartWith("PARTLY SAVED: the Living Server settings and the rates and launcher options were saved, but the bot goals were NOT SAVED: access denied."));
+        string again = "Fix that and click SAVE SETTINGS again.";
+        var database = SettingsSaveResult.Success(new[] { SettingsSaveResult.LivingServerPart, LauncherOptions.XpRatesPart });
+        Assert.That(SettingsControl.SaveStatus(database), Is.EqualTo("SAVED. These settings will be used on the next server startup."));
+        Assert.That(SettingsControl.SaveStatus(database.WithGoals(true, null)), Does.StartWith("SAVED."));
+
+        Assert.That(SettingsControl.SaveStatus(SettingsSaveResult.Failure("", "Stop the server first.")), Is.EqualTo("NOT SAVED: Stop the server first."));
+        Assert.That(SettingsControl.SaveStatus(SettingsSaveResult.Failure("server", "Stop the server first.")), Is.EqualTo("NOT SAVED: Stop the server first."));
+        Assert.That(SettingsControl.SaveStatus(SettingsSaveResult.Failure(LauncherOptions.XpRatesPart, "database is locked")),
+            Is.EqualTo("NOT SAVED: XP rates: database is locked"));
+
+        Assert.That(SettingsControl.SaveStatus(database.WithGoals(false, "access denied.")),
+            Is.EqualTo("PARTLY SAVED: Living Server settings and XP rates saved, but bot goals NOT SAVED: access denied. " + again));
+        Assert.That(SettingsControl.SaveStatus(SettingsSaveResult.Success(new[] { SettingsSaveResult.LivingServerPart }).WithGoals(false, "locked")),
+            Is.EqualTo("PARTLY SAVED: Living Server settings saved, but bot goals NOT SAVED: locked. " + again));
+        Assert.That(SettingsControl.SaveStatus(SettingsSaveResult.Success(Array.Empty<string>()).WithGoals(false, "locked")),
+            Is.EqualTo("NOT SAVED: bot goals: locked. " + again), "nothing else was saved, so nothing is partly saved");
     }
 
     // ---- Helpers -----------------------------------------------------------------------------------------------------

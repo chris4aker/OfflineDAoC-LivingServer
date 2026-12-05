@@ -46,6 +46,11 @@ namespace DOL.GS.ServerProperties
 	///   switches, and a world where any of them is off (whoever wrote the row, the player's choice included) gets it back on
 	///   once (<see cref="Locks"/>). "1.2.3.2" because worlds that ran an earlier 1.2.3 build have already recorded "1.2.3.1".
 	///   The code behind each "off" stays (3A).
+	/// - 1.2.3, Setup's frozen rows (#1124, owner decision A 2026-12-05): Setup's recommended settings (Living Server 1.2 to
+	///   1.2.3 rc) wrote every Living Server row with DefaultValue '', the player's-choice mark, so none of the changes above
+	///   reached an installer world. Once, the rows of Setup's own write (strictly identified, <see cref="PlanSetupRepair"/>;
+	///   any doubt leaves the world alone) get their DefaultValue back: a row holding the current default is marked
+	///   untouched, and a row holding an earlier shipped default (this table's history) moves to the current default. "1.2.3.3" because worlds that ran an earlier 1.2.3 build have already recorded "1.2.3.2".
 	/// A key can change in more than one build. The changes are applied in order, each one seeing the rows as the earlier
 	/// ones left them, so a world that skipped builds ends on the newest default (a 1.1.4 world's untouched off schedule
 	/// goes off -> clock -> off and so stays off).
@@ -55,7 +60,7 @@ namespace DOL.GS.ServerProperties
 		private static readonly Logging.Logger log = Logging.LoggerManager.Create(MethodBase.GetCurrentMethod().DeclaringType);
 
 		/// <summary>The newest build with a changed default (the highest <see cref="Change.Since"/>).</summary>
-		public const string Version = "1.2.3.2";
+		public const string Version = "1.2.3.3";
 
 		/// <summary>One changed default: since which build, the setting, and its old and new default as the server stores them.</summary>
 		public sealed record Change(string Since, string Key, string OldDefault, string NewDefault);
@@ -175,6 +180,99 @@ namespace DOL.GS.ServerProperties
 		public static bool Moves(Lock entry, string stored) =>
 			entry.OnlyFrom != null ? SameStoredValue(stored, entry.OnlyFrom) : !SameStoredValue(stored, entry.Value);
 
+		/// <summary>#1124: the build whose start repairs the rows Setup wrote with DefaultValue '' (once).</summary>
+		public const string SetupRepairSince = "1.2.3.3";
+
+		/// <summary>The XP-by-level ranges Setup's recommended settings write (the launcher's SocialExpansionSettings.Suggested*):
+		/// Setup's fingerprint, since a launcher save writes these rows only when they change.</summary>
+		public const string SetupPlayerXpKey = "xp_rate_by_level", SetupBotXpKey = "bot_xp_rate_by_level";
+		public const string SetupPlayerXp = "1-19:3;20-34:5;35-50:12", SetupBotXp = "1-19:1.5;20-34:2.5;35-50:6";
+
+		/// <summary>Setup in 1.2 to 1.2.2 wrote 67 or 68 rows: about 38 once the two XP ranges and the locked keys are left out.</summary>
+		public const int SetupBatchMinimum = 30;
+
+		/// <summary>At least this share of the counted rows must hold a shipped default (Setup's recommended settings are the defaults).</summary>
+		public const double SetupBatchKnownShare = 0.9;
+
+		/// <summary>A stored row as the Setup repair reads it.</summary>
+		public sealed record StoredRow(string Value, string DefaultValue, DateTime Updated);
+
+		/// <summary>One repaired row: its new Value and DefaultValue, and the value it held.</summary>
+		public sealed record SetupRepair(string Key, string Value, string DefaultValue, string Was);
+
+		/// <summary>
+		/// #1124 (owner decision A, 2026-12-05): the rows Setup wrote with DefaultValue '' and nobody changed since, given every
+		/// stored row and each setting's code default (as a fresh row stores it). Pure. Any doubt leaves the world alone, and
+		/// <paramref name="verdict"/> says why (logged as SETTINGS_SETUP_REPAIR).
+		/// - The rows looked at: DefaultValue '' and a non-empty code default (an empty DefaultValue is the untouched default of
+		///   a setting whose default is empty), plus the two XP-range rows; never a locked key (<see cref="LockedOn"/>: every
+		///   launcher save since #1096 rewrites those, and the lock pass handles them).
+		/// - Only the group at the earliest LastTimeRowUpdated among those rows is a candidate, never a later group: Setup is
+		///   always the first writer, so a later save of the player's is never taken for it.
+		/// - That group must hold both XP-range rows at Setup's suggested ranges (Setup writes both in the same transaction),
+		///   at least <see cref="SetupBatchMinimum"/> other rows, and at least <see cref="SetupBatchKnownShare"/> of those at a
+		///   shipped default (the current code default, or an old or new default of <see cref="Changes"/>).
+		/// - Then a row holding the current default gets it as DefaultValue, and a row holding an earlier default gets the
+		///   current default as Value and DefaultValue. Any other value, the XP ranges and every row outside the group are kept.
+		/// </summary>
+		public static SetupRepair[] PlanSetupRepair(string doneVersion, IReadOnlyDictionary<string, StoredRow> rows,
+			IReadOnlyDictionary<string, string> codeDefaults, out string verdict)
+		{
+			if (Parse(SetupRepairSince) <= Parse(doneVersion))
+			{
+				verdict = "already ran";
+				return [];
+			}
+			var locked = new HashSet<string>(LockedOn, StringComparer.OrdinalIgnoreCase);
+			var candidates = rows
+				.Where(row => !locked.Contains(row.Key) && codeDefaults.TryGetValue(row.Key, out string current) &&
+				              string.IsNullOrWhiteSpace(row.Value.DefaultValue) && (!string.IsNullOrWhiteSpace(current) || IsXpKey(row.Key)))
+				.ToArray();
+			if (candidates.Length == 0)
+			{
+				verdict = "left alone: no rows marked as the player's choice";
+				return [];
+			}
+			DateTime first = candidates.Min(row => row.Value.Updated);
+			var group = candidates.Where(row => row.Value.Updated == first).ToArray();
+			bool playerXp = group.Any(row => string.Equals(row.Key, SetupPlayerXpKey, StringComparison.OrdinalIgnoreCase) && row.Value.Value?.Trim() == SetupPlayerXp);
+			bool botXp = group.Any(row => string.Equals(row.Key, SetupBotXpKey, StringComparison.OrdinalIgnoreCase) && row.Value.Value?.Trim() == SetupBotXp);
+			if (!playerXp || !botXp)
+			{
+				verdict = $"left alone: the earliest group ({group.Length} rows) lacks Setup's two XP ranges";
+				return [];
+			}
+			var counted = group.Where(row => !IsXpKey(row.Key)).ToArray();
+			int known = counted.Count(row => IsShippedDefault(row.Key, row.Value.Value, codeDefaults[row.Key]));
+			if (counted.Length < SetupBatchMinimum || known < SetupBatchKnownShare * counted.Length)
+			{
+				verdict = $"left alone: the earliest group has {counted.Length} counted rows, {known} at a shipped default " +
+				          $"(needs {SetupBatchMinimum} and {SetupBatchKnownShare:P0})";
+				return [];
+			}
+			var repairs = new List<SetupRepair>();
+			foreach (var (key, row) in counted.OrderBy(row => row.Key, StringComparer.Ordinal))
+			{
+				string current = codeDefaults[key];
+				if (!IsShippedDefault(key, row.Value, current))
+					continue;
+				repairs.Add(SameStoredValue(row.Value, current)
+					? new SetupRepair(key, row.Value, current, row.Value)
+					: new SetupRepair(key, current, current, row.Value));
+			}
+			verdict = $"Setup write of {counted.Length} counted rows, {known} at a shipped default";
+			return repairs.ToArray();
+		}
+
+		private static bool IsXpKey(string key) =>
+			string.Equals(key, SetupPlayerXpKey, StringComparison.OrdinalIgnoreCase) || string.Equals(key, SetupBotXpKey, StringComparison.OrdinalIgnoreCase);
+
+		/// <summary>The current default, or a default this table records as shipped earlier (an old or a new default of a change).</summary>
+		public static bool IsShippedDefault(string key, string value, string currentDefault) =>
+			SameStoredValue(value, currentDefault) ||
+			Changes.Any(change => string.Equals(change.Key, key, StringComparison.OrdinalIgnoreCase) &&
+			                      (SameStoredValue(value, change.OldDefault) || SameStoredValue(value, change.NewDefault)));
+
 		/// <summary>A changed default kept in a settings file rather than a database row: since which build, and the file.</summary>
 		public sealed record FileChange(string Since, string File, string Description);
 
@@ -238,6 +336,33 @@ namespace DOL.GS.ServerProperties
 		private static System.Version Parse(string version) =>
 			System.Version.TryParse(version?.Trim(), out System.Version parsed) ? parsed : new System.Version(0, 0);
 
+		/// <summary>#1124: <see cref="PlanSetupRepair"/> on the loaded rows, before the default changes (so they see the repaired rows).</summary>
+		private static void ApplySetupRepair(IDictionary<string, Tuple<ServerPropertyAttribute, FieldInfo, DbServerProperty>> properties, string doneVersion)
+		{
+			if (Parse(SetupRepairSince) <= Parse(doneVersion))
+				return;
+			var rows = properties.Where(entry => entry.Value.Item3.IsPersisted)
+				.ToDictionary(entry => entry.Key, entry => new StoredRow(entry.Value.Item3.Value, entry.Value.Item3.DefaultValue, entry.Value.Item3.LastTimeRowUpdated));
+			var defaults = properties.Where(entry => entry.Value.Item1.DefaultValue != null)
+				.ToDictionary(entry => entry.Key, entry => Properties.NewDefaultRow(entry.Value.Item1).DefaultValue);
+			SetupRepair[] repairs = PlanSetupRepair(doneVersion, rows, defaults, out string verdict);
+			log.Info($"SETTINGS_SETUP_REPAIR rows={repairs.Length} moved={repairs.Count(r => r.Value != r.Was)} ({verdict}; #1124)");
+			var provider = new CultureInfo("en-US", false).NumberFormat;
+			foreach (SetupRepair repair in repairs)
+			{
+				var (attribute, field, row) = properties[repair.Key];
+				row.Value = repair.Value;
+				row.DefaultValue = repair.DefaultValue;
+				GameServer.Database.SaveObject(row);
+				if (repair.Value != repair.Was)
+				{
+					field.SetValue(null, Convert.ChangeType(repair.Value, attribute.DefaultValue.GetType(), provider));
+					log.Info($"Living Server {SetupRepairSince}: {repair.Key} set to the current default {repair.Value} (Setup wrote the earlier " +
+					         $"default {repair.Was} and it was never changed; change it in the launcher's Settings tab)");
+				}
+			}
+		}
+
 		/// <summary>From InitProperties, after every property is loaded.</summary>
 		public static void Apply(IDictionary<string, Tuple<ServerPropertyAttribute, FieldInfo, DbServerProperty>> properties)
 		{
@@ -245,6 +370,7 @@ namespace DOL.GS.ServerProperties
 			{
 				if (!properties.TryGetValue(Properties.LIVING_SERVER_SETTINGS_VERSION_KEY, out var version))
 					return;
+				ApplySetupRepair(properties, version.Item3.Value);
 				var rows = Changes.Select(change => change.Key).Distinct().Where(properties.ContainsKey)
 					.ToDictionary(key => key, key => (properties[key].Item3.Value, properties[key].Item3.DefaultValue));
 				var provider = new CultureInfo("en-US", false).NumberFormat;

@@ -225,69 +225,76 @@ internal sealed class SettingsControl : UserControl
         UpdateState();
     }
 
-    // The three parts a save writes, as SaveStatus names them (#1116).
-    internal const string SocialPart = "the Living Server settings";
-    internal const string OptionsPart = "the rates and launcher options";
-    internal const string GoalsPart = "the bot goals";
+    /// <summary>#1123: what the last SAVE SETTINGS wrote to the world database (null before one).</summary>
+    internal SettingsSaveResult? LastSaveResult { get; private set; }
 
     internal void SaveSettings()
     {
         SettingsDraft draft = _editor.Draft, saved = _editor.Saved;
-        var done = new List<string>();
-        string part = "";
         try
         {
             if (_loadFailed) throw new InvalidOperationException("the saved settings couldn't be read, so saving could overwrite them.");
             if (Invalid() is { } invalid) throw new InvalidOperationException(invalid);
             if (!_serverStopped()) throw new InvalidOperationException("Stop the server first. Settings can only change while it is stopped.");
-            // The Living Server settings: what changed, plus the rows being repaired (SocialExpansionSettings.Save, as before).
-            // #1096: every save also writes the locked core features, on (a world that held one off gets it back on here too).
-            part = SocialPart;
-            draft.Social.Save(_database, saved.Social, _serverStopped, _repairKeys.Concat(LauncherSettingsCatalog.ServerLocked));
-            saved = saved with { Social = draft.Social };
-            _repairKeys.Clear();
-            _editor.MarkSaved(saved);
-            done.Add(SocialPart);
-            // The old Options tab's settings and the loot rates, each as before.
-            if (draft.Options != saved.Options)
+            // #1123: the Living Server settings (what changed, plus the rows being repaired and, #1096, the locked core features)
+            // and the launcher options, checked first and written in one transaction: all of it or nothing.
+            SettingsSaveResult result = LauncherSettingsSave.SaveDatabase(_database, draft.Social, saved.Social,
+                _repairKeys.Concat(LauncherSettingsCatalog.ServerLocked), draft.Options, saved.Options, _account, _serverStopped);
+            LastSaveResult = result;
+            if (result.Saved)
             {
-                part = OptionsPart;
-                if (!File.Exists(_database)) throw new InvalidOperationException("The world database is missing: " + _database);
-                using var connection = new SQLiteConnection($"Data Source={_database};Version=3;Pooling=False;Default Timeout=10");
-                connection.Open();
-                draft.Options.Save(connection, saved.Options, _account);
-                saved = saved with { Options = draft.Options };
+                saved = saved with { Social = draft.Social, Options = draft.Options };
+                _repairKeys.Clear();
                 _editor.MarkSaved(saved);
-                done.Add(OptionsPart);
+                // The Bot Goals table (bot-goals.json), as its tab saved it, after the database commit: a failure here leaves the
+                // database parts saved, and the status says both (#1123).
+                if (_goals.HasUnsavedChanges)
+                {
+                    bool goalsSaved = _goals.SaveSettings();
+                    LastSaveResult = result = result.WithGoals(goalsSaved, goalsSaved ? null : GoalsFailure(_goals.StatusText));
+                }
             }
-            // The Bot Goals table (bot-goals.json), as its tab saved it.
-            if (_goals.HasUnsavedChanges)
-            {
-                part = GoalsPart;
-                if (!_goals.SaveSettings())
-                    throw new InvalidOperationException(_goals.StatusText.StartsWith("Not saved: ", StringComparison.Ordinal)
-                        ? _goals.StatusText["Not saved: ".Length..] : _goals.StatusText);
-                done.Add(GoalsPart);
-            }
-            SetNotice("SAVED. These settings will be used on the next server startup.", error: false);
+            SetNotice(SaveStatus(result), error: !result.Complete);
         }
-        catch (Exception ex) { SetNotice(SaveFailure(done, part, ex.Message), error: true); }
+        catch (InvalidOperationException ex)
+        {
+            // A check before anything was written (#1116).
+            LastSaveResult = SettingsSaveResult.Failure("", ex.Message);
+            SetNotice(SaveStatus(LastSaveResult), error: true);
+        }
+        catch (Exception ex)
+        {
+            LastSaveResult = SettingsSaveResult.Failure("", ex.Message);
+            SetNotice(SaveStatus(LastSaveResult), error: true);
+        }
         UpdateState();
     }
 
+    private static string GoalsFailure(string status) =>
+        status.StartsWith("Not saved: ", StringComparison.Ordinal) ? status["Not saved: ".Length..] : status;
+
     /// <summary>
-    /// The status after a save that failed (#1116): NOT SAVED when nothing was written, else PARTLY SAVED naming the parts
-    /// that were saved and the part that was not, with the reason.
+    /// The status line for a save (#1116, built on #1123's <see cref="SettingsSaveResult"/>): SAVED when everything asked was
+    /// written; NOT SAVED when nothing was; PARTLY SAVED naming the parts that were saved and the one that was not.
     /// </summary>
-    internal static string SaveFailure(IReadOnlyList<string> saved, string failedPart, string reason)
+    internal static string SaveStatus(SettingsSaveResult result)
     {
-        if (saved.Count == 0)
-            return "NOT SAVED: " + (failedPart is "" or SocialPart ? "" : failedPart + ": ") + reason;
-        // Every part's name is plural ("the bot goals", "the ... settings", "the ... options").
-        string parts = saved.Count == 1 ? saved[0] : string.Join(", ", saved.Take(saved.Count - 1)) + " and " + saved[^1];
-        return $"PARTLY SAVED: {parts} were saved, but {failedPart} were " +
-               "NOT SAVED: " + reason + " Fix that and click SAVE SETTINGS again.";
+        if (result.Complete) return "SAVED. These settings will be used on the next server startup.";
+        if (!result.Saved)
+        {
+            string part = result.FailedPart is null or "" or "server" or "world" ? "" : result.FailedPart + ": ";
+            return "NOT SAVED: " + part + result.Error;
+        }
+        // The database saved, the Bot Goals file did not.
+        string reason = (result.GoalsError ?? "").TrimEnd('.') + ".";
+        if (result.SavedParts.Count == 0)
+            return $"NOT SAVED: {SettingsSaveResult.GoalsPart}: {reason} Fix that and click SAVE SETTINGS again.";
+        return $"PARTLY SAVED: {JoinParts(result.SavedParts)} saved, but {SettingsSaveResult.GoalsPart} NOT SAVED: {reason} " +
+               "Fix that and click SAVE SETTINGS again.";
     }
+
+    private static string JoinParts(IReadOnlyList<string> parts) =>
+        parts.Count == 1 ? parts[0] : string.Join(", ", parts.Take(parts.Count - 1)) + " and " + parts[^1];
 
     /// <summary>Why the edits can't be saved, or null.</summary>
     private string? Invalid() => _editor.Draft.Social.Validate() ?? (_goals.IsValid ? null : "Bot goals: each row must total 100%.");

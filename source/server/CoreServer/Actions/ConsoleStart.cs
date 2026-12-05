@@ -92,6 +92,24 @@ namespace DOL.DOLServer.Actions
                 throw new ApplicationException("Server did not start properly.");
             }
 
+            // #1122: a reopened launcher, which has no console to this server, asks for a clean stop with a request file
+            // naming this process (ServerShutdownRequest); the stop is the same as "exit".
+            int stopped = 0;
+            // Whichever comes first ("exit" or the request) stops the server; the other then does nothing.
+            bool StopOnce()
+            {
+                if (Interlocked.Exchange(ref stopped, 1) != 0)
+                    return false;
+                GameServer.Instance?.Stop();
+                return true;
+            }
+            ServerShutdownRequest.Watch(ServerDirectory(), Environment.ProcessId, () =>
+            {
+                Console.WriteLine("Stop requested by the launcher (" + ServerShutdownRequest.FileName + "): shutting down cleanly.");
+                if (StopOnce())
+                    Environment.Exit(0);
+            });
+
             bool run = true;
 
             while (run)
@@ -140,7 +158,16 @@ namespace DOL.DOLServer.Actions
                 }
             }
 
-            GameServer.Instance?.Stop();
+            StopOnce();
+        }
+
+        /// <summary>The folder of CoreServer.exe (where the launcher writes the request), else the app's folder.</summary>
+        private static string ServerDirectory()
+        {
+            string path = Environment.ProcessPath;
+            return path != null && Path.GetFileNameWithoutExtension(path).Equals("CoreServer", StringComparison.OrdinalIgnoreCase)
+                ? Path.GetDirectoryName(path)
+                : AppContext.BaseDirectory;
         }
     }
 }

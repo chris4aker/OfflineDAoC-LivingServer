@@ -43,9 +43,10 @@ public static class LeanServerMemory
         return Read(connection);
     }
 
-    public static void Persist(SQLiteConnection connection, bool enabled)
+    public static void Persist(SQLiteConnection connection, bool enabled, SQLiteTransaction? transaction = null)
     {
         using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = "CREATE TABLE IF NOT EXISTS offline_local_options (Key TEXT PRIMARY KEY,Value TEXT NOT NULL)";
         command.ExecuteNonQuery();
         command.CommandText = "INSERT INTO offline_local_options(Key,Value) VALUES (@key,@value) ON CONFLICT(Key) DO UPDATE SET Value=excluded.Value";
