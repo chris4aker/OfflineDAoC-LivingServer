@@ -38,7 +38,7 @@ public static class AutonomousKeepPocketEscape
     public const float StrandedMinimumMove = 32;
     private const float StrandedStep = 192;
     private const float StrandedLayer = 512;
-    private const float StrandedLowest = -4096;
+    private const float StrandedLowest = -8192;
 
     /// <summary>
     /// The decision, pure apart from the delegates: after <see cref="FailuresBeforeEscape"/> failures, when
@@ -128,7 +128,7 @@ public static class AutonomousKeepPocketEscape
 
     /// <summary>
     /// Every navmesh floor within <see cref="StrandedReach"/> of <paramref name="pocket"/>: a 192-step grid, at 512-high layers
-    /// from 512 above to 4096 below, de-duplicated (128 flat, 48 high).
+    /// from 512 above to 8192 below (Snowdonia's ledges lie 6000 over its roads), de-duplicated (128 flat, 48 high).
     /// </summary>
     public static List<Vector3> NearbyFloors(IPathfindingMgr nav, Zone zone, Vector3 pocket)
     {
