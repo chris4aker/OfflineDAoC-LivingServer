@@ -190,7 +190,13 @@ public class RealmEventsPresentationTests
         bitmap.Save(image);
         TestContext.AddTestAttachment(image);
         Assert.That(Field<DataGridView>("_rvrObjectivesGrid").Height, Is.GreaterThan(70));
+        // #1119 A: the selected event's bots open in the list's place (BOTS IN THIS EVENT), with the list's height.
+        ((DAoCLivingServer.Launcher.MainForm)_form).ShowEventMembers(true);
+        foreach (Control control in Descendants(host)) control.PerformLayout();
         Assert.That(Field<DataGridView>("_eventMembers").Height, Is.GreaterThan(70));
+        Assert.That(Rows(Field<DataGridView>("_eventMembers")).Length, Is.EqualTo(80), "the bots view shows the selected event's bots");
+        ((DAoCLivingServer.Launcher.MainForm)_form).ShowEventMembers(false);
+        foreach (Control control in Descendants(host)) control.PerformLayout();
         int cooldownIndex = grid.Columns.Cast<DataGridViewColumn>().Single(c => c.DataPropertyName == "CooldownMilliseconds").Index;
         Rectangle cooldown = grid.GetCellDisplayRectangle(cooldownIndex, -1, false);
         if (scale == 1) Assert.That(cooldown.Right, Is.LessThanOrEqualTo(grid.ClientSize.Width));

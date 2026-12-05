@@ -392,7 +392,7 @@ namespace DOL.GS.ServerProperties
 					GameServer.Database.SaveObject(row);
 					field.SetValue(null, value);
 					log.Info($"Living Server {builds}: {planned.Key} set to the new default {last.NewDefault} (was the untouched old default " +
-					         $"{first.OldDefault}; change it in the launcher's Living Server tab)");
+					         $"{first.OldDefault}; change it in the launcher's Settings tab)");
 				}
 				// #1096: the locked core features back on, from any value, once.
 				var lockRows = LockedOn.Where(properties.ContainsKey)
@@ -412,7 +412,7 @@ namespace DOL.GS.ServerProperties
 				{
 					if (change.File == DAoCLivingServer.Configuration.BotGoalSettings.FileName && AutonomousBotGoalPolicy.UpgradeUntouchedDefaults())
 						log.Info($"Living Server {change.Since}: {change.File} set to the new defaults ({change.Description}; the file held " +
-						         "the untouched old defaults; change it in the launcher's Bot Goals Setting tab)");
+						         "the untouched old defaults; change it in the launcher's Settings tab, Population > Bot goals)");
 				}
 				if (version.Item3.Value != Version)
 				{

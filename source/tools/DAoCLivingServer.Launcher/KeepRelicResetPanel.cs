@@ -26,6 +26,11 @@ internal sealed partial class MainForm
 
     private async Task ResetKeepsRelicsAsync()
     {
+        if (_deleting) // #1125
+        {
+            _footer.Text = DeleteRunningText;
+            return;
+        }
         if (_resettingKeepsRelics || !BotGoalsServerStopped())
         {
             MessageBox.Show(this, "Stop the server completely before resetting keeps and relics.", "Server must be stopped");

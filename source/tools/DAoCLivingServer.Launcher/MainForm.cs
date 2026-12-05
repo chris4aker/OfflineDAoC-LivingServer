@@ -179,8 +179,8 @@ internal sealed partial class MainForm : Form
         _logsDirectory = Path.Combine(_root, "logs");
 
         Text = WindowTitle(_newClient);
-        MinimumSize = new Size(960, 620);
-        Size = new Size(1100, 700);
+        MinimumSize = MinimumWindowSize;
+        Size = DefaultWindowSize;
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = DaocTheme.Void;
         ForeColor = DaocTheme.Text;
@@ -199,7 +199,7 @@ internal sealed partial class MainForm : Form
             Padding = new Padding(5),
             BackColor = Color.Transparent,
         };
-        rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 132));
+        rootLayout.RowStyles.Add(_headerRow);
         rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 116));
         rootLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 31));
@@ -288,6 +288,11 @@ internal sealed partial class MainForm : Form
             _serverLog?.Dispose();
         };
         UiScale.Apply(this);
+        // #1119: the header and the Settings rows lay themselves out from scaled pixels and fonts, so they wait for
+        // UiScale.Apply (a pass before it would be scaled a second time) and are laid out once now.
+        _layoutScaled = true;
+        _titlePanel?.PerformLayout();
+        _settings?.ScaleApplied();
     }
 
     protected override void Dispose(bool disposing)
@@ -402,6 +407,105 @@ internal sealed partial class MainForm : Form
         return $"{member.NameWithMeetUpTimer}{role}   •   Level {member.Level} {member.ClassName}   •   {member.ZoneName}";
     }
 
+    /// <summary>
+    /// #1119 (owner, 2026-12-05, A: about 820): at the smallest window every tab body still shows about ten grid rows (the
+    /// roster, Active RvR, the Exchange, Realm Events' events list and its bots view, which opens in the list's place) and at
+    /// least four settings. Was 960x620 (tab bodies of about 150 px). 910 is the measured least that gives those at 960 wide
+    /// (LauncherMinimumSizeTests: at 900 the events list showed 9 rows): the owner's "about 820" was an estimate. UiScale.Apply
+    /// still caps it to the screen's working area.
+    /// </summary>
+    internal static readonly Size MinimumWindowSize = new(960, 910);
+    internal static readonly Size DefaultWindowSize = new(1100, Math.Max(700, MinimumWindowSize.Height));
+
+    // The header's title, subtitle and version (#1119: laid out by LayoutTitle so nothing is cut off in a narrow window).
+    private const int HeaderRowHeight = 132;
+    private readonly RowStyle _headerRow = new(SizeType.Absolute, HeaderRowHeight);
+    private readonly Label _titleLabel = new()
+    {
+        AutoSize = false, // placed and sized by LayoutTitle (#1119)
+        Text = "DAoC - LIVING SERVER",
+        Font = new Font("Georgia", 28f, FontStyle.Bold),
+        ForeColor = DaocTheme.GoldLight,
+        Location = new Point(94, 5),
+    };
+    private readonly Label _subtitleLabel = new()
+    {
+        AutoSize = false, // placed and sized by LayoutTitle (#1119)
+        Text = "CLASSIC + SHROUDED ISLES  •  PLAY ALONE OR ADVENTURE WITH LIVING PLAYER BOTS",
+        Font = new Font("Georgia", 9f),
+        ForeColor = Color.FromArgb(196, 145, 70),
+        Location = new Point(97, 57),
+    };
+    private readonly Label _versionLabel = new()
+    {
+        AutoSize = false, // placed and sized by LayoutTitle (#1119)
+        Font = new Font("Georgia", 12f, FontStyle.Bold),
+        ForeColor = DaocTheme.GoldLight,
+        Location = new Point(97, 79),
+    };
+    private Font? _titleFittedFont;
+    private bool _layingOutTitle, _layoutScaled;
+    private Panel? _titlePanel;
+
+    private int TitleWidth(float size)
+    {
+        using var font = new Font("Georgia", size, FontStyle.Bold);
+        return TextRenderer.MeasureText(_titleLabel.Text, font).Width;
+    }
+
+    /// <summary>
+    /// #1119 (owner decision B, 2026-12-04: keep the header's look, fix only the clipping). Where the window is wide enough
+    /// the header is laid out as before: the title, the subtitle, then the version with the update strip and its status
+    /// beside it. Where it is not: the title's font steps down just enough to fit, the subtitle wraps, and the update strip's
+    /// parts ("Check for updates", the two check boxes, the status) continue on the next line under the version, the status
+    /// always with at least <see cref="UpdateStatusMinWidth"/> of room. The header row grows by what that needs, and is back
+    /// to its normal height in a wide window. Positions are 96-DPI pixels scaled by UiScale.
+    /// </summary>
+    private void LayoutTitle(Panel titlePanel)
+    {
+        if (_layingOutTitle || !_layoutScaled) return;
+        _layingOutTitle = true;
+        try
+        {
+            // Every size here comes from GetPreferredSize, not from a label's last size: the labels are placed explicitly.
+            int Px(int value) => UiScale.Px(titlePanel, value);
+            int right = Math.Max(_subtitleLabel.Left + Px(80), titlePanel.ClientSize.Width - Px(4));
+
+            // The title: its own size (28 pt, times UiScale's text size) where it fits, else the largest size, in steps of half
+            // a point, that does.
+            float fullSize = 28f * UiScale.TextFactor, size = fullSize;
+            while (size > 12f && _titleLabel.Left + TitleWidth(size) > right) size -= 0.5f;
+            if (Math.Abs(_titleLabel.Font.Size - size) > 0.01f)
+            {
+                Font? previous = _titleFittedFont;
+                _titleFittedFont = new Font("Georgia", size, FontStyle.Bold);
+                _titleLabel.Font = _titleFittedFont;
+                previous?.Dispose();
+            }
+            _titleLabel.Size = _titleLabel.GetPreferredSize(Size.Empty);
+
+            // The subtitle wraps inside the column; the version goes under it. As before where the lines fit (57 and 79);
+            // lower only so they never overlap.
+            int subtitleWidth = Math.Max(1, right - _subtitleLabel.Left);
+            Size subtitle = _subtitleLabel.GetPreferredSize(new Size(subtitleWidth, 0));
+            _subtitleLabel.SetBounds(_subtitleLabel.Left, Math.Max(Px(57), _titleLabel.Bottom + Px(1)), Math.Min(subtitle.Width, subtitleWidth), subtitle.Height);
+            Size version = _versionLabel.GetPreferredSize(Size.Empty);
+            // The version stays at 79 unless its full height would be cut at the header's normal height; then it moves up, at
+            // most to just under the subtitle.
+            int baseRow = Px(HeaderRowHeight);
+            int panelAtBase = titlePanel.ClientSize.Height - (int)Math.Round(_headerRow.Height - baseRow);
+            int versionTop = Math.Max(_subtitleLabel.Bottom, Math.Min(Px(79), panelAtBase - version.Height));
+            _versionLabel.SetBounds(_versionLabel.Left, versionTop, version.Width, version.Height);
+            int bottom = _versionLabel.Bottom;
+            if (_updateStrip.Parent == titlePanel) bottom = Math.Max(bottom, LayoutUpdateStrip(titlePanel, right));
+
+            // The header row grows by what the lines under the version need, and is back to its height when they fit.
+            float target = baseRow + Math.Max(0, bottom - panelAtBase);
+            if (Math.Abs(_headerRow.Height - target) >= 1f) _headerRow.Height = target;
+        }
+        finally { _layingOutTitle = false; }
+    }
+
     private Control BuildHeader()
     {
         var banner = new FantasyBanner { Dock = DockStyle.Fill, Margin = new Padding(2, 2, 2, 3) };
@@ -416,33 +520,15 @@ internal sealed partial class MainForm : Form
             Size = new Size(88, 88),
             Location = new Point(0, 6),
         });
-        titlePanel.Controls.Add(new Label
-        {
-            AutoSize = true,
-            Text = "DAoC - LIVING SERVER",
-            Font = new Font("Georgia", 28f, FontStyle.Bold),
-            ForeColor = DaocTheme.GoldLight,
-            Location = new Point(94, 5),
-        });
-        titlePanel.Controls.Add(new Label
-        {
-            AutoSize = true,
-            Text = "CLASSIC + SHROUDED ISLES  •  PLAY ALONE OR ADVENTURE WITH LIVING PLAYER BOTS",
-            Font = new Font("Georgia", 9f),
-            ForeColor = Color.FromArgb(196, 145, 70),
-            Location = new Point(97, 57),
-        });
-        var versionLabel = new Label
-        {
-            AutoSize = true,
-            Text = VersionLabel(),
-            Font = new Font("Georgia", 12f, FontStyle.Bold),
-            ForeColor = DaocTheme.GoldLight,
-            Location = new Point(97, 79),
-        };
-        titlePanel.Controls.Add(versionLabel);
+        titlePanel.Controls.Add(_titleLabel);
+        titlePanel.Controls.Add(_subtitleLabel);
+        _versionLabel.Text = VersionLabel();
+        titlePanel.Controls.Add(_versionLabel);
         // Living Server: its build, "Check for updates" and update news (MainForm.Updates.cs).
-        AddUpdateStrip(titlePanel, versionLabel);
+        AddUpdateStrip(titlePanel, _versionLabel);
+        // #1119 (owner decision B): the header keeps its look; nothing in it is cut off at a narrow window (LayoutTitle).
+        _titlePanel = titlePanel;
+        titlePanel.Layout += (_, _) => LayoutTitle(titlePanel);
         header.Controls.Add(titlePanel, 0, 0);
 
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = true, Padding = new Padding(3, 5, 0, 0), BackColor = Color.Transparent };
@@ -715,7 +801,8 @@ internal sealed partial class MainForm : Form
             () => ReadCredentials().Account, ResetKeepsRelicsAsync,
             // #1117: Settings asks this every 2 s to enable the reset button; it reads the shared probe's last answer instead
             // of probing the port on the UI thread. The reset itself checks again (ResetKeepsRelicsAsync).
-            () => !_resettingKeepsRelics && LauncherSideStopped && _serverProbe.Cached(ServerProbeMaxAge) == true);
+            () => !_resettingKeepsRelics && LauncherSideStopped && _serverProbe.Cached(ServerProbeMaxAge) == true,
+            layoutAfterScale: true);
         settings.Controls.Add(_settings);
         tabs.TabPages.Add(settings);
         return tabs;
@@ -1474,7 +1561,7 @@ internal sealed partial class MainForm : Form
     {
         if (_refreshing) return;
         _refreshing = true;
-        Dictionary<Button, bool> buttonStates = CaptureAndDisableButtonsForSnapshot();
+        ButtonSnapshot buttonStates = CaptureAndDisableButtonsForSnapshot();
         bool buttonsRestored = false;
         if (_refreshButton != null)
         {
@@ -1688,24 +1775,15 @@ internal sealed partial class MainForm : Form
         return (paused ? $"{left} • paused while the server is stopped" : $"{left} • {expiresUtc.ToLocalTime():MMM d HH:mm}", false);
     }
 
-    private Dictionary<Button, bool> CaptureAndDisableButtonsForSnapshot()
-    {
-        var states = DescendantControls(this)
-            .OfType<Button>()
-            .ToDictionary(button => button, button => button.Enabled);
-        foreach (Button button in states.Keys)
-            button.Enabled = false;
-        return states;
-    }
+    /// <summary>
+    /// #1125: only the dashboard's own buttons (REFRESH and the two delete buttons) are disabled during the read. STOP SERVER,
+    /// START, PLAY and REFRESH REALM EXCHANGE are never touched (they are derived from the snapshot afterwards, as before), and
+    /// a button changed during the read keeps its new state (<see cref="ButtonSnapshot"/>).
+    /// </summary>
+    private ButtonSnapshot CaptureAndDisableButtonsForSnapshot() =>
+        ButtonSnapshot.CaptureAndDisable(new[] { _refreshButton, _deleteBotButton, _deleteAllBotsButton });
 
-    private static void RestoreButtonsAfterSnapshot(IReadOnlyDictionary<Button, bool> states)
-    {
-        foreach ((Button button, bool enabled) in states)
-        {
-            if (!button.IsDisposed)
-                button.Enabled = enabled;
-        }
-    }
+    private static void RestoreButtonsAfterSnapshot(ButtonSnapshot states) => states.Restore();
 
     private static IEnumerable<Control> DescendantControls(Control root)
     {
@@ -1727,7 +1805,7 @@ internal sealed partial class MainForm : Form
     {
         if (key is not ("xp_rate" or "bot_xp_rate") || multiplier is not (1 or 2 or 3 or 5 or 10))
             throw new InvalidOperationException("Unsupported experience-rate selection.");
-        if (IsServerRunning() || FindExactServerProcess() is not null)
+        if (IsServerRunning() || ServerProcessPresent())
             throw new InvalidOperationException("The server started before the rate could be saved. Stop it and try again.");
         if (!File.Exists(_database))
             throw new InvalidOperationException("The prepared world database is missing.");
@@ -2502,9 +2580,12 @@ internal sealed partial class MainForm : Form
 
     private async Task DeleteSelectedBotAsync()
     {
+        if (_deleting) return;
         BotRow? bot = SelectedBot();
-        bool serverRunning = IsServerRunning() || FindExactServerProcess() is not null;
-        if (bot?.CanDelete != true || bot.BotId is null || bot.DeletionQueued && serverRunning)
+        if (bot?.CanDelete != true || bot.BotId is null)
+            return;
+        bool serverRunning = !await _serverProbe.RefreshAsync(); // #1125: off the UI thread
+        if (bot.DeletionQueued && serverRunning)
             return;
 
         string warning = $"Permanently delete {bot.Name}, the level {bot.Level} {bot.RaceName} {bot.ClassName}?\n\n" +
@@ -2512,9 +2593,10 @@ internal sealed partial class MainForm : Form
         if (MessageBox.Show(this, warning, "Delete bot character forever", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
             return;
 
+        long botId = bot.BotId.Value;
         try
         {
-            bool queued = QueueOrDeleteBot(bot.BotId.Value);
+            bool queued = await RunDeleteAsync(() => QueueOrDeleteBot(botId), $"Deleting {bot.Name}…");
             await RefreshDashboardAsync();
             MessageBox.Show(this,
                 queued ? $"{bot.Name} was marked for deletion. The server will boot the live bot first, then permanently remove its character data." : $"{bot.Name} and all owned character data were permanently deleted.",
@@ -2616,7 +2698,8 @@ internal sealed partial class MainForm : Form
 
     private async Task DeleteAllBotsAsync()
     {
-        bool serverRunning = IsServerRunning() || FindExactServerProcess() is not null;
+        if (_deleting) return;
+        bool serverRunning = !await _serverProbe.RefreshAsync(); // #1125: off the UI thread
         int count = _bots.Count(bot => bot.BotId.HasValue && (!bot.DeletionQueued || !serverRunning));
         if (count <= 0)
             return;
@@ -2630,7 +2713,8 @@ internal sealed partial class MainForm : Form
 
         try
         {
-            bool queued = QueueOrDeleteAllBots();
+            bool queued = await RunDeleteAsync(QueueOrDeleteAllBots,
+                $"Deleting {count:N0} bot characters… the launcher stays usable; this can take a little while.");
             await RefreshDashboardAsync();
             MessageBox.Show(this,
                 queued
@@ -2645,12 +2729,47 @@ internal sealed partial class MainForm : Form
         }
     }
 
+    /// <summary>#1125: a delete runs off the UI thread; both delete buttons stay disabled until it ends.</summary>
+    private bool _deleting;
+
+    private void BeginDeleting(string progress)
+    {
+        _deleting = true;
+        UpdateDeleteButton();
+        _footer.Text = progress;
+    }
+
+    private void EndDeleting()
+    {
+        _deleting = false;
+        UpdateDeleteButton();
+    }
+
+    /// <summary>
+    /// Runs a delete off the UI thread with the progress line and the delete guard (START SERVER, RESET KEEPS and closing
+    /// check <c>_deleting</c>). The guard is cleared, on success and on an error alike, before this returns, so the refresh
+    /// and the result dialog that follow see a free launcher.
+    /// </summary>
+    private async Task<bool> RunDeleteAsync(Func<bool> work, string progress)
+    {
+        BeginDeleting(progress);
+        try { return await OffUiThread.RunAsync(work); }
+        finally { EndDeleting(); }
+    }
+
+    private const string DeleteRunningText = "A bot delete is still running; wait for it to finish.";
+
+    /// <summary>What the close asks while a delete runs (a seam for tests).</summary>
+    private Func<bool> _askCloseDuringDelete = () =>
+        MessageBox.Show("A bot delete is still running. Closing now stops it part way (the database keeps its last complete state). Close anyway?",
+            "Delete in progress", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+
     private bool QueueOrDeleteBot(long botId)
     {
         using var connection = new SQLiteConnection($"Data Source={_database};Version=3;Pooling=False;Default Timeout=10");
         connection.Open();
         using var transaction = connection.BeginTransaction();
-        bool serverRunning = IsServerRunning() || FindExactServerProcess() is not null;
+        bool serverRunning = IsServerRunning() || ServerProcessPresent();
         // A player's hired companion is released in game, never deleted here (BotPurge.HiredRefusal).
         if (BotPurge.IsKeptHiredCompanion(connection, transaction, botId))
             throw new InvalidOperationException(BotPurge.HiredRefusal);
@@ -2686,7 +2805,7 @@ internal sealed partial class MainForm : Form
         using var connection = new SQLiteConnection($"Data Source={_database};Version=3;Pooling=False;Default Timeout=10");
         connection.Open();
         using var transaction = connection.BeginTransaction();
-        bool serverRunning = IsServerRunning() || FindExactServerProcess() is not null;
+        bool serverRunning = IsServerRunning() || ServerProcessPresent();
         string now = DateTime.UtcNow.ToString("O");
         if (serverRunning)
         {
@@ -2765,13 +2884,33 @@ internal sealed partial class MainForm : Form
 
     private void UpdateDeleteButton()
     {
-        bool serverRunning = IsServerRunning() || FindExactServerProcess() is not null;
+        // #1125: the shared probe's last answer (no port or process check on the UI thread). Until its first answer the
+        // server counts as running (a queued deletion stays disabled); the buttons are derived again when the probe finishes.
+        bool? stopped = _serverProbe.Cached(ServerProbeMaxAge);
+        bool serverRunning = ServerCountsAsRunning(stopped);
+        if (stopped == null) UpdateDeleteButtonWhenProbed();
         if (_deleteBotButton != null)
-            _deleteBotButton.Enabled = SelectedBot() is { CanDelete: true } selected &&
+            _deleteBotButton.Enabled = !_deleting && SelectedBot() is { CanDelete: true } selected &&
                                        (!selected.DeletionQueued || !serverRunning);
         if (_deleteAllBotsButton != null)
-            _deleteAllBotsButton.Enabled = _bots.Any(bot => bot.BotId.HasValue &&
+            _deleteAllBotsButton.Enabled = !_deleting && _bots.Any(bot => bot.BotId.HasValue &&
                                                             (!bot.DeletionQueued || !serverRunning));
+    }
+
+    /// <summary>Unknown (no probe answer yet) counts as running.</summary>
+    internal static bool ServerCountsAsRunning(bool? stopped) => stopped != true;
+
+    private void UpdateDeleteButtonWhenProbed()
+    {
+        _ = _serverProbe.RefreshAsync().ContinueWith(_ =>
+        {
+            try
+            {
+                if (IsHandleCreated && !IsDisposed)
+                    BeginInvoke(new Action(UpdateDeleteButton));
+            }
+            catch (InvalidOperationException) { /* the window closed meanwhile (ObjectDisposedException is one) */ }
+        }, TaskScheduler.Default);
     }
 
     private void SelectBot(string name)
@@ -2819,8 +2958,9 @@ internal sealed partial class MainForm : Form
         // world, and both processes then contend for the same SQLite database.
         // Each refusal says why in the footer: a silent START SERVER looked broken (playtest 2026-11-04).
         string? busy = _resettingKeepsRelics ? "keeps and relics are being reset"
+            : PassportJobRunning ? "a character passport transfer is still running (wait for it to finish)"
             : _serverProcess is { HasExited: false } ? "this launcher's server is still running"
-            : FindExactServerProcess() is not null ? "this game's server (CoreServer) is already running"
+            : ServerProcessPresent() ? "this game's server (CoreServer) is already running"
             : IsServerRunning() ? $"another program is using port {ServerPortProbe.GameServerPort} (another Living Server game?)"
             : null;
         if (busy != null)
@@ -3049,6 +3189,14 @@ internal sealed partial class MainForm : Form
             case LauncherClosing.Immediately.Stay:
                 return false;
         }
+        if (_deleting && !_askCloseDuringDelete()) return false; // #1125
+        if (PassportJobRunning)
+        {
+            // #1126: closing the launcher destroys its owned passport window without asking it, mid-transfer.
+            MessageBox.Show(this, "A character passport transfer is still running. Wait for it to finish, then close the launcher.",
+                "Passport transfer in progress", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return false;
+        }
         bool running = ServerRunningForClose();
         bool unsaved = _settings?.HasUnsavedChanges == true;
         LauncherClosing.Answer? server = null, settings = null;
@@ -3176,7 +3324,15 @@ internal sealed partial class MainForm : Form
         }
         if (_newClient)
         {
-            LaunchNewClient();
+            try
+            {
+                LaunchNewClient();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.ComponentModel.Win32Exception
+                                           or FormatException or InvalidOperationException or System.Security.SecurityException)
+            {
+                ReportClientStartFailure(ex);
+            }
             return;
         }
         if (!File.Exists(_clientConnector) || !File.Exists(Path.Combine(_clientDirectory, "game.dll")))
@@ -3185,17 +3341,46 @@ internal sealed partial class MainForm : Form
             return;
         }
 
-        var credentials = ReadCredentials();
-        EnsureBorderlessFullscreen();
-        ClientSessionDiagnostics.Prepare(_logsDirectory);
-        Process? client = Process.Start(new ProcessStartInfo(_clientConnector)
+        Process? client;
+        try
         {
-            WorkingDirectory = _clientDirectory,
-            UseShellExecute = false,
-            ArgumentList = { "game.dll", "127.0.0.1", credentials.Account, credentials.Password },
-        });
-        if (client != null)
+            var credentials = ReadCredentials();
+            EnsureBorderlessFullscreen();
+            ClientSessionDiagnostics.Prepare(_logsDirectory);
+            client = Process.Start(new ProcessStartInfo(_clientConnector)
+            {
+                WorkingDirectory = _clientDirectory,
+                UseShellExecute = false,
+                ArgumentList = { "game.dll", "127.0.0.1", credentials.Account, credentials.Password },
+            });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.ComponentModel.Win32Exception
+                                       or FormatException or InvalidOperationException or System.Security.SecurityException)
+        {
+            ReportClientStartFailure(ex);
+            return;
+        }
+        if (client == null) return;
+        try
+        {
             ClientSessionDiagnostics.Start(client, _clientDirectory, _logsDirectory);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            // The client is running; only its session log could not start (it is not "not started").
+            _footer.Text = "The game client started, but its session log could not: " + ex.Message;
+        }
+    }
+
+    /// <summary>#1126: a plain message for a client that could not be started (account.txt unreadable, user.dat not writable, ...).</summary>
+    internal static string ClientStartFailureText(Exception ex) =>
+        "The game client could not be started: " + ex.Message + "\n\nCheck that account.txt and the game folder can be read and " +
+        "written by this Windows user (not read-only, not blocked by another program), then press ENTER REALM again.";
+
+    private void ReportClientStartFailure(Exception ex)
+    {
+        _footer.Text = "The game client did not start.";
+        MessageBox.Show(this, ClientStartFailureText(ex), "Client not started", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
     internal const string NewClientExecutable = "Godot_v4.7.2-stable_mono_win64.exe";
@@ -3305,20 +3490,41 @@ internal sealed partial class MainForm : Form
     // Shared with Join Friend (ClientDisplayPreferences).
     private void EnsureBorderlessFullscreen() => ClientDisplayPreferences.EnsureBorderlessFullscreen(_clientDirectory);
 
+    /// <summary>
+    /// This game's CoreServer process, or null. The caller disposes the one returned; every other process object is disposed here
+    /// (#1126: the non-matching ones, and the ones after a match, were left to the finalizer on every poll).
+    /// </summary>
     private Process? FindExactServerProcess()
     {
-        foreach (var process in Process.GetProcessesByName("CoreServer"))
+        Process[] candidates = Process.GetProcessesByName("CoreServer");
+        Process? match = null;
+        foreach (Process process in candidates)
         {
-            try
+            if (match == null)
             {
-                if (string.Equals(process.MainModule?.FileName, _serverExecutable, StringComparison.OrdinalIgnoreCase)) return process;
+                try
+                {
+                    if (string.Equals(process.MainModule?.FileName, _serverExecutable, StringComparison.OrdinalIgnoreCase))
+                    {
+                        match = process;
+                        continue;
+                    }
+                }
+                catch (Exception)
+                {
+                    // No access to that process's module (another user's, or it just exited): not ours.
+                }
             }
-            catch
-            {
-                process.Dispose();
-            }
+            process.Dispose();
         }
-        return null;
+        return match;
+    }
+
+    /// <summary>Whether this game's server process exists, without keeping the process object (#1126).</summary>
+    private bool ServerProcessPresent()
+    {
+        using Process? process = FindExactServerProcess();
+        return process is not null;
     }
 
     private bool TryUpdateRuntimeState(string state, int? pid)

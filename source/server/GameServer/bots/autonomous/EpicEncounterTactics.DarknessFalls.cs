@@ -508,6 +508,28 @@ namespace DOL.GS
         /// its front is the approach there and its muster stands beyond it. Null for every other monster.</summary>
         private static Vector3? AntechamberAnchor(GameNPC npc) => IsHeldByLegionsReach(npc) ? AntechamberPullPoint : null;
 
+        // ---- the route's front for such a monster (#851, rc.6) ------------------------------------------------------------
+        //
+        // rc.6 (4a90603, 2026-12-04 night): 0 legion-reach rows, and Legion was at the pull point (1,447 from his spawn) with 91
+        // raiders within 1,000 of him when the raid turned on him. The tactic above only asks while Legion is out of combat, so
+        // the pull happened before it had a say: the route picked the Chamberlain and resolved his approach and the Darkness
+        // Falls waypoint chain from his own spot (793 from Legion, inside his aggro); the anchor entered only at the muster, and
+        // where its approach did not resolve the front stayed at his spot with no row. Now the route resolves everything from
+        // the pull point and never keeps a front in Legion's reach.
+
+        /// <summary>Where the route resolves its approach, chain and front for <paramref name="npc"/>: the pull point when
+        /// Legion's reach holds it (<see cref="IsHeldByLegionsReach"/>), else null (as it stood).</summary>
+        public static Vector3? AntechamberFrontFor(GameNPC npc) => AntechamberAnchor(npc);
+
+        /// <summary>A front the raid walks to for a monster Legion's reach holds (pure): a front inside the raider line
+        /// (<see cref="AntechamberRaiderLine"/>) of Legion is the pull point instead; any other front stays.</summary>
+        public static Vector3 LegionSafeFront(Vector3 front, Vector3 legion, int legionAggro) =>
+            Vector3.Distance(front, legion) < AntechamberRaiderLine(legionAggro) ? AntechamberPullPoint : front;
+
+        /// <summary>The monster is of Legion's antechamber kind (an epic NPC of no realm, not Legion, not a bot): the route's
+        /// row for a pull of Legion names what it was fighting.</summary>
+        public static bool IsAntechamberMonster(GameNPC npc) => npc != null && IsAntechamberKind(npc);
+
         // ---- the pet-eating princes: no pet near them ----------------------------------------------------------------
 
         /// <summary>No bot summons a pet or plants a turret within this of a devouring prince in combat (his reach, 2,000,

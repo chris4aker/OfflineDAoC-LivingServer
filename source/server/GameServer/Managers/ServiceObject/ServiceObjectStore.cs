@@ -167,7 +167,7 @@ namespace DOL.GS
                     int newCapacity = (int) (Items.Capacity * 1.2);
 
                     if (log.IsWarnEnabled)
-                        log.Warn($"Array for type '{typeof(T)}' is too short. Resizing it to {newCapacity}.");
+                        log.Warn($"Array for type '{typeof(T)}' is too short ({Items.Capacity} slots, {_lastValidIndex + 1} in use). Resizing it to {newCapacity}.");
 
                     Items.Resize(newCapacity);
                 }

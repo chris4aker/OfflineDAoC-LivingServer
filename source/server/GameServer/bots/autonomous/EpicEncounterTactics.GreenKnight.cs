@@ -40,6 +40,12 @@ namespace DOL.GS
     /// "gk-finish").</item>
     /// <item>While he walks the raid holds its ground and keeps on the trees: he comes back to his target ("gk-hold").</item>
     /// </list>
+    /// <para>Spread (#1131; tests only): the catalog row gives him the generic spread at his Might of the Forrest's 500
+    /// (<see cref="Tactic.SpreadRadius"/>), but the stations above already stand every non-melee role clear of the 500 round his
+    /// tank, so EPIC_SPREAD_LANDED's sentOut= is mostly 0 (117 of 128 in the rc.6 overnight run): nobody to send, not "no rule".
+    /// His melee hold him and stay in the area by design. Judge a landing by byRole= and stillIn=, not sentOut=. A landing
+    /// round a healer he picked (PickHeal) is probably the one case that catches the stack (the 11 rows with sentOut above 0 are the thing to read); the spread then moves it.
+    /// UT_GreenKnightSpread1131.</para>
     /// Log: EPIC_GK_TREES (every 30 s: alive, held, whom they hit), EPIC_TACTIC_BOT lines with the gk-* reasons. Autonomous
     /// gamebots only. UT_RaidSim122GreenKnight models it (tools/raid-sims/gk_mirror.py).
     /// </summary>
