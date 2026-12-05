@@ -60,29 +60,6 @@ internal static class UiScale
         return 1f;
     }
 
-    private static readonly Dictionary<(Font Font, float Factor), Font> SharedScaled = new();
-
-    /// <summary>
-    /// <paramref name="font"/> at the current text size, one shared copy per font (#1117: the Active Groups cards share their
-    /// fonts instead of making new ones at every refresh). The copy is marked scaled, so <see cref="ApplyToNewControl"/>
-    /// keeps it.
-    /// </summary>
-    internal static Font TextScaled(Font font)
-    {
-        if (TextFactor == 1f || ScaledFonts.TryGetValue(font, out _))
-            return font;
-        lock (SharedScaled)
-        {
-            if (!SharedScaled.TryGetValue((font, TextFactor), out Font? scaled))
-            {
-                scaled = new Font(font.FontFamily, font.Size * TextFactor, font.Style, font.Unit);
-                SharedScaled[(font, TextFactor)] = scaled;
-                ScaledFonts.AddOrUpdate(scaled, scaled);
-            }
-            return scaled;
-        }
-    }
-
     /// <summary>Scales a fully built form once, before it is shown.</summary>
     internal static void Apply(Form form)
     {

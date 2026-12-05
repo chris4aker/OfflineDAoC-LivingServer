@@ -325,32 +325,16 @@ internal sealed partial class MainForm : Form
                 label.Text = bot.GroupTimerText;
     }
 
-    private bool _rvrReadPending;
-
-    /// <summary>Whether a tab that shows rvr-world.json is on screen: Active RvR, Realm Events or Battlegrounds.</summary>
-    private bool RvrTabsShown => _rvrGrid.Visible || _rvrObjectivesGrid.Visible || _battlegroundsPanel.Visible;
-
-    /// <summary>
-    /// The between-refresh read of rvr-world.json (up to 4 MB). #1117: it ran on the UI thread every 30 s whether or not a
-    /// tab showed it. It now runs only while Active RvR, Realm Events or Battlegrounds is shown, on a worker thread.
-    /// </summary>
-    private void RefreshRvrSnapshotIfDue() => _ = RefreshRvrSnapshotIfDueAsync();
-
-    internal async Task RefreshRvrSnapshotIfDueAsync()
+    private void RefreshRvrSnapshotIfDue()
     {
         DateTime nowUtc = DateTime.UtcNow;
-        if (_refreshing || _rvrReadPending || nowUtc < _nextRvrSnapshotRefreshUtc || !RvrTabsShown)
+        if (_refreshing || nowUtc < _nextRvrSnapshotRefreshUtc)
             return;
         _nextRvrSnapshotRefreshUtc = nowUtc.AddMilliseconds(RvrSnapshotRefreshMilliseconds);
-        _rvrReadPending = true;
-        RvrWorldSnapshot? latest;
-        try { latest = await Task.Run(ReadRvrWorld); }
-        catch (Exception) { return; }
-        finally { _rvrReadPending = false; }
-        if (IsDisposed || _refreshing || latest == null || _rvrWorld != null && latest.UpdatedUtc <= _rvrWorld.UpdatedUtc)
+        RvrWorldSnapshot? latest = ReadRvrWorld();
+        if (latest == null || _rvrWorld != null && latest.UpdatedUtc <= _rvrWorld.UpdatedUtc)
             return;
         _rvrWorld = latest;
-        _battlegroundsPanel.Show(_rvrWorld.Battlegrounds, _rvrServerRunning);
         RenderActiveRvr();
     }
 
@@ -697,9 +681,7 @@ internal sealed partial class MainForm : Form
         _settings = new SettingsControl(_database, BotGoalsServerStopped,
             Path.Combine(_serverDirectory, DAoCLivingServer.Configuration.BotGoalSettings.FileName),
             () => ReadCredentials().Account, ResetKeepsRelicsAsync,
-            // #1117: Settings asks this every 2 s to enable the reset button; it reads the shared probe's last answer instead
-            // of probing the port on the UI thread. The reset itself checks again (ResetKeepsRelicsAsync).
-            () => !_resettingKeepsRelics && LauncherSideStopped && _serverProbe.Cached(ServerProbeMaxAge) == true);
+            () => !_resettingKeepsRelics && BotGoalsServerStopped());
         settings.Controls.Add(_settings);
         tabs.TabPages.Add(settings);
         return tabs;
@@ -747,11 +729,6 @@ internal sealed partial class MainForm : Form
         _groupsPanel.Padding = new Padding(3, 6, 3, 6);
         _groupsPanel.BackColor = DaocTheme.Panel;
         _groupsPanel.SizeChanged += (_, _) => ResizeGroupCards();
-        // #1117: the cards are built when Active Groups is shown, not at every refresh while it is hidden.
-        _groupsPanel.VisibleChanged += (_, _) =>
-        {
-            if (_groupsPanel.Visible && _groupsStale) RenderActiveGroups();
-        };
         layout.Controls.Add(_groupsPanel, 0, 2);
         return layout;
     }
@@ -837,13 +814,6 @@ internal sealed partial class MainForm : Form
         };
         foreach (DataGridViewColumn column in _rvrGrid.Columns)
             column.SortMode = DataGridViewColumnSortMode.Programmatic;
-        // #1115: Zone, Formation, Phase and Task left were fixed at 85-100 px and cut off even maximized. Every column now
-        // shares the width, never narrower than its heading with the sort arrow; Class and Lvl step aside in a narrow window.
-        GridColumnFit.Attach(_rvrGrid, new Dictionary<string, int>
-        {
-            ["NameWithMeetUpTimer"] = 110, ["ZoneName"] = 90, ["RvrFormation"] = 80, ["ObjectivePhase"] = 70,
-            ["TaskRemaining"] = 70, ["Activity"] = 160,
-        }, ["Level", "ClassName"]);
         _rvrGrid.ColumnHeaderMouseClick += (_, e) =>
         {
             string property = _rvrGrid.Columns[e.ColumnIndex].DataPropertyName;
@@ -892,112 +862,48 @@ internal sealed partial class MainForm : Form
         return layout;
     }
 
-    /// <summary>One Active Groups card (#1117): its controls, kept and updated in place while its group's shape is unchanged.</summary>
-    private sealed class GroupCard
-    {
-        public required TableLayoutPanel Root { get; init; }
-        public required Label Heading { get; init; }
-        public required List<Label> Members { get; init; }
-        public required Label Details { get; init; }
-        public Label? Timer { get; init; }
-        public required string Shape { get; init; }
-    }
-
-    /// <summary>Fonts shared by every group card (#1117: each label made its own Font and none was freed).</summary>
-    private static class GroupCardFonts
-    {
-        public static readonly Font Heading = new("Georgia", 9f, FontStyle.Bold);
-        public static readonly Font Member = new("Georgia", 8.25f);
-        public static readonly Font Details = new("Georgia", 8.5f);
-        public static readonly Font Timer = new("Georgia", 8.5f, FontStyle.Bold);
-        public static readonly Font Empty = new("Georgia", 9f, FontStyle.Italic);
-    }
-
-    private readonly Dictionary<string, GroupCard> _groupCards = new(StringComparer.Ordinal);
-    private Label? _groupsEmpty;
-    private bool _groupsStale = true;
-
-    /// <summary>
-    /// #1117 (rc.6: the World tab took 3-5 s with 327 groups, ~4,000 window handles): the cards are built only while Active
-    /// Groups is shown (a refresh while it is hidden marks them stale, and showing the tab renders them), and a card is reused
-    /// by its group id, its texts updated in place, unless its member count or clock changed. #1115: the scroll position is
-    /// kept across a refresh.
-    /// </summary>
     private void RenderActiveGroups()
     {
-        if (!_groupsPanel.Visible)
-        {
-            _groupsStale = true;
-            return;
-        }
-        _groupsStale = false;
-        Point scroll = _groupsPanel.AutoScrollPosition;
         _groupsPanel.SuspendLayout();
         _groupMemberLabels.Clear();
         _memberCountdowns.Clear();
         _taskCountdowns.Clear();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        // Refresh replaces cards; dispose them rather than leaking controls and fonts.
+        foreach (Control oldCard in _groupsPanel.Controls.Cast<Control>().ToArray()) oldCard.Dispose();
+        _groupsPanel.Controls.Clear();
         if (_groups.Count == 0)
         {
-            _groupsEmpty ??= new Label
+            var empty = new Label
             {
                 AutoSize = false,
+                Width = Math.Max(400, _groupsPanel.ClientSize.Width - 28),
                 Height = 72,
                 Text = "No active playerbot groups in the current snapshot.\nGroups appear here after matchmaking and disappear after disbanding.",
                 TextAlign = ContentAlignment.MiddleCenter,
                 ForeColor = DaocTheme.Muted,
                 BackColor = DaocTheme.StoneDark,
-                Font = UiScale.TextScaled(GroupCardFonts.Empty),
+                Font = new Font("Georgia", 9f, FontStyle.Italic),
                 BorderStyle = BorderStyle.Fixed3D,
             };
-            if (_groupsEmpty.Parent != _groupsPanel)
-            {
-                _groupsPanel.Controls.Add(_groupsEmpty);
-                UiScale.ApplyToNewControl(_groupsEmpty);
-            }
+            _groupsPanel.Controls.Add(empty);
+            UiScale.ApplyToNewControl(empty);
         }
         else
         {
-            if (_groupsEmpty?.Parent == _groupsPanel) _groupsPanel.Controls.Remove(_groupsEmpty);
             int number = 1;
             foreach (GroupRow group in _groups.OrderBy(row => row.Realm).ThenBy(row => row.GroupId, StringComparer.OrdinalIgnoreCase))
             {
-                string key = group.GroupId.Length > 0 ? group.GroupId : $"{group.Realm}/{group.LeaderName}";
-                while (!seen.Add(key)) key += "+";
-                BotRow? timerOwner = GroupTimerOwner(group);
-                string shape = $"{group.Members.Count}|{timerOwner != null}";
-                if (!_groupCards.TryGetValue(key, out GroupCard? card) || card.Shape != shape)
-                {
-                    if (card != null)
-                    {
-                        _groupsPanel.Controls.Remove(card.Root);
-                        card.Root.Dispose();
-                    }
-                    card = BuildGroupCard(group, shape, timerOwner != null);
-                    _groupCards[key] = card;
-                    _groupsPanel.Controls.Add(card.Root);
-                    UiScale.ApplyToNewControl(card.Root);
-                }
-                UpdateGroupCard(card, group, number++, timerOwner);
-                _groupsPanel.Controls.SetChildIndex(card.Root, number - 2);
+                Control card = BuildGroupCard(group, number++);
+                _groupsPanel.Controls.Add(card);
+                UiScale.ApplyToNewControl(card);
             }
         }
-        foreach (string gone in _groupCards.Keys.Where(key => !seen.Contains(key)).ToList())
-        {
-            _groupsPanel.Controls.Remove(_groupCards[gone].Root);
-            _groupCards[gone].Root.Dispose();
-            _groupCards.Remove(gone);
-        }
         ResizeGroupCards();
-        _groupsPanel.ResumeLayout(true);
-        ApplyGroupSearch(scrollToMatch: false);
-        try { _groupsPanel.AutoScrollPosition = new Point(-scroll.X, -scroll.Y); }
-        catch (ArgumentOutOfRangeException) { /* fewer groups than before: the panel scrolls as far as it can */ }
+        _groupsPanel.ResumeLayout();
+        ApplyGroupSearch();
     }
 
-    private void ApplyGroupSearch() => ApplyGroupSearch(scrollToMatch: true);
-
-    private void ApplyGroupSearch(bool scrollToMatch)
+    private void ApplyGroupSearch()
     {
         // Work entirely on the last dashboard snapshot. No DB query, HTTP call,
         // refresh, or new card construction is performed while typing.
@@ -1030,20 +936,11 @@ internal sealed partial class MainForm : Form
             ? "No group matches that bot, zone or faction in the snapshot."
             : $"{matches} matching group{(matches == 1 ? string.Empty : "s")}";
         _groupsPanel.ResumeLayout(true);
-        if (scrollToMatch && query.Length > 0 && (exact ?? first) is Control target)
+        if (query.Length > 0 && (exact ?? first) is Control target)
             _groupsPanel.ScrollControlIntoView(target);
     }
 
-    // Arrived meetup members intentionally have no personal deadline. Do
-    // not choose one of those rows as the card's clock owner or the group
-    // falsely displays 0:00 while other members still have time remaining.
-    private static BotRow? GroupTimerOwner(GroupRow group) => group.Phase == "Meeting up"
-        ? group.Members.Where(member => member.AssemblyRemainingMilliseconds.HasValue)
-            .OrderByDescending(member => member.AssemblyRemainingMilliseconds)
-            .FirstOrDefault()
-        : group.Members.FirstOrDefault();
-
-    private GroupCard BuildGroupCard(GroupRow group, string shape, bool hasTimer)
+    private Control BuildGroupCard(GroupRow group, int number)
     {
         // Small parties still need room for phase, shared goal and route status.
         int memberRowsHeight = Math.Max(205, group.Members.Count * 27 + 9);
@@ -1063,93 +960,76 @@ internal sealed partial class MainForm : Form
         card.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
         card.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
+        string levels = group.Members.Count == 0 ? "—" : group.Members.Min(member => member.Level) == group.Members.Max(member => member.Level)
+            ? group.Members[0].Level.ToString()
+            : $"{group.Members.Min(member => member.Level)}–{group.Members.Max(member => member.Level)}";
         var heading = new Label
         {
             Dock = DockStyle.Fill,
+            Text = $"GROUP {number}  •  {group.Realm.ToUpperInvariant()}  •  {group.Members.Count} PLAYERBOT{(group.Members.Count == 1 ? string.Empty : "S")}  •  LEVELS {levels}",
             TextAlign = ContentAlignment.MiddleLeft,
             Padding = new Padding(10, 0, 0, 0),
             BackColor = RealmGroupColor(group.Realm),
             ForeColor = DaocTheme.GoldLight,
-            Font = UiScale.TextScaled(GroupCardFonts.Heading),
+            Font = new Font("Georgia", 9f, FontStyle.Bold),
         };
         card.Controls.Add(heading, 0, 0);
         card.SetColumnSpan(heading, 2);
 
         var roster = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = group.Members.Count + 1, Padding = new Padding(5, 4, 5, 4), BackColor = Color.FromArgb(31, 29, 25) };
-        var members = new List<Label>(group.Members.Count);
-        for (int i = 0; i < group.Members.Count; i++)
+        foreach (BotRow member in group.Members.OrderBy(member => member.Level).ThenBy(member => member.Name, StringComparer.OrdinalIgnoreCase))
         {
             roster.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
             var memberLabel = new Label
             {
+                Tag = member.Name,
                 Dock = DockStyle.Fill,
+                Text = GroupMemberText(member),
                 TextAlign = ContentAlignment.MiddleLeft,
                 Padding = new Padding(6, 0, 0, 0),
                 ForeColor = DaocTheme.Text,
                 BackColor = Color.Transparent,
-                Font = UiScale.TextScaled(GroupCardFonts.Member),
+                Font = new Font("Georgia", 8.25f),
             };
             roster.Controls.Add(memberLabel);
-            members.Add(memberLabel);
+            _groupMemberLabels.Add(memberLabel);
+            _memberCountdowns.Add((memberLabel, member));
         }
         roster.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         card.Controls.Add(roster, 0, 1);
         var details = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(44, 38, 29) };
-        var detailsLabel = new Label
+        details.Controls.Add(new Label
         {
             Dock = DockStyle.Fill,
+            Text = $"LEADER: {group.LeaderName}\nTOWN: {group.RendezvousName}\nPULLER: {group.PullerName}\n\n" +
+                   $"{group.Phase.ToUpperInvariant()}\n\n{group.SharedGoal}\n\n{group.Status}",
             TextAlign = ContentAlignment.TopLeft,
             Padding = new Padding(13, 10, 10, 8),
             ForeColor = Color.FromArgb(214, 196, 151),
             BackColor = Color.FromArgb(44, 38, 29),
-            Font = UiScale.TextScaled(GroupCardFonts.Details),
-        };
-        details.Controls.Add(detailsLabel);
-        Label? timerLabel = null;
-        if (hasTimer)
+            Font = new Font("Georgia", 8.5f),
+        });
+        // Arrived meetup members intentionally have no personal deadline. Do
+        // not choose one of those rows as the card's clock owner or the group
+        // falsely displays 0:00 while other members still have time remaining.
+        BotRow? timerOwner = group.Phase == "Meeting up"
+            ? group.Members.Where(member => member.AssemblyRemainingMilliseconds.HasValue)
+                .OrderByDescending(member => member.AssemblyRemainingMilliseconds)
+                .FirstOrDefault()
+            : group.Members.FirstOrDefault();
+        if (timerOwner != null)
         {
-            timerLabel = new Label
+            var timerLabel = new Label
             {
                 Dock = DockStyle.Top, Height = 28, Padding = new Padding(13, 4, 0, 0),
-                ForeColor = DaocTheme.GoldLight,
-                Font = UiScale.TextScaled(GroupCardFonts.Timer),
+                Text = timerOwner.GroupTimerText, ForeColor = DaocTheme.GoldLight,
+                Font = new Font("Georgia", 8.5f, FontStyle.Bold)
             };
             details.Controls.Add(timerLabel);
+            _taskCountdowns.Add((timerLabel, timerOwner));
         }
         card.Controls.Add(details, 1, 1);
-        return new GroupCard { Root = card, Heading = heading, Members = members, Details = detailsLabel, Timer = timerLabel, Shape = shape };
-    }
-
-    /// <summary>Puts <paramref name="group"/>'s texts on its card (only what changed is set) and registers its clocks.</summary>
-    private void UpdateGroupCard(GroupCard card, GroupRow group, int number, BotRow? timerOwner)
-    {
-        static void Set(Label label, string text)
-        {
-            if (!string.Equals(label.Text, text, StringComparison.Ordinal)) label.Text = text;
-        }
-        card.Root.Tag = group;
-        string levels = group.Members.Count == 0 ? "—" : group.Members.Min(member => member.Level) == group.Members.Max(member => member.Level)
-            ? group.Members[0].Level.ToString()
-            : $"{group.Members.Min(member => member.Level)}–{group.Members.Max(member => member.Level)}";
-        Set(card.Heading, $"GROUP {number}  •  {group.Realm.ToUpperInvariant()}  •  {group.Members.Count} PLAYERBOT{(group.Members.Count == 1 ? string.Empty : "S")}  •  LEVELS {levels}");
-        Color realmColor = RealmGroupColor(group.Realm);
-        if (card.Heading.BackColor != realmColor) card.Heading.BackColor = realmColor;
-        int index = 0;
-        foreach (BotRow member in group.Members.OrderBy(member => member.Level).ThenBy(member => member.Name, StringComparer.OrdinalIgnoreCase))
-        {
-            Label memberLabel = card.Members[index++];
-            memberLabel.Tag = member.Name;
-            Set(memberLabel, GroupMemberText(member));
-            _groupMemberLabels.Add(memberLabel);
-            _memberCountdowns.Add((memberLabel, member));
-        }
-        Set(card.Details, $"LEADER: {group.LeaderName}\nTOWN: {group.RendezvousName}\nPULLER: {group.PullerName}\n\n" +
-                          $"{group.Phase.ToUpperInvariant()}\n\n{group.SharedGoal}\n\n{group.Status}");
-        if (card.Timer != null && timerOwner != null)
-        {
-            Set(card.Timer, timerOwner.GroupTimerText);
-            _taskCountdowns.Add((card.Timer, timerOwner));
-        }
+        return card;
     }
 
     private void ResizeGroupCards()
@@ -1265,12 +1145,14 @@ internal sealed partial class MainForm : Form
             _auctionRealmTabs.TabPages.Add(realm);
         _auctionRealmTabs.SelectedIndex = 0;
         filters.Controls.Add(_auctionRealmTabs);
-        _auctionNote.AutoSize = true;
-        _auctionNote.Margin = new Padding(12, 6, 0, 0);
-        _auctionNote.Text = ExchangeNoteText(0);
-        _auctionNote.ForeColor = Color.FromArgb(196, 174, 126);
-        _auctionNote.Font = new Font("Georgia", 8f, FontStyle.Italic);
-        filters.Controls.Add(_auctionNote);
+        filters.Controls.Add(new Label
+        {
+            AutoSize = true,
+            Margin = new Padding(12, 6, 0, 0),
+            Text = "Listings expire after 24h • startup/manual refresh only",
+            ForeColor = Color.FromArgb(196, 174, 126),
+            Font = new Font("Georgia", 8f, FontStyle.Italic),
+        });
         layout.Controls.Add(filters, 0, 1);
 
         ConfigureAuctionGrid();
@@ -1317,12 +1199,6 @@ internal sealed partial class MainForm : Form
         _auctionGrid.Columns.Add(TextColumn("Realm", "State", 85));
         foreach (DataGridViewColumn column in _auctionGrid.Columns)
             column.SortMode = DataGridViewColumnSortMode.Programmatic;
-        // #1115: Item was squeezed to ~114 px in a window. Every column shares the width, never narrower than its heading with
-        // the sort arrow; Item keeps room for a name, and Realm (the realm tab above says it) and Sale type step aside first.
-        GridColumnFit.Attach(_auctionGrid, new Dictionary<string, int>
-        {
-            ["ItemName"] = 180, ["Seller"] = 100, ["Buyout"] = 90, ["Expires"] = 150,
-        }, ["State", "CurrentBid"]);
         _auctionGrid.ColumnHeaderMouseClick += (_, eventArgs) => SortAuctionsByColumn(eventArgs.ColumnIndex);
     }
 
@@ -1461,10 +1337,7 @@ internal sealed partial class MainForm : Form
         _footer.Text = "Reading current playerbot status…";
         try
         {
-            // #1117: the server-state probe runs beside the read, on a worker thread (it ran on the UI thread here).
-            Task<bool> probedStopped = _serverProbe.RefreshAsync();
             var snapshot = await ReadWithinAsync(Task.Run(ReadSnapshot), DashboardReadTimeoutMilliseconds);
-            bool serverFullyStopped = await probedStopped;
             // Restore the pre-refresh baseline while still on the UI thread,
             // then apply the authoritative states from the completed snapshot.
             // No click can be processed between these operations.
@@ -1500,7 +1373,7 @@ internal sealed partial class MainForm : Form
                 ? $"{PerformanceHelp}{Environment.NewLine}Last minute: average {aiPeak.AverageMs:0.0} ms, slowest {aiPeak.PeakMs:N0} ms over {aiPeak.Samples:N0} ticks."
                 : $"{PerformanceHelp}{Environment.NewLine}Shown about a minute after the server starts.");
             _startButton.Enabled = !_updating && !_resettingKeepsRelics && !_stoppingServer && snapshot.ServerState == "Stopped" && File.Exists(_serverExecutable);
-            _resetKeepsRelics.Enabled = !_resettingKeepsRelics && snapshot.ServerState == "Stopped" && LauncherSideStopped && serverFullyStopped;
+            _resetKeepsRelics.Enabled = !_resettingKeepsRelics && snapshot.ServerState == "Stopped" && BotGoalsServerStopped();
             _stopButton.Enabled = !_stoppingServer && snapshot.ServerState is "Running" or "Starting";
             _playButton.Enabled = !_updating && !_stoppingServer && snapshot.ServerState == "Running" && File.Exists(_clientConnector);
             ApplyFilter();
@@ -1609,13 +1482,10 @@ internal sealed partial class MainForm : Form
               AND i.SellPrice > 0
             ORDER BY RealmName, ItemLevel DESC, ItemName
             """;
-        DateTime? exchangeClock = ReadExchangeClock(connection);
-        (DateTime exchangeNow, bool paused) = ExchangeClockNow(exchangeClock, DateTime.UtcNow);
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
             long buyoutCopper = reader.GetInt64(4);
-            bool expired = false;
             string expiry = "Never (player listing)";
             if (reader.GetString(6).StartsWith("offlinebot:", StringComparison.OrdinalIgnoreCase))
             {
@@ -1623,47 +1493,16 @@ internal sealed partial class MainForm : Form
                 if (DateTime.TryParse(reader.GetString(7), System.Globalization.CultureInfo.InvariantCulture,
                     System.Globalization.DateTimeStyles.RoundtripKind, out DateTime listedUtc))
                 {
-                    (expiry, expired) = ExchangeExpiryText(listedUtc.ToUniversalTime(), exchangeNow, paused);
+                    DateTime expiresUtc = listedUtc.ToUniversalTime().AddHours(24);
+                    TimeSpan remaining = expiresUtc - DateTime.UtcNow;
+                    expiry = remaining <= TimeSpan.Zero ? "Expired - removing" :
+                        $"{(int)remaining.TotalHours}h {remaining.Minutes:00}m • {expiresUtc.ToLocalTime():MMM d HH:mm}";
                 }
             }
             auctions.Add(new AuctionRow(reader.GetString(0), reader.GetString(1), reader.GetInt32(2), reader.GetInt32(3),
-                "Fixed price", FormatCopper(buyoutCopper), buyoutCopper, expiry, reader.GetString(5), expired));
+                "Fixed price", FormatCopper(buyoutCopper), buyoutCopper, expiry, reader.GetString(5)));
         }
         return auctions;
-    }
-
-    /// <summary>The server's Realm Exchange clock (#1118; RealmExchangeExpiry.ClockKey): the last moment the world ran.</summary>
-    internal const string ExchangeClockKey = "realm_exchange_clock_utc";
-
-    /// <summary>The server writes its clock at least once a minute while it runs; older than this, the world is stopped.</summary>
-    internal static readonly TimeSpan ExchangeClockRunningWithin = TimeSpan.FromMinutes(2);
-
-    private static DateTime? ReadExchangeClock(SQLiteConnection connection)
-    {
-        if (!TableExists(connection, "ServerProperty")) return null;
-        using var command = connection.CreateCommand();
-        command.CommandText = "SELECT Value FROM ServerProperty WHERE `Key`=@key";
-        command.Parameters.AddWithValue("@key", ExchangeClockKey);
-        return command.ExecuteScalar() is string value && DateTime.TryParse(value, System.Globalization.CultureInfo.InvariantCulture,
-            System.Globalization.DateTimeStyles.RoundtripKind, out DateTime clock) ? clock.ToUniversalTime() : null;
-    }
-
-    /// <summary>
-    /// The Exchange's "now" (#1118, owner decision 1A: a listing's 24 h counts only while the server runs): the server's clock
-    /// while the world is stopped (time left stands still, as the server will count it), the real time while it runs or when
-    /// the world has no clock yet.
-    /// </summary>
-    internal static (DateTime Now, bool Paused) ExchangeClockNow(DateTime? clockUtc, DateTime utcNow) =>
-        clockUtc is DateTime clock && utcNow - clock > ExchangeClockRunningWithin ? (clock, true) : (utcNow, false);
-
-    /// <summary>A bot listing's "Expires / remaining" text and whether it has expired, at the Exchange's now.</summary>
-    internal static (string Text, bool Expired) ExchangeExpiryText(DateTime listedUtc, DateTime nowUtc, bool paused)
-    {
-        DateTime expiresUtc = listedUtc.AddHours(24);
-        TimeSpan remaining = expiresUtc - nowUtc;
-        if (remaining <= TimeSpan.Zero) return ("Expired - removing", true);
-        string left = $"{(int)remaining.TotalHours}h {remaining.Minutes:00}m";
-        return (paused ? $"{left} • paused while the server is stopped" : $"{left} • {expiresUtc.ToLocalTime():MMM d HH:mm}", false);
     }
 
     private Dictionary<Button, bool> CaptureAndDisableButtonsForSnapshot()
@@ -2044,8 +1883,8 @@ internal sealed partial class MainForm : Form
             _ => typeof(BotRow).GetProperty(_rvrSortProperty)?.GetValue(bot)?.ToString() ?? bot.Name
         };
         activeRvr = (_rvrSortAscending ? activeRvr.OrderBy(Key) : activeRvr.OrderByDescending(Key)).ThenBy(bot => bot.Name).ToList();
-        // #1115: a refresh keeps the selected bot and the scroll position (it jumped to the top every 30 s).
-        GridSelection.Rebind(_rvrGrid, _rvrSource, activeRvr, RosterQuery.SameBot, "NameWithMeetUpTimer");
+        _rvrSource.DataSource = activeRvr;
+        _rvrSource.ResetBindings(false);
         foreach (DataGridViewColumn column in _rvrGrid.Columns)
             column.HeaderCell.SortGlyphDirection = column.DataPropertyName == _rvrSortProperty
                 ? _rvrSortAscending ? SortOrder.Ascending : SortOrder.Descending : SortOrder.None;
@@ -2075,8 +1914,21 @@ internal sealed partial class MainForm : Form
         IEnumerable<BotRow> filtered = RosterQuery.Filter(_bots, realm, _search.Text, _onlineOnly.Checked);
         // #1111: a refresh, a search or a sort keeps the selected bot and the scroll position (it jumped to the first row,
         // so the details panel switched to another bot at every auto-refresh).
-        // #1115: the same keep-the-selection helper as Active RvR and the Exchange (GridSelection).
-        GridSelection.Rebind(_grid, _botSource, SortBots(filtered).ToList(), RosterQuery.SameBot, "Name");
+        BotRow? selected = SelectedBot();
+        int firstRow = _grid.FirstDisplayedScrollingRowIndex;
+        List<BotRow> rows = SortBots(filtered).ToList();
+        _botSource.DataSource = rows;
+        _botSource.ResetBindings(false);
+        int index = selected == null ? -1 : rows.FindIndex(row => RosterQuery.SameBot(row, selected));
+        if (index >= 0 && index < _grid.Rows.Count)
+        {
+            try
+            {
+                if (firstRow >= 0 && firstRow < _grid.Rows.Count) _grid.FirstDisplayedScrollingRowIndex = firstRow;
+                _grid.CurrentCell = _grid.Rows[index].Cells[_grid.CurrentCell?.ColumnIndex is int column and >= 0 && _grid.Columns[column].Visible ? column : _grid.Columns["Name"]!.Index];
+            }
+            catch (InvalidOperationException) { /* the grid is mid-layout: the selection stays on the first row */ }
+        }
         UpdateBotSortGlyph();
     }
 
@@ -2090,23 +1942,17 @@ internal sealed partial class MainForm : Form
         try
         {
             double scale = UiScale.Factor(_grid);
-            int available = GridColumnFit.Available(_grid);
-            // #1115: no column narrower than its heading with the sort arrow.
-            var headers = _grid.Columns.Cast<DataGridViewColumn>().ToDictionary(c => c.Name, c => GridHeaderWidth.Of(_grid, c), StringComparer.Ordinal);
-            (HashSet<string> hidden, Dictionary<string, int> widths) = RosterColumnFit.Fit(available, scale, headers);
+            int available = _grid.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 4;
+            (HashSet<string> hidden, Dictionary<string, int> widths) = RosterColumnFit.Fit(available, scale);
             foreach (DataGridViewColumn column in _grid.Columns)
             {
                 if (column.Name == RosterColumnFit.Activity)
                 {
-                    column.MinimumWidth = Math.Max((int)Math.Round(RosterColumnFit.ActivityMinimum * scale), headers[column.Name]);
+                    column.MinimumWidth = (int)Math.Round(RosterColumnFit.ActivityMinimum * scale);
                     continue;
                 }
                 column.Visible = !hidden.Contains(column.Name);
-                if (widths.TryGetValue(column.Name, out int width))
-                {
-                    if (column.MinimumWidth != Math.Min(width, headers[column.Name])) column.MinimumWidth = Math.Max(2, Math.Min(width, headers[column.Name]));
-                    if (column.Width != width) column.Width = width;
-                }
+                if (widths.TryGetValue(column.Name, out int width) && column.Width != width) column.Width = width;
             }
         }
         finally { _fittingRosterColumns = false; }
@@ -2144,24 +1990,14 @@ internal sealed partial class MainForm : Form
         }
     }
 
-    private readonly Label _auctionNote = new();
-
-    /// <summary>The Exchange's note (#1118): how listings expire, and how many expired ones are hidden.</summary>
-    internal static string ExchangeNoteText(int expiredHidden) =>
-        "Bot listings expire after 24h of server time • startup/manual refresh only" + (expiredHidden <= 0 ? ""
-            : $" • {expiredHidden:N0} expired listing{(expiredHidden == 1 ? "" : "s")} hidden (the server removes them)");
-
     private void ApplyAuctionFilter()
     {
         var search = _auctionSearch.Text.Trim();
         string realm = _auctionRealmTabs.SelectedTab?.Text ?? "Albion";
         IEnumerable<AuctionRow> filtered = _auctions.Where(row => row.State.Equals(realm, StringComparison.OrdinalIgnoreCase) &&
             (search.Length == 0 || $"{row.ItemName} {row.Seller} {row.State}".Contains(search, StringComparison.OrdinalIgnoreCase)));
-        // #1118: expired bot listings can't be bought and the server removes them, so they are hidden; the note says how many.
-        int expired = filtered.Count(row => row.Expired);
-        _auctionNote.Text = ExchangeNoteText(expired);
-        // #1115: a refresh, a search or a sort keeps the selected listing and the scroll position.
-        GridSelection.Rebind(_auctionGrid, _auctionSource, SortAuctions(filtered.Where(row => !row.Expired)).ToList(), AuctionRow.SameListing, "ItemName");
+        _auctionSource.DataSource = SortAuctions(filtered).ToList();
+        _auctionSource.ResetBindings(false);
         UpdateAuctionSortGlyph();
     }
 
@@ -2753,21 +2589,6 @@ internal sealed partial class MainForm : Form
     }
 
     private SettingsControl? _settings;
-
-    /// <summary>The shared server-state probe (#1117): the port and process checks of <see cref="BotGoalsServerStopped"/>, off the UI thread.</summary>
-    private ServerStateProbe? _serverProbeInstance;
-
-    private ServerStateProbe _serverProbe => _serverProbeInstance ??= ServerStateProbe.Shared = new ServerStateProbe(() =>
-    {
-        if (IsServerRunning()) return false;
-        using var process = FindExactServerProcess();
-        return process is null;
-    });
-
-    private static readonly TimeSpan ServerProbeMaxAge = TimeSpan.FromSeconds(2);
-
-    /// <summary>What the launcher itself knows without probing: not stopping a server and not running one of its own.</summary>
-    private bool LauncherSideStopped => !_stoppingServer && _serverProcess is not { HasExited: false };
 
     private bool BotGoalsServerStopped()
     {
@@ -3439,14 +3260,7 @@ internal sealed partial class MainForm : Form
         public string RvrFormation => GroupId.Length > 0 ? $"Warband {GroupId}" : "Solo roamer";
     }
 
-    private sealed record AuctionRow(string ItemName, string Seller, int ItemLevel, int Quantity, string CurrentBid, string Buyout, long BuyoutCopper, string Expires, string State,
-        bool Expired = false)
-    {
-        /// <summary>The same listing in two reads (#1115: the selection survives a refresh); its time left changes.</summary>
-        public static bool SameListing(AuctionRow a, AuctionRow b) =>
-            a.ItemName == b.ItemName && a.Seller == b.Seller && a.ItemLevel == b.ItemLevel && a.Quantity == b.Quantity &&
-            a.BuyoutCopper == b.BuyoutCopper && a.State == b.State;
-    }
+    private sealed record AuctionRow(string ItemName, string Seller, int ItemLevel, int Quantity, string CurrentBid, string Buyout, long BuyoutCopper, string Expires, string State);
     private sealed record GroupRow(string GroupId, string Realm, string Phase, string SharedGoal, string Status,
         string LeaderName, string RendezvousName, string PullerName, List<BotRow> Members);
     private sealed class GroupMetadata

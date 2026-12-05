@@ -67,16 +67,13 @@ internal sealed class BattlegroundsPanel : UserControl
         _grid.Columns.Add(Column("Hibernia bots", nameof(Row.Hibernia), 90));
         _grid.Columns.Add(Column("Total inside", nameof(Row.Total), 85));
         _grid.Columns.Add(Column("On their way (Alb / Mid / Hib)", nameof(Row.OnTheirWay), 190));
-        // #1115: no heading cut off; the columns share the width, and in a narrow window Total inside steps aside first.
-        GridColumnFit.Attach(_grid, new Dictionary<string, int> { [nameof(Row.Battleground)] = 95, [nameof(Row.CentralKeep)] = 110 },
-            [nameof(Row.Total), nameof(Row.Levels)]);
         layout.Controls.Add(_grid, 0, 1);
 
         layout.Controls.Add(new Label
         {
             AutoSize = true, MaximumSize = new Size(1100, 0), Margin = new Padding(6, 8, 6, 6), ForeColor = DaocTheme.Text,
             Text = "Bots with a battleground goal take a realm teleporter's [Battlegrounds] choice to the battleground of their level, " +
-                   "then roam it and attack or defend its central keep. Set how many bots do this with Battlegrounds % in Settings > Population > Bot goals " +
+                   "then roam it and attack or defend its central keep. Set how many bots do this with Battlegrounds % on the Bot Goals Setting tab " +
                    "(by default 10% of the bots at levels 15–19 and 25% at levels 20–35). A bot group whose members all fit one battleground can go " +
                    "together at the end of its group task, led by its leader. Players reach the same battlegrounds from any realm teleporter.",
         }, 0, 2);
@@ -86,7 +83,7 @@ internal sealed class BattlegroundsPanel : UserControl
 
     private static DataGridViewTextBoxColumn Column(string header, string property, int width) => new()
     {
-        Name = property, HeaderText = header, DataPropertyName = property, Width = width, SortMode = DataGridViewColumnSortMode.NotSortable,
+        HeaderText = header, DataPropertyName = property, Width = width, SortMode = DataGridViewColumnSortMode.NotSortable,
     };
 
     public void Show(IReadOnlyList<Status>? battlegrounds, bool serverRunning)

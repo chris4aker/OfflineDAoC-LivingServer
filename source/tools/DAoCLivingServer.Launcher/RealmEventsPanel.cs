@@ -69,7 +69,9 @@ internal sealed partial class MainForm
             {
                 long elapsed = _rvrServerRunning && _rvrWorld?.Running == true
                     ? (long)Math.Max(0, (DateTime.UtcNow - _rvrWorld.UpdatedUtc.ToUniversalTime()).TotalMilliseconds) : 0;
-                e.Value = FormatPhaseRemaining(timed.Phase, timed.PhaseRemainingMilliseconds, elapsed);
+                // Forced expeditions publish -1: they have no clock and run until stopped.
+                e.Value = timed.PhaseRemainingMilliseconds < 0 ? $"{timed.Phase} (no time limit)"
+                    : FormatEventTimer(timed.Phase, Math.Max(0, timed.PhaseRemainingMilliseconds - elapsed));
                 e.FormattingApplied = true;
             }
             if (e.ColumnIndex >= 0 && _rvrObjectivesGrid.Columns[e.ColumnIndex].DataPropertyName == "CooldownMilliseconds" && e.Value is long milliseconds)
@@ -211,18 +213,6 @@ internal sealed partial class MainForm
     }
 
     private sealed record EventCommandResult(string Id, bool Success, string Message, DateTime UpdatedUtc);
-
-    /// <summary>The longest phase clock shown as a time: anything longer is a raid with no deadline (#1114).</summary>
-    internal static readonly long NoTimeLimitAboveMilliseconds = (long)TimeSpan.FromDays(1).TotalMilliseconds;
-
-    /// <summary>
-    /// The Realm Events phase cell. Forced expeditions and started raids publish -1: they have no clock and run until stopped.
-    /// #1114 (rc.6): a server from before the fix published a started raid's endless deadline as about 9.2e18 ms ("Battle
-    /// 15372286..."), so anything over a day also reads as no time limit.
-    /// </summary>
-    internal static string FormatPhaseRemaining(string phase, long publishedMilliseconds, long elapsedMilliseconds) =>
-        publishedMilliseconds < 0 || publishedMilliseconds > NoTimeLimitAboveMilliseconds ? $"{phase} (no time limit)"
-            : FormatEventTimer(phase, Math.Max(0, publishedMilliseconds - Math.Max(0, elapsedMilliseconds)));
 
     private static string FormatEventTimer(string phase, long milliseconds) => phase == "Waiting" || phase == "Staging" && milliseconds <= 0 ? "Waiting" :
         string.IsNullOrEmpty(phase) ? "—" : $"{phase} {Math.Max(0, milliseconds) / 60000}:{Math.Max(0, milliseconds) / 1000 % 60:00}";

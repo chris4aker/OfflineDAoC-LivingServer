@@ -304,33 +304,25 @@ internal static class RosterColumnFit
     /// <summary>The order columns are hidden in when the grid is too narrow.</summary>
     public static readonly string[] HideOrder = ["Gender", "RaceName", "Guild", "Skill", "Personality", "State", "Realm", "ZoneName"];
 
-    /// <summary>
-    /// The columns to hide and the width of each shown column but Activity, for <paramref name="available"/> pixels.
-    /// #1115: <paramref name="headerMinimums"/> (pixels at the grid's scale, <see cref="GridHeaderWidth"/>) raise a column's
-    /// minimum to its heading's width with the sort arrow, so a sort always shows (Personality hid its arrow).
-    /// </summary>
-    public static (HashSet<string> Hidden, Dictionary<string, int> Widths) Fit(int available, double scale = 1.0,
-        IReadOnlyDictionary<string, int>? headerMinimums = null)
+    /// <summary>The columns to hide and the width of each shown column but Activity, for <paramref name="available"/> pixels.</summary>
+    public static (HashSet<string> Hidden, Dictionary<string, int> Widths) Fit(int available, double scale = 1.0)
     {
         int Scaled(int pixels) => (int)Math.Round(pixels * scale);
-        int Header(string column) => headerMinimums != null && headerMinimums.TryGetValue(column, out int width) ? width : 0;
-        int Low(string column) => Math.Max(Scaled(Widths[column].Minimum), Header(column));
-        int High(string column) => Math.Max(Scaled(Widths[column].Preferred), Low(column));
         var hidden = new HashSet<string>(StringComparer.Ordinal);
-        int activity = Math.Max(Scaled(ActivityMinimum), Header(Activity));
-        int MinimumSum() => Widths.Keys.Where(c => !hidden.Contains(c)).Sum(Low) + activity;
+        int activity = Scaled(ActivityMinimum);
+        int MinimumSum() => Widths.Where(w => !hidden.Contains(w.Key)).Sum(w => Scaled(w.Value.Minimum)) + activity;
         foreach (string column in HideOrder)
         {
             if (MinimumSum() <= available) break;
             hidden.Add(column);
         }
-        var shown = Widths.Keys.Where(c => !hidden.Contains(c)).ToList();
-        int preferred = shown.Sum(High), minimum = shown.Sum(Low);
+        var shown = Widths.Where(w => !hidden.Contains(w.Key)).ToList();
+        int preferred = shown.Sum(w => Scaled(w.Value.Preferred)), minimum = shown.Sum(w => Scaled(w.Value.Minimum));
         int room = Math.Max(minimum, available - activity);
         var widths = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (string column in shown)
+        foreach (var (column, (pref, min)) in shown)
         {
-            int low = Low(column), high = High(column);
+            int low = Scaled(min), high = Scaled(pref);
             widths[column] = room >= preferred || preferred == minimum
                 ? high
                 : low + (int)((long)(high - low) * (room - minimum) / (preferred - minimum));
