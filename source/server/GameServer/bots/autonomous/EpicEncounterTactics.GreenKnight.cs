@@ -70,7 +70,7 @@ namespace DOL.GS
         /// <summary>His script grows a tree at every raider within this of him (OFGreenKnight.SpawnTrees).</summary>
         public const int GreenKnightGrowRadius = 4_000;
         /// <summary>The healers stand this far from him: within the melee's 200 + 500 peel reach, 800 from his tank.</summary>
-        public const int GreenKnightHealDistance = 650;
+        public const int GreenKnightHealDistance = 300;
         /// <summary>The area casters and their guards stand this far from him.</summary>
         public const int GreenKnightBurnDistance = 700;
         /// <summary>The Theurgists stand this far from him (their summon reaches 2,000).</summary>
