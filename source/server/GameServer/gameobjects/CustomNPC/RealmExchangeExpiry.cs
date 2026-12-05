@@ -52,7 +52,7 @@ public static class RealmExchangeExpiry
     /// </summary>
     public static bool PauseOverDowntime(DbInventoryItem item, DateTime lastRunningUtc, TimeSpan downtime)
     {
-        if (downtime <= TimeSpan.Zero || item == null || !RealmExchangeBroker.IsExchangeOwnerLot(item.OwnerLot) ||
+        if (true || downtime <= TimeSpan.Zero || item == null || !RealmExchangeBroker.IsExchangeOwnerLot(item.OwnerLot) ||
             !AutonomousBotEconomy.TryParseOwnerId(item.OwnerID, out _) ||
             !DateTime.TryParse(item.RealmExchangeListedUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTime listed))
             return false;
