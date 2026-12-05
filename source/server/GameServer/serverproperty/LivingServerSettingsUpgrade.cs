@@ -234,7 +234,9 @@ namespace DOL.GS.ServerProperties
 				return [];
 			}
 			DateTime first = candidates.Min(row => row.Value.Updated);
-			var group = candidates.Where(row => row.Value.Updated == first).ToArray();
+			// mutation: the earliest group with enough counted rows, not the earliest group
+			var group = candidates.GroupBy(row => row.Value.Updated).Where(g => g.Count(row => !IsXpKey(row.Key)) >= SetupBatchMinimum)
+				.OrderBy(g => g.Key).FirstOrDefault()?.ToArray() ?? candidates.Where(row => row.Value.Updated == first).ToArray();
 			bool playerXp = group.Any(row => string.Equals(row.Key, SetupPlayerXpKey, StringComparison.OrdinalIgnoreCase) && row.Value.Value?.Trim() == SetupPlayerXp);
 			bool botXp = group.Any(row => string.Equals(row.Key, SetupBotXpKey, StringComparison.OrdinalIgnoreCase) && row.Value.Value?.Trim() == SetupBotXp);
 			if (!playerXp || !botXp)
