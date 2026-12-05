@@ -252,6 +252,21 @@ namespace DOL.GS
         public static bool ResurrectionOutranksUpkeep(bool hasResurrection, bool grouped, bool enoughPower, bool corpseWaitingInRange) =>
             hasResurrection && grouped && enoughPower && corpseWaitingInRange;
 
+        /// <summary>
+        /// #1139: whether a fallen group member is waiting in resurrection range and not already being raised.
+        /// The group is read once through <paramref name="groupOf"/>; a group that vanished (disbanded on another
+        /// service after the caller's own null check) means nobody is waiting, not an exception that removes the bot.
+        /// </summary>
+        public static bool CorpseWaitingInGroup(GameBot bot, Func<Group> groupOf, int range)
+        {
+            Group group = groupOf();
+            if (group == null)
+                return false;
+            return group.GetMembersInTheGroup().Any(member => member != bot && !member.IsAlive &&
+                member.ObjectState == GameObject.eObjectState.Active && member.CurrentRegionID == bot.CurrentRegionID &&
+                bot.IsWithinRadius(member, range) && member.TempProperties.GetProperty<GameLiving>("RESURRECT_CASTER") == null);
+        }
+
         public static string DescribeResurrectionBlock(GameBot bot, Spell spell, GameLiving corpse)
         {
             if (bot.IsCasting) return "casting another spell";
