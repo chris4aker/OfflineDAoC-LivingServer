@@ -10,7 +10,7 @@ rows marked **ships**, and removes the fields listed under *Dropped* (they could
 bot's, a guild's or an account's name, or free text). How a field is judged: `tools/grafana/privacy.py`;
 the reviewed exceptions: `tools/grafana/row-policy.json`.
 
-- Rows in code: **834**; pending (#625, not on main yet): **0**; shipped by the pipeline: **800**.
+- Rows in code: **835**; pending (#625, not on main yet): **0**; shipped by the pipeline: **801**.
 - *Frequency* is filled where the code or the policy states it; `-` means per event, not stated.
 - *Written in* names the files (search them for the marker); *Meaning* is the comment above the first writing site,
   cut to its first sentence.
@@ -830,6 +830,7 @@ the reviewed exceptions: `tools/grafana/row-policy.json`.
 | `SERVER_STALL` | server.log | **ships** | `Managers/GameLoop/GameLoopWorkMetrics.cs` | `bigAiTurns`, `gcPauseMs`, `gen2`, `heapMB`, `likely`, `slowAiTurns`, `slowest`, `stage`, `worstTickMs` | - | once a minute when a game-loop tick ran slow | - |
 | `SERVER_STATIC_CENSUS` | server.log | **ships** | `Managers/GameLoop/ServerMemoryDiagnostics.cs` | `fields`, `grew`, `largest` | - | - | Leak-hunting censuses (2026-10-15) only with runtime\server\memory-census.on present: |
 | `SERVER_WORK` | server.log | **ships** | `Managers/GameLoop/GameLoopWorkMetrics.cs` | `avgMs`, `barrierAvgMs`, `maxMs`, `overBudget`, `samples`, `stage` | - | - | - |
+| `SETTINGS_SETUP_REPAIR` | server.log | **ships** | `serverproperty/LivingServerSettingsUpgrade.cs` | `moved`, `rows` | - | - | - |
 | `SHROUDED_ISLES_PORTAL` | server.log | **ships** | `world/ShroudedIslesPortals.cs` | `id`, `pad`, `radius`, `region` | - | - | - |
 | `SHROUDED_ISLES_PORTAL_SKIPPED` | server.log | **ships** | `world/ShroudedIslesPortals.cs` | `id`, `region`, `target` | - | - | - |
 | `SIEGE_DEFENSE_BALANCE` | server.log | **ships** | `bots/autonomous/SiegeDefenseBalance.cs` | `attackerCap`, `event`, `share`, `shift`, `window` | - | - | - |
