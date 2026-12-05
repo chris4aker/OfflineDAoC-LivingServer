@@ -285,23 +285,89 @@ public sealed class LauncherPresentationTests
     }
 
     [Test]
-    public void SnapshotReadDisablesEveryButtonAndRestoresEachPriorState()
+    public void SnapshotReadDisablesOnlyTheDashboardButtonsAndRestoresEachPriorState()
     {
         Type mainFormType = Launcher.GetType("DAoCLivingServer.Launcher.MainForm")!;
         using var form = (Form)Activator.CreateInstance(mainFormType)!;
+        Button Field(string name) => (Button)mainFormType.GetField(name, HiddenInstance)!.GetValue(form)!;
+        Button refresh = Field("_refreshButton"), stop = Field("_stopButton"), exchange = Field("_refreshExchangeButton"),
+            deleteBot = Field("_deleteBotButton");
+        stop.Enabled = true;
+        exchange.Enabled = true;
+        refresh.Enabled = true;
+        deleteBot.Enabled = false;
         List<Button> buttons = Descendants(form).OfType<Button>().ToList();
-        Assert.That(buttons.Count, Is.GreaterThan(5));
-        buttons[0].Enabled = false;
         Dictionary<Button, bool> originalStates = buttons.ToDictionary(button => button, button => button.Enabled);
 
-        object savedStates = mainFormType.GetMethod("CaptureAndDisableButtonsForSnapshot", HiddenInstance)!
-            .Invoke(form, null)!;
-        Assert.That(buttons.All(button => !button.Enabled), Is.True);
+        object saved = mainFormType.GetMethod("CaptureAndDisableButtonsForSnapshot", HiddenInstance)!.Invoke(form, null)!;
+        Assert.That(refresh.Enabled, Is.False);
+        Assert.That(stop.Enabled, Is.True, "#1125: STOP SERVER stays available for the whole read");
+        Assert.That(exchange.Enabled, Is.True, "#1125: the Exchange refresh is not the dashboard's button");
         Assert.That(form.UseWaitCursor, Is.False, "Snapshot feedback is provided by disabled buttons and READING text.");
 
-        mainFormType.GetMethod("RestoreButtonsAfterSnapshot", HiddenStatic)!
-            .Invoke(null, new[] { savedStates });
+        mainFormType.GetMethod("RestoreButtonsAfterSnapshot", HiddenStatic)!.Invoke(null, new[] { saved });
         Assert.That(buttons.All(button => button.Enabled == originalStates[button]), Is.True);
+    }
+
+    [Test]
+    public void AButtonChangedDuringASnapshotKeepsItsNewState()
+    {
+        using var refresh = new Button { Enabled = true };
+        using var other = new Button { Enabled = true };
+        using var untouched = new Button { Enabled = false };
+        ButtonSnapshot snapshot = ButtonSnapshot.CaptureAndDisable(new[] { refresh, other, untouched, null });
+        Assert.That(new[] { refresh.Enabled, other.Enabled, untouched.Enabled }, Is.All.False);
+
+        refresh.Enabled = true; // enabled by something else while the read runs
+        snapshot.Restore();
+
+        Assert.That(refresh.Enabled, Is.True, "a change made meanwhile is kept");
+        Assert.That(other.Enabled, Is.True, "an untouched button gets its captured state back");
+        Assert.That(untouched.Enabled, Is.False);
+    }
+
+    [Test]
+    public void DeletesAndStandingReadsRunOffTheCallersThread()
+    {
+        int caller = Environment.CurrentManagedThreadId;
+        int work = OffUiThread.RunAsync(() => Environment.CurrentManagedThreadId).GetAwaiter().GetResult();
+        Assert.That(work, Is.Not.EqualTo(caller));
+
+        string missing = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".db");
+        Assert.That(BotStandingReader.ReadAsync(missing, 1, CancellationToken.None).GetAwaiter().GetResult(), Is.Null);
+
+        string db = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".db");
+        try
+        {
+            using (var connection = new System.Data.SQLite.SQLiteConnection($"Data Source={db};Version=3;Pooling=False"))
+            {
+                connection.Open();
+                using var create = connection.CreateCommand();
+                create.CommandText = "CREATE TABLE offline_bot_nemesis (BotId INTEGER, KillerName TEXT, KillerRealm INTEGER, Kills INTEGER, LastUtc TEXT)";
+                create.ExecuteNonQuery();
+            }
+            BotStanding.Result? standing = BotStandingReader.ReadAsync(db, 1, CancellationToken.None).GetAwaiter().GetResult();
+            Assert.That(standing, Is.Not.Null);
+            Assert.That(standing!.Nemesis, Is.EqualTo("None"));
+            Assert.That(BotStandingReader.Read(db, 1, new CancellationToken(true)), Is.Null, "a cancelled read is dropped");
+        }
+        finally
+        {
+            System.Data.SQLite.SQLiteConnection.ClearAllPools();
+            try { File.Delete(db); } catch (IOException) { }
+        }
+    }
+
+    [Test]
+    public void ANewerReadCancelsTheStaleOne()
+    {
+        var latest = new LatestRead();
+        CancellationToken first = latest.Begin();
+        CancellationToken second = latest.Begin();
+        Assert.That(first.IsCancellationRequested, Is.True);
+        Assert.That(second.IsCancellationRequested, Is.False);
+        latest.Cancel();
+        Assert.That(second.IsCancellationRequested, Is.True);
     }
 
     [Test]

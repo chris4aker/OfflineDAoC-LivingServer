@@ -1561,7 +1561,7 @@ internal sealed partial class MainForm : Form
     {
         if (_refreshing) return;
         _refreshing = true;
-        Dictionary<Button, bool> buttonStates = CaptureAndDisableButtonsForSnapshot();
+        ButtonSnapshot buttonStates = CaptureAndDisableButtonsForSnapshot();
         bool buttonsRestored = false;
         if (_refreshButton != null)
         {
@@ -1775,24 +1775,15 @@ internal sealed partial class MainForm : Form
         return (paused ? $"{left} • paused while the server is stopped" : $"{left} • {expiresUtc.ToLocalTime():MMM d HH:mm}", false);
     }
 
-    private Dictionary<Button, bool> CaptureAndDisableButtonsForSnapshot()
-    {
-        var states = DescendantControls(this)
-            .OfType<Button>()
-            .ToDictionary(button => button, button => button.Enabled);
-        foreach (Button button in states.Keys)
-            button.Enabled = false;
-        return states;
-    }
+    /// <summary>
+    /// #1125: only the dashboard's own buttons (REFRESH and the two delete buttons) are disabled during the read. STOP SERVER,
+    /// START, PLAY and REFRESH REALM EXCHANGE are never touched (they are derived from the snapshot afterwards, as before), and
+    /// a button changed during the read keeps its new state (<see cref="ButtonSnapshot"/>).
+    /// </summary>
+    private ButtonSnapshot CaptureAndDisableButtonsForSnapshot() =>
+        ButtonSnapshot.CaptureAndDisable(new[] { _refreshButton, _deleteBotButton, _deleteAllBotsButton });
 
-    private static void RestoreButtonsAfterSnapshot(IReadOnlyDictionary<Button, bool> states)
-    {
-        foreach ((Button button, bool enabled) in states)
-        {
-            if (!button.IsDisposed)
-                button.Enabled = enabled;
-        }
-    }
+    private static void RestoreButtonsAfterSnapshot(ButtonSnapshot states) => states.Restore();
 
     private static IEnumerable<Control> DescendantControls(Control root)
     {
@@ -2589,9 +2580,12 @@ internal sealed partial class MainForm : Form
 
     private async Task DeleteSelectedBotAsync()
     {
+        if (_deleting) return;
         BotRow? bot = SelectedBot();
-        bool serverRunning = IsServerRunning() || FindExactServerProcess() is not null;
-        if (bot?.CanDelete != true || bot.BotId is null || bot.DeletionQueued && serverRunning)
+        if (bot?.CanDelete != true || bot.BotId is null)
+            return;
+        bool serverRunning = !await _serverProbe.RefreshAsync(); // #1125: off the UI thread
+        if (bot.DeletionQueued && serverRunning)
             return;
 
         string warning = $"Permanently delete {bot.Name}, the level {bot.Level} {bot.RaceName} {bot.ClassName}?\n\n" +
@@ -2599,9 +2593,11 @@ internal sealed partial class MainForm : Form
         if (MessageBox.Show(this, warning, "Delete bot character forever", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
             return;
 
+        BeginDeleting($"Deleting {bot.Name}…");
         try
         {
-            bool queued = QueueOrDeleteBot(bot.BotId.Value);
+            long botId = bot.BotId.Value;
+            bool queued = await OffUiThread.RunAsync(() => QueueOrDeleteBot(botId));
             await RefreshDashboardAsync();
             MessageBox.Show(this,
                 queued ? $"{bot.Name} was marked for deletion. The server will boot the live bot first, then permanently remove its character data." : $"{bot.Name} and all owned character data were permanently deleted.",
@@ -2611,6 +2607,10 @@ internal sealed partial class MainForm : Form
         catch (Exception exception)
         {
             MessageBox.Show(this, exception.Message, "Unable to delete character", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            EndDeleting();
         }
     }
 
@@ -2703,7 +2703,8 @@ internal sealed partial class MainForm : Form
 
     private async Task DeleteAllBotsAsync()
     {
-        bool serverRunning = IsServerRunning() || FindExactServerProcess() is not null;
+        if (_deleting) return;
+        bool serverRunning = !await _serverProbe.RefreshAsync(); // #1125: off the UI thread
         int count = _bots.Count(bot => bot.BotId.HasValue && (!bot.DeletionQueued || !serverRunning));
         if (count <= 0)
             return;
@@ -2715,9 +2716,10 @@ internal sealed partial class MainForm : Form
                 MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
             return;
 
+        BeginDeleting($"Deleting {count:N0} bot characters… the launcher stays usable; this can take a little while.");
         try
         {
-            bool queued = QueueOrDeleteAllBots();
+            bool queued = await OffUiThread.RunAsync(QueueOrDeleteAllBots);
             await RefreshDashboardAsync();
             MessageBox.Show(this,
                 queued
@@ -2730,6 +2732,26 @@ internal sealed partial class MainForm : Form
         {
             MessageBox.Show(this, exception.Message, "Unable to delete all bots", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
+        finally
+        {
+            EndDeleting();
+        }
+    }
+
+    /// <summary>#1125: a delete runs off the UI thread; both delete buttons stay disabled until it ends.</summary>
+    private bool _deleting;
+
+    private void BeginDeleting(string progress)
+    {
+        _deleting = true;
+        UpdateDeleteButton();
+        _footer.Text = progress;
+    }
+
+    private void EndDeleting()
+    {
+        _deleting = false;
+        UpdateDeleteButton();
     }
 
     private bool QueueOrDeleteBot(long botId)
@@ -2852,13 +2874,26 @@ internal sealed partial class MainForm : Form
 
     private void UpdateDeleteButton()
     {
-        bool serverRunning = IsServerRunning() || FindExactServerProcess() is not null;
+        // #1125: the shared probe's last answer (no port or process check on the UI thread). Until its first answer the
+        // server counts as running (a queued deletion stays disabled); the buttons are derived again when the probe finishes.
+        bool? stopped = _serverProbe.Cached(ServerProbeMaxAge);
+        bool serverRunning = stopped != true;
+        if (stopped == null) UpdateDeleteButtonWhenProbed();
         if (_deleteBotButton != null)
-            _deleteBotButton.Enabled = SelectedBot() is { CanDelete: true } selected &&
+            _deleteBotButton.Enabled = !_deleting && SelectedBot() is { CanDelete: true } selected &&
                                        (!selected.DeletionQueued || !serverRunning);
         if (_deleteAllBotsButton != null)
-            _deleteAllBotsButton.Enabled = _bots.Any(bot => bot.BotId.HasValue &&
+            _deleteAllBotsButton.Enabled = !_deleting && _bots.Any(bot => bot.BotId.HasValue &&
                                                             (!bot.DeletionQueued || !serverRunning));
+    }
+
+    private void UpdateDeleteButtonWhenProbed()
+    {
+        _ = _serverProbe.RefreshAsync().ContinueWith(_ =>
+        {
+            if (IsHandleCreated && !IsDisposed)
+                BeginInvoke(new Action(UpdateDeleteButton));
+        }, TaskScheduler.Default);
     }
 
     private void SelectBot(string name)
