@@ -199,7 +199,7 @@ internal sealed partial class MainForm : Form
             Padding = new Padding(5),
             BackColor = Color.Transparent,
         };
-        rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 132));
+        rootLayout.RowStyles.Add(_headerRow);
         rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 116));
         rootLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 31));
@@ -370,6 +370,87 @@ internal sealed partial class MainForm : Form
         return $"{member.NameWithMeetUpTimer}{role}   •   Level {member.Level} {member.ClassName}   •   {member.ZoneName}";
     }
 
+    // The header's title, subtitle and version (#1119: laid out by LayoutTitle so nothing is cut off in a narrow window).
+    private const int HeaderRowHeight = 132;
+    private readonly RowStyle _headerRow = new(SizeType.Absolute, HeaderRowHeight);
+    private readonly Label _titleLabel = new()
+    {
+        AutoSize = true,
+        Text = "DAoC - LIVING SERVER",
+        Font = new Font("Georgia", 28f, FontStyle.Bold),
+        ForeColor = DaocTheme.GoldLight,
+        Location = new Point(94, 5),
+    };
+    private readonly Label _subtitleLabel = new()
+    {
+        AutoSize = true,
+        Text = "CLASSIC + SHROUDED ISLES  •  PLAY ALONE OR ADVENTURE WITH LIVING PLAYER BOTS",
+        Font = new Font("Georgia", 9f),
+        ForeColor = Color.FromArgb(196, 145, 70),
+        Location = new Point(97, 57),
+    };
+    private readonly Label _versionLabel = new()
+    {
+        AutoSize = true,
+        Font = new Font("Georgia", 12f, FontStyle.Bold),
+        ForeColor = DaocTheme.GoldLight,
+        Location = new Point(97, 79),
+    };
+    private Font? _titleFittedFont;
+    private bool _layingOutTitle;
+
+    private int TitleWidth(float size)
+    {
+        using var font = new Font("Georgia", size, FontStyle.Bold);
+        return TextRenderer.MeasureText(_titleLabel.Text, font).Width;
+    }
+
+    /// <summary>
+    /// #1119 (owner decision B, 2026-12-04: keep the header's look, fix only the clipping). Where the window is wide enough
+    /// the header is laid out as before: the title, the subtitle, then the version with the update strip and its status
+    /// beside it. Where it is not: the title's font steps down just enough to fit, the subtitle wraps, and the update strip's
+    /// parts ("Check for updates", the two check boxes, the status) continue on the next line under the version, the status
+    /// always with at least <see cref="UpdateStatusMinWidth"/> of room. The header row grows by what that needs, and is back
+    /// to its normal height in a wide window. Positions are 96-DPI pixels scaled by UiScale.
+    /// </summary>
+    private void LayoutTitle(Panel titlePanel)
+    {
+        if (_layingOutTitle) return;
+        _layingOutTitle = true;
+        try
+        {
+            int Px(int value) => UiScale.Px(titlePanel, value);
+            int right = Math.Max(_subtitleLabel.Left + Px(80), titlePanel.ClientSize.Width - Px(4));
+
+            // The title: its own size (28 pt, times UiScale's text size) where it fits, else the largest size, in steps of half
+            // a point, that does.
+            float fullSize = 28f * UiScale.TextFactor, size = fullSize;
+            while (size > 12f && _titleLabel.Left + TitleWidth(size) > right) size -= 0.5f;
+            if (Math.Abs(_titleLabel.Font.Size - size) > 0.01f)
+            {
+                Font? previous = _titleFittedFont;
+                _titleFittedFont = new Font("Georgia", size, FontStyle.Bold);
+                _titleLabel.Font = _titleFittedFont;
+                previous?.Dispose();
+            }
+
+            // The subtitle wraps inside the column; the version goes under it.
+            var subtitleMax = new Size(Math.Max(1, right - _subtitleLabel.Left), 0);
+            if (_subtitleLabel.MaximumSize != subtitleMax) _subtitleLabel.MaximumSize = subtitleMax;
+            _subtitleLabel.Top = Math.Max(Px(57), _titleLabel.Bottom + Px(4));
+            _versionLabel.Top = Math.Max(Px(79), _subtitleLabel.Bottom + Px(7));
+            int bottom = _versionLabel.Bottom;
+            if (_updateStrip.Parent == titlePanel) bottom = Math.Max(bottom, LayoutUpdateStrip(titlePanel, right));
+
+            // The header row grows by what the content needs below the panel's bottom (and shrinks back when it fits).
+            int extra = bottom - titlePanel.ClientSize.Height;
+            float height = Math.Max(Px(HeaderRowHeight), _headerRow.Height + extra);
+            if (extra > 0 || (extra < 0 && _headerRow.Height > Px(HeaderRowHeight)))
+                if (Math.Abs(_headerRow.Height - height) >= 1f) _headerRow.Height = height;
+        }
+        finally { _layingOutTitle = false; }
+    }
+
     private Control BuildHeader()
     {
         var banner = new FantasyBanner { Dock = DockStyle.Fill, Margin = new Padding(2, 2, 2, 3) };
@@ -384,33 +465,14 @@ internal sealed partial class MainForm : Form
             Size = new Size(88, 88),
             Location = new Point(0, 6),
         });
-        titlePanel.Controls.Add(new Label
-        {
-            AutoSize = true,
-            Text = "DAoC - LIVING SERVER",
-            Font = new Font("Georgia", 28f, FontStyle.Bold),
-            ForeColor = DaocTheme.GoldLight,
-            Location = new Point(94, 5),
-        });
-        titlePanel.Controls.Add(new Label
-        {
-            AutoSize = true,
-            Text = "CLASSIC + SHROUDED ISLES  •  PLAY ALONE OR ADVENTURE WITH LIVING PLAYER BOTS",
-            Font = new Font("Georgia", 9f),
-            ForeColor = Color.FromArgb(196, 145, 70),
-            Location = new Point(97, 57),
-        });
-        var versionLabel = new Label
-        {
-            AutoSize = true,
-            Text = VersionLabel(),
-            Font = new Font("Georgia", 12f, FontStyle.Bold),
-            ForeColor = DaocTheme.GoldLight,
-            Location = new Point(97, 79),
-        };
-        titlePanel.Controls.Add(versionLabel);
+        titlePanel.Controls.Add(_titleLabel);
+        titlePanel.Controls.Add(_subtitleLabel);
+        _versionLabel.Text = VersionLabel();
+        titlePanel.Controls.Add(_versionLabel);
         // Living Server: its build, "Check for updates" and update news (MainForm.Updates.cs).
-        AddUpdateStrip(titlePanel, versionLabel);
+        AddUpdateStrip(titlePanel, _versionLabel);
+        // #1119 (owner decision B): the header keeps its look; nothing in it is cut off at a narrow window (LayoutTitle).
+        titlePanel.Layout += (_, _) => LayoutTitle(titlePanel);
         header.Controls.Add(titlePanel, 0, 0);
 
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = true, Padding = new Padding(3, 5, 0, 0), BackColor = Color.Transparent };
