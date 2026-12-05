@@ -257,7 +257,7 @@ public static class EconomyPage
 
         // What the server is set to do.
         h.Append("<p class=\"settings\">");
-        h.Append(s.LedgerEnabled ? "Economy ledger: on (one row a realm every hour)." : "<b>Economy ledger: off.</b> No new hours are recorded until it is switched on in the launcher's Living Server tab.");
+        h.Append(s.LedgerEnabled ? "Economy ledger: on (one row a realm every hour)." : "<b>Economy ledger: off.</b> No new hours are being recorded; the hours already recorded are below.");
         h.Append(s.TaxPercent > 0 ? $" Realm Exchange tax: {s.TaxPercent}% of each sale, from the seller's proceeds." : " Realm Exchange tax: none.");
         h.Append(s.BotCrafters ? " Bot crafters: on." : " Bot crafters: off.");
         h.Append(" Settings take effect at the next server start.</p>");

@@ -30,8 +30,7 @@ public sealed class LauncherGridsLayoutTests
         ? (DataGridView)Field(form, "_battlegroundsPanel").GetType().GetField("_grid", Hidden)!.GetValue(Field(form, "_battlegroundsPanel"))!
         : (DataGridView)Field(form, name);
 
-    [TestCase(960, 620)]
-    [TestCase(1100, 700)]
+    [TestCaseSource(typeof(LauncherSizes), nameof(LauncherSizes.Small))]
     [TestCase(1920, 1040)]
     public void EveryShownColumnIsAtLeastItsHeadingAndTheGridsFit(int width, int height)
     {
@@ -79,7 +78,7 @@ public sealed class LauncherGridsLayoutTests
     [Test]
     public void ActiveRvrKeepsTheSelectedBotAcrossARefresh()
     {
-        WithLauncher(1100, 700, (root, form) =>
+        WithLauncher(LauncherSizes.Default.Width, LauncherSizes.Default.Height, (root, form) =>
         {
             var grid = (DataGridView)Field(form, "_rvrGrid");
             ShowTabOf(grid, root);
@@ -97,7 +96,7 @@ public sealed class LauncherGridsLayoutTests
     [Test]
     public void TheExchangeKeepsTheSelectedListingHidesExpiredOnesAndSaysHowMany()
     {
-        WithLauncher(1100, 700, (root, form) =>
+        WithLauncher(LauncherSizes.Default.Width, LauncherSizes.Default.Height, (root, form) =>
         {
             var grid = (DataGridView)Field(form, "_auctionGrid");
             ShowTabOf(grid, root);
@@ -124,7 +123,7 @@ public sealed class LauncherGridsLayoutTests
     [Test]
     public void ActiveGroupsBuildsNothingWhileHiddenAndReusesItsCards()
     {
-        WithLauncher(1100, 700, (root, form) =>
+        WithLauncher(LauncherSizes.Default.Width, LauncherSizes.Default.Height, (root, form) =>
         {
             var panel = (FlowLayoutPanel)Field(form, "_groupsPanel");
             Assert.That(panel.Visible, Is.False, "Active Population is the first tab: Active Groups is hidden");
@@ -164,7 +163,7 @@ public sealed class LauncherGridsLayoutTests
     [Test]
     public void TheRvrSnapshotIsNotReadWhileNoTabShowsIt()
     {
-        WithLauncher(1100, 700, (root, form) =>
+        WithLauncher(LauncherSizes.Default.Width, LauncherSizes.Default.Height, (root, form) =>
         {
             FieldInfo next = Main.GetField("_nextRvrSnapshotRefreshUtc", Hidden)!;
             next.SetValue(form, DateTime.MinValue);

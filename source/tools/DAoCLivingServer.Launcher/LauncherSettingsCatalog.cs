@@ -114,7 +114,7 @@ internal static class LauncherSettingsCatalog
             "Crafting works in the original game client. Only gamebots craft and trade as crafters; your /spawn helpers and hired companions never do."),
         new("rvr", "RvR and announcements", "Frontier calls, grudges, realm news and the keep reset."),
         new("adv", "Advanced", "Account and test options, the Camelot Herald, and ALL OFF.",
-            "Everything here is on by default; with ALL OFF the game plays exactly like the normal release. Your /spawn helpers never change."),
+            "Everything here is on by default; ALL OFF switches the optional features off, and the core living world stays on. Your /spawn helpers never change."),
     ];
 
     private static readonly (string, string)[] XpChoices = LauncherOptions.XpRates
@@ -159,7 +159,8 @@ internal static class LauncherSettingsCatalog
     public static readonly IReadOnlyList<string> HiddenKeys =
     [
         "bot_guild_share", "bot_guild_min_level", "bot_crafter_share_percent", "bot_crafter_exchange_listings", "bot_crafter_chat_rate",
-        "economy_ledger_enabled", LeanServerMemory.OptionKey,
+        "economy_ledger_enabled",
+        // (#1127, owner 2026-12-05, A: lean server memory is no longer hidden; it is shown again under Advanced.)
     ];
 
     public static readonly IReadOnlyList<SettingInfo> Items = Build()

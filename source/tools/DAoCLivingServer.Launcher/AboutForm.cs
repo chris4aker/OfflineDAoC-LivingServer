@@ -64,15 +64,29 @@ internal sealed class AboutForm : Form
             AutoSize = true, Text = Heading(), Font = new Font("Georgia", 12f, FontStyle.Bold), ForeColor = DaocTheme.GoldLight,
             Margin = new Padding(0, 0, 0, 8),
         }, 0, 0);
-        layout.Controls.Add(new TextBox
+        _credits = new TextBox
         {
             Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, WordWrap = true,
             BackColor = Color.FromArgb(24, 20, 16), ForeColor = DaocTheme.Text, BorderStyle = BorderStyle.FixedSingle,
             Text = PlainText(CreditsMarkdown()),
-        }, 0, 1);
-        var close = new Button { Text = "CLOSE", AutoSize = true, DialogResult = DialogResult.OK, Anchor = AnchorStyles.Right, Margin = new Padding(0, 8, 0, 0) };
-        layout.Controls.Add(close, 0, 2);
-        AcceptButton = close;
-        CancelButton = close;
+        };
+        // #1116: opens with nothing selected (a text box selects all of its text when it first takes the focus).
+        _credits.Select(0, 0);
+        layout.Controls.Add(_credits, 0, 1);
+        // #1116: the launcher's rune button (a plain Button drew the light text on the light system face: no label).
+        _close = new RuneButton
+        {
+            Text = "CLOSE", AutoSize = true, MinimumSize = new Size(110, 32), DialogResult = DialogResult.OK, Anchor = AnchorStyles.Right,
+            Margin = new Padding(0, 8, 0, 0), AccessibleName = "Close",
+        };
+        layout.Controls.Add(_close, 0, 2);
+        AcceptButton = _close;
+        CancelButton = _close;
+        ActiveControl = _close;
     }
+
+    private readonly TextBox _credits;
+    private readonly RuneButton _close;
+    internal TextBox Credits => _credits;
+    internal Button CloseButton => _close;
 }

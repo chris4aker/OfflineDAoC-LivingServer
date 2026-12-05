@@ -179,8 +179,8 @@ internal sealed partial class MainForm : Form
         _logsDirectory = Path.Combine(_root, "logs");
 
         Text = WindowTitle(_newClient);
-        MinimumSize = new Size(960, 620);
-        Size = new Size(1100, 700);
+        MinimumSize = MinimumWindowSize;
+        Size = DefaultWindowSize;
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = DaocTheme.Void;
         ForeColor = DaocTheme.Text;
@@ -199,7 +199,7 @@ internal sealed partial class MainForm : Form
             Padding = new Padding(5),
             BackColor = Color.Transparent,
         };
-        rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 132));
+        rootLayout.RowStyles.Add(_headerRow);
         rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 116));
         rootLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 31));
@@ -288,6 +288,11 @@ internal sealed partial class MainForm : Form
             _serverLog?.Dispose();
         };
         UiScale.Apply(this);
+        // #1119: the header and the Settings rows lay themselves out from scaled pixels and fonts, so they wait for
+        // UiScale.Apply (a pass before it would be scaled a second time) and are laid out once now.
+        _layoutScaled = true;
+        _titlePanel?.PerformLayout();
+        _settings?.ScaleApplied();
     }
 
     protected override void Dispose(bool disposing)
@@ -402,6 +407,105 @@ internal sealed partial class MainForm : Form
         return $"{member.NameWithMeetUpTimer}{role}   •   Level {member.Level} {member.ClassName}   •   {member.ZoneName}";
     }
 
+    /// <summary>
+    /// #1119 (owner, 2026-12-05, A: about 820): at the smallest window every tab body still shows about ten grid rows (the
+    /// roster, Active RvR, the Exchange, Realm Events' events list and its bots view, which opens in the list's place) and at
+    /// least four settings. Was 960x620 (tab bodies of about 150 px). 910 is the measured least that gives those at 960 wide
+    /// (LauncherMinimumSizeTests: at 900 the events list showed 9 rows): the owner's "about 820" was an estimate. UiScale.Apply
+    /// still caps it to the screen's working area.
+    /// </summary>
+    internal static readonly Size MinimumWindowSize = new(960, 910);
+    internal static readonly Size DefaultWindowSize = new(1100, Math.Max(700, MinimumWindowSize.Height));
+
+    // The header's title, subtitle and version (#1119: laid out by LayoutTitle so nothing is cut off in a narrow window).
+    private const int HeaderRowHeight = 132;
+    private readonly RowStyle _headerRow = new(SizeType.Absolute, HeaderRowHeight);
+    private readonly Label _titleLabel = new()
+    {
+        AutoSize = false, // placed and sized by LayoutTitle (#1119)
+        Text = "DAoC - LIVING SERVER",
+        Font = new Font("Georgia", 28f, FontStyle.Bold),
+        ForeColor = DaocTheme.GoldLight,
+        Location = new Point(94, 5),
+    };
+    private readonly Label _subtitleLabel = new()
+    {
+        AutoSize = false, // placed and sized by LayoutTitle (#1119)
+        Text = "CLASSIC + SHROUDED ISLES  •  PLAY ALONE OR ADVENTURE WITH LIVING PLAYER BOTS",
+        Font = new Font("Georgia", 9f),
+        ForeColor = Color.FromArgb(196, 145, 70),
+        Location = new Point(97, 57),
+    };
+    private readonly Label _versionLabel = new()
+    {
+        AutoSize = false, // placed and sized by LayoutTitle (#1119)
+        Font = new Font("Georgia", 12f, FontStyle.Bold),
+        ForeColor = DaocTheme.GoldLight,
+        Location = new Point(97, 79),
+    };
+    private Font? _titleFittedFont;
+    private bool _layingOutTitle, _layoutScaled;
+    private Panel? _titlePanel;
+
+    private int TitleWidth(float size)
+    {
+        using var font = new Font("Georgia", size, FontStyle.Bold);
+        return TextRenderer.MeasureText(_titleLabel.Text, font).Width;
+    }
+
+    /// <summary>
+    /// #1119 (owner decision B, 2026-12-04: keep the header's look, fix only the clipping). Where the window is wide enough
+    /// the header is laid out as before: the title, the subtitle, then the version with the update strip and its status
+    /// beside it. Where it is not: the title's font steps down just enough to fit, the subtitle wraps, and the update strip's
+    /// parts ("Check for updates", the two check boxes, the status) continue on the next line under the version, the status
+    /// always with at least <see cref="UpdateStatusMinWidth"/> of room. The header row grows by what that needs, and is back
+    /// to its normal height in a wide window. Positions are 96-DPI pixels scaled by UiScale.
+    /// </summary>
+    private void LayoutTitle(Panel titlePanel)
+    {
+        if (_layingOutTitle || !_layoutScaled) return;
+        _layingOutTitle = true;
+        try
+        {
+            // Every size here comes from GetPreferredSize, not from a label's last size: the labels are placed explicitly.
+            int Px(int value) => UiScale.Px(titlePanel, value);
+            int right = Math.Max(_subtitleLabel.Left + Px(80), titlePanel.ClientSize.Width - Px(4));
+
+            // The title: its own size (28 pt, times UiScale's text size) where it fits, else the largest size, in steps of half
+            // a point, that does.
+            float fullSize = 28f * UiScale.TextFactor, size = fullSize;
+            while (size > 12f && _titleLabel.Left + TitleWidth(size) > right) size -= 0.5f;
+            if (Math.Abs(_titleLabel.Font.Size - size) > 0.01f)
+            {
+                Font? previous = _titleFittedFont;
+                _titleFittedFont = new Font("Georgia", size, FontStyle.Bold);
+                _titleLabel.Font = _titleFittedFont;
+                previous?.Dispose();
+            }
+            _titleLabel.Size = _titleLabel.GetPreferredSize(Size.Empty);
+
+            // The subtitle wraps inside the column; the version goes under it. As before where the lines fit (57 and 79);
+            // lower only so they never overlap.
+            int subtitleWidth = Math.Max(1, right - _subtitleLabel.Left);
+            Size subtitle = _subtitleLabel.GetPreferredSize(new Size(subtitleWidth, 0));
+            _subtitleLabel.SetBounds(_subtitleLabel.Left, Math.Max(Px(57), _titleLabel.Bottom + Px(1)), Math.Min(subtitle.Width, subtitleWidth), subtitle.Height);
+            Size version = _versionLabel.GetPreferredSize(Size.Empty);
+            // The version stays at 79 unless its full height would be cut at the header's normal height; then it moves up, at
+            // most to just under the subtitle.
+            int baseRow = Px(HeaderRowHeight);
+            int panelAtBase = titlePanel.ClientSize.Height - (int)Math.Round(_headerRow.Height - baseRow);
+            int versionTop = Math.Max(_subtitleLabel.Bottom, Math.Min(Px(79), panelAtBase - version.Height));
+            _versionLabel.SetBounds(_versionLabel.Left, versionTop, version.Width, version.Height);
+            int bottom = _versionLabel.Bottom;
+            if (_updateStrip.Parent == titlePanel) bottom = Math.Max(bottom, LayoutUpdateStrip(titlePanel, right));
+
+            // The header row grows by what the lines under the version need, and is back to its height when they fit.
+            float target = baseRow + Math.Max(0, bottom - panelAtBase);
+            if (Math.Abs(_headerRow.Height - target) >= 1f) _headerRow.Height = target;
+        }
+        finally { _layingOutTitle = false; }
+    }
+
     private Control BuildHeader()
     {
         var banner = new FantasyBanner { Dock = DockStyle.Fill, Margin = new Padding(2, 2, 2, 3) };
@@ -416,33 +520,15 @@ internal sealed partial class MainForm : Form
             Size = new Size(88, 88),
             Location = new Point(0, 6),
         });
-        titlePanel.Controls.Add(new Label
-        {
-            AutoSize = true,
-            Text = "DAoC - LIVING SERVER",
-            Font = new Font("Georgia", 28f, FontStyle.Bold),
-            ForeColor = DaocTheme.GoldLight,
-            Location = new Point(94, 5),
-        });
-        titlePanel.Controls.Add(new Label
-        {
-            AutoSize = true,
-            Text = "CLASSIC + SHROUDED ISLES  •  PLAY ALONE OR ADVENTURE WITH LIVING PLAYER BOTS",
-            Font = new Font("Georgia", 9f),
-            ForeColor = Color.FromArgb(196, 145, 70),
-            Location = new Point(97, 57),
-        });
-        var versionLabel = new Label
-        {
-            AutoSize = true,
-            Text = VersionLabel(),
-            Font = new Font("Georgia", 12f, FontStyle.Bold),
-            ForeColor = DaocTheme.GoldLight,
-            Location = new Point(97, 79),
-        };
-        titlePanel.Controls.Add(versionLabel);
+        titlePanel.Controls.Add(_titleLabel);
+        titlePanel.Controls.Add(_subtitleLabel);
+        _versionLabel.Text = VersionLabel();
+        titlePanel.Controls.Add(_versionLabel);
         // Living Server: its build, "Check for updates" and update news (MainForm.Updates.cs).
-        AddUpdateStrip(titlePanel, versionLabel);
+        AddUpdateStrip(titlePanel, _versionLabel);
+        // #1119 (owner decision B): the header keeps its look; nothing in it is cut off at a narrow window (LayoutTitle).
+        _titlePanel = titlePanel;
+        titlePanel.Layout += (_, _) => LayoutTitle(titlePanel);
         header.Controls.Add(titlePanel, 0, 0);
 
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = true, Padding = new Padding(3, 5, 0, 0), BackColor = Color.Transparent };
@@ -715,7 +801,8 @@ internal sealed partial class MainForm : Form
             () => ReadCredentials().Account, ResetKeepsRelicsAsync,
             // #1117: Settings asks this every 2 s to enable the reset button; it reads the shared probe's last answer instead
             // of probing the port on the UI thread. The reset itself checks again (ResetKeepsRelicsAsync).
-            () => !_resettingKeepsRelics && LauncherSideStopped && _serverProbe.Cached(ServerProbeMaxAge) == true);
+            () => !_resettingKeepsRelics && LauncherSideStopped && _serverProbe.Cached(ServerProbeMaxAge) == true,
+            layoutAfterScale: true);
         settings.Controls.Add(_settings);
         tabs.TabPages.Add(settings);
         return tabs;

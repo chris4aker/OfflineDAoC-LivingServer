@@ -83,22 +83,24 @@ internal static class UiScale
         }
     }
 
+    /// <summary>The smallest layout the launcher works at (96-DPI pixels): the base of the text-size cap (#1119).</summary>
+    internal static readonly Size SmallestLayout = new(960, 620);
+
     /// <summary>Scales a fully built form once, before it is shown.</summary>
     internal static void Apply(Form form)
     {
-        // Never make the window's minimum size larger than the screen: cap the extra text size
-        // (Windows display scaling itself is left alone).
+        // Never make the smallest layout the launcher can work at larger than the screen: cap the extra text size
+        // (Windows display scaling itself is left alone). #1119: the cap is the old 960x620 layout, not the window's minimum,
+        // which is taller for the tabs' sake: Windows text size keeps working on 1080p and 1440p screens.
         Rectangle screen = Screen.FromControl(form).WorkingArea;
         float dpi = form.DeviceDpi / 96f;
-        float fits = Math.Min(screen.Width / (float)Math.Max(1, form.MinimumSize.Width),
-            screen.Height / (float)Math.Max(1, form.MinimumSize.Height));
+        float fits = Math.Min(screen.Width / (float)SmallestLayout.Width, screen.Height / (float)SmallestLayout.Height);
         TextFactor = Math.Max(1f, Math.Min(TextFactor, fits / dpi));
         float factor = Factor(form);
-        if (Math.Abs(factor - 1f) < 0.01f)
-            return;
-        ScaleTree(form, factor);
+        if (Math.Abs(factor - 1f) >= 0.01f)
+            ScaleTree(form, factor);
 
-        // Keep the larger window on screen.
+        // Keep the window on screen (#1119: also at 100%, now that the minimum height can be taller than a small screen).
         Rectangle area = Screen.FromControl(form).WorkingArea;
         form.MinimumSize = new Size(Math.Min(form.MinimumSize.Width, area.Width), Math.Min(form.MinimumSize.Height, area.Height));
         form.Size = new Size(Math.Min(form.Width, area.Width), Math.Min(form.Height, area.Height));
