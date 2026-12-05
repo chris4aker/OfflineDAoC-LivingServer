@@ -39,6 +39,35 @@ public sealed class LauncherWindowSizeTests
         });
     }
 
+    /// <summary>
+    /// #1111 (rc.6, owner's PC, 2026-12-04): in a window the roster's fixed columns (1,045 px with the #1084 ones) overflowed
+    /// the grid, so Activity shrank to nothing and Name scrolled off the left. At every size the columns now fit without a
+    /// horizontal scroll, Name, task left and Activity are shown, and Activity keeps its minimum width.
+    /// </summary>
+    [TestCase(1100, 700)]
+    [TestCase(960, 620)]
+    [TestCase(1920, 1040)]
+    [TestCase(3840, 2100)]
+    public void RosterColumnsFitTheGridAtEverySize(int width, int height)
+    {
+        WithLauncher(width, height, (_, form, type) =>
+        {
+            var grid = (DataGridView)type.GetField("_grid", HiddenInstance)!.GetValue(form)!;
+            grid.PerformLayout();
+            string size = $"{width}x{height}";
+            int shown = grid.Columns.Cast<DataGridViewColumn>().Where(c => c.Visible).Sum(c => c.Width);
+            Assert.That(shown, Is.LessThanOrEqualTo(grid.ClientSize.Width), $"At {size} the shown columns ({shown} px) fit the grid ({grid.ClientSize.Width} px)");
+            foreach (string column in new[] { "Name", "ClassName", "Level", "TaskRemaining", "Activity" })
+                Assert.That(grid.Columns[column]!.Visible, Is.True, $"{column} is shown at {size}");
+            Assert.That(grid.Columns["Activity"]!.Width, Is.GreaterThanOrEqualTo(grid.Columns["Activity"]!.MinimumWidth), $"Activity keeps its minimum at {size}");
+            Assert.That(grid.Columns["Activity"]!.MinimumWidth, Is.GreaterThanOrEqualTo(RosterColumnFitMinimum), $"Activity's minimum at {size}");
+            if (width >= 1920)
+                Assert.That(grid.Columns.Cast<DataGridViewColumn>().All(c => c.Visible), Is.True, $"every column is shown at {size}");
+        });
+    }
+
+    private const int RosterColumnFitMinimum = 220;
+
     /// <summary>The check above is not empty: a transparent panel laid over the buttons (the kind of overlay looked for) is found.</summary>
     [Test]
     public void TheHitTestFindsAnOverlayOverTheButtons()

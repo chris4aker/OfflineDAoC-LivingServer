@@ -3171,6 +3171,12 @@ namespace DOL.GS
             using (AiProfile.Lock(Sync, AiSystem.LockRaid)) { if (Raids.ContainsKey(id)) return false; Cooldowns.Remove(id); return true; }
         }
 
+        /// <summary>The staging time left that <see cref="Snapshot"/> publishes (#1114): -1 ("No time limit" in the launcher)
+        /// for a forced expedition and for a raid with no deadline (a started raid's <c>Deadline</c> is <c>long.MaxValue</c>),
+        /// otherwise the milliseconds left, never below zero.</summary>
+        public static long PublishedRemaining(bool forced, long deadline, long now)
+            => forced || deadline == long.MaxValue ? -1 : Math.Max(0, deadline - now);
+
         public static Summary[] Snapshot()
         {
             using (AiProfile.Lock(Sync, AiSystem.LockRaid)) return Definitions.Select(d =>
@@ -3185,8 +3191,8 @@ namespace DOL.GS
                     r.Parties.Values.Sum(p => p.Members.Count(b => b.IsAlive && b.CurrentRegionID == p.View.Camp.RegionId &&
                         b.IsWithinRadius(new Point3D(p.View.Camp.X, p.View.Camp.Y, p.View.Camp.Z), 1500))),
                     r.Required,
-                    // Forced expeditions have no clock: -1 tells the launcher to show "No time limit".
-                    r.Forced ? -1 : Math.Max(0, r.Deadline - GameLoop.GameLoopTime), r.Started ? "Battle" :
+                    // Forced expeditions and started raids have no clock: -1 tells the launcher to show "No time limit".
+                    PublishedRemaining(r.Forced, r.Deadline, GameLoop.GameLoopTime), r.Started ? "Battle" :
                         r.Forced ? !r.HubDeparted ? "Muster" : "Staging" :
                         GameLoop.GameLoopTime >= r.Deadline ? "Waiting" : !r.HubDeparted ? "Muster" : "Staging");
                 GameNPC boss = Bosses.GetValueOrDefault(d.Id);
