@@ -231,6 +231,7 @@ internal sealed class SettingsControl : UserControl
     internal void SaveSettings()
     {
         SettingsDraft draft = _editor.Draft, saved = _editor.Saved;
+        SettingsSaveResult? result = null;
         try
         {
             if (_loadFailed) throw new InvalidOperationException("the saved settings couldn't be read, so saving could overwrite them.");
@@ -238,7 +239,7 @@ internal sealed class SettingsControl : UserControl
             if (!_serverStopped()) throw new InvalidOperationException("Stop the server first. Settings can only change while it is stopped.");
             // #1123: the Living Server settings (what changed, plus the rows being repaired and, #1096, the locked core features)
             // and the launcher options, checked first and written in one transaction: all of it or nothing.
-            SettingsSaveResult result = LauncherSettingsSave.SaveDatabase(_database, draft.Social, saved.Social,
+            result = LauncherSettingsSave.SaveDatabase(_database, draft.Social, saved.Social,
                 _repairKeys.Concat(LauncherSettingsCatalog.ServerLocked), draft.Options, saved.Options, _account, _serverStopped);
             LastSaveResult = result;
             if (result.Saved)
@@ -256,15 +257,11 @@ internal sealed class SettingsControl : UserControl
             }
             SetNotice(SaveStatus(result), error: !result.Complete);
         }
-        catch (InvalidOperationException ex)
-        {
-            // A check before anything was written (#1116).
-            LastSaveResult = SettingsSaveResult.Failure("", ex.Message);
-            SetNotice(SaveStatus(LastSaveResult), error: true);
-        }
         catch (Exception ex)
         {
-            LastSaveResult = SettingsSaveResult.Failure("", ex.Message);
+            // A check before anything was written (#1116), or an unexpected failure. Once the database committed, that stays
+            // saved in the result: the failure is then the goals file's (#1123).
+            LastSaveResult = result is { Saved: true } ? result.WithGoals(false, ex.Message) : SettingsSaveResult.Failure("", ex.Message);
             SetNotice(SaveStatus(LastSaveResult), error: true);
         }
         UpdateState();
@@ -283,14 +280,22 @@ internal sealed class SettingsControl : UserControl
         if (!result.Saved)
         {
             string part = result.FailedPart is null or "" or "server" or "world" ? "" : result.FailedPart + ": ";
-            return "NOT SAVED: " + part + result.Error;
+            return "NOT SAVED: " + part + Reason(result.Error);
         }
         // The database saved, the Bot Goals file did not.
-        string reason = (result.GoalsError ?? "").TrimEnd('.') + ".";
+        string reason = Reason(result.GoalsError);
         if (result.SavedParts.Count == 0)
             return $"NOT SAVED: {SettingsSaveResult.GoalsPart}: {reason} Fix that and click SAVE SETTINGS again.";
         return $"PARTLY SAVED: {JoinParts(result.SavedParts)} saved, but {SettingsSaveResult.GoalsPart} NOT SAVED: {reason} " +
                "Fix that and click SAVE SETTINGS again.";
+    }
+
+    /// <summary>A reason as a sentence; never empty ("NOT SAVED: bot goals: .").</summary>
+    private static string Reason(string? text)
+    {
+        string reason = (text ?? "").Trim();
+        if (reason == "") return "no reason was given.";
+        return reason.EndsWith('.') ? reason : reason + ".";
     }
 
     private static string JoinParts(IReadOnlyList<string> parts) =>

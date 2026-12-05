@@ -73,6 +73,51 @@ public sealed class LauncherMinimumSizeTests
         });
     }
 
+    /// <summary>Esc, Enter, a double-click and the button open and close the bots view, and its hint follows the selected event (#1121 review).</summary>
+    [Test]
+    public void RealmEventsBotsViewKeysClicksAndHintWork()
+    {
+        Size minimum = MainForm.MinimumWindowSize;
+        WithLauncher(minimum.Width, minimum.Height, (root, form, type) =>
+        {
+            var main = (MainForm)form;
+            var events = (DataGridView)type.GetField("_rvrObjectivesGrid", HiddenInstance)!.GetValue(form)!;
+            var hint = (Label)type.GetField("_eventHint", HiddenInstance)!.GetValue(form)!;
+            var toggle = (Button)type.GetField("_eventBotsButton", HiddenInstance)!.GetValue(form)!;
+            Type objective = type.GetNestedType("RvrObjective", BindingFlags.NonPublic)!;
+            var list = (System.Collections.IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(objective))!;
+            foreach (string name in new[] { "Alpha keep", "Beta keep" })
+                list.Add(Activator.CreateInstance(objective, "Keep", name, "Albion", "Held", "Somewhere", "", "", name[..1], 0L, false, 0L, "")!);
+            events.DataSource = list;
+            Open(events);
+            LayoutAll(root);
+            events.CurrentCell = events.Rows[0].Cells[0];
+            Assert.That(main.EventMembersShown, Is.False);
+
+            void Send(Control control, Keys key) =>
+                typeof(Control).GetMethod("OnKeyDown", HiddenInstance)!.Invoke(control, new object[] { new KeyEventArgs(key) });
+            bool Escape() => (bool)typeof(Form).GetMethod("ProcessCmdKey", HiddenInstance)!.Invoke(form, new object?[] { null, Keys.Escape })!;
+
+            toggle.PerformClick();
+            Assert.That(main.EventMembersShown, Is.True, "the button opens the bots");
+            Assert.That(hint.Text, Does.StartWith("Bots in Alpha keep"));
+            toggle.PerformClick();
+            Assert.That(main.EventMembersShown, Is.False, "the same button goes back");
+
+            Send(events, Keys.Enter);
+            Assert.That(main.EventMembersShown, Is.True, "Enter opens the bots");
+            Assert.That(Escape(), Is.True);
+            Assert.That(main.EventMembersShown, Is.False, "Esc goes back wherever the focus is");
+
+            typeof(DataGridView).GetMethod("OnCellDoubleClick", HiddenInstance)!.Invoke(events, new object[] { new DataGridViewCellEventArgs(0, 0) });
+            Assert.That(main.EventMembersShown, Is.True, "a double-click opens the bots");
+            events.CurrentCell = events.Rows[1].Cells[0];
+            Assert.That(hint.Text, Does.StartWith("Bots in Beta keep"), "the hint follows the selected event while the bots are shown");
+            Assert.That(Escape(), Is.True);
+            Assert.That(Escape(), Is.False, "Esc is left alone on the events list");
+        });
+    }
+
     private static void CountRows(Size size, bool capped, int settingsRows)
     {
         WithLauncher(size.Width, size.Height, (root, form, type) =>

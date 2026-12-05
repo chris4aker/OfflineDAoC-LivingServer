@@ -34,16 +34,30 @@ internal sealed partial class MainForm
     {
         if (show)
         {
+            _eventMembersView.Visible = true;
             RenderEventParticipants();
-            string name = _rvrObjectivesGrid.CurrentRow?.DataBoundItem is RvrObjective objective ? objective.Name : "";
-            _eventHint.Text = (name == "" ? "Bots in the selected event" : "Bots in " + name) + " · Esc or BACK TO EVENTS returns";
         }
-        else _eventHint.Text = EventHint;
+        else
+        {
+            _eventMembersView.Visible = false;
+            _eventHint.Text = EventHint;
+        }
         _eventMembersView.Visible = show;
         _rvrObjectivesGrid.Visible = !show;
         if (_eventBotsButton != null) _eventBotsButton.Text = show ? "◂ BACK TO EVENTS" : "BOTS IN THIS EVENT ▸";
         if (show) { if (_eventMembers.CanFocus) _eventMembers.Focus(); }
         else if (_rvrObjectivesGrid.CanFocus) _rvrObjectivesGrid.Focus();
+    }
+
+    /// <summary>Esc returns from the bots view to the events list wherever the focus is (the bots grid takes it too).</summary>
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        if (keyData == Keys.Escape && _eventMembersView.Visible && _eventMembersView.Parent?.Visible == true)
+        {
+            ShowEventMembers(false);
+            return true;
+        }
+        return base.ProcessCmdKey(ref msg, keyData);
     }
 
     private Control BuildRealmEventsPanel()
@@ -263,6 +277,9 @@ internal sealed partial class MainForm
     private void RenderEventParticipants()
     {
         var selected = _rvrObjectivesGrid.CurrentRow?.DataBoundItem as RvrObjective;
+        // The hint follows the selected event while the bots are shown (a filter or refresh can change it).
+        if (_eventMembersView.Visible)
+            _eventHint.Text = (selected == null ? "Bots in the selected event" : "Bots in " + selected.Name) + " · Esc or BACK TO EVENTS returns";
         _eventMembers.DataSource = SortEventRows(_rvrWorld?.Participants?.Where(p => p.EventId == selected?.Id)
             .OrderBy(p => p.Realm).ThenBy(p => p.GroupId).ThenBy(p => p.Name), _eventMemberSort, _eventMemberAscending);
         SetEventSortGlyph(_eventMembers, _eventMemberSort, _eventMemberAscending);

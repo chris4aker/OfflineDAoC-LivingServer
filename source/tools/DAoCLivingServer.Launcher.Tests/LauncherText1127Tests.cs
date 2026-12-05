@@ -29,11 +29,15 @@ public sealed class LauncherText1127Tests
         string? dir = TestContext.CurrentContext.TestDirectory;
         while (dir != null && !File.Exists(Path.Combine(dir, "source/server/GameServer/serverproperty/LivingServerSettingsUpgrade.cs")))
             dir = Path.GetDirectoryName(dir);
-        Assume.That(dir, Is.Not.Null, "the sources are next to the tests");
+        Assert.That(dir, Is.Not.Null, "the sources are next to the tests (CI runs them from the repository)");
         foreach (string file in new[] { "source/server/GameServer/serverproperty/LivingServerSettingsUpgrade.cs",
-                     "source/tools/DAoCLivingServer.Launcher/SocialExpansionSettings.cs", "source/tools/DAoCLivingServer.Launcher/EconomyPage.cs" })
+                     "source/tools/DAoCLivingServer.Launcher/SocialExpansionSettings.cs", "source/tools/DAoCLivingServer.Launcher/EconomyPage.cs",
+                     "source/server/GameServer/serverproperty/ServerProperties.cs" })
         {
             string text = File.ReadAllText(Path.Combine(dir!, file));
+            // ServerProperties.cs also has older comments; the descriptions players read are the [ServerProperty(...)] lines.
+            if (file.EndsWith("ServerProperties.cs", StringComparison.Ordinal))
+                text = string.Join("\n", text.Split('\n').Where(line => line.Contains("[ServerProperty(", StringComparison.Ordinal)));
             Assert.That(text, Does.Not.Contain("launcher's Living Server tab").And.Not.Contain("Bot Goals Setting tab"), file);
         }
     }

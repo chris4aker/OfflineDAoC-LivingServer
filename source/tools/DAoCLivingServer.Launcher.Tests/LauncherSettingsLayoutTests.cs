@@ -232,6 +232,17 @@ public sealed class LauncherSettingsLayoutTests
             Is.EqualTo("NOT SAVED: bot goals: locked. " + again), "nothing else was saved, so nothing is partly saved");
     }
 
+    [Test]
+    public void SaveStatusNeverHasAnEmptyReason()
+    {
+        string status = SettingsControl.SaveStatus(SettingsSaveResult.Success(Array.Empty<string>()).WithGoals(false, ""));
+        Assert.That(status, Does.Not.Contain(": ."));
+        Assert.That(status, Does.StartWith("NOT SAVED: bot goals: no reason was given."));
+        Assert.That(SettingsControl.SaveStatus(SettingsSaveResult.Failure("", " ")), Is.EqualTo("NOT SAVED: no reason was given."));
+        Assert.That(SettingsControl.SaveStatus(SettingsSaveResult.Success(new[] { "XP rates" }).WithGoals(false, null)),
+            Does.Contain("NOT SAVED: no reason was given."));
+    }
+
     // ---- Helpers -----------------------------------------------------------------------------------------------------
 
     private static void Exec(string database, string sql)
