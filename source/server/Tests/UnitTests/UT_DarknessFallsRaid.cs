@@ -481,6 +481,39 @@ namespace DOL.UnitTests
             }
         }
 
+        // #851 (rc.6, 4a90603): the route's front, approach and waypoint chain for the Chamberlain lay in Legion's reach, so the
+        // pull came before the tactic was asked (0 legion-reach rows). Tests only: not seen in game.
+        [Test]
+        public void TheRoutesFrontForTheChamberlainIsNeverInLegionsReach()
+        {
+            int line = EpicEncounterTactics.AntechamberRaiderLine(Aggro);
+            Vector3 pull = EpicEncounterTactics.AntechamberPullPoint;
+            // His own spot, where rc.3 and rc.6's route put the front, and the chain's last leg beside it, become the pull point.
+            Assert.That(Vector3.Distance(ChamberlainSpawn, LegionSpawn), Is.LessThan(line));
+            Assert.That(EpicEncounterTactics.LegionSafeFront(ChamberlainSpawn, LegionSpawn, Aggro), Is.EqualTo(pull));
+            Assert.That(EpicEncounterTactics.LegionSafeFront(pull, LegionSpawn, Aggro), Is.EqualTo(pull), "the pull point stays");
+            // Over a grid of fronts around Legion: none the route keeps lies inside the raider line.
+            for (int x = -2_000; x <= 2_000; x += 50)
+            for (int y = -2_000; y <= 2_000; y += 50)
+            {
+                Vector3 kept = EpicEncounterTactics.LegionSafeFront(LegionSpawn + new Vector3(x, y, 0), LegionSpawn, Aggro);
+                Assert.That(Vector3.Distance(kept, LegionSpawn), Is.GreaterThanOrEqualTo(line), $"front {x},{y}");
+            }
+            Assert.That(EpicEncounterTactics.AntechamberFrontFor(null), Is.Null);
+            Assert.That(EpicEncounterTactics.IsAntechamberMonster(Npc<TestDuke>(45546, 51300, 15469)), Is.True);
+            Assert.That(EpicEncounterTactics.IsAntechamberMonster(null), Is.False);
+
+            string route = Source("bots", "autonomous", "RealmRaidDungeonRoute.cs");
+            Assert.That(route, Does.Contain("EpicEncounterTactics.AntechamberFrontFor(npc) ??"), "the pick resolves the approach and the chain from the pull point");
+            Assert.That(route, Does.Contain("TryFrontApproach(_target, home,"), "the muster's follow asks the anchor-aware front");
+            Assert.That(route, Does.Contain("TryFrontApproach(_target, reference,"), "the muster's start asks it");
+            Assert.That(route, Does.Contain("TryFrontApproach(_target, at,"), "RefreshFront asks it");
+            Assert.That(route, Does.Not.Contain("TryPointApproach(reference, participants, out Vector3 homeApproach)"));
+            Assert.That(route, Does.Contain("REALM_EXPEDITION_FRONT_PULL_POINT"), "an unresolved approach falls back to the pull point, with a row");
+            Assert.That(route, Does.Contain("REALM_EXPEDITION_LEGION_REACH_PULL"), "a pull of Legion from the Chamberlain names who was in his reach");
+            Assert.That(route, Does.Contain("LogLegionReachPull(_target, attacker,"), "the switch to Legion writes it");
+        }
+
         [Test]
         public void TheChamberlainPullAsksTheLiveLegionAndHoldsPetsOnlyInHisReach()
         {
