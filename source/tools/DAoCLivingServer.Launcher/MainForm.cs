@@ -1805,7 +1805,7 @@ internal sealed partial class MainForm : Form
     {
         if (key is not ("xp_rate" or "bot_xp_rate") || multiplier is not (1 or 2 or 3 or 5 or 10))
             throw new InvalidOperationException("Unsupported experience-rate selection.");
-        if (IsServerRunning() || FindExactServerProcess() is not null)
+        if (IsServerRunning() || ServerProcessPresent())
             throw new InvalidOperationException("The server started before the rate could be saved. Stop it and try again.");
         if (!File.Exists(_database))
             throw new InvalidOperationException("The prepared world database is missing.");
@@ -2769,7 +2769,7 @@ internal sealed partial class MainForm : Form
         using var connection = new SQLiteConnection($"Data Source={_database};Version=3;Pooling=False;Default Timeout=10");
         connection.Open();
         using var transaction = connection.BeginTransaction();
-        bool serverRunning = IsServerRunning() || FindExactServerProcess() is not null;
+        bool serverRunning = IsServerRunning() || ServerProcessPresent();
         // A player's hired companion is released in game, never deleted here (BotPurge.HiredRefusal).
         if (BotPurge.IsKeptHiredCompanion(connection, transaction, botId))
             throw new InvalidOperationException(BotPurge.HiredRefusal);
@@ -2805,7 +2805,7 @@ internal sealed partial class MainForm : Form
         using var connection = new SQLiteConnection($"Data Source={_database};Version=3;Pooling=False;Default Timeout=10");
         connection.Open();
         using var transaction = connection.BeginTransaction();
-        bool serverRunning = IsServerRunning() || FindExactServerProcess() is not null;
+        bool serverRunning = IsServerRunning() || ServerProcessPresent();
         string now = DateTime.UtcNow.ToString("O");
         if (serverRunning)
         {
@@ -2958,8 +2958,9 @@ internal sealed partial class MainForm : Form
         // world, and both processes then contend for the same SQLite database.
         // Each refusal says why in the footer: a silent START SERVER looked broken (playtest 2026-11-04).
         string? busy = _resettingKeepsRelics ? "keeps and relics are being reset"
+            : PassportJobRunning ? "a character passport transfer is still running (wait for it to finish)"
             : _serverProcess is { HasExited: false } ? "this launcher's server is still running"
-            : FindExactServerProcess() is not null ? "this game's server (CoreServer) is already running"
+            : ServerProcessPresent() ? "this game's server (CoreServer) is already running"
             : IsServerRunning() ? $"another program is using port {ServerPortProbe.GameServerPort} (another Living Server game?)"
             : null;
         if (busy != null)
@@ -3189,6 +3190,13 @@ internal sealed partial class MainForm : Form
                 return false;
         }
         if (_deleting && !_askCloseDuringDelete()) return false; // #1125
+        if (PassportJobRunning)
+        {
+            // #1126: closing the launcher destroys its owned passport window without asking it, mid-transfer.
+            MessageBox.Show(this, "A character passport transfer is still running. Wait for it to finish, then close the launcher.",
+                "Passport transfer in progress", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return false;
+        }
         bool running = ServerRunningForClose();
         bool unsaved = _settings?.HasUnsavedChanges == true;
         LauncherClosing.Answer? server = null, settings = null;
@@ -3316,7 +3324,15 @@ internal sealed partial class MainForm : Form
         }
         if (_newClient)
         {
-            LaunchNewClient();
+            try
+            {
+                LaunchNewClient();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.ComponentModel.Win32Exception
+                                           or FormatException or InvalidOperationException or System.Security.SecurityException)
+            {
+                ReportClientStartFailure(ex);
+            }
             return;
         }
         if (!File.Exists(_clientConnector) || !File.Exists(Path.Combine(_clientDirectory, "game.dll")))
@@ -3325,17 +3341,46 @@ internal sealed partial class MainForm : Form
             return;
         }
 
-        var credentials = ReadCredentials();
-        EnsureBorderlessFullscreen();
-        ClientSessionDiagnostics.Prepare(_logsDirectory);
-        Process? client = Process.Start(new ProcessStartInfo(_clientConnector)
+        Process? client;
+        try
         {
-            WorkingDirectory = _clientDirectory,
-            UseShellExecute = false,
-            ArgumentList = { "game.dll", "127.0.0.1", credentials.Account, credentials.Password },
-        });
-        if (client != null)
+            var credentials = ReadCredentials();
+            EnsureBorderlessFullscreen();
+            ClientSessionDiagnostics.Prepare(_logsDirectory);
+            client = Process.Start(new ProcessStartInfo(_clientConnector)
+            {
+                WorkingDirectory = _clientDirectory,
+                UseShellExecute = false,
+                ArgumentList = { "game.dll", "127.0.0.1", credentials.Account, credentials.Password },
+            });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.ComponentModel.Win32Exception
+                                       or FormatException or InvalidOperationException or System.Security.SecurityException)
+        {
+            ReportClientStartFailure(ex);
+            return;
+        }
+        if (client == null) return;
+        try
+        {
             ClientSessionDiagnostics.Start(client, _clientDirectory, _logsDirectory);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            // The client is running; only its session log could not start (it is not "not started").
+            _footer.Text = "The game client started, but its session log could not: " + ex.Message;
+        }
+    }
+
+    /// <summary>#1126: a plain message for a client that could not be started (account.txt unreadable, user.dat not writable, ...).</summary>
+    internal static string ClientStartFailureText(Exception ex) =>
+        "The game client could not be started: " + ex.Message + "\n\nCheck that account.txt and the game folder can be read and " +
+        "written by this Windows user (not read-only, not blocked by another program), then press ENTER REALM again.";
+
+    private void ReportClientStartFailure(Exception ex)
+    {
+        _footer.Text = "The game client did not start.";
+        MessageBox.Show(this, ClientStartFailureText(ex), "Client not started", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
     internal const string NewClientExecutable = "Godot_v4.7.2-stable_mono_win64.exe";
@@ -3445,20 +3490,41 @@ internal sealed partial class MainForm : Form
     // Shared with Join Friend (ClientDisplayPreferences).
     private void EnsureBorderlessFullscreen() => ClientDisplayPreferences.EnsureBorderlessFullscreen(_clientDirectory);
 
+    /// <summary>
+    /// This game's CoreServer process, or null. The caller disposes the one returned; every other process object is disposed here
+    /// (#1126: the non-matching ones, and the ones after a match, were left to the finalizer on every poll).
+    /// </summary>
     private Process? FindExactServerProcess()
     {
-        foreach (var process in Process.GetProcessesByName("CoreServer"))
+        Process[] candidates = Process.GetProcessesByName("CoreServer");
+        Process? match = null;
+        foreach (Process process in candidates)
         {
-            try
+            if (match == null)
             {
-                if (string.Equals(process.MainModule?.FileName, _serverExecutable, StringComparison.OrdinalIgnoreCase)) return process;
+                try
+                {
+                    if (string.Equals(process.MainModule?.FileName, _serverExecutable, StringComparison.OrdinalIgnoreCase))
+                    {
+                        match = process;
+                        continue;
+                    }
+                }
+                catch (Exception)
+                {
+                    // No access to that process's module (another user's, or it just exited): not ours.
+                }
             }
-            catch
-            {
-                process.Dispose();
-            }
+            process.Dispose();
         }
-        return null;
+        return match;
+    }
+
+    /// <summary>Whether this game's server process exists, without keeping the process object (#1126).</summary>
+    private bool ServerProcessPresent()
+    {
+        using Process? process = FindExactServerProcess();
+        return process is not null;
     }
 
     private bool TryUpdateRuntimeState(string state, int? pid)

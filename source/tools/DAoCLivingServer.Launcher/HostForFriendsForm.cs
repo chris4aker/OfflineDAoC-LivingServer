@@ -73,7 +73,9 @@ internal sealed class HostForFriendsForm : Form
         BackColor = DaocTheme.Void;
         ForeColor = DaocTheme.Text;
         Font = new Font("Georgia", 8.5f);
-        AutoScaleMode = AutoScaleMode.Dpi;
+        // Built in 96-DPI pixels and scaled once by UiScale (display scaling and text size; #1126: a Dpi auto-scale without
+        // AutoScaleDimensions scaled nothing, so the text clipped at 150% and more).
+        AutoScaleMode = AutoScaleMode.None;
 
         var frame = new StoneSurface { Dock = DockStyle.Fill, Padding = new Padding(14) };
         Controls.Add(frame);
@@ -138,6 +140,7 @@ internal sealed class HostForFriendsForm : Form
             _settings = HostForFriends.LoadSettings(_runtime);
             await RefreshStateAsync();
         };
+        UiScale.Apply(this);
     }
 
     private async Task RefreshStateAsync()

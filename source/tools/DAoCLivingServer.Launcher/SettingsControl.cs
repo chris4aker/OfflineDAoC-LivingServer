@@ -735,6 +735,13 @@ internal sealed class SettingsControl : UserControl
                     };
                     StyleInput(number);
                     number.ValueChanged += (_, _) => Edited?.Invoke(number.Value.ToString("0.##", CultureInfo.InvariantCulture));
+                    // #1126: a typed value counts at once (SAVE lights up). Boxes with decimals are not committed while typing (their
+                    // text would be rewritten), so the typed text is reported here; a whole-number box commits through ValueChanged.
+                    number.TextChanged += (_, _) =>
+                    {
+                        if (number.DecimalPlaces > 0 && DaocTheme.TryTypedValue(number.Text, number, out decimal typed))
+                            Edited?.Invoke(typed.ToString("0.##", CultureInfo.InvariantCulture));
+                    };
                     Editor = number;
                     break;
                 }
