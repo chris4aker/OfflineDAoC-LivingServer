@@ -51,7 +51,9 @@ internal sealed class AboutForm : Form
         BackColor = DaocTheme.Void;
         ForeColor = DaocTheme.Text;
         Font = new Font("Georgia", 9f);
-        AutoScaleMode = AutoScaleMode.Dpi;
+        // Built in 96-DPI pixels and scaled once by UiScale (display scaling and text size; #1126: a Dpi auto-scale without
+        // AutoScaleDimensions scaled nothing, so the text clipped at 150% and more).
+        AutoScaleMode = AutoScaleMode.None;
 
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(12), BackColor = Color.Transparent };
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -83,6 +85,7 @@ internal sealed class AboutForm : Form
         AcceptButton = _close;
         CancelButton = _close;
         ActiveControl = _close;
+        UiScale.Apply(this);
     }
 
     private readonly TextBox _credits;

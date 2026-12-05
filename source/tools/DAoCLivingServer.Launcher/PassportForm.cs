@@ -30,6 +30,13 @@ internal sealed class PassportForm : Form
     private IReadOnlyList<LocalCharacter> _local = [];
     private IReadOnlyList<VisitorInfo> _visiting = [];
     private bool _loadingWelcome;
+    private int _jobs;
+
+    /// <summary>
+    /// #1126: true while a transfer, a recall or the start-up import is running. START SERVER refuses then, and the window
+    /// refuses to close, so the server and a transfer never write the same world database.
+    /// </summary>
+    internal bool JobRunning => _jobs > 0;
 
     public PassportForm(string runtime, string localAccount, Func<bool> serverRunning)
     {
@@ -92,7 +99,15 @@ internal sealed class PassportForm : Form
         _log.ForeColor = DaocTheme.Text;
         Controls.Add(layout);
 
-        Shown += (_, _) => Start();
+        DaocTheme.CommitWhileTyping(_port);
+        DaocTheme.CommitWhileTyping(_purseGold);
+        Shown += async (_, _) => await StartAsync();
+        FormClosing += (_, e) =>
+        {
+            if (!JobRunning) return;
+            e.Cancel = true;
+            Say("A transfer is still running. Wait for it to finish, then close this window.");
+        };
         UiScale.Apply(this);
     }
 
@@ -121,21 +136,38 @@ internal sealed class PassportForm : Form
         return button;
     }
 
-    private void Start()
+    private async Task StartAsync()
     {
         Say($"Your world: {_runtime}");
         if (_serverRunning())
             Say("Your server is running. Stop it to take a character away, bring one home or recall one.");
         else
         {
+            // #1126: the import reads and writes the world, so it runs off the UI thread, counts as a job (START SERVER waits)
+            // and re-checks the server just before each write.
+            _jobs++;
+            foreach (Button button in _actions)
+                button.Enabled = false;
             try
             {
-                foreach (string line in PassportTravel.ImportPending(Home, PassportTravel.DefaultFolder))
+                IReadOnlyList<string> lines = await OffUiThread.RunAsync(() =>
+                    PassportTravel.ImportPending(Home, PassportTravel.DefaultFolder, RefuseWhileServerRuns));
+                foreach (string line in lines)
                     Say(line);
             }
             catch (PassportException e)
             {
                 Say(e.Message);
+            }
+            catch (Exception e)
+            {
+                Say(UnexpectedFailure(e));
+            }
+            finally
+            {
+                _jobs--;
+                foreach (Button button in _actions)
+                    button.Enabled = true;
             }
         }
         LoadWelcome();
@@ -217,7 +249,7 @@ internal sealed class PassportForm : Form
         long? purse = _wholeWallet.Checked ? null : (long)_purseGold.Value * CopperPerGold;
         using PassportDeskClient desk = Desk();
         string name = await PassportTravel.BringAsync(Home, character.Name, _address.Text.Trim(), desk, PassportTravel.DefaultFolder,
-            _visitingName.Text.Trim().Length == 0 ? null : _visitingName.Text.Trim(), purse);
+            _visitingName.Text.Trim().Length == 0 ? null : _visitingName.Text.Trim(), purse, RefuseWhileServerRuns);
         Say($"{character.Name} is in your friend's world as {name}. Join it and play. It stays locked here until it comes home.");
         LoadCharacters();
     }
@@ -239,15 +271,16 @@ internal sealed class PassportForm : Form
         RefuseWhileServerRuns();
         VisitorInfo visitor = _visiting[_visitors.SelectedIndex];
         using PassportDeskClient desk = Desk();
-        IReadOnlyList<string> notes = await PassportTravel.ComeHomeAsync(Home, visitor, desk, PassportTravel.DefaultFolder);
-        Say($"{visitor.HomeName} came home with everything it earned.");
+        IReadOnlyList<string> notes = await PassportTravel.ComeHomeAsync(Home, visitor, desk, PassportTravel.DefaultFolder, beforeLocalWrite: RefuseWhileServerRuns);
+        if (!notes.Contains(PassportTravel.ImportDeferredNote))
+            Say($"{visitor.HomeName} came home with everything it earned.");
         foreach (string note in notes)
             Say(note);
         LoadCharacters();
         await ListVisitorsAsync();
     }
 
-    private Task RecallAsync()
+    private async Task RecallAsync()
     {
         LocalCharacter character = SelectedCharacter() ?? throw new PassportException("pick", "Pick the character to recall.");
         if (character.AwayAt == null)
@@ -259,11 +292,16 @@ internal sealed class PassportForm : Form
             "and that trip can never come home.\n\nUse this only if your friend's world is gone. If you can still reach it, use COME HOME.",
             "Recall a character", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
         if (answer != DialogResult.Yes)
-            return Task.CompletedTask;
-        PassportTravel.Recall(Home, character);
+            return;
+        // #1126: the question above can stay open for a long time, and the main window is not blocked by it.
+        RefuseWhileServerRuns();
+        await OffUiThread.RunAsync(() =>
+        {
+            PassportTravel.Recall(Home, character);
+            return true;
+        });
         Say($"{character.Name} is home again, as it left.");
         LoadCharacters();
-        return Task.CompletedTask;
     }
 
     private async Task RunAsync(Func<Task> work)
@@ -271,6 +309,7 @@ internal sealed class PassportForm : Form
         foreach (Button button in _actions)
             button.Enabled = false;
         UseWaitCursor = true;
+        _jobs++;
         try
         {
             await work();
@@ -285,15 +324,29 @@ internal sealed class PassportForm : Form
         }
         catch (Exception e) when (e is IOException or System.Data.SQLite.SQLiteException or InvalidDataException)
         {
-            Say($"That did not work, and nothing was lost: {e.Message}");
+            Say(UnexpectedFailure(e));
+        }
+        catch (Exception e)
+        {
+            // #1126: anything else stays in this window instead of reaching the raw error dialog.
+            Say(UnexpectedFailure(e));
         }
         finally
         {
+            _jobs--;
             UseWaitCursor = false;
             foreach (Button button in _actions)
                 button.Enabled = true;
         }
     }
+
+    /// <summary>
+    /// The line for a failure the flows do not name. It claims nothing about what was or was not changed: both worlds are backed
+    /// up before any change, and the lists above show where each character stands now.
+    /// </summary>
+    internal static string UnexpectedFailure(Exception e) =>
+        $"That did not finish: {e.Message} Check the character lists above to see where each one stands before you try again. " +
+        "Both worlds were backed up before any change.";
 
     private void Say(string line) =>
         _log.AppendText($"{DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture)}  {line}{Environment.NewLine}");

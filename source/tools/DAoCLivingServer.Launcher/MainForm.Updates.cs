@@ -316,7 +316,7 @@ internal sealed partial class MainForm
     }
 
     private List<string> RunningGameParts() =>
-        LauncherUpdater.RunningParts(Environment.ProcessId, IsServerRunning() || FindExactServerProcess() is not null);
+        LauncherUpdater.RunningParts(Environment.ProcessId, IsServerRunning() || ServerProcessPresent());
 
     private async Task ApplyUpdateAsync(ReleaseInfo release)
     {
