@@ -122,32 +122,30 @@ internal sealed partial class MainForm
     private int LayoutUpdateStrip(Panel titlePanel, int right)
     {
         int Px(int value) => UiScale.Px(titlePanel, value);
-        int lineHeight = Math.Max(_updateStrip.Height, _updateOptions.Height);
+        Size strip = _updateStrip.GetPreferredSize(Size.Empty), options = _updateOptions.GetPreferredSize(Size.Empty);
+        int lineHeight = Math.Max(strip.Height, options.Height);
         int x = _versionLabel.Right + Px(14);
         int top = _versionLabel.Top + Math.Max(0, (_versionLabel.Height - lineHeight) / 2);
         int bottom = Math.Max(_versionLabel.Bottom, top + lineHeight);
         bool lineHasParts = false;
         void Place(Control part, int width, int height)
         {
-            if (lineHasParts || x > _versionLabel.Left)
+            // A part goes on the next line, under the version, when it doesn't fit; the first part of a line always stays.
+            if ((lineHasParts || x > _versionLabel.Left) && x + width > right)
             {
-                if (x + width > right)
-                {
-                    x = _versionLabel.Left;
-                    top = bottom + Px(2);
-                    bottom = top + lineHeight;
-                    lineHasParts = false;
-                }
+                x = _versionLabel.Left;
+                top = bottom + Px(2);
+                bottom = top + lineHeight;
+                lineHasParts = false;
             }
             part.SetBounds(x, top + Math.Max(0, (lineHeight - height) / 2), width, height);
             x += width;
             lineHasParts = true;
         }
-        Place(_updateStrip, _updateStrip.Width, _updateStrip.Height);
-        Place(_updateOptions, _updateOptions.Width, _updateOptions.Height);
-        int statusWidth = Math.Max(Px(UpdateStatusMinWidth), right - x);
-        Place(_updateStatus, Math.Min(statusWidth, Math.Max(1, right - _versionLabel.Left)), lineHeight);
-        // The status runs to the end of its line.
+        Place(_updateStrip, strip.Width, strip.Height);
+        Place(_updateOptions, options.Width, options.Height);
+        // The status runs to the end of its line, with at least UpdateStatusMinWidth.
+        Place(_updateStatus, Math.Min(Math.Max(Px(UpdateStatusMinWidth), right - x), Math.Max(1, right - _versionLabel.Left)), lineHeight);
         _updateStatus.Width = Math.Max(1, right - _updateStatus.Left);
         return bottom;
     }

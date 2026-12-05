@@ -375,7 +375,7 @@ internal sealed partial class MainForm : Form
     private readonly RowStyle _headerRow = new(SizeType.Absolute, HeaderRowHeight);
     private readonly Label _titleLabel = new()
     {
-        AutoSize = true,
+        AutoSize = false, // placed and sized by LayoutTitle (#1119)
         Text = "DAoC - LIVING SERVER",
         Font = new Font("Georgia", 28f, FontStyle.Bold),
         ForeColor = DaocTheme.GoldLight,
@@ -383,7 +383,7 @@ internal sealed partial class MainForm : Form
     };
     private readonly Label _subtitleLabel = new()
     {
-        AutoSize = true,
+        AutoSize = false, // placed and sized by LayoutTitle (#1119)
         Text = "CLASSIC + SHROUDED ISLES  •  PLAY ALONE OR ADVENTURE WITH LIVING PLAYER BOTS",
         Font = new Font("Georgia", 9f),
         ForeColor = Color.FromArgb(196, 145, 70),
@@ -391,7 +391,7 @@ internal sealed partial class MainForm : Form
     };
     private readonly Label _versionLabel = new()
     {
-        AutoSize = true,
+        AutoSize = false, // placed and sized by LayoutTitle (#1119)
         Font = new Font("Georgia", 12f, FontStyle.Bold),
         ForeColor = DaocTheme.GoldLight,
         Location = new Point(97, 79),
@@ -419,6 +419,7 @@ internal sealed partial class MainForm : Form
         _layingOutTitle = true;
         try
         {
+            // Every size here comes from GetPreferredSize, not from a label's last size: the labels are placed explicitly.
             int Px(int value) => UiScale.Px(titlePanel, value);
             int right = Math.Max(_subtitleLabel.Left + Px(80), titlePanel.ClientSize.Width - Px(4));
 
@@ -433,22 +434,25 @@ internal sealed partial class MainForm : Form
                 _titleLabel.Font = _titleFittedFont;
                 previous?.Dispose();
             }
+            _titleLabel.Size = _titleLabel.GetPreferredSize(Size.Empty);
 
-            // The subtitle wraps inside the column; the version goes under it.
-            var subtitleMax = new Size(Math.Max(1, right - _subtitleLabel.Left), 0);
-            if (_subtitleLabel.MaximumSize != subtitleMax) _subtitleLabel.MaximumSize = subtitleMax;
-            // As before where the lines fit (57 and 79); lower only so they never overlap.
-            _subtitleLabel.Top = Math.Max(Px(57), _titleLabel.Bottom + Px(1));
-            _versionLabel.Top = Math.Max(Px(79), _subtitleLabel.Bottom + Px(3));
+            // The subtitle wraps inside the column; the version goes under it. As before where the lines fit (57 and 79);
+            // lower only so they never overlap.
+            int subtitleWidth = Math.Max(1, right - _subtitleLabel.Left);
+            Size subtitle = _subtitleLabel.GetPreferredSize(new Size(subtitleWidth, 0));
+            _subtitleLabel.SetBounds(_subtitleLabel.Left, Math.Max(Px(57), _titleLabel.Bottom + Px(1)), Math.Min(subtitle.Width, subtitleWidth), subtitle.Height);
+            Size version = _versionLabel.GetPreferredSize(Size.Empty);
+            _versionLabel.SetBounds(_versionLabel.Left, Math.Max(Px(79), _subtitleLabel.Bottom + Px(3)), version.Width, version.Height);
             int bottom = _versionLabel.Bottom;
             if (_updateStrip.Parent == titlePanel) bottom = Math.Max(bottom, LayoutUpdateStrip(titlePanel, right));
 
-            // The header row grows by what the content needs below the panel's bottom (and shrinks back when it fits).
-            // (The version line as it always stood, at 79, counts as fitting: the row only grows for lines added under it.)
-            int extra = bottom - Math.Max(titlePanel.ClientSize.Height, Px(79) + _versionLabel.Height);
-            float height = Math.Max(Px(HeaderRowHeight), _headerRow.Height + extra);
-            if (extra > 0 || (extra < 0 && _headerRow.Height > Px(HeaderRowHeight)))
-                if (Math.Abs(_headerRow.Height - height) >= 1f) _headerRow.Height = height;
+            // The header row grows by what the lines under the version need, and is back to its height when they fit. (The
+            // version line as it always stood, at 79, counts as fitting.)
+            int baseRow = Px(HeaderRowHeight);
+            int panelAtBase = titlePanel.ClientSize.Height - (int)Math.Round(_headerRow.Height - baseRow);
+            int fits = Math.Max(panelAtBase, Px(79) + version.Height);
+            float target = baseRow + Math.Max(0, bottom - fits);
+            if (Math.Abs(_headerRow.Height - target) >= 1f) _headerRow.Height = target;
         }
         finally { _layingOutTitle = false; }
     }
