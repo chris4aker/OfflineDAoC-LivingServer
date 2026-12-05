@@ -47,7 +47,8 @@ internal static class Program
         try
         {
             bool stopped = System.Diagnostics.Process.GetProcessesByName("CoreServer").Length == 0;
-            SocialExpansionSettings.Recommended.Save(database, null, () => stopped);
+            // #1124: written as a fresh world holds it (DefaultValue = the shipped default), so later default changes still apply.
+            SocialExpansionSettings.Recommended.SaveAsFirstInstall(database, () => stopped);
             var problems = new List<string>();
             bool saved = SocialExpansionSettings.Load(database, problems) == SocialExpansionSettings.Recommended && problems.Count == 0;
             Console.WriteLine(saved ? "Recommended Living Server settings saved in " + database
