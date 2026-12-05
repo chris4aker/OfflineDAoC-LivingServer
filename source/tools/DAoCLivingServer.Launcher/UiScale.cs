@@ -71,11 +71,10 @@ internal static class UiScale
             screen.Height / (float)Math.Max(1, form.MinimumSize.Height));
         TextFactor = Math.Max(1f, Math.Min(TextFactor, fits / dpi));
         float factor = Factor(form);
-        if (Math.Abs(factor - 1f) < 0.01f)
-            return;
-        ScaleTree(form, factor);
+        if (Math.Abs(factor - 1f) >= 0.01f)
+            ScaleTree(form, factor);
 
-        // Keep the larger window on screen.
+        // Keep the window on screen (#1119: also unscaled, now that the minimum height is taller than a small screen).
         Rectangle area = Screen.FromControl(form).WorkingArea;
         form.MinimumSize = new Size(Math.Min(form.MinimumSize.Width, area.Width), Math.Min(form.MinimumSize.Height, area.Height));
         form.Size = new Size(Math.Min(form.Width, area.Width), Math.Min(form.Height, area.Height));

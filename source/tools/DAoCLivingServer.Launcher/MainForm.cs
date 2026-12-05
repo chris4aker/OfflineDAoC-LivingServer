@@ -375,7 +375,7 @@ internal sealed partial class MainForm : Form
     /// the Exchange), about five in each of Realm Events' two grids and about four settings. Was 960x620 (tab bodies of about
     /// 150 px). UiScale.Apply still caps it to the screen's working area.
     /// </summary>
-    internal static readonly Size MinimumWindowSize = new(960, 800);
+    internal static readonly Size MinimumWindowSize = new(960, 1020);
     internal static readonly Size DefaultWindowSize = new(1100, Math.Max(700, MinimumWindowSize.Height));
 
     // The header's title, subtitle and version (#1119: laid out by LayoutTitle so nothing is cut off in a narrow window).
