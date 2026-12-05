@@ -26,6 +26,24 @@ public partial class PassportRoundTripTests
     }
 
     [Test]
+    public async Task ComeHome_AServerThatStartedMeanwhileDefersTheImportAndKeepsThePassport()
+    {
+        var desk = new FakeDesk(_host);
+        await Bring(desk);
+        VisitorInfo visitor = (await Desk(desk).VisitorsAsync()).Single();
+
+        IReadOnlyList<string> notes = await PassportTravel.ComeHomeAsync(_home, visitor, Desk(desk), Folder, beforeLocalWrite: ServerStarted);
+
+        Assert.That(notes, Does.Contain(PassportTravel.ImportDeferredNote));
+        Assert.That(LockedAtHome, Is.True, "the home world was not written");
+        string pending = Path.Combine(Folder, "pending");
+        Assert.That(Directory.GetFiles(pending, "*.odpassport"), Has.Length.EqualTo(1), "the passport is safe on this PC");
+
+        Assert.That(PassportTravel.ImportPending(_home, Folder, () => { }), Is.EqualTo(new[] { "Traveller came home." }));
+        Assert.That(LockedAtHome, Is.False);
+    }
+
+    [Test]
     public void Bring_AServerThatStartedDuringTheLoginCheckLocksNothing()
     {
         var desk = new FakeDesk(_host);

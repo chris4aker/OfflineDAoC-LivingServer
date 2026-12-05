@@ -3190,6 +3190,13 @@ internal sealed partial class MainForm : Form
                 return false;
         }
         if (_deleting && !_askCloseDuringDelete()) return false; // #1125
+        if (PassportJobRunning)
+        {
+            // #1126: closing the launcher destroys its owned passport window without asking it, mid-transfer.
+            MessageBox.Show(this, "A character passport transfer is still running. Wait for it to finish, then close the launcher.",
+                "Passport transfer in progress", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return false;
+        }
         bool running = ServerRunningForClose();
         bool unsaved = _settings?.HasUnsavedChanges == true;
         LauncherClosing.Answer? server = null, settings = null;
@@ -3334,24 +3341,34 @@ internal sealed partial class MainForm : Form
             return;
         }
 
+        Process? client;
         try
         {
             var credentials = ReadCredentials();
             EnsureBorderlessFullscreen();
             ClientSessionDiagnostics.Prepare(_logsDirectory);
-            Process? client = Process.Start(new ProcessStartInfo(_clientConnector)
+            client = Process.Start(new ProcessStartInfo(_clientConnector)
             {
                 WorkingDirectory = _clientDirectory,
                 UseShellExecute = false,
                 ArgumentList = { "game.dll", "127.0.0.1", credentials.Account, credentials.Password },
             });
-            if (client != null)
-                ClientSessionDiagnostics.Start(client, _clientDirectory, _logsDirectory);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.ComponentModel.Win32Exception
                                        or FormatException or InvalidOperationException or System.Security.SecurityException)
         {
             ReportClientStartFailure(ex);
+            return;
+        }
+        if (client == null) return;
+        try
+        {
+            ClientSessionDiagnostics.Start(client, _clientDirectory, _logsDirectory);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            // The client is running; only its session log could not start (it is not "not started").
+            _footer.Text = "The game client started, but its session log could not: " + ex.Message;
         }
     }
 

@@ -66,11 +66,18 @@ internal static class DaocTheme
             committing = true;
             try
             {
+                // Setting Value rewrites the box's text in its own format ("1" over "2.00" becomes "1.00", and the next "."
+                // then makes "1..00"). The text is put back exactly as typed, so typing "1.5" digit by digit works; the box
+                // formats it when the focus leaves, as before.
                 TextBox? edit = number.Controls.OfType<TextBox>().FirstOrDefault();
+                string text = edit?.Text ?? number.Text;
                 int caret = edit?.SelectionStart ?? 0;
                 number.Value = typed;
-                if (edit != null)
+                if (edit != null && edit.Text != text)
+                {
+                    edit.Text = text;
                     edit.SelectionStart = Math.Min(caret, edit.TextLength);
+                }
             }
             finally
             {

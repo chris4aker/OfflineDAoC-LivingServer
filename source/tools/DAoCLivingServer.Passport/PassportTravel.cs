@@ -157,6 +157,10 @@ public static class PassportTravel
         return null;
     }
 
+    /// <summary>The note ComeHomeAsync returns when the home server started meanwhile: the passport is saved, the import waits.</summary>
+    public const string ImportDeferredNote =
+        "Your server started meanwhile, so the character is not back yet. Its passport is safe on this PC: stop the server, then close and reopen the passport window to finish.";
+
     /// <summary>Takes the character back from the host. Once the passport is safe on this PC, the host's confirm is only tidying.</summary>
     public static async Task<IReadOnlyList<string>> ComeHomeAsync(PassportWorld home, VisitorInfo visitor, PassportDeskClient desk, string folder, long? purseCopper = null, Action? beforeLocalWrite = null)
     {
@@ -186,7 +190,7 @@ public static class PassportTravel
         }
         catch (PassportException e) when (e.Code == "server_running")
         {
-            notes.Add("Your server started meanwhile, so the character is not back yet. Its passport is safe on this PC: stop the server and open the passport window again to finish.");
+            notes.Add(ImportDeferredNote);
             return notes;
         }
         notes.AddRange(ImportPassport(home, path, folder));

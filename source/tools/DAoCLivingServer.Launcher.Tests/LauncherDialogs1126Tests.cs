@@ -52,7 +52,7 @@ public sealed class LauncherDialogs1126Tests
             TextFactor.SetValue(null, 1.5f);
             using Form form = Make(dialog, runtime);
             float factor = UiScale.TextFactor; // after Apply's cap to this screen
-            Assume.That(factor, Is.GreaterThan(1.01f), $"this screen caps the text size to {factor}: nothing is scaled here");
+            // No Assume: when the screen caps the text size to 1 the same checks hold with factor 1, so they always run.
 
             Label heading = Descendants(form).OfType<Label>().Where(label => label.Font.Bold).OrderByDescending(label => label.Font.Size).First();
             float baseSize = dialog == "About" ? 12f : 18f;
@@ -130,5 +130,23 @@ public sealed class LauncherDialogs1126Tests
 
         Assert.That(box.Value, Is.EqualTo(42m));
         Assert.That(changes, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void ADecimalBoxCanBeTypedDigitByDigit()
+    {
+        using var box = new NumericUpDown { Minimum = 0, Maximum = 10, DecimalPlaces = 2, Value = 2m };
+        DaocTheme.StyleNumber(box);
+        TextBox edit = box.Controls.OfType<TextBox>().First();
+
+        edit.Text = "1";
+        Assert.That(box.Value, Is.EqualTo(1m));
+        Assert.That(edit.Text, Is.EqualTo("1"), "the typed text is left alone, so the next key still lands where it should");
+        edit.Text = "1.";
+        Assert.That(edit.Text, Is.EqualTo("1."));
+        edit.Text = "1.5";
+
+        Assert.That(box.Value, Is.EqualTo(1.5m));
+        Assert.That(edit.Text, Is.EqualTo("1.5"));
     }
 }

@@ -272,7 +272,8 @@ internal sealed class PassportForm : Form
         VisitorInfo visitor = _visiting[_visitors.SelectedIndex];
         using PassportDeskClient desk = Desk();
         IReadOnlyList<string> notes = await PassportTravel.ComeHomeAsync(Home, visitor, desk, PassportTravel.DefaultFolder, beforeLocalWrite: RefuseWhileServerRuns);
-        Say($"{visitor.HomeName} came home with everything it earned.");
+        if (!notes.Contains(PassportTravel.ImportDeferredNote))
+            Say($"{visitor.HomeName} came home with everything it earned.");
         foreach (string note in notes)
             Say(note);
         LoadCharacters();
