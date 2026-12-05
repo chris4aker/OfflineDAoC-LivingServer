@@ -17,17 +17,41 @@ internal sealed partial class MainForm
     private bool _eventRequestPending;
     private string _eventSort = "", _eventMemberSort = "";
     private bool _eventAscending = true, _eventMemberAscending = true;
+    // #1119 (owner, 2026-12-05, A): the selected event's bots open in place of the events list (BOTS IN THIS EVENT, a double
+    // click or Enter on an event; BACK TO EVENTS, or Esc, returns), so each list gets the tab's full height. The event
+    // controls below stay in reach in both views.
+    private readonly TableLayoutPanel _eventMembersView = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Visible = false, Margin = Padding.Empty };
+    private readonly Label _eventMembersTitle = new() { AutoSize = true, ForeColor = DaocTheme.GoldLight, Font = new Font("Georgia", 9f, FontStyle.Bold), Padding = new Padding(6, 7, 0, 0) };
+    private Button? _eventBotsButton, _eventBackButton;
+
+    /// <summary>The selected event's bots are shown (in place of the events list).</summary>
+    internal bool EventMembersShown => _eventMembersView.Visible;
+
+    /// <summary>Shows the selected event's bots in place of the events list, or the events list again.</summary>
+    internal void ShowEventMembers(bool show)
+    {
+        if (show)
+        {
+            RenderEventParticipants();
+            string name = _rvrObjectivesGrid.CurrentRow?.DataBoundItem is RvrObjective objective ? objective.Name : "";
+            _eventMembersTitle.Text = name == "" ? "Bots in the selected event" : "Bots in " + name;
+        }
+        _eventMembersView.Visible = show;
+        _rvrObjectivesGrid.Visible = !show;
+        if (_eventBotsButton != null) _eventBotsButton.Text = show ? "◂ BACK TO EVENTS" : "BOTS IN THIS EVENT ▸";
+        if (show) { if (_eventMembers.CanFocus) _eventMembers.Focus(); }
+        else if (_rvrObjectivesGrid.CanFocus) _rvrObjectivesGrid.Focus();
+    }
 
     private Control BuildRealmEventsPanel()
     {
-        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(7) };
+        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(7) };
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
         panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        // #1119: the events and their members share the height evenly (was 55/45: the members list ran out of rows first).
-        panel.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        // #1119 (A): the events list, or the selected event's bots in its place, takes the tab's height; the controls below.
+        panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        panel.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
         panel.Controls.Add(_rvrUpdated, 0, 0);
         var filters = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true };
         _eventRealm.Items.AddRange(["All realms", "Albion", "Midgard", "Hibernia"]);
@@ -35,7 +59,7 @@ internal sealed partial class MainForm
         _eventActingRealm.Items.AddRange(["Albion", "Midgard", "Hibernia"]);
         _eventRealm.SelectedIndex = _eventKind.SelectedIndex = _eventActingRealm.SelectedIndex = 0;
         filters.Controls.AddRange([_eventRealm, _eventKind, _eventSearch, _eventActiveOnly,
-            new Label { Text = "Select an event to inspect its assigned bots below", AutoSize = true, ForeColor = DaocTheme.GoldLight, Padding = new Padding(3, 6, 0, 0) }]);
+            new Label { Text = "Select an event, then BOTS IN THIS EVENT (or double-click it) to inspect its assigned bots", AutoSize = true, ForeColor = DaocTheme.GoldLight, Padding = new Padding(3, 6, 0, 0) }]);
         _eventRealm.SelectedIndexChanged += (_, _) => RenderRealmEvents();
         _eventKind.SelectedIndexChanged += (_, _) => RenderRealmEvents();
         _eventSearch.TextChanged += (_, _) => RenderRealmEvents();
@@ -87,7 +111,20 @@ internal sealed partial class MainForm
         // the current cell changes so clicking a new event never shows the
         // previous event's participant roster or sends controls to it.
         _rvrObjectivesGrid.CurrentCellChanged += (_, _) => RenderEventParticipants();
-        panel.Controls.Add(_rvrObjectivesGrid, 0, 2);
+        _rvrObjectivesGrid.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) ShowEventMembers(true); };
+        // The grid takes Enter as a move to the next row before KeyDown sees it; marked an input key, it reaches KeyDown.
+        _rvrObjectivesGrid.PreviewKeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) e.IsInputKey = true; };
+        _rvrObjectivesGrid.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode != Keys.Enter || _rvrObjectivesGrid.CurrentRow == null) return;
+            e.Handled = e.SuppressKeyPress = true;
+            ShowEventMembers(true);
+        };
+        // The events list and the bots view share one cell; one of them is shown.
+        var views = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
+        views.Controls.Add(_eventMembersView);
+        views.Controls.Add(_rvrObjectivesGrid);
+        panel.Controls.Add(views, 0, 2);
         var controls = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, RowCount = 2, ColumnCount = 1, Margin = Padding.Empty };
         controls.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         controls.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -101,7 +138,11 @@ internal sealed partial class MainForm
         _eventStart.Width = 145;
         _eventReset.Width = 175;
         _eventStop.Width = 145;
-        actions.Controls.AddRange([new Label { Text = "Acting realm:", AutoSize = true, ForeColor = DaocTheme.GoldLight, Padding = new Padding(0, 6, 0, 0) }, _eventActingRealm, _eventStart, _eventReset, _eventStop]);
+        _eventBotsButton = ActionButton("BOTS IN THIS EVENT ▸", DaocTheme.Iron);
+        _eventBotsButton.Width = 185;
+        _eventBotsButton.Click += (_, _) => ShowEventMembers(!EventMembersShown);
+        actions.WrapContents = true;
+        actions.Controls.AddRange([_eventBotsButton, new Label { Text = "Acting realm:", AutoSize = true, ForeColor = DaocTheme.GoldLight, Padding = new Padding(0, 6, 0, 0) }, _eventActingRealm, _eventStart, _eventReset, _eventStop]);
         _eventStart.Click += async (_, _) => await SendEventCommandAsync("start");
         _eventReset.Click += async (_, _) => await SendEventCommandAsync("reset-cooldown");
         _eventStop.Click += async (_, _) => await SendEventCommandAsync("stop");
@@ -133,7 +174,23 @@ internal sealed partial class MainForm
                 { _eventAscending = property != _eventSort || !_eventAscending; _eventSort = property; RenderRealmEvents(); }
             };
         }
-        panel.Controls.Add(_eventMembers, 0, 4);
+        _eventMembers.PreviewKeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) e.IsInputKey = true; };
+        _eventMembers.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode != Keys.Escape) return;
+            e.Handled = e.SuppressKeyPress = true;
+            ShowEventMembers(false);
+        };
+        _eventBackButton = ActionButton("◂ BACK TO EVENTS", DaocTheme.Iron);
+        _eventBackButton.Width = 165;
+        _eventBackButton.Click += (_, _) => ShowEventMembers(false);
+        var membersBar = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = new Padding(0, 0, 0, 4) };
+        membersBar.Controls.AddRange([_eventBackButton, _eventMembersTitle]);
+        _eventMembersView.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        _eventMembersView.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _eventMembersView.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        _eventMembersView.Controls.Add(membersBar, 0, 0);
+        _eventMembersView.Controls.Add(_eventMembers, 0, 1);
         return panel;
     }
 
