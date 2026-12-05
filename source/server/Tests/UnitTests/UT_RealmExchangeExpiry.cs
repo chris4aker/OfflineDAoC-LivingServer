@@ -222,6 +222,25 @@ public sealed class UT_RealmExchangeExpiry
         Assert.That(RealmExchangeExpiry.ExpireDue(now.AddHours(4)), Is.EqualTo(1), "the paused listing goes when its own time is up");
     }
 
+    /// <summary>Review of #1120: a listing posted after the clock's last write (in the minute before an unclean stop) is
+    /// paused too, never past the start, and is not removed at start.</summary>
+    [Test]
+    public void AListingPostedAfterTheLastClockWriteIsPausedToo()
+    {
+        DateTime lastWrite = new(2026, 12, 1, 12, 0, 0, DateTimeKind.Utc);
+        DateTime now = lastWrite.AddHours(30);
+        _store.Clock = new DbServerProperty { Category = "system", Key = RealmExchangeExpiry.ClockKey, Value = lastWrite.ToString("O"), Description = "", DefaultValue = "" };
+        DbInventoryItem late = BotListing(lastWrite.AddSeconds(40).ToString("O"));
+        late.OwnerID = AutonomousBotEconomy.GetOwnerId(301);
+        Add(late);
+
+        Assert.That(RealmExchangeExpiry.PauseForDowntime(now), Is.EqualTo(1), "the late listing is paused");
+        Assert.That(RealmExchangeExpiry.ExpiresUtc(late), Is.EqualTo(now.AddHours(24)), "it has its full time from the start, never more");
+        Assert.That(RealmExchangeExpiry.IsExpired(late, now), Is.False);
+        Assert.That(RealmExchangeExpiry.ExpireDue(now), Is.Zero, "nothing is removed at start");
+        Assert.That(_store.Deleted, Is.Empty);
+    }
+
     [Test]
     public void AWorldWithoutAClockMovesNothingAndGetsOne()
     {

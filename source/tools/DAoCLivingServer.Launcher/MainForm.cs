@@ -344,10 +344,20 @@ internal sealed partial class MainForm : Form
         _nextRvrSnapshotRefreshUtc = nowUtc.AddMilliseconds(RvrSnapshotRefreshMilliseconds);
         _rvrReadPending = true;
         RvrWorldSnapshot? latest;
-        try { latest = await Task.Run(ReadRvrWorld); }
+        DateTime? knownReset = _keepRelicResetUtc;
+        bool resettingAtStart = _resettingKeepsRelics;
+        try
+        {
+            (latest, DateTime? reset) = await Task.Run(() => ReadRvrWorld(knownReset));
+            // Stored here, on the UI thread, and only when no reset has set a newer one meanwhile.
+            if (_keepRelicResetUtc == null && !_resettingKeepsRelics) _keepRelicResetUtc = reset;
+        }
         catch (Exception) { return; }
         finally { _rvrReadPending = false; }
-        if (IsDisposed || _refreshing || latest == null || _rvrWorld != null && latest.UpdatedUtc <= _rvrWorld.UpdatedUtc)
+        // #1120 review: a slow read that lands after Reset Keeps & Relics must not show the old ownership again.
+        if (IsDisposed || _refreshing || resettingAtStart || latest == null || RvrSnapshotFromBeforeReset(latest) ||
+            _keepRelicResetUtc != knownReset && knownReset != null ||
+            _rvrWorld != null && latest.UpdatedUtc <= _rvrWorld.UpdatedUtc)
             return;
         _rvrWorld = latest;
         _battlegroundsPanel.Show(_rvrWorld.Battlegrounds, _rvrServerRunning);
@@ -915,6 +925,7 @@ internal sealed partial class MainForm : Form
 
     private readonly Dictionary<string, GroupCard> _groupCards = new(StringComparer.Ordinal);
     private Label? _groupsEmpty;
+    private bool _groupsEmptyScaled;
     private bool _groupsStale = true;
 
     /// <summary>
@@ -953,7 +964,12 @@ internal sealed partial class MainForm : Form
             if (_groupsEmpty.Parent != _groupsPanel)
             {
                 _groupsPanel.Controls.Add(_groupsEmpty);
-                UiScale.ApplyToNewControl(_groupsEmpty);
+                // Scaled once, when first added: the label is reused, and scaling it again at each re-add grew it (#1120 review).
+                if (!_groupsEmptyScaled)
+                {
+                    UiScale.ApplyToNewControl(_groupsEmpty);
+                    _groupsEmptyScaled = true;
+                }
             }
         }
         else
@@ -1474,7 +1490,7 @@ internal sealed partial class MainForm : Form
             _bots.AddRange(snapshot.Bots);
             _groups.Clear();
             _groups.AddRange(snapshot.Groups);
-            _rvrWorld = snapshot.RvrWorld;
+            _rvrWorld = snapshot.RvrWorld is { } world && RvrSnapshotFromBeforeReset(world) ? null : snapshot.RvrWorld;
             _rvrServerRunning = snapshot.ServerState.Equals("Running", StringComparison.OrdinalIgnoreCase);
             _battlegroundsPanel.Show(_rvrWorld?.Battlegrounds, _rvrServerRunning);
             bool snapshotStarting = snapshot.ServerState.Equals("Starting", StringComparison.OrdinalIgnoreCase);
@@ -2054,20 +2070,33 @@ internal sealed partial class MainForm : Form
             : $"REALM EVENTS  ·  {(_rvrServerRunning ? DateTime.UtcNow - _rvrWorld.UpdatedUtc > TimeSpan.FromMinutes(6) ? "Old snapshot" : "Snapshot" : "Server stopped — last known state")} {_rvrWorld.UpdatedUtc.ToLocalTime():g}  ·  Red: battle/drop  ·  Purple: relic carrier  ·  Gold: rally";
     }
 
-    private RvrWorldSnapshot? ReadRvrWorld()
+    /// <summary>The dashboard's read (a worker thread): it reads the last reset time but never writes it.</summary>
+    private RvrWorldSnapshot? ReadRvrWorld() => ReadRvrWorld(_keepRelicResetUtc).Snapshot;
+
+    /// <summary>
+    /// rvr-world.json, or null when it is missing, too large, unreadable or from before the last Reset Keeps &amp; Relics.
+    /// Safe on a worker thread (#1120 review): the reset time is passed in (or read from the database) and returned, and
+    /// only the UI thread stores it.
+    /// </summary>
+    private (RvrWorldSnapshot? Snapshot, DateTime? ResetUtc) ReadRvrWorld(DateTime? knownResetUtc)
     {
+        DateTime? reset = knownResetUtc;
         try
         {
             string path = Path.Combine(_serverDirectory, "rvr-world.json");
-            if (!File.Exists(path) || new FileInfo(path).Length > 4_000_000) return null;
+            if (!File.Exists(path) || new FileInfo(path).Length > 4_000_000) return (null, reset);
             var snapshot = System.Text.Json.JsonSerializer.Deserialize<RvrWorldSnapshot>(File.ReadAllText(path));
-            _keepRelicResetUtc ??= KeepRelicReset.ReadResetUtc(_database);
-            return snapshot?.UpdatedUtc.ToUniversalTime() < _keepRelicResetUtc.Value ? null : snapshot;
+            reset ??= KeepRelicReset.ReadResetUtc(_database);
+            return (snapshot?.UpdatedUtc.ToUniversalTime() < reset.Value ? null : snapshot, reset);
         }
-        catch (SQLiteException) { return null; }
-        catch (IOException) { return null; }
-        catch (System.Text.Json.JsonException) { return null; }
+        catch (SQLiteException) { return (null, reset); }
+        catch (IOException) { return (null, reset); }
+        catch (System.Text.Json.JsonException) { return (null, reset); }
     }
+
+    /// <summary>UI thread: whether a snapshot must not be shown because Reset Keeps &amp; Relics is running or ran after it.</summary>
+    private bool RvrSnapshotFromBeforeReset(RvrWorldSnapshot snapshot) =>
+        _resettingKeepsRelics || _keepRelicResetUtc is DateTime reset && snapshot.UpdatedUtc.ToUniversalTime() < reset;
 
     private void ApplyFilter()
     {

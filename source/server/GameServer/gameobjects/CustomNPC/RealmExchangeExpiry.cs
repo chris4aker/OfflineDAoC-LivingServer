@@ -45,10 +45,12 @@ public static class RealmExchangeExpiry
         lastRunningUtc is DateTime last && utcNow > last ? utcNow - last : TimeSpan.Zero;
 
     /// <summary>
-    /// Pauses a bot listing over <paramref name="downtime"/> (#1118): a listing still running when the world stopped
-    /// (listed by then, not yet expired) has its listing time moved on by the downtime, so it keeps the time it had left. A
-    /// listing that had already expired when the world stopped is left as it is (the sweep removes it), and so is any other
-    /// item. Returns whether the listing moved.
+    /// Pauses a bot listing over <paramref name="downtime"/> (#1118, owner decision 1A): a listing still running at the
+    /// clock's last write (not yet expired) has its listing time moved on by the downtime, so it keeps the time it had left.
+    /// A listing posted after the last write (the clock is written once a minute, so up to a minute before an unclean stop)
+    /// is paused too: it moves on by the downtime, never past the start, so it has its full time or a little more. A listing
+    /// that had already expired at the last write is left as it is (the sweep removes it), and so is any other item.
+    /// Returns whether the listing moved.
     /// </summary>
     public static bool PauseOverDowntime(DbInventoryItem item, DateTime lastRunningUtc, TimeSpan downtime)
     {
@@ -57,8 +59,10 @@ public static class RealmExchangeExpiry
             !DateTime.TryParse(item.RealmExchangeListedUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTime listed))
             return false;
         listed = listed.ToUniversalTime();
-        if (listed > lastRunningUtc || listed.Add(BotListingLifetime) <= lastRunningUtc) return false;
-        item.RealmExchangeListedUtc = listed.Add(downtime).ToString("O");
+        if (listed.Add(BotListingLifetime) <= lastRunningUtc) return false;
+        DateTime start = lastRunningUtc.Add(downtime);
+        DateTime moved = listed.Add(downtime);
+        item.RealmExchangeListedUtc = (moved > start ? start : moved).ToString("O");
         return true;
     }
 
@@ -68,6 +72,23 @@ public static class RealmExchangeExpiry
         string value = GameServer.Database.FindObjectByKey<DbServerProperty>(ClockKey)?.Value;
         return DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTime clock)
             ? clock.ToUniversalTime() : null;
+    }
+
+    /// <summary>Writes the clock under the database write lock (the minute timer, the start and a clean stop).</summary>
+    public static void WriteClockLocked(DateTime utcNow)
+    {
+        using (AiProfile.Lock(AutonomousBotStatusPersistence.DatabaseWriteLock, AiSystem.LockDatabaseWrite))
+            WriteClock(utcNow);
+    }
+
+    /// <summary>A clean stop writes the clock (#1118): the downtime then starts at the stop, not at the last minute's write.</summary>
+    [DOL.Events.GameServerStoppedEvent]
+    public static void OnServerStopped(DOL.Events.DOLEvent e, object sender, EventArgs args)
+    {
+        _timer?.Dispose();
+        _timer = null;
+        try { WriteClockLocked(DateTime.UtcNow); }
+        catch (Exception error) { Logging.LoggerManager.Create(typeof(RealmExchangeExpiry)).Error("Realm Exchange clock not written at stop.", error); }
     }
 
     /// <summary>Writes the clock: the world is running at <paramref name="utcNow"/>.</summary>
@@ -104,7 +125,7 @@ public static class RealmExchangeExpiry
                 moved++;
             }
         }
-        WriteClock(utcNow);
+        WriteClockLocked(utcNow);
         return moved;
     }
 
@@ -148,10 +169,12 @@ public static class RealmExchangeExpiry
         try
         {
             DateTime now = DateTime.UtcNow;
-            WriteClock(now);
-            SweepOnce(now);
+            // The clock and the sweep each have their own try: a failed clock write never skips the sweep, nor the reverse.
+            try { WriteClockLocked(now); }
+            catch (Exception error) { Logging.LoggerManager.Create(typeof(RealmExchangeExpiry)).Error("Realm Exchange clock write failed; it is written again next minute.", error); }
+            try { SweepOnce(now); }
+            catch (Exception error) { Logging.LoggerManager.Create(typeof(RealmExchangeExpiry)).Error("Realm Exchange expiry sweep failed; retained remaining items.", error); }
         }
-        catch (Exception error) { Logging.LoggerManager.Create(typeof(RealmExchangeExpiry)).Error("Realm Exchange expiry sweep failed; retained remaining items.", error); }
         finally { Volatile.Write(ref _running, 0); }
     }
 

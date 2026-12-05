@@ -150,6 +150,14 @@ public sealed class LauncherGridsLayoutTests
             Assert.That(panel.Controls[29], Is.SameAs(last), "an unchanged group keeps its card");
             Assert.That(-panel.AutoScrollPosition.Y, Is.EqualTo(scrolled), "a refresh keeps the scroll position");
             Assert.That(UserObjects(), Is.LessThanOrEqualTo(handles + 5), "refreshes don't add window handles");
+
+            // A changed group of the same shape keeps its card, and the card shows the new text.
+            SetGroups(form, 30, status: "Riding to the Frontier");
+            Call(form, "RenderActiveGroups");
+            Assert.That(panel.Controls[0], Is.SameAs(first), "a group with a new status keeps its card");
+            Assert.That(DescendantTexts(panel.Controls[0]).Any(text => text.Contains("Riding to the Frontier")), Is.True,
+                "the reused card shows the group's new status");
+            Assert.That(DescendantTexts(panel.Controls[0]).Any(text => text.Contains("\nFighting")), Is.False, "the old status is gone");
         });
     }
 
@@ -202,7 +210,7 @@ public sealed class LauncherGridsLayoutTests
         foreach (object bot in bots) list.Add(bot);
     }
 
-    private static void SetGroups(Form form, int count)
+    private static void SetGroups(Form form, int count, string status = "Fighting")
     {
         Type groupType = Main.GetNestedType("GroupRow", BindingFlags.NonPublic)!;
         Type botType = Main.GetNestedType("BotRow", BindingFlags.NonPublic)!;
@@ -212,7 +220,7 @@ public sealed class LauncherGridsLayoutTests
         {
             var members = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(botType))!;
             for (int m = 0; m < 4; m++) members.Add(Member($"g{g:00}", m));
-            list.Add(Activator.CreateInstance(groupType, $"group-{g:00}", "Albion", "Hunting", "Camp", "Fighting",
+            list.Add(Activator.CreateInstance(groupType, $"group-{g:00}", "Albion", "Hunting", "Camp", status,
                 $"g{g:00}-member0", "Cotswold", $"g{g:00}-member1", members)!);
         }
     }
