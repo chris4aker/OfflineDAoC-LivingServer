@@ -12,7 +12,7 @@ internal sealed class BotDetailsPanel : UserControl
     private static readonly Font CapFont = new("Georgia", 7.5f, FontStyle.Bold);
     private static readonly Font ValueFont = new("Georgia", 10f, FontStyle.Bold);
     private readonly Action<Control, string> _setTip;
-    private readonly FlowLayoutPanel _flow = new()
+    private readonly FlowLayoutPanel _flow = new BufferedFlow
     {
         Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true,
         BackColor = Color.Transparent, Padding = new Padding(4),
@@ -79,11 +79,27 @@ internal sealed class BotDetailsPanel : UserControl
     internal IReadOnlyList<string> Lines => [_name.Text, _heading.Text, _activity.Text, _task.Text, _personality.Text, _personalityText.Text, _skill.Text,
         .. _traits.Select(t => t.Name.Text + " " + t.Value.Text), .. _standing.Select(s => s.Key.Text + " " + s.Value.Text)];
 
+    private bool? _showing;
+
     public void Show(BotDetails? details)
     {
+        // #1111: one layout pass per update, and the parts are shown or hidden only when that changes (toggling every part
+        // at each refresh left stale text painted over the panel).
+        _flow.SuspendLayout();
+        try { ShowCore(details); }
+        finally { _flow.ResumeLayout(true); }
+        _flow.Invalidate(true);
+    }
+
+    private void ShowCore(BotDetails? details)
+    {
         bool any = details != null;
-        foreach (Control control in _flow.Controls) control.Visible = any;
-        _empty.Visible = !any;
+        if (_showing != any)
+        {
+            foreach (Control control in _flow.Controls) control.Visible = any;
+            _empty.Visible = !any;
+            _showing = any;
+        }
         if (details == null) return;
         _name.Text = details.Name;
         _heading.Text = details.Heading;
@@ -125,6 +141,16 @@ internal sealed class BotDetailsPanel : UserControl
     {
         AutoSize = true, Text = text, Font = CapFont, ForeColor = Color.FromArgb(215, 199, 157), Margin = new Padding(0, 12, 0, 2),
     };
+
+    /// <summary>A flow panel that paints off screen, so scrolling and updates don't tear.</summary>
+    private sealed class BufferedFlow : FlowLayoutPanel
+    {
+        public BufferedFlow()
+        {
+            DoubleBuffered = true;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+        }
+    }
 
     /// <summary>A 0-9 bar: the inset groove with a gold fill.</summary>
     private sealed class TraitBar : Control
