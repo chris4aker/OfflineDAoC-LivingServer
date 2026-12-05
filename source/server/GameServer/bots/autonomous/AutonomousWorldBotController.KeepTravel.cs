@@ -388,8 +388,8 @@ public sealed partial class AutonomousWorldBotController
     /// #1130: a keep route that keeps failing "No connected exterior route" from a cut-off patch of mesh that no recovery above
     /// covers (rc.6 overnight: an Albion bot on a mountain shelf at 518758,368000 z 9800 in Snowdonia, no floor above it, in
     /// no keep's walls, far from the arrival point) starts again from the nearest floor, within
-    /// <see cref="AutonomousKeepPocketEscape.StrandedReach"/>, that has a complete corridor to the target keep's exterior
-    /// anchor (the point beyond its outer gate, in the same zone), under the unseen-move rule. A bot whose own floor has such a
+    /// <see cref="AutonomousKeepPocketEscape.StrandedReach"/>, that has a way out as the keep planner asks it (a complete
+    /// corridor to the target keep's exterior anchor, the point beyond its outer gate, and a same-zone approach to the keep), under the unseen-move rule. A bot whose own floor has such a
     /// corridor is not moved. Logs RVR_KEEP_ROUTE_RESTART with how=keep_stranded. Autonomous gamebots only.
     /// </summary>
     private bool TryEscapeStrandedFloor(GameBot bot, CampDestination destination, Vector3 current, int queries)
@@ -409,7 +409,8 @@ public sealed partial class AutonomousWorldBotController
         var nav = AutonomousKeepApproachNavigation.ForRealm(raw, region, bot.Realm);
         Vector3? outside = nav.GetClosestPoint(zone, outsideRaw, 96, 96, 512, nav.DefaultFilters);
         if (outside == null ||
-            !AutonomousKeepPocketEscape.TryStrandedEscape(nav, zone, current, outside.Value, _keepTravelFailures, out Vector3 floor))
+            !AutonomousKeepPocketEscape.TryStrandedEscape(nav, zone, current, new Vector3(target.X, target.Y, target.Z), outside.Value,
+                _keepTravelFailures, out Vector3 floor))
             return false;
         // #532 step 1a: not in sight of a player; the ordinary retry runs meanwhile and asks again at its next failure.
         if (AutonomousRvrUnseenMove.Holds(bot, floor, "keep_stranded_restart"))

@@ -160,19 +160,28 @@ public static class AutonomousKeepPocketEscape
     }
 
     /// <summary>
-    /// The whole #1130 step on a loaded navmesh: the floor under <paramref name="current"/>, then
-    /// <see cref="TryStrandedLanding"/> with "a way out" as a complete corridor to <paramref name="outside"/> (the target
-    /// keep's exterior anchor, in the same zone) and "same island" as a complete corridor between two floors.
+    /// #1130: "a way out" for a floor in the target keep's own zone, as the keep planner asks it: a complete corridor to
+    /// <paramref name="outside"/> (the keep's exterior anchor) and <see cref="AutonomousRvrApproach.TryResolve"/> (the approach
+    /// the same-zone route starts from). The rc.6 Snowdonia plateau has floors with the first but not the second.
     /// </summary>
-    public static bool TryStrandedEscape(IPathfindingMgr nav, Zone zone, Vector3 current, Vector3 outside, int failures, out Vector3 floor)
+    public static bool HasPlannedWayOut(IPathfindingMgr nav, Zone zone, Vector3 floor, Vector3 keepCenter, Vector3 outside) =>
+        AutonomousZoneItinerary.HasCompleteCorridor(nav, zone, floor, outside) &&
+        AutonomousRvrApproach.TryResolve(nav, zone, floor, keepCenter, out _);
+
+    /// <summary>
+    /// The whole #1130 step on a loaded navmesh: the floor under <paramref name="current"/>, then
+    /// <see cref="TryStrandedLanding"/> with "a way out" as <see cref="HasPlannedWayOut"/> and "same island" as a complete
+    /// corridor between two floors.
+    /// </summary>
+    public static bool TryStrandedEscape(IPathfindingMgr nav, Zone zone, Vector3 current, Vector3 keepCenter, Vector3 outside,
+        int failures, out Vector3 floor)
     {
         floor = default;
         if (failures < FailuresBeforeEscape || nav == null || zone == null) return false;
         Vector3? pocket = nav.GetClosestPoint(zone, current, 64, 64, 64, nav.DefaultFilters);
         if (pocket == null) return false;
-        if (AutonomousZoneItinerary.HasCompleteCorridor(nav, zone, pocket.Value, outside)) return false;
         return TryStrandedLanding(failures, pocket.Value, NearbyFloors(nav, zone, pocket.Value),
-            p => AutonomousZoneItinerary.HasCompleteCorridor(nav, zone, p, outside),
+            p => HasPlannedWayOut(nav, zone, p, keepCenter, outside),
             (a, b) => AutonomousZoneItinerary.HasCompleteCorridor(nav, zone, a, b), out floor);
     }
 

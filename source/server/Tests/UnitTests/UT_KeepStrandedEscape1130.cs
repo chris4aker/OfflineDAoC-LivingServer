@@ -77,7 +77,7 @@ public class UT_KeepStrandedEscape1130
         Assert.That(asked, Is.EqualTo(1 + 64), "the pocket floor, then sixty-four candidates");
         // A way out beyond the sixty-fourth nearest is not found.
         var far = deadEnds.Append(Shelf + new Vector3(1900, 0, -600)).ToList();
-        Assert.That(Land(2, Shelf, far, p => p.X > 520000 || p.X == Shelf.X + 1900, (_, _) => false, out _), Is.False);
+        Assert.That(Land(2, Shelf, far, p => p.X == Shelf.X + 1900, (_, _) => false, out _), Is.False);
     }
 
     [Test]

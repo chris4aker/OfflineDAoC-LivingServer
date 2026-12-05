@@ -20,10 +20,10 @@ namespace DOL.UnitTests;
 /// <item>for the 518k,368k area: a floor scan, the planner from each floor to Caer Hurbury, and for the floors that cannot route,
 /// whether a floor straight above (within <see cref="AutonomousKeepPocketEscape.AboveReach"/>) can.</item>
 /// </list>
-/// Probe result (navmesh job, build f259086 + probe): the three Sursbrooke origins are pockets (no route to Hurbury) with the connected
-/// floor 208 above (escape lands and routes); the 518k,368k area is Snowdonia (zone 12): 21 of 97 sampled floors cannot route, the
-/// ones listed (z 9763-9959, a shelf along x 518758) have no floor above, so <c>TryStrandedEscape</c> (the nearest floor of another
-/// island with a corridor to the keep's exterior anchor) is the fix there.
+/// Probe result (navmesh job, main f259086 + probe): the three Sursbrooke origins are pockets (no route to Hurbury) with the connected
+/// floor 208 above (the #854 escape lands and routes). The 518k,368k area is Snowdonia (zone 12), the same zone as Hurbury's exterior
+/// anchor: 21 of 97 sampled floors (z 9763-12551, x 518758-519536) cannot route and none has a floor above, so the fix there is
+/// <c>AutonomousKeepPocketEscape.TryStrandedEscape</c>: the nearest floor within 2048 flat with a way out as the planner asks it.
 /// Env: OFFLINE_DAOC_NAV_ROOT (a folder with navmesh/ and lib/Detour.dll), OFFLINE_DAOC_DB_PATH (or ../data beside it).
 /// </summary>
 [TestFixture, Explicit("Read-only installed keep pocket probe (#1130)"), NonParallelizable]
@@ -166,7 +166,7 @@ public class UT_KeepPocket1130
                 if (Plans(allDoors, region, f, hurbury, out _)) { ok2++; continue; }
                 bad2++;
                 Zone zone = region.GetZone((int)f.X, (int)f.Y);
-                bool landed = AutonomousKeepPocketEscape.TryStrandedEscape(allDoors, zone, f, hurOutside.Value,
+                bool landed = AutonomousKeepPocketEscape.TryStrandedEscape(allDoors, zone, f, hurbury, hurOutside.Value,
                     AutonomousKeepPocketEscape.FailuresBeforeEscape, out Vector3 landing);
                 bool routes = landed && Plans(allDoors, region, landing, hurbury, out _);
                 if (routes) escapes++;
@@ -177,9 +177,12 @@ public class UT_KeepPocket1130
                     {
                         diagnosed = true;
                         var near = AutonomousKeepPocketEscape.NearbyFloors(allDoors, zone, f);
-                        var leads = near.Where(c => AutonomousZoneItinerary.HasCompleteCorridor(allDoors, zone, c, hurOutside.Value))
+                        var leads = near.Where(c => AutonomousKeepPocketEscape.HasPlannedWayOut(allDoors, zone, c, hurbury, hurOutside.Value))
                             .OrderBy(c => Vector3.DistanceSquared(c, f)).ToList();
                         var nearestLead = leads.Count > 0 ? $"{leads[0].X:0},{leads[0].Y:0},{leads[0].Z:0} rank {near.OrderBy(c => Vector3.DistanceSquared(c, f)).ToList().IndexOf(leads[0])}" : "none";
+                        bool corridorOnly = AutonomousZoneItinerary.HasCompleteCorridor(allDoors, zone, f, hurOutside.Value);
+                        bool resolves = AutonomousRvrApproach.TryResolve(allDoors, zone, f, hurbury, out Vector3 approach);
+                        rows.Add($"O2 diag-own corridor-to-anchor={corridorOnly} tryResolve={resolves}{(resolves ? $" approach={approach.X:0},{approach.Y:0},{approach.Z:0}" : "")}");
                         rows.Add($"O2 diag {f.X:0},{f.Y:0},{f.Z:0}: candidates={near.Count} withWayOut={leads.Count} nearest={nearestLead} flat-reach-ok={leads.Count(c => Vector2.Distance(new(c.X, c.Y), new(f.X, f.Y)) <= AutonomousKeepPocketEscape.StrandedReach)}");
                     }
                 }
