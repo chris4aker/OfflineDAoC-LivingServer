@@ -29,9 +29,9 @@ namespace DOL.GS
             public readonly WeakReference<object> Side;
             public readonly long Until;
 
-            public Claim(object side, long until)
+            public Claim(WeakReference<object> side, long until)
             {
-                Side = new WeakReference<object>(side);
+                Side = side;
                 Until = until;
             }
         }
@@ -111,7 +111,12 @@ namespace DOL.GS
         {
             if (bot == null || npc == null)
                 return;
-            Claims.AddOrUpdate(npc, new Claim(SideOf(bot), GameLoop.GameLoopTime + ClaimMilliseconds));
+            object side = SideOf(bot);
+            // The same side pulling again keeps its weak handle: Take runs per engaged bot per tick, and a new handle
+            // each time would be many short-lived GC handles in a change meant to cut handle pressure.
+            WeakReference<object> held = Claims.TryGetValue(npc, out Claim previous) && previous.Side.TryGetTarget(out object old) &&
+                ReferenceEquals(old, side) ? previous.Side : new WeakReference<object>(side);
+            Claims.AddOrUpdate(npc, new Claim(held, GameLoop.GameLoopTime + ClaimMilliseconds));
         }
 
         /// <summary>Someone outside the bot's side has this monster: a fresh claim, or an attacker (or its pet).</summary>
