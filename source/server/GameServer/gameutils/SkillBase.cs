@@ -927,6 +927,7 @@ namespace DOL.GS
 		/// Table to hold the race resists
 		/// </summary>
 		protected static readonly Dictionary<int, int[]> m_raceResists = new();
+		private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, byte> m_racesWithoutResists = new();
 
 		/// <summary>
 		/// Initialize the object type hashtable
@@ -2947,8 +2948,8 @@ namespace DOL.GS
 				else if (log.IsWarnEnabled)
 					log.Warn($"No resists defined for type: {type}");
 			}
-			else if (log.IsWarnEnabled)
-				log.Warn($"No resists defined for race: {race}");
+			else if (log.IsWarnEnabled && m_racesWithoutResists.TryAdd(race, 0))
+				log.Warn($"No resists defined for race: {race} (logged once per race; the value is 0 and comes from a mob or NPC row whose race has no row in the Race table)");
 
 			return resistValue;
 		}
