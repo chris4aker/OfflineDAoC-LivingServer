@@ -63,7 +63,8 @@ internal static class DaocTheme
         combo.DrawItem += (_, e) =>
         {
             bool edit = (e.State & DrawItemState.ComboBoxEdit) != 0;
-            bool selected = !edit && (e.State & DrawItemState.Selected) != 0;
+            // The open list's highlighted item, and the closed box when it has the keyboard focus (#1121 review).
+            bool selected = (e.State & DrawItemState.Selected) != 0 && (!edit || (e.State & DrawItemState.Focus) != 0);
             using var fill = new SolidBrush(selected ? Highlight : combo.BackColor);
             e.Graphics.FillRectangle(fill, e.Bounds);
             if (e.Index < 0 || e.Index >= combo.Items.Count) return;
@@ -71,6 +72,7 @@ internal static class DaocTheme
             TextRenderer.DrawText(e.Graphics, combo.GetItemText(combo.Items[e.Index]), e.Font ?? combo.Font,
                 Rectangle.Inflate(e.Bounds, -2, 0), color,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            if (edit && (e.State & DrawItemState.Focus) != 0 && (e.State & DrawItemState.NoFocusRect) == 0) e.DrawFocusRectangle();
         };
     }
 }

@@ -24,9 +24,10 @@ internal sealed partial class MainForm
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
         panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        panel.RowStyles.Add(new RowStyle(SizeType.Percent, 55));
+        // #1119: the events and their members share the height evenly (was 55/45: the members list ran out of rows first).
+        panel.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
         panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        panel.RowStyles.Add(new RowStyle(SizeType.Percent, 45));
+        panel.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
         panel.Controls.Add(_rvrUpdated, 0, 0);
         var filters = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true };
         _eventRealm.Items.AddRange(["All realms", "Albion", "Midgard", "Hibernia"]);

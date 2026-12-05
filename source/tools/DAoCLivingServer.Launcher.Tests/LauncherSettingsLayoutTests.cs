@@ -9,7 +9,7 @@ using DAoCLivingServer.Launcher;
 /// the XP-by-level rows ran off the page; number boxes and drop-down lists weren't in the launcher's colours; the Realm Records
 /// paging buttons and About's Close showed no label and About opened with its text selected; a save that wrote one part and
 /// failed on another said NOT SAVED. These tests lay the real launcher out (as LauncherWindowSizeTests does) at its minimum,
-/// normal and maximized 1080p sizes, open the Settings sections through the control's own API, and check the layout.
+/// normal, screen-capped (LauncherSizes) and maximized 1080p sizes, open the Settings sections through the control's own API, and check the layout.
 /// </summary>
 [TestFixture, NonParallelizable, Apartment(ApartmentState.STA)]
 public sealed class LauncherSettingsLayoutTests
@@ -17,8 +17,7 @@ public sealed class LauncherSettingsLayoutTests
     private static readonly Assembly Launcher = Assembly.Load("DAoCLivingServer");
     private static readonly BindingFlags HiddenInstance = BindingFlags.Instance | BindingFlags.NonPublic;
 
-    [TestCase(960, 620)]
-    [TestCase(1100, 700)]
+    [TestCaseSource(typeof(LauncherSizes), nameof(LauncherSizes.Small))]
     [TestCase(1920, 1040)]
     public void BotGoalsTableIsShownWithItsRowsInsideTheSettingsPage(int width, int height)
     {
@@ -55,8 +54,7 @@ public sealed class LauncherSettingsLayoutTests
         });
     }
 
-    [TestCase(960, 620)]
-    [TestCase(1100, 700)]
+    [TestCaseSource(typeof(LauncherSizes), nameof(LauncherSizes.Small))]
     [TestCase(1920, 1040)]
     public void NoSettingsRowIsWiderThanThePage(int width, int height)
     {
@@ -99,7 +97,7 @@ public sealed class LauncherSettingsLayoutTests
     public void XpEditorGoesUnderItsLabelOnlyWhenShortOfRoom()
     {
         bool narrow = false, wide = false;
-        WithSettings(960, 620, (root, settings) =>
+        WithSettings(LauncherSizes.Minimum.Width, LauncherSizes.Minimum.Height, (root, settings) =>
         {
             settings.Edit("xp_rate_by_level", "1-19:3;20-34:5;35-50:9");
             settings.ShowSection("pace");
@@ -116,13 +114,13 @@ public sealed class LauncherSettingsLayoutTests
             LayoutAll(root);
             wide = settings.IsStacked("xp_rate_by_level");
         });
-        Assert.That((narrow, wide), Is.EqualTo((true, false)), "under the label at 960x620, beside it at 1920x1040");
+        Assert.That((narrow, wide), Is.EqualTo((true, false)), "under the label at the minimum width (960), beside it at 1920x1040");
     }
 
     [Test]
     public void NumberBoxesAndDropDownListsUseTheLauncherColours()
     {
-        WithSettings(1100, 700, (_, settings) =>
+        WithSettings(LauncherSizes.Default.Width, LauncherSizes.Default.Height, (_, settings) =>
         {
             var number = (NumericUpDown)settings.EditorOf("mana_regen_amount_modifier");
             TextBoxBase inner = number.Controls.OfType<TextBoxBase>().Single();

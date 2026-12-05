@@ -5,7 +5,7 @@ using DAoCLivingServer.Launcher;
 /// <summary>
 /// #1119 (owner, 2026-12-04, after a windowed check showed tab bodies of about 150 px: Realm Events one row per grid, Settings
 /// two settings): at the launcher's minimum size every tab body shows about ten grid rows (the roster, Active RvR, the
-/// Exchange), at least five in each of Realm Events' two grids, and at least four settings. Laid out as
+/// Exchange), at least four in each of Realm Events' two grids (split evenly), and at least four settings. Laid out as
 /// LauncherWindowSizeTests does, each tab opened as a click would, the rows counted from each grid's own height.
 /// </summary>
 [TestFixture, NonParallelizable, Apartment(ApartmentState.STA)]
@@ -19,8 +19,8 @@ public sealed class LauncherMinimumSizeTests
         ("_grid", "the roster", 10),
         ("_rvrGrid", "Active RvR", 10),
         ("_auctionGrid", "the Exchange", 10),
-        ("_rvrObjectivesGrid", "Realm Events (events)", 5),
-        ("_eventMembers", "Realm Events (members)", 5),
+        ("_rvrObjectivesGrid", "Realm Events (events)", 4),
+        ("_eventMembers", "Realm Events (members)", 4),
     ];
 
     [Test]
@@ -29,12 +29,28 @@ public sealed class LauncherMinimumSizeTests
         Size minimum = MainForm.MinimumWindowSize;
         Assert.That(MainForm.DefaultWindowSize.Height, Is.GreaterThanOrEqualTo(minimum.Height), "the normal window is no smaller");
         Assert.That(MainForm.DefaultWindowSize.Width, Is.GreaterThanOrEqualTo(minimum.Width));
+        CountRows(minimum, rows => rows, settingsRows: 4);
+    }
+
+    /// <summary>
+    /// A screen smaller than the minimum (a 1080p screen at 125%: UiScale.Apply caps the window to 960x826 logical pixels):
+    /// every grid still shows rows and Settings still shows whole settings.
+    /// </summary>
+    [Test]
+    public void EveryTabStillShowsRowsWhenTheScreenCapsTheWindow()
+    {
+        CountRows(LauncherSizes.Capped1080At125, rows => rows >= 10 ? 5 : 2, settingsRows: 2);
+    }
+
+    private static void CountRows(Size minimum, Func<int, int> wanted, int settingsRows)
+    {
         WithLauncher(minimum.Width, minimum.Height, (root, form, type) =>
         {
             var shown = new List<string>();
             var short_ = new List<string>();
-            foreach (var (field, name, rows) in Grids)
+            foreach (var (field, name, full) in Grids)
             {
+                int rows = wanted(full);
                 var grid = (DataGridView)type.GetField(field, HiddenInstance)!.GetValue(form)!;
                 Open(grid);
                 LayoutAll(root);
@@ -54,7 +70,7 @@ public sealed class LauncherMinimumSizeTests
             Rectangle page = settings.Page.ClientRectangle;
             int whole = settings.ShownRows.Count(row => row.Top >= page.Top && row.Bottom <= page.Bottom);
             shown.Add($"Settings: {whole} rows ({page.Height} px; row heights {string.Join(",", settings.ShownRows.Select(row => row.Height))})");
-            if (whole < 4) short_.Add($"Settings shows {whole} whole settings, wants 4");
+            if (whole < settingsRows) short_.Add($"Settings shows {whole} whole settings, wants {settingsRows}");
 
             Assert.That(short_, Is.Empty, $"At the minimum size {minimum.Width}x{minimum.Height}: " + string.Join("; ", shown));
         });

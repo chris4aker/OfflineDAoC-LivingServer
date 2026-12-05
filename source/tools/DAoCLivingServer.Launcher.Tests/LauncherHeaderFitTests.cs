@@ -16,9 +16,8 @@ public sealed class LauncherHeaderFitTests
     private static readonly string[] HeaderParts =
         ["_titleLabel", "_subtitleLabel", "_versionLabel", "_checkUpdatesLink", "_autoUpdateCheck", "_testBuildsCheck", "_updateStatus"];
 
-    // The minimum window, the normal one, and maximized on a 1080p screen.
-    [TestCase(960, 620)]
-    [TestCase(1100, 700)]
+    // The minimum window, the normal one, the minimum capped by a 1080p screen at 125%, and maximized on a 1080p screen.
+    [TestCaseSource(typeof(LauncherSizes), nameof(LauncherSizes.Small))]
     [TestCase(1920, 1040)]
     public void TitleSubtitleAndUpdateStripFitTheHeader(int width, int height)
     {

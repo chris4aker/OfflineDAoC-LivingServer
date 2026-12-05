@@ -282,6 +282,11 @@ internal sealed partial class MainForm : Form
             _serverLog?.Dispose();
         };
         UiScale.Apply(this);
+        // #1119: the header and the Settings rows lay themselves out from scaled pixels and fonts, so they wait for
+        // UiScale.Apply (a pass before it would be scaled a second time) and are laid out once now.
+        _layoutScaled = true;
+        _titlePanel?.PerformLayout();
+        _settings?.ScaleApplied();
     }
 
     protected override void Dispose(bool disposing)
@@ -431,7 +436,8 @@ internal sealed partial class MainForm : Form
         Location = new Point(97, 79),
     };
     private Font? _titleFittedFont;
-    private bool _layingOutTitle;
+    private bool _layingOutTitle, _layoutScaled;
+    private Panel? _titlePanel;
 
     private int TitleWidth(float size)
     {
@@ -449,7 +455,7 @@ internal sealed partial class MainForm : Form
     /// </summary>
     private void LayoutTitle(Panel titlePanel)
     {
-        if (_layingOutTitle) return;
+        if (_layingOutTitle || !_layoutScaled) return;
         _layingOutTitle = true;
         try
         {
@@ -513,6 +519,7 @@ internal sealed partial class MainForm : Form
         // Living Server: its build, "Check for updates" and update news (MainForm.Updates.cs).
         AddUpdateStrip(titlePanel, _versionLabel);
         // #1119 (owner decision B): the header keeps its look; nothing in it is cut off at a narrow window (LayoutTitle).
+        _titlePanel = titlePanel;
         titlePanel.Layout += (_, _) => LayoutTitle(titlePanel);
         header.Controls.Add(titlePanel, 0, 0);
 
@@ -786,7 +793,8 @@ internal sealed partial class MainForm : Form
             () => ReadCredentials().Account, ResetKeepsRelicsAsync,
             // #1117: Settings asks this every 2 s to enable the reset button; it reads the shared probe's last answer instead
             // of probing the port on the UI thread. The reset itself checks again (ResetKeepsRelicsAsync).
-            () => !_resettingKeepsRelics && LauncherSideStopped && _serverProbe.Cached(ServerProbeMaxAge) == true);
+            () => !_resettingKeepsRelics && LauncherSideStopped && _serverProbe.Cached(ServerProbeMaxAge) == true,
+            layoutAfterScale: true);
         settings.Controls.Add(_settings);
         tabs.TabPages.Add(settings);
         return tabs;

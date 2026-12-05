@@ -61,15 +61,17 @@ internal sealed class SettingsControl : UserControl
     private readonly RuneButton _undo = Action("UNDO EDITS", DaocTheme.Iron);
     private readonly System.Windows.Forms.Timer _poll = new() { Interval = 2000 };
     private string _section = LauncherSettingsCatalog.Sections[0].Id;
-    private bool _loading, _loadFailed, _lastStopped = true;
+    private bool _loading, _loadFailed, _lastStopped = true, _scaled;
     private string _notice = "";
     private bool _noticeIsError;
     // Rows the server can't read as stored; a save rewrites exactly these, plus whatever the player changed.
     private readonly HashSet<string> _repairKeys = new(StringComparer.Ordinal);
 
     public SettingsControl(string database, Func<bool> serverStopped, string goalsPath, Func<string> account,
-        Func<Task>? resetKeepsRelics = null, Func<bool>? canResetKeepsRelics = null)
+        Func<Task>? resetKeepsRelics = null, Func<bool>? canResetKeepsRelics = null, bool layoutAfterScale = false)
     {
+        // #1119: inside MainForm the rows wait for UiScale.Apply (ScaleApplied), so no width is scaled twice.
+        _scaled = !layoutAfterScale;
         _database = database;
         _serverStopped = serverStopped;
         _account = account;
@@ -122,6 +124,13 @@ internal sealed class SettingsControl : UserControl
 
     /// <summary>The player changed something and hasn't saved it (what MainForm's start guard asks about).</summary>
     public bool HasUnsavedChanges => !_loadFailed && _editor.HasUnsavedChanges;
+
+    /// <summary>UiScale.Apply has scaled the form: the rows are fitted from now on (and now).</summary>
+    internal void ScaleApplied()
+    {
+        _scaled = true;
+        LayoutRows();
+    }
 
     internal SettingsEditor Editor => _editor;
     internal BotGoalsSettingsControl Goals => _goals;
@@ -326,7 +335,7 @@ internal sealed class SettingsControl : UserControl
             {
                 row.XpRange!.ShowError(SocialExpansionSettings.XpError("NOT VALID", row.XpRange.Value));
                 // Off, Suggested and Custom are different widths: the row moves its control under the label when short of room.
-                row.Fit();
+                if (_scaled) row.Fit();
             }
         }
         foreach (SettingSection section in LauncherSettingsCatalog.Sections)
@@ -439,6 +448,7 @@ internal sealed class SettingsControl : UserControl
 
     private void LayoutRows()
     {
+        if (!_scaled) return;
         // #1116: in 96-DPI pixels scaled by UiScale; a row's indent is its (scaled) left margin.
         int width = Math.Max(UiScale.Px(this, 300), _list.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - UiScale.Px(this, 12));
         _list.SuspendLayout();

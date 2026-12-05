@@ -114,7 +114,7 @@ internal sealed class BotGoalsSettingsControl : UserControl
         {
             // The control is exactly as tall as its content: a status line that wraps, or a new width, moves the row with it.
             _body.SizeChanged += (_, _) => { if (Height != _body.Height) Height = _body.Height; };
-            FitWidth(UiScale.Px(this, 600));
+            // No fit here: the Settings row fits it (after UiScale.Apply, #1119), so no width is scaled twice.
         }
         _save.Click += (_, _) => SaveSettings();
         _undo.Click += (_, _) => LoadSettings();
