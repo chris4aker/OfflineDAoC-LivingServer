@@ -260,9 +260,7 @@ namespace DOL.GS
         public static bool CorpseWaitingInGroup(GameBot bot, Func<Group> groupOf, int range)
         {
             Group group = groupOf();
-            if (group == null)
-                return false;
-            return group.GetMembersInTheGroup().Any(member => member != bot && !member.IsAlive &&
+            return groupOf().GetMembersInTheGroup().Any(member => member != bot && !member.IsAlive &&
                 member.ObjectState == GameObject.eObjectState.Active && member.CurrentRegionID == bot.CurrentRegionID &&
                 bot.IsWithinRadius(member, range) && member.TempProperties.GetProperty<GameLiving>("RESURRECT_CASTER") == null);
         }
