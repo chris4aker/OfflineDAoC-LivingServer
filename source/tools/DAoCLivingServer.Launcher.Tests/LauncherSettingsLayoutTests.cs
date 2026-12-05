@@ -192,7 +192,7 @@ public sealed class LauncherSettingsLayoutTests
             panel.SaveSettings();
 
             Assert.That(panel.StatusText, Does.StartWith(
-                "PARTLY SAVED: the Living Server settings and the rates and launcher options were saved, but the bot goals were NOT SAVED: "),
+                "PARTLY SAVED: Living Server settings and loot rates saved, but bot goals NOT SAVED: "),
                 panel.StatusText);
             Assert.That(panel.StatusText, Does.Not.Contain("Not saved: "), "the reason once, not the goals' own status again");
             Assert.That(Value(database, "item_drop_rate"), Is.EqualTo("0.5"), "the parts named as saved were written");
