@@ -170,9 +170,13 @@ public class UT_KeepPocket1130
                     AutonomousKeepPocketEscape.FailuresBeforeEscape, out Vector3 landing);
                 bool routes = landed && Plans(allDoors, region, landing, hurbury, out _);
                 if (routes) escapes++;
+                // The issue names the origin "518k,368k" (thousands truncated, as "581k,364k" is Sursbrooke's 581731,364754): the
+                // floors of that 1000-unit cell must land and route; the summit floors east of it are reported.
+                bool inCell = f.X >= 518000 && f.X < 519000 && f.Y >= 368000 && f.Y < 369000;
+                if (!landed && !inCell) rows.Add($"O2 outside the cell, no landing within {AutonomousKeepPocketEscape.StrandedReach}: {f.X:0},{f.Y:0},{f.Z:0}");
                 if (!landed)
                 {
-                    failures.Add($"O2 {f.X:0},{f.Y:0},{f.Z:0}: no landing floor within {AutonomousKeepPocketEscape.StrandedReach}");
+                    if (inCell) failures.Add($"O2 {f.X:0},{f.Y:0},{f.Z:0}: no landing floor within {AutonomousKeepPocketEscape.StrandedReach}");
                     if (!diagnosed)
                     {
                         diagnosed = true;

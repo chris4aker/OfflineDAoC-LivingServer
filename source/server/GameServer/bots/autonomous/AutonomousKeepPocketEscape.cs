@@ -36,8 +36,8 @@ public static class AutonomousKeepPocketEscape
     public const int StrandedChecks = 24;
     /// <summary>#1130: a landing floor is at least this far (3-D) from the pocket floor.</summary>
     public const float StrandedMinimumMove = 32;
-    private const float StrandedStep = 192;
-    private const float StrandedLayer = 512;
+    private const float StrandedStep = 128;
+    private const float StrandedLayer = 768;
     private const float StrandedLowest = -8192;
 
     /// <summary>
@@ -127,8 +127,8 @@ public static class AutonomousKeepPocketEscape
     }
 
     /// <summary>
-    /// Every navmesh floor within <see cref="StrandedReach"/> of <paramref name="pocket"/>: a 192-step grid, at 512-high layers
-    /// from 512 above to 8192 below (Snowdonia's ledges lie 6000 over its roads), de-duplicated (128 flat, 48 high).
+    /// Every navmesh floor within <see cref="StrandedReach"/> of <paramref name="pocket"/>: a 128-step grid, at 768-high layers
+    /// from 768 above to 8192 below (Snowdonia's ledges lie 6000 over its roads), de-duplicated (96 flat, 48 high).
     /// </summary>
     public static List<Vector3> NearbyFloors(IPathfindingMgr nav, Zone zone, Vector3 pocket)
     {
@@ -141,10 +141,10 @@ public static class AutonomousKeepPocketEscape
                 float x = pocket.X + dx, y = pocket.Y + dy;
                 for (float dz = StrandedLayer; dz >= StrandedLowest; dz -= StrandedLayer)
                 {
-                    Vector3? f = nav.GetClosestPoint(zone, new(x, y, pocket.Z + dz), StrandedStep / 2, StrandedStep / 2, 384, nav.DefaultFilters);
+                    Vector3? f = nav.GetClosestPoint(zone, new(x, y, pocket.Z + dz), StrandedStep / 2, StrandedStep / 2, StrandedLayer / 2 + 16, nav.DefaultFilters);
                     if (!f.HasValue) continue;
                     var v = f.Value;
-                    if (found.Any(o => Vector2.DistanceSquared(new(o.X, o.Y), new(v.X, v.Y)) < 128 * 128 && Math.Abs(o.Z - v.Z) < 48)) continue;
+                    if (found.Any(o => Vector2.DistanceSquared(new(o.X, o.Y), new(v.X, v.Y)) < 96 * 96 && Math.Abs(o.Z - v.Z) < 48)) continue;
                     found.Add(v);
                 }
             }
