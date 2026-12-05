@@ -32,8 +32,87 @@ public static class RealmExchangeExpiry
             $"Bot listing expires in {(int)remaining.TotalHours}h {remaining.Minutes}m ({expiry:yyyy-MM-dd HH:mm} UTC).";
     }
 
+    /// <summary>
+    /// The world's Realm Exchange clock (#1118, owner decision 1A, 2026-12-04: a listing's 24 h counts only while the server
+    /// runs; stopping the server pauses it). A <c>ServerProperty</c> row the server writes at start and once a minute while
+    /// it runs: the last moment the world was running. The launcher reads it to show a stopped world's time left.
+    /// </summary>
+    public const string ClockKey = "realm_exchange_clock_utc";
+
+    /// <summary>How long the world was stopped: from the clock's last running moment to now (zero without a clock, or for a
+    /// clock ahead of now, e.g. after the computer's clock was set back).</summary>
+    public static TimeSpan Downtime(DateTime? lastRunningUtc, DateTime utcNow) =>
+        lastRunningUtc is DateTime last && utcNow > last ? utcNow - last : TimeSpan.Zero;
+
+    /// <summary>
+    /// Pauses a bot listing over <paramref name="downtime"/> (#1118): a listing still running when the world stopped
+    /// (listed by then, not yet expired) has its listing time moved on by the downtime, so it keeps the time it had left. A
+    /// listing that had already expired when the world stopped is left as it is (the sweep removes it), and so is any other
+    /// item. Returns whether the listing moved.
+    /// </summary>
+    public static bool PauseOverDowntime(DbInventoryItem item, DateTime lastRunningUtc, TimeSpan downtime)
+    {
+        if (downtime <= TimeSpan.Zero || item == null || !RealmExchangeBroker.IsExchangeOwnerLot(item.OwnerLot) ||
+            !AutonomousBotEconomy.TryParseOwnerId(item.OwnerID, out _) ||
+            !DateTime.TryParse(item.RealmExchangeListedUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTime listed))
+            return false;
+        listed = listed.ToUniversalTime();
+        if (listed > lastRunningUtc || listed.Add(BotListingLifetime) <= lastRunningUtc) return false;
+        item.RealmExchangeListedUtc = listed.Add(downtime).ToString("O");
+        return true;
+    }
+
+    /// <summary>The clock's last running moment (null when the world has none yet: a world from before #1118).</summary>
+    public static DateTime? ReadClock()
+    {
+        string value = GameServer.Database.FindObjectByKey<DbServerProperty>(ClockKey)?.Value;
+        return DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTime clock)
+            ? clock.ToUniversalTime() : null;
+    }
+
+    /// <summary>Writes the clock: the world is running at <paramref name="utcNow"/>.</summary>
+    public static void WriteClock(DateTime utcNow)
+    {
+        DbServerProperty row = GameServer.Database.FindObjectByKey<DbServerProperty>(ClockKey);
+        string value = utcNow.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+        if (row == null)
+        {
+            GameServer.Database.AddObject(new DbServerProperty
+            {
+                Category = "system", Key = ClockKey, Value = value, DefaultValue = "",
+                Description = "The Realm Exchange clock: the last moment this world's server was running (bot listings pause while it is stopped).",
+            });
+            return;
+        }
+        row.Value = value;
+        GameServer.Database.SaveObject(row);
+    }
+
+    /// <summary>
+    /// At start (#1118): every bot listing still running when the world stopped is moved on by the downtime, then the clock
+    /// is set to now. Returns how many listings moved. A world without a clock (from before #1118) has nothing to pause.
+    /// </summary>
+    public static int PauseForDowntime(DateTime utcNow)
+    {
+        int moved = 0;
+        if (ReadClock() is DateTime last && Downtime(last, utcNow) is { } downtime && downtime > TimeSpan.Zero)
+        {
+            foreach (DbInventoryItem item in MarketCache.SearchItems(new ItemQuery()))
+            {
+                if (!PauseOverDowntime(item, last, downtime)) continue;
+                GameServer.Database.SaveObject(item);
+                moved++;
+            }
+        }
+        WriteClock(utcNow);
+        return moved;
+    }
+
     internal static void Start()
     {
+        // #1118 (owner decision 1A): the 24 h counts only while the server runs.
+        try { PauseForDowntime(DateTime.UtcNow); }
+        catch (Exception error) { Logging.LoggerManager.Create(typeof(RealmExchangeExpiry)).Error("Realm Exchange pause over downtime failed; listings keep their times.", error); }
         // Old listings predate the timestamp column: give those bots one full
         // bot-listing lifetime from migration, never expire an item on an unknown age.
         foreach (DbInventoryItem item in MarketCache.SearchItems(new ItemQuery()))
@@ -66,7 +145,12 @@ public static class RealmExchangeExpiry
     private static void Sweep()
     {
         if (Interlocked.Exchange(ref _running, 1) != 0) return;
-        try { SweepOnce(DateTime.UtcNow); }
+        try
+        {
+            DateTime now = DateTime.UtcNow;
+            WriteClock(now);
+            SweepOnce(now);
+        }
         catch (Exception error) { Logging.LoggerManager.Create(typeof(RealmExchangeExpiry)).Error("Realm Exchange expiry sweep failed; retained remaining items.", error); }
         finally { Volatile.Write(ref _running, 0); }
     }

@@ -1609,6 +1609,8 @@ internal sealed partial class MainForm : Form
               AND i.SellPrice > 0
             ORDER BY RealmName, ItemLevel DESC, ItemName
             """;
+        DateTime? exchangeClock = ReadExchangeClock(connection);
+        (DateTime exchangeNow, bool paused) = ExchangeClockNow(exchangeClock, DateTime.UtcNow);
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
@@ -1621,17 +1623,47 @@ internal sealed partial class MainForm : Form
                 if (DateTime.TryParse(reader.GetString(7), System.Globalization.CultureInfo.InvariantCulture,
                     System.Globalization.DateTimeStyles.RoundtripKind, out DateTime listedUtc))
                 {
-                    DateTime expiresUtc = listedUtc.ToUniversalTime().AddHours(24);
-                    TimeSpan remaining = expiresUtc - DateTime.UtcNow;
-                    expired = remaining <= TimeSpan.Zero;
-                    expiry = expired ? "Expired - removing" :
-                        $"{(int)remaining.TotalHours}h {remaining.Minutes:00}m • {expiresUtc.ToLocalTime():MMM d HH:mm}";
+                    (expiry, expired) = ExchangeExpiryText(listedUtc.ToUniversalTime(), exchangeNow, paused);
                 }
             }
             auctions.Add(new AuctionRow(reader.GetString(0), reader.GetString(1), reader.GetInt32(2), reader.GetInt32(3),
                 "Fixed price", FormatCopper(buyoutCopper), buyoutCopper, expiry, reader.GetString(5), expired));
         }
         return auctions;
+    }
+
+    /// <summary>The server's Realm Exchange clock (#1118; RealmExchangeExpiry.ClockKey): the last moment the world ran.</summary>
+    internal const string ExchangeClockKey = "realm_exchange_clock_utc";
+
+    /// <summary>The server writes its clock at least once a minute while it runs; older than this, the world is stopped.</summary>
+    internal static readonly TimeSpan ExchangeClockRunningWithin = TimeSpan.FromMinutes(2);
+
+    private static DateTime? ReadExchangeClock(SQLiteConnection connection)
+    {
+        if (!TableExists(connection, "ServerProperty")) return null;
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT Value FROM ServerProperty WHERE `Key`=@key";
+        command.Parameters.AddWithValue("@key", ExchangeClockKey);
+        return command.ExecuteScalar() is string value && DateTime.TryParse(value, System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.RoundtripKind, out DateTime clock) ? clock.ToUniversalTime() : null;
+    }
+
+    /// <summary>
+    /// The Exchange's "now" (#1118, owner decision 1A: a listing's 24 h counts only while the server runs): the server's clock
+    /// while the world is stopped (time left stands still, as the server will count it), the real time while it runs or when
+    /// the world has no clock yet.
+    /// </summary>
+    internal static (DateTime Now, bool Paused) ExchangeClockNow(DateTime? clockUtc, DateTime utcNow) =>
+        clockUtc is DateTime clock && utcNow - clock > ExchangeClockRunningWithin ? (clock, true) : (utcNow, false);
+
+    /// <summary>A bot listing's "Expires / remaining" text and whether it has expired, at the Exchange's now.</summary>
+    internal static (string Text, bool Expired) ExchangeExpiryText(DateTime listedUtc, DateTime nowUtc, bool paused)
+    {
+        DateTime expiresUtc = listedUtc.AddHours(24);
+        TimeSpan remaining = expiresUtc - nowUtc;
+        if (remaining <= TimeSpan.Zero) return ("Expired - removing", true);
+        string left = $"{(int)remaining.TotalHours}h {remaining.Minutes:00}m";
+        return (paused ? $"{left} • paused while the server is stopped" : $"{left} • {expiresUtc.ToLocalTime():MMM d HH:mm}", false);
     }
 
     private Dictionary<Button, bool> CaptureAndDisableButtonsForSnapshot()
@@ -2116,7 +2148,7 @@ internal sealed partial class MainForm : Form
 
     /// <summary>The Exchange's note (#1118): how listings expire, and how many expired ones are hidden.</summary>
     internal static string ExchangeNoteText(int expiredHidden) =>
-        "Listings expire after 24h • startup/manual refresh only" + (expiredHidden <= 0 ? ""
+        "Bot listings expire after 24h of server time • startup/manual refresh only" + (expiredHidden <= 0 ? ""
             : $" • {expiredHidden:N0} expired listing{(expiredHidden == 1 ? "" : "s")} hidden (the server removes them)");
 
     private void ApplyAuctionFilter()

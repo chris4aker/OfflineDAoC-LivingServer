@@ -56,7 +56,9 @@ public sealed class LauncherGridsLayoutTests
                 int total = shown.Sum(c => c.Width);
                 Assert.That(total, Is.LessThanOrEqualTo(grid.ClientSize.Width),
                     $"{where}: the shown columns ({total} px) fit the grid ({grid.ClientSize.Width} px) without a sideways scroll");
-                Assert.That(grid.Controls.OfType<HScrollBar>().Any(bar => bar.Visible), Is.False, $"{where} has no sideways scroll bar");
+                Assert.That(grid.Controls.OfType<HScrollBar>().Any(bar => bar.Visible), Is.False, $"{where} has no sideways scroll bar; " +
+                    string.Join(", ", grid.Columns.Cast<DataGridViewColumn>().Select(c => $"{c.HeaderText}={(c.Visible ? c.Width : 0)}/{c.MinimumWidth}")) +
+                    $"; client {grid.ClientSize.Width}, display {grid.DisplayRectangle.Width}");
             }
             DataGridView exchange = Grid(form, "_auctionGrid");
             Assert.That(exchange.Columns["ItemName"]?.Width ?? exchange.Columns.Cast<DataGridViewColumn>().First(c => c.DataPropertyName == "ItemName").Width,

@@ -76,7 +76,8 @@ internal sealed class GridColumnFit
 
     public void Fit()
     {
-        if (_fitting || _grid.Columns.Count == 0 || _grid.ClientSize.Width <= 0) return;
+        // A grid on a hidden tab has no real width yet: it is fitted when it is shown (VisibleChanged).
+        if (_fitting || _grid.Columns.Count == 0 || _grid.ClientSize.Width <= 0 || !_grid.Visible) return;
         _fitting = true;
         try
         {
@@ -89,11 +90,24 @@ internal sealed class GridColumnFit
                 if (Sum() <= available) break;
                 hidden.Add(name);
             }
+            bool shownChanged = false;
             foreach (var (column, minimum) in minimums)
             {
                 bool visible = !hidden.Contains(column.Name);
-                if (column.Visible != visible) column.Visible = visible;
+                if (column.Visible != visible)
+                {
+                    column.Visible = visible;
+                    shownChanged = true;
+                }
                 if (column.MinimumWidth != minimum) column.MinimumWidth = Math.Max(2, minimum);
+            }
+            // A column shown again during a resize can leave the sideways scroll bar from the narrower layout; setting the
+            // scroll bars again makes the grid work them out afresh.
+            if (shownChanged && _grid.IsHandleCreated)
+            {
+                ScrollBars bars = _grid.ScrollBars;
+                _grid.ScrollBars = ScrollBars.None;
+                _grid.ScrollBars = bars;
             }
         }
         finally { _fitting = false; }
