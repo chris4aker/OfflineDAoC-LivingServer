@@ -6811,9 +6811,9 @@ namespace DOL.AI.Brain
             if (resurrection == null || bot.Group == null || !bot.IsAlive)
                 return false;
             int range = bot.castingComponent.CalculateSpellRange(resurrection);
-            bool corpseWaiting = bot.Group.GetMembersInTheGroup().Any(member => member != bot && !member.IsAlive &&
-                member.ObjectState == GameObject.eObjectState.Active && member.CurrentRegionID == bot.CurrentRegionID &&
-                bot.IsWithinRadius(member, range) && member.TempProperties.GetProperty<GameLiving>("RESURRECT_CASTER") == null);
+            // #1139: the group can be disbanded (Group becomes null) by another service between the check above and
+            // here; the corpse scan reads the group once and treats a vanished group as nobody waiting.
+            bool corpseWaiting = BotGroupSupport.CorpseWaitingInGroup(bot, () => bot.Group, range);
             return BotGroupSupport.ResurrectionOutranksUpkeep(true, true, bot.Mana >= bot.PowerCost(resurrection), corpseWaiting);
         }
 
@@ -6822,10 +6822,11 @@ namespace DOL.AI.Brain
         // minute, and only while a dead group member is actually within spell range.
         private void ReportResurrectionBlock(Spell resurrection, string reason, GameLiving corpse = null)
         {
-            if (Body.Group == null || !BotBody.IsAutonomousWorldBot || GameLoop.GameLoopTime < _nextResurrectionBlockReportTick)
+            Group group = Body.Group; // read once (#1139): a disband on another service nulls it
+            if (group == null || !BotBody.IsAutonomousWorldBot || GameLoop.GameLoopTime < _nextResurrectionBlockReportTick)
                 return;
             int range = BotBody.castingComponent.CalculateSpellRange(resurrection);
-            corpse ??= Body.Group.GetMembersInTheGroup().FirstOrDefault(member => member != Body && !member.IsAlive &&
+            corpse ??= group.GetMembersInTheGroup().FirstOrDefault(member => member != Body && !member.IsAlive &&
                 member.ObjectState == GameObject.eObjectState.Active && member.CurrentRegionID == Body.CurrentRegionID &&
                 Body.IsWithinRadius(member, range));
             if (corpse == null)
