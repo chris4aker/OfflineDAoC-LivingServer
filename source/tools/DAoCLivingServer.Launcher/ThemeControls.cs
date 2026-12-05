@@ -45,6 +45,48 @@ internal static class DaocTheme
                 inner.ForeColor = Text;
             }
         }
+        CommitWhileTyping(number);
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<NumericUpDown, object> CommitWired = new();
+
+    /// <summary>
+    /// #1126: a NumericUpDown only commits a typed number (and raises ValueChanged) when it loses the focus, so a screen that
+    /// enables SAVE on ValueChanged stayed grey while the person was still typing. This commits a typed number as soon as it
+    /// is a whole, in-range value, keeping the caret where it was. Wired once per box.
+    /// </summary>
+    internal static void CommitWhileTyping(NumericUpDown number)
+    {
+        if (CommitWired.TryGetValue(number, out _)) return;
+        CommitWired.Add(number, number);
+        bool committing = false;
+        number.TextChanged += (_, _) =>
+        {
+            if (committing || !TryTypedValue(number.Text, number, out decimal typed) || typed == number.Value) return;
+            committing = true;
+            try
+            {
+                TextBox? edit = number.Controls.OfType<TextBox>().FirstOrDefault();
+                int caret = edit?.SelectionStart ?? 0;
+                number.Value = typed;
+                if (edit != null)
+                    edit.SelectionStart = Math.Min(caret, edit.TextLength);
+            }
+            finally
+            {
+                committing = false;
+            }
+        };
+    }
+
+    /// <summary>The number typed in <paramref name="text"/>, when it is complete and within the box's range and decimal places.</summary>
+    internal static bool TryTypedValue(string text, NumericUpDown number, out decimal value)
+    {
+        value = 0;
+        if (!decimal.TryParse(text.Trim(), System.Globalization.NumberStyles.AllowLeadingSign | System.Globalization.NumberStyles.AllowDecimalPoint,
+                System.Globalization.CultureInfo.CurrentCulture, out value))
+            return false;
+        return value == Math.Round(value, number.DecimalPlaces) && value >= number.Minimum && value <= number.Maximum;
     }
 
     /// <summary>

@@ -91,7 +91,7 @@ public static class PassportTravel
     /// Locks the character at home and hands it to the host. A definite refusal unlocks it again. With no
     /// answer it stays locked, and calling this again sends the same passport.
     /// </summary>
-    public static async Task<string> BringAsync(PassportWorld home, string character, string hostLabel, PassportDeskClient desk, string folder, string? visitingName = null, long? purseCopper = null)
+    public static async Task<string> BringAsync(PassportWorld home, string character, string hostLabel, PassportDeskClient desk, string folder, string? visitingName = null, long? purseCopper = null, Action? beforeLocalWrite = null)
     {
         string path;
         string? trip = PassportEngine.AwayTrip(home, character);
@@ -104,6 +104,8 @@ public static class PassportTravel
         {
             // A wrong password or a closed Desk stops here, before anything is backed up or locked.
             await desk.VisitorsAsync();
+            // #1126: the launcher's check ran before this network wait; it runs again just before the local write.
+            beforeLocalWrite?.Invoke();
             path = PassportEngine.Leave(home, character, purseCopper, hostLabel, Outgoing(folder));
             trip = PassportFile.Read(path).Manifest.TripId;
         }
@@ -156,7 +158,7 @@ public static class PassportTravel
     }
 
     /// <summary>Takes the character back from the host. Once the passport is safe on this PC, the host's confirm is only tidying.</summary>
-    public static async Task<IReadOnlyList<string>> ComeHomeAsync(PassportWorld home, VisitorInfo visitor, PassportDeskClient desk, string folder, long? purseCopper = null)
+    public static async Task<IReadOnlyList<string>> ComeHomeAsync(PassportWorld home, VisitorInfo visitor, PassportDeskClient desk, string folder, long? purseCopper = null, Action? beforeLocalWrite = null)
     {
         // Living Server: a running home server is refused before the host is asked to let the character go.
         home.Open();
@@ -176,6 +178,17 @@ public static class PassportTravel
             notes.Add("Your friend's world still lists this character, locked. It clears on the next visit.");
         }
 
+        try
+        {
+            // #1126: the launcher's check ran before the waits above; it runs again before the world is written. The passport is
+            // already safe in the pending folder, so a refusal now only postpones the import to the next ImportPending.
+            beforeLocalWrite?.Invoke();
+        }
+        catch (PassportException e) when (e.Code == "server_running")
+        {
+            notes.Add("Your server started meanwhile, so the character is not back yet. Its passport is safe on this PC: stop the server and open the passport window again to finish.");
+            return notes;
+        }
         notes.AddRange(ImportPassport(home, path, folder));
         return notes;
     }
@@ -189,7 +202,7 @@ public static class PassportTravel
     }
 
     /// <summary>Finishes returns an earlier run could not. Returns one line per character it dealt with.</summary>
-    public static IReadOnlyList<string> ImportPending(PassportWorld home, string folder)
+    public static IReadOnlyList<string> ImportPending(PassportWorld home, string folder, Action? beforeLocalWrite = null)
     {
         var done = new List<string>();
         foreach (string path in Directory.GetFiles(Pending(folder), "*.odpassport"))
@@ -197,6 +210,7 @@ public static class PassportTravel
             string name = PassportFile.Read(path).Manifest.Name;
             try
             {
+                beforeLocalWrite?.Invoke(); // #1126: a server started meanwhile stops the import before it writes
                 ImportPassport(home, path, folder);
                 done.Add($"{name} came home.");
             }
