@@ -633,6 +633,7 @@ internal sealed class SettingsControl : UserControl
         private readonly Label _title;
         private readonly BotGoalsSettingsControl? _goals;
         private readonly FlowLayoutPanel _control;
+        private readonly FlowLayoutPanel _titleLine;
         private int _width;
         private bool _fitting, _fitted;
         /// <summary>The control sits on its own line under the label and summary.</summary>
@@ -666,7 +667,7 @@ internal sealed class SettingsControl : UserControl
                 }
             };
 
-            var titleLine = new FlowLayoutPanel { AutoSize = true, WrapContents = false, BackColor = Color.Transparent, Margin = Padding.Empty };
+            var titleLine = _titleLine = new FlowLayoutPanel { AutoSize = true, WrapContents = false, BackColor = Color.Transparent, Margin = Padding.Empty };
             _title = new Label { AutoSize = true, Text = info.Label, Font = LabelFont, ForeColor = DaocTheme.Parchment, Margin = new Padding(0, 0, 0, 0) };
             Dot = new Label { AutoSize = true, Text = "●", Font = SmallFont, ForeColor = DaocTheme.GoldLight, Visible = false, Margin = new Padding(4, 2, 0, 0), AccessibleName = "Changed from default" };
             titleLine.Controls.Add(_title);
@@ -825,7 +826,11 @@ internal sealed class SettingsControl : UserControl
                     XpRange.Error.MaximumSize = xpMax;
                 }
                 Summary.MaximumSize = Where.MaximumSize = new Size(text, 0);
-                _title.MaximumSize = new Size(Math.Max(UiScale.Px(Root, 80), text - UiScale.Px(Root, 120)), 0);
+                // The title keeps room for what follows it on its line (the changed dot and any CLASSIC RULE / NEW tag), and no
+                // more, so it wraps only when it must (#1119: rows as short as they can be).
+                int after = _titleLine.Controls.Cast<Control>().Where(part => part != _title)
+                    .Sum(part => part.GetPreferredSize(Size.Empty).Width + part.Margin.Horizontal);
+                _title.MaximumSize = new Size(Math.Max(UiScale.Px(Root, 80), text - after - UiScale.Px(Root, 4)), 0);
                 Details.MaximumSize = new Size(Math.Max(1, inside - UiScale.Px(Root, 4)), 0);
                 _goals?.FitWidth(inside - _goals.Margin.Horizontal - UiScale.Px(Root, 4));
                 Root.ResumeLayout(true);

@@ -51,7 +51,7 @@ public sealed class LauncherMinimumSizeTests
             LayoutAll(root);
             Rectangle page = settings.Page.ClientRectangle;
             int whole = settings.ShownRows.Count(row => row.Top >= page.Top && row.Bottom <= page.Bottom);
-            shown.Add($"Settings: {whole} rows ({page.Height} px)");
+            shown.Add($"Settings: {whole} rows ({page.Height} px; row heights {string.Join(",", settings.ShownRows.Select(row => row.Height))})");
             if (whole < 4) short_.Add($"Settings shows {whole} whole settings, wants 4");
 
             Assert.That(short_, Is.Empty, $"At the minimum size {minimum.Width}x{minimum.Height}: " + string.Join("; ", shown));
