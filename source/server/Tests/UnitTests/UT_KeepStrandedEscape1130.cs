@@ -10,7 +10,7 @@ namespace DOL.UnitTests;
 /// <summary>
 /// Issue #1130: <see cref="AutonomousKeepPocketEscape.TryStrandedLanding"/> moves a gamebot off a cut-off patch of mesh (the
 /// rc.6 Snowdonia shelf at 518758,368000 z 9800) only after two "No connected exterior route" failures, only when its own floor
-/// has no way out, only to the nearest floor of another island that has one, within 2048 flat, asking about at most 16 floors.
+/// has no way out, only to the nearest floor that has one, within 2048 flat, asking about at most 16 floors.
 /// The installed case is <c>UT_KeepPocket1130</c> on the navmesh job.
 /// </summary>
 [TestFixture]
@@ -55,7 +55,7 @@ public class UT_KeepStrandedEscape1130
     }
 
     [Test]
-    public void FloorsOnThePocketsOwnIslandAreSkippedAndCostNoCheck()
+    public void TheRestOfThePocketsOwnIslandCostsNoCheck()
     {
         var island = Enumerable.Range(1, 60).Select(i => Shelf + new Vector3(i * 10, 0, 0)).ToList();
         int asked = 0;
@@ -63,7 +63,7 @@ public class UT_KeepStrandedEscape1130
         var floors = island.Append(Ground).ToList();
         Assert.That(Land(2, Shelf, floors, wayOut, (a, b) => a.Z >= 9500 && b.Z >= 9500, out Vector3 floor), Is.True);
         Assert.That(floor, Is.EqualTo(Ground));
-        Assert.That(asked, Is.EqualTo(2), "the pocket's own floor and the landing floor, nothing on the island");
+        Assert.That(asked, Is.EqualTo(3), "the pocket's own floor, one floor of its island, the landing floor");
     }
 
     [Test]

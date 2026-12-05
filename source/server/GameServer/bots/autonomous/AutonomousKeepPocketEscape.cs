@@ -103,8 +103,9 @@ public static class AutonomousKeepPocketEscape
     /// <summary>
     /// #1130, the decision, pure apart from the delegates: after <see cref="FailuresBeforeEscape"/> failures, when
     /// <paramref name="pocket"/> has no way out, the nearest of <paramref name="floors"/> (within <see cref="StrandedReach"/>
-    /// flat) that has one. A floor joined to the pocket, or to a floor already found to be a dead end
-    /// (<paramref name="connected"/>), is skipped without being asked about; at most <see cref="StrandedChecks"/> floors are
+    /// flat) that has one. A floor joined (<paramref name="connected"/>) to a floor already found to be a dead end is skipped
+    /// without being asked about (the pocket's own island costs one check: its corridor to the keep can fail on length alone
+    /// while a floor next to it succeeds, as on the rc.6 shelf); at most <see cref="StrandedChecks"/> floors are
     /// asked about and <see cref="StrandedVisits"/> looked at, nearest first.
     /// </summary>
     public static bool TryStrandedLanding(int failures, Vector3 pocket, IEnumerable<Vector3> floors, Func<Vector3, bool> hasWayOut,
@@ -113,7 +114,7 @@ public static class AutonomousKeepPocketEscape
         floor = default;
         if (failures < FailuresBeforeEscape || floors == null || hasWayOut == null || connected == null) return false;
         if (hasWayOut(pocket)) return false;
-        var dead = new List<Vector3> { pocket };
+        var dead = new List<Vector3>();
         int asked = 0, visited = 0;
         foreach (var f in floors.Where(f => Vector2.Distance(new(f.X, f.Y), new(pocket.X, pocket.Y)) <= StrandedReach)
                      .OrderBy(f => Vector3.DistanceSquared(f, pocket)))
