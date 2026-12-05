@@ -2909,8 +2909,7 @@ internal sealed partial class MainForm : Form
                 if (IsHandleCreated && !IsDisposed)
                     BeginInvoke(new Action(UpdateDeleteButton));
             }
-            catch (InvalidOperationException) { /* the window closed meanwhile */ }
-            catch (ObjectDisposedException) { }
+            catch (InvalidOperationException) { /* the window closed meanwhile (ObjectDisposedException is one) */ }
         }, TaskScheduler.Default);
     }
 
