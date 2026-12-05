@@ -42,3 +42,4 @@ UT_AnimistInstalledCatalog  # the Animist spell and template catalog in the worl
 UT_InstalledClassicMeleeAudit  # the Classic styles and poisons in the world (#687)
 UT_SiegeMerchantCatalog  # the siege merchants' lists in the world (#687)
 UT_SeptemberNineInstalledRoutes  # the installed portal approaches; an off-edge capture plans from its floor step (#704)
+UT_KeepPocket1130  # the #1130 rc.6 Caer Hurbury route failures: the two Albion origins (Sursbrooke cells, the 518k,368k area) on the meshes: the real keep planner to Hurbury from each floor, and the pocket escape's landing floor (#1130)

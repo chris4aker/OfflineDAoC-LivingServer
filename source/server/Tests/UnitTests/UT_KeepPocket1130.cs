@@ -1,0 +1,170 @@
+using System;
+using System.Collections.Generic;
+using System.Data.SQLite;
+using System.IO;
+using System.Linq;
+using System.Numerics;
+using DOL.GS;
+using NUnit.Framework;
+
+namespace DOL.UnitTests;
+
+/// <summary>
+/// Issue #1130 (rc.6 overnight, build 4a90603267bf): 78 RVR_KEEP_ROUTE_FAILED "No connected exterior route" to keep 55 (Caer
+/// Hurbury), 74 from Albion bots, from two region-1 pockets around 581k,364k (inside Caer Sursbrooke, the cells #854 pinned) and
+/// 518k,368k (inside no keep). Read only, on the published navmesh set and its clean world:
+/// <list type="number">
+/// <item>for each Sursbrooke origin: the keep's outer-gate ring and whether the origin lies inside it, whether the outside anchor
+/// is in the origin's zone, whether the real keep planner (<c>TryResolveAcrossZones</c> + <c>RvrKeepRoute.TryBuild</c>, Albion, every
+/// door of the region passable) routes to Caer Hurbury from the floor, and what <c>AutonomousKeepPocketEscape.TryEscape</c> does;</item>
+/// <item>for the 518k,368k area: a floor scan, the planner from each floor to Caer Hurbury, and for the floors that cannot route,
+/// whether a floor straight above (within <see cref="AutonomousKeepPocketEscape.AboveReach"/>) can.</item>
+/// </list>
+/// Env: OFFLINE_DAOC_NAV_ROOT (a folder with navmesh/ and lib/Detour.dll), OFFLINE_DAOC_DB_PATH (or ../data beside it).
+/// </summary>
+[TestFixture, Explicit("Read-only installed keep pocket probe (#1130)"), NonParallelizable]
+public class UT_KeepPocket1130
+{
+    private const int Hurbury = 55, Sursbrooke = 54;
+    private static readonly Vector3[] SursbrookeOrigins =
+    [
+        new(581984, 364832, 5840), new(581856, 365088, 5840), new(581731, 364754, 5849),
+    ];
+
+    private static bool Plans(IPathfindingMgr nav, Region region, Vector3 from, Vector3 keepCenter, out int queries)
+    {
+        var work = new RvrPlanningNavigation(nav);
+        queries = 0;
+        for (int slice = 0; slice < 4000; slice++)
+        {
+            work.BeginSlice();
+            try
+            {
+                bool ok = AutonomousRvrApproach.TryResolveAcrossZones(work, region, eRealm.Albion, from, keepCenter, out Vector3 endpoint) &&
+                          RvrKeepRoute.TryBuild(region, work, eRealm.Albion, from, endpoint, out _);
+                queries = work.Queries;
+                return ok;
+            }
+            catch (RvrPlanningNavigation.Yield) { }
+            catch (RvrPlanningNavigation.Limit) { queries = work.Queries; return false; }
+            finally { work.EndSlice(); }
+        }
+        queries = work.Queries;
+        return false;
+    }
+
+    [Test]
+    public void TheTwoCaerHurburyPocketsHaveAWayOut()
+    {
+        string root = Environment.GetEnvironmentVariable("OFFLINE_DAOC_NAV_ROOT");
+        Assert.That(root, Is.Not.Null.And.Not.Empty, "set OFFLINE_DAOC_NAV_ROOT to a folder with navmesh/ and lib/");
+        string previous = Environment.CurrentDirectory;
+        var loaded = new List<Zone>();
+        var rows = new List<string>();
+        try
+        {
+            InstalledDetour.Use(root);
+            Environment.CurrentDirectory = root;
+            string databasePath = Environment.GetEnvironmentVariable("OFFLINE_DAOC_DB_PATH");
+            if (string.IsNullOrEmpty(databasePath))
+                databasePath = Path.GetFullPath(Path.Combine(root, "..", "data", "opendaoc.sqlite3.db"));
+            using var db = new SQLiteConnection($"Data Source={databasePath};Read Only=True;Pooling=False;");
+            db.Open();
+            Region region = UT_AuditedDungeonInstalledMesh.BuildRegion(db, 1, loaded);
+            var nav = PathfindingProvider.LocalPathfindingMgr;
+            var zoneIds = region.Zones.Select(z => (int)z.ID).ToHashSet();
+
+            Vector3 Center(int id)
+            {
+                using var q = db.CreateCommand();
+                q.CommandText = $"select X,Y,Z from [Keep] where KeepID={id}";
+                using var r = q.ExecuteReader();
+                Assert.That(r.Read(), Is.True, $"keep {id}");
+                return new(r.GetInt32(0), r.GetInt32(1), r.GetInt32(2));
+            }
+            Vector3 hurbury = Center(Hurbury), sursbrooke = Center(Sursbrooke);
+            var doors = new List<(Vector3 At, ushort Heading, bool Postern)>();
+            using (var q = db.CreateCommand())
+            {
+                q.CommandText = "select InternalID,X,Y,Z,Heading,IsPostern from Door";
+                using var r = q.ExecuteReader();
+                while (r.Read())
+                    if (zoneIds.Contains(r.GetInt32(0) / 1000000))
+                        doors.Add((new(r.GetInt32(1), r.GetInt32(2), r.GetInt32(3)), (ushort)r.GetInt32(4), r.GetInt32(5) != 0));
+            }
+            var allDoors = new AutonomousKeepApproachNavigation(nav, doors.Select(d => d.At).ToArray());
+            var sursDoors = doors.Where(d => Math.Abs(d.At.X - sursbrooke.X) < 2500 && Math.Abs(d.At.Y - sursbrooke.Y) < 2500).ToList();
+            var sursNav = new AutonomousKeepApproachNavigation(nav, sursDoors.Select(d => d.At).ToArray());
+            bool haveGate = AutonomousKeepPocketEscape.TryOutsidePoint(sursbrooke, sursDoors, out Vector3 outsideRaw, out float ring);
+            rows.Add($"S54 ring={(haveGate ? ring.ToString("0") : "none")} doors={sursDoors.Count}");
+
+            // 1. The Sursbrooke origins.
+            foreach (var at in SursbrookeOrigins)
+            {
+                Zone zone = region.GetZone((int)at.X, (int)at.Y);
+                Zone outsideZone = haveGate ? region.GetZone((int)outsideRaw.X, (int)outsideRaw.Y) : null;
+                Vector3? floor = zone == null ? null : nav.GetClosestPoint(zone, at, 64, 64, 64, nav.DefaultFilters);
+                if (floor == null) { rows.Add($"O1 {at.X:0},{at.Y:0}: no floor (zone {(zone == null ? "none" : zone.ID.ToString())})"); continue; }
+                bool planned = Plans(allDoors, region, floor.Value, hurbury, out int q1);
+                Vector3? outside = haveGate && outsideZone == zone ? sursNav.GetClosestPoint(zone, outsideRaw, 96, 96, 512, nav.DefaultFilters) : null;
+                string escape = "no-outside";
+                string after = "";
+                if (outside != null)
+                {
+                    bool ok = AutonomousKeepPocketEscape.TryEscape(sursNav, zone, at, outside.Value,
+                        AutonomousKeepPocketEscape.FailuresBeforeEscape, out Vector3 landed);
+                    escape = ok ? $"to z{landed.Z:0}(+{landed.Z - floor.Value.Z:0})" : "none";
+                    if (ok) after = Plans(allDoors, region, landed, hurbury, out _) ? " lands-routes" : " lands-no-route";
+                }
+                rows.Add($"O1 {at.X:0},{at.Y:0}: floor z{floor.Value.Z:0} inside={AutonomousKeepPocketEscape.InsideWalls(sursbrooke, ring, at)} " +
+                         $"sameZone={outsideZone == zone} plan={planned}({q1}q) escape={escape}{after}");
+            }
+
+            // 2. The 518k,368k area: a floor scan (every 192 over +-1536, every floor of a column) and the planner.
+            var scanned = new List<(Vector3 F, bool Ok)>();
+            for (float dx = -1536; dx <= 1536; dx += 192)
+            for (float dy = -1536; dy <= 1536; dy += 192)
+            {
+                float x = 518000 + dx, y = 368000 + dy;
+                Zone zone = region.GetZone((int)x, (int)y);
+                if (zone == null) continue;
+                var found = new List<Vector3>();
+                for (float z = 1000; z <= 12000; z += 96)
+                {
+                    Vector3? f = nav.GetClosestPoint(zone, new(x, y, z), 16, 16, 48, nav.DefaultFilters);
+                    if (f.HasValue && Vector2.Distance(new(f.Value.X, f.Value.Y), new(x, y)) <= 24 && found.All(o => Math.Abs(o.Z - f.Value.Z) >= 24))
+                        found.Add(f.Value);
+                }
+                foreach (var f in found) scanned.Add((f, false));
+            }
+            Zone areaZone = region.GetZone(518000, 368000);
+            rows.Add($"O2 zone={(areaZone == null ? "none" : $"{areaZone.ID} {areaZone.Description}")} floors={scanned.Count}");
+            int ok2 = 0, bad2 = 0, escapes = 0;
+            var samples = new List<string>();
+            // Plan from a bounded sample of floors (every 3rd) to keep the run short.
+            for (int i = 0; i < scanned.Count; i += 3)
+            {
+                var f = scanned[i].F;
+                if (Plans(allDoors, region, f, hurbury, out _)) { ok2++; continue; }
+                bad2++;
+                Zone zone = region.GetZone((int)f.X, (int)f.Y);
+                var above = AutonomousKeepPocketEscape.FloorsAbove(nav, zone, f);
+                Vector3? landing = above.Where(a => Plans(allDoors, region, a, hurbury, out _)).Cast<Vector3?>().FirstOrDefault();
+                if (landing != null) escapes++;
+                if (samples.Count < 4) samples.Add($"{f.X:0},{f.Y:0},{f.Z:0}{(landing != null ? $"^+{landing.Value.Z - f.Z:0}" : $" above={above.Count}")}");
+            }
+            rows.Add($"O2 sampled routes={ok2} cutoff={bad2} cutoff-with-routing-floor-above={escapes} e.g. {string.Join("; ", samples)}");
+        }
+        finally
+        {
+            foreach (var zone in loaded) LocalPathfindingMgr.UnloadNavMesh(zone);
+            Environment.CurrentDirectory = previous;
+        }
+        foreach (string row in rows) { TestContext.Progress.WriteLine(row); TestContext.WriteLine(row); }
+        string summary = Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY");
+        if (!string.IsNullOrEmpty(summary))
+            File.AppendAllLines(summary, new[] { "### UT_KeepPocket1130 (#1130)", "```" }.Concat(rows).Append("```"));
+        // PROBE (commit 1): the numbers are the evidence; the failure line carries them to the run page.
+        Assert.Fail("PROBE " + string.Join(" | ", rows));
+    }
+}
