@@ -47,7 +47,9 @@ public sealed class LauncherMinimumSizeTests
 
             var settings = (SettingsControl)type.GetField("_settings", HiddenInstance)!.GetValue(form)!;
             Open(settings);
+            // The first section with its more settings open, so it has more rows than the page can show.
             settings.ShowSection(LauncherSettingsCatalog.Sections[0].Id);
+            settings.ShowMore(true);
             LayoutAll(root);
             Rectangle page = settings.Page.ClientRectangle;
             int whole = settings.ShownRows.Count(row => row.Top >= page.Top && row.Bottom <= page.Bottom);
