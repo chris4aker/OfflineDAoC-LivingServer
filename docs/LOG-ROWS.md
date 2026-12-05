@@ -10,7 +10,7 @@ rows marked **ships**, and removes the fields listed under *Dropped* (they could
 bot's, a guild's or an account's name, or free text). How a field is judged: `tools/grafana/privacy.py`;
 the reviewed exceptions: `tools/grafana/row-policy.json`.
 
-- Rows in code: **835**; pending (#625, not on main yet): **0**; shipped by the pipeline: **801**.
+- Rows in code: **837**; pending (#625, not on main yet): **0**; shipped by the pipeline: **803**.
 - *Frequency* is filled where the code or the policy states it; `-` means per event, not stated.
 - *Written in* names the files (search them for the marker); *Meaning* is the comment above the first writing site,
   cut to its first sentence.
@@ -566,11 +566,13 @@ the reviewed exceptions: `tools/grafana/row-policy.json`.
 | `REALM_EXPEDITION_FINAL_ENGAGE` | server.log | **ships** | `bots/autonomous/RealmRaidDungeonRoute.cs` | `attempt`, `living`, `minutes`, `mustered`, `needed`, `region`, `retry`, `target` | `attempt`, `target` | - | - |
 | `REALM_EXPEDITION_FINAL_MUSTER` | server.log | **ships** | `bots/autonomous/RealmRaidDungeonRoute.cs` | `at`, `living`, `minutes`, `mustered`, `needed`, `region`, `target`, `wave` | `target` | - | - |
 | `REALM_EXPEDITION_FORMED_WAIT` | server.log | **ships** | `bots/autonomous/RealmRaidDungeonRoute.cs` | `front`, `inside`, `living`, `minutes`, `outside`, `reason`, `region` | - | - | - |
+| `REALM_EXPEDITION_FRONT_PULL_POINT` | server.log | **ships** | `bots/autonomous/RealmRaidDungeonRoute.cs` | `front`, `reason`, `region`, `target` | `target` | - | - |
 | `REALM_EXPEDITION_FRONT_REFRESHED` | server.log | **ships** | `bots/autonomous/RealmRaidDungeonRoute.cs` | `approach`, `at`, `engaged`, `from`, `muster`, `now`, `reason`, `region`, `target`, `to`, `unreachedPulls`, `was` | `target` | - | Only a front that now leads to the encounter wipes the slate; |
 | `REALM_EXPEDITION_FRONT_REGROUP` | server.log | **ships** | `bots/autonomous/RealmRaidDungeonRoute.cs` | `from`, `inside`, `reason`, `region`, `to` | - | - | - |
 | `REALM_EXPEDITION_HOLD` | server.log | **ships** | `bots/autonomous/RealmRaidDungeonRoute.cs` | `apoc`, `encounters`, `front`, `galladoria`, `inside`, `minutes`, `pinnedBy`, `region`, `status`, `target` | `target` | - | - |
 | `REALM_EXPEDITION_LATE_OBJECTIVE_LEFT` | server.log | **ships** | `bots/autonomous/RealmRaidDungeonRoute.cs` | `at`, `front`, `reason`, `region`, `target` | `target` | - | - |
 | `REALM_EXPEDITION_LEEROY` | server.log | **ships** | `bots/autonomous/RealmRaidDungeonRoute.cs` | `bot`, `living`, `minutes`, `mustered`, `needed`, `region`, `target` | `bot`, `target` | - | - |
+| `REALM_EXPEDITION_LEGION_REACH_PULL` | server.log | **ships** | `bots/autonomous/RealmRaidDungeonRoute.cs` | `aggro`, `engaged`, `from`, `fromFromLegionSpawn`, `fromHealth`, `front`, `frontFromLegionSpawn`, `frontInReach`, `legionFromSpawn`, `petsOnLegion`, `pullPoint`, `raidersTargetingFrom`, `raidersTargetingLegion`, `raidersWithin1000`, `raidersWithin850`, `raidersWithin850OfSpawn`, `region` | `from` | - | - |
 | `REALM_EXPEDITION_MUSTER_GUARDED` | server.log | **ships** | `bots/autonomous/RealmRaidDungeonRoute.cs` | `from`, `reaches`, `reason`, `region`, `standOff`, `target`, `to` | `target` | - | - |
 | `REALM_EXPEDITION_MUSTER_MOVED` | server.log | **ships** | `bots/autonomous/RealmRaidDungeonRoute.cs` | `from`, `reason`, `region`, `target`, `to` | `target` | - | - |
 | `REALM_EXPEDITION_MUSTER_STALLED` | server.log | **ships** | `bots/autonomous/RealmRaidDungeonRoute.cs` | `best`, `body`, `living`, `minutes`, `muster`, `mustered`, `needed`, `pinned`, `pinnedBy`, `reason`, `region`, `target`, `turnsOn` | `target`, `turnsOn` | - | - |
