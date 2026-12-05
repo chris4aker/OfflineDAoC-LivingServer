@@ -1,8 +1,13 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
+using DOL.Database;
 using DOL.GS;
+using DOL.GS.ServerRules;
 using Group = DOL.GS.Group;
 using NUnit.Framework;
 
@@ -19,16 +24,41 @@ namespace DOL.UnitTests
     public class UT_MobClaimHold731
     {
         private long _savedTime;
+        private GameServer _previousServer;
+
+        // A server double with an empty database: GameObject's static constructor reads it (the #865 tests' pattern).
+        private sealed class TestServer : GameServer
+        {
+            protected override IServerRules ServerRulesImpl => new NormalServerRules();
+            protected override IObjectDatabase DataBaseImpl => DispatchProxy.Create<IObjectDatabase, EmptyReadDatabase>();
+        }
+
+        public class EmptyReadDatabase : DispatchProxy
+        {
+            protected override object Invoke(MethodInfo method, object[] args)
+            {
+                Type result = method.ReturnType;
+                if (result.IsGenericType && typeof(IEnumerable).IsAssignableFrom(result))
+                    return Activator.CreateInstance(typeof(List<>).MakeGenericType(result.GetGenericArguments()[0]));
+                return null;
+            }
+        }
 
         [SetUp]
         public void SetUp()
         {
+            _previousServer = GameServer.Instance;
+            GameServer.LoadTestDouble((TestServer)RuntimeHelpers.GetUninitializedObject(typeof(TestServer)));
             _savedTime = GameLoop.GameLoopTime;
             SetTime(100_000);
         }
 
         [TearDown]
-        public void TearDown() => SetTime(_savedTime);
+        public void TearDown()
+        {
+            SetTime(_savedTime);
+            GameServer.LoadTestDouble(_previousServer);
+        }
 
         private static void SetTime(long value) =>
             typeof(GameLoop).GetProperty(nameof(GameLoop.GameLoopTime)).SetValue(null, value);
