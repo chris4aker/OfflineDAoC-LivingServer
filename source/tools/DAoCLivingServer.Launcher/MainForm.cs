@@ -404,10 +404,11 @@ internal sealed partial class MainForm : Form
     /// <summary>
     /// #1119 (owner, 2026-12-05, A: about 820): at the smallest window every tab body still shows about ten grid rows (the
     /// roster, Active RvR, the Exchange, Realm Events' events list and its bots view, which opens in the list's place) and at
-    /// least four settings. Was 960x620 (tab bodies of about 150 px). The height is the measured least that gives those
-    /// (LauncherMinimumSizeTests). UiScale.Apply still caps it to the screen's working area.
+    /// least four settings. Was 960x620 (tab bodies of about 150 px). 910 is the measured least that gives those at 960 wide
+    /// (LauncherMinimumSizeTests: at 900 the events list showed 9 rows): the owner's "about 820" was an estimate. UiScale.Apply
+    /// still caps it to the screen's working area.
     /// </summary>
-    internal static readonly Size MinimumWindowSize = new(960, 900);
+    internal static readonly Size MinimumWindowSize = new(960, 910);
     internal static readonly Size DefaultWindowSize = new(1100, Math.Max(700, MinimumWindowSize.Height));
 
     // The header's title, subtitle and version (#1119: laid out by LayoutTitle so nothing is cut off in a narrow window).
