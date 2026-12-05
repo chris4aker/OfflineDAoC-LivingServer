@@ -20,11 +20,18 @@ internal sealed class LatestRead
     public CancellationToken Begin()
     {
         var next = new CancellationTokenSource();
-        Interlocked.Exchange(ref _current, next)?.Cancel();
+        Retire(Interlocked.Exchange(ref _current, next));
         return next.Token;
     }
 
-    public void Cancel() => Interlocked.Exchange(ref _current, null)?.Cancel();
+    public void Cancel() => Retire(Interlocked.Exchange(ref _current, null));
+
+    private static void Retire(CancellationTokenSource? source)
+    {
+        if (source == null) return;
+        source.Cancel();
+        source.Dispose(); // a token already handed out stays cancelled and readable
+    }
 }
 
 /// <summary>The roster detail panel's read-only friends and nemesis read (BotStanding), on a worker thread.</summary>

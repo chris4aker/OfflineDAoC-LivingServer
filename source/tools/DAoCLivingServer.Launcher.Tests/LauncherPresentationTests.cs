@@ -358,6 +358,119 @@ public sealed class LauncherPresentationTests
         }
     }
 
+    private static T Get<T>(object form, string field) =>
+        (T)form.GetType().GetField(field, HiddenInstance)!.GetValue(form)!;
+
+    private static Form NewMainForm() => (Form)Activator.CreateInstance(Launcher.GetType("DAoCLivingServer.Launcher.MainForm")!)!;
+
+    [Test]
+    public void ADeleteRunsOffTheUiThreadWithTheGuardOnAndClearsItAfterSuccessAndError()
+    {
+        using Form form = NewMainForm();
+        Type type = form.GetType();
+        MethodInfo run = type.GetMethod("RunDeleteAsync", HiddenInstance)!;
+        FieldInfo deleting = type.GetField("_deleting", HiddenInstance)!;
+        int caller = Environment.CurrentManagedThreadId;
+        int workThread = -1;
+        bool guardDuringWork = false;
+
+        var ok = (Task<bool>)run.Invoke(form, new object[]
+        {
+            (Func<bool>)(() => { workThread = Environment.CurrentManagedThreadId; guardDuringWork = (bool)deleting.GetValue(form)!; return true; }),
+            "Deleting…"
+        })!;
+        Assert.That(ok.GetAwaiter().GetResult(), Is.True);
+        Assert.That(workThread, Is.Not.EqualTo(caller));
+        Assert.That(guardDuringWork, Is.True);
+        Assert.That((bool)deleting.GetValue(form)!, Is.False);
+        Assert.That(Get<Label>(form, "_footer").Text, Is.EqualTo("Deleting…"));
+
+        var failed = (Task<bool>)run.Invoke(form, new object[]
+        {
+            (Func<bool>)(() => throw new InvalidOperationException("busy")), "Deleting…"
+        })!;
+        Assert.Throws<InvalidOperationException>(() => failed.GetAwaiter().GetResult());
+        Assert.That((bool)deleting.GetValue(form)!, Is.False, "an error clears the guard");
+    }
+
+    [Test]
+    public void WhileADeleteRunsStartResetAndCloseAreHeldBack()
+    {
+        using Form form = NewMainForm();
+        Type type = form.GetType();
+        type.GetField("_deleting", HiddenInstance)!.SetValue(form, true);
+        var footer = Get<Label>(form, "_footer");
+
+        footer.Text = "";
+        type.GetMethod("OnStartButton", HiddenInstance)!.Invoke(form, null);
+        Assert.That(footer.Text, Does.Contain("delete is still running"));
+
+        footer.Text = "";
+        ((Task)type.GetMethod("ResetKeepsRelicsAsync", HiddenInstance)!.Invoke(form, null)!).GetAwaiter().GetResult();
+        Assert.That(footer.Text, Does.Contain("delete is still running"));
+        Assert.That(Get<bool>(form, "_resettingKeepsRelics"), Is.False);
+
+        int asked = 0;
+        bool answer = false;
+        type.GetField("_askCloseDuringDelete", HiddenInstance)!.SetValue(form, (Func<bool>)(() => { asked++; return answer; }));
+        MethodInfo confirm = type.GetMethod("ConfirmClose", HiddenInstance)!;
+        Assert.That(confirm.Invoke(form, new object[] { CloseReason.UserClosing }), Is.False);
+        Assert.That(asked, Is.EqualTo(1), "closing asks while a delete runs");
+        answer = true;
+        Assert.That(confirm.Invoke(form, new object[] { CloseReason.UserClosing }), Is.True, "Yes closes");
+        Assert.That(confirm.Invoke(form, new object[] { CloseReason.WindowsShutDown }), Is.True);
+        Assert.That(asked, Is.EqualTo(2), "Windows shutting down is never asked");
+    }
+
+    [Test]
+    public void TheDeleteButtonsReadTheCachedProbeAndUnknownCountsAsRunning()
+    {
+        Type type = Launcher.GetType("DAoCLivingServer.Launcher.MainForm")!;
+        var counts = (Func<bool?, bool>)Delegate.CreateDelegate(typeof(Func<bool?, bool>), type.GetMethod("ServerCountsAsRunning", HiddenStatic)!);
+        Assert.That(counts(null), Is.True);
+        Assert.That(counts(false), Is.True);
+        Assert.That(counts(true), Is.False);
+
+        using Form form = NewMainForm();
+        using var release = new ManualResetEventSlim();
+        int probeThread = -1;
+        type.GetField("_serverProbeInstance", HiddenInstance)!.SetValue(form, new ServerStateProbe(() =>
+        {
+            probeThread = Environment.CurrentManagedThreadId;
+            release.Wait(TimeSpan.FromSeconds(20));
+            return true;
+        }));
+        try
+        {
+            // The probe blocks until released: UpdateDeleteButton must return anyway, so it never probes inline.
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            type.GetMethod("UpdateDeleteButton", HiddenInstance)!.Invoke(form, null);
+            Assert.That(watch.Elapsed, Is.LessThan(TimeSpan.FromSeconds(10)));
+            SpinWait.SpinUntil(() => Volatile.Read(ref probeThread) != -1, TimeSpan.FromSeconds(10));
+            Assert.That(probeThread, Is.Not.EqualTo(Environment.CurrentManagedThreadId));
+        }
+        finally { release.Set(); }
+    }
+
+    [Test]
+    public void TheRosterDetailsReadStandingOnlyThroughTheWorkerThreadReader()
+    {
+        string? dir = AppContext.BaseDirectory;
+        string? roster = null;
+        while (dir != null && roster == null)
+        {
+            string candidate = Path.Combine(dir, "source", "tools", "DAoCLivingServer.Launcher", "MainForm.Roster.cs");
+            if (File.Exists(candidate)) roster = candidate;
+            dir = Path.GetDirectoryName(dir);
+        }
+        if (roster == null) Assert.Inconclusive("source tree not found");
+        string source = File.ReadAllText(roster!);
+        Assert.That(source, Does.Contain("BotStandingReader.ReadAsync"));
+        Assert.That(source, Does.Not.Contain("new SQLiteConnection"), "no SQLite open on the UI thread (#1125)");
+        Assert.That(File.ReadAllText(Path.Combine(Path.GetDirectoryName(roster)!, "MainForm.cs")),
+            Does.Contain("await RunDeleteAsync(QueueOrDeleteAllBots").And.Contain("await RunDeleteAsync(() => QueueOrDeleteBot(botId)"));
+    }
+
     [Test]
     public void ANewerReadCancelsTheStaleOne()
     {
