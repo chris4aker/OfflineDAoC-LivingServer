@@ -3283,9 +3283,11 @@ namespace DOL.AI.Brain
         /// </summary>
         private bool GroupmateHasStrongerSpeed(Spell speed)
         {
-            if (Body?.Group == null || speed == null)
+            // #1139: read the group once; a disband on another service nulls it between a check and a second read.
+            List<GameLiving> members = BotGroupSupport.MembersOfGroup(() => Body?.Group);
+            if (members.Count == 0 || speed == null)
                 return false;
-            foreach (GameLiving member in Body.Group.GetMembersInTheGroup())
+            foreach (GameLiving member in members)
             {
                 if (member == Body || !member.IsAlive)
                     continue;
