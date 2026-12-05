@@ -271,8 +271,14 @@ internal sealed partial class MainForm : Form
             _toolTipWatch.Tick += (_, _) => WatchToolTips();
             _toolTipWatch.Start();
         }
-        FormClosing += (_, _) =>
+        FormClosing += (_, e) =>
         {
+            // #1122: a running server and unsaved Settings edits are asked about first (ConfirmClose).
+            if (!ConfirmClose(e.CloseReason))
+            {
+                e.Cancel = true;
+                return;
+            }
             if (LauncherToolTips.UnderWine)
             {
                 _toolTipWatch.Stop();
@@ -2933,7 +2939,14 @@ internal sealed partial class MainForm : Form
         _footer.Text = "Server is starting — Enter Realm will unlock automatically when it is ready…";
     }
 
-    private async Task StopServerAsync()
+    private async Task StopServerAsync() => await TryStopServerAsync(ownedWaitMilliseconds: 10_000);
+
+    /// <summary>
+    /// Stops the server cleanly: this launcher's own server with "exit" on its console, a server it adopted (started by an
+    /// earlier launcher, #1122) with a shutdown request file naming its process (ServerShutdownRequest). Only if an adopted
+    /// server doesn't stop within a minute is the player asked whether to force-close it. True once it has stopped.
+    /// </summary>
+    private async Task<bool> TryStopServerAsync(int ownedWaitMilliseconds)
     {
         _serverReadinessPoll.Stop();
         Process? externalProcess = null;
@@ -2943,15 +2956,11 @@ internal sealed partial class MainForm : Form
             if (!ownsRunningProcess)
                 externalProcess = FindExactServerProcess();
 
-            if (!ownsRunningProcess && externalProcess is not null &&
-                MessageBox.Show(this, "Gracefully stopping is unavailable because this launcher did not start the process. Force-close this exact local CoreServer process?", "Stop server", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
-                return;
-
             if (!ownsRunningProcess && externalProcess is null)
             {
                 _stoppingServer = false;
                 TryUpdateRuntimeState("Stopped", null);
-                return;
+                return true;
             }
 
             ShowStoppingState();
@@ -2961,33 +2970,159 @@ internal sealed partial class MainForm : Form
             {
                 _serverProcess!.StandardInput.WriteLine("exit");
                 _serverProcess.StandardInput.Flush();
-                if (!await WaitForExitWithinAsync(_serverProcess, 10_000))
+                if (!await WaitForExitWithinAsync(_serverProcess, ownedWaitMilliseconds))
                 {
                     MessageBox.Show(this, "The server is still shutting down. It has not been force-closed.", "Shutdown pending", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    return;
+                    return false;
                 }
             }
             else
             {
-                externalProcess!.Kill(true);
-                if (!await WaitForExitWithinAsync(externalProcess, 5_000))
+                // #1122: no console to a server an earlier launcher started; the server stops itself cleanly on the request.
+                ServerShutdownRequest.Write(_serverDirectory, externalProcess!.Id);
+                _footer.Text = "Server is shutting down safely (asked through " + ServerShutdownRequest.FileName + ")…";
+                bool stopped = await WaitForExitWithinAsync(externalProcess, 60_000);
+                ServerShutdownRequest.Clear(_serverDirectory);
+                if (!stopped)
                 {
-                    MessageBox.Show(this, "The server process has not exited yet.", "Shutdown pending", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    return;
+                    if (MessageBox.Show(this, "The server did not stop by itself within a minute (a server from an older build can't be " +
+                                              "asked to stop from a reopened launcher). Force-close it? Anything since its last world save is lost.",
+                            "Stop server", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+                    {
+                        _stoppingServer = false;
+                        return false;
+                    }
+                    externalProcess.Kill(true);
+                    if (!await WaitForExitWithinAsync(externalProcess, 5_000))
+                    {
+                        MessageBox.Show(this, "The server process has not exited yet.", "Shutdown pending", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        return false;
+                    }
                 }
             }
             _stoppingServer = false;
             TryUpdateRuntimeState("Stopped", null);
+            return true;
         }
         catch (Exception exception)
         {
             _stoppingServer = false;
             MessageBox.Show(this, exception.Message, "Unable to stop server", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return false;
         }
         finally
         {
             externalProcess?.Dispose();
             await RefreshDashboardAsync();
+        }
+    }
+
+    // ---- Closing (#1122) ----------------------------------------------------------------------------------------------
+
+    /// <summary>Set once the close is decided (the questions answered, the server stopped, the settings saved) or for the update install.</summary>
+    private bool _closeConfirmed;
+    private bool _closeInProgress;
+
+    /// <summary>Whether a server of this game runs (this launcher's own, or one it adopted).</summary>
+    private bool ServerRunningForClose()
+    {
+        if (_serverProcess is { HasExited: false }) return true;
+        using Process? external = FindExactServerProcess();
+        return external is not null;
+    }
+
+    /// <summary>
+    /// From FormClosing: true to close now. Asks about a running server and unsaved Settings edits (LauncherClosing); when
+    /// the server must stop first, the close is cancelled here and done again once it has stopped (and the edits are saved).
+    /// </summary>
+    private bool ConfirmClose(CloseReason reason)
+    {
+        // The close reason first (#1122 review): Windows shutting down closes even while a stop-then-close is under way.
+        switch (LauncherClosing.Immediate(reason, _closeConfirmed, _closeInProgress))
+        {
+            case LauncherClosing.Immediately.Close:
+                return true;
+            case LauncherClosing.Immediately.CloseAskingServerToStop:
+                // No questions while Windows shuts down: ask the server to stop cleanly and close.
+                if (ServerRunningForClose()) RequestServerStopWithoutWaiting();
+                return true;
+            case LauncherClosing.Immediately.Stay:
+                return false;
+        }
+        bool running = ServerRunningForClose();
+        bool unsaved = _settings?.HasUnsavedChanges == true;
+        LauncherClosing.Answer? server = null, settings = null;
+        while (LauncherClosing.Next(running, unsaved, server, settings) is { } question)
+        {
+            var (title, text, buttons) = LauncherClosing.Prompt(question);
+            var answer = LauncherClosing.FromDialog(MessageBox.Show(this, text, title, buttons, MessageBoxIcon.Warning));
+            if (question == LauncherClosing.Question.RunningServer) server = answer;
+            else settings = answer;
+        }
+        LauncherClosing.Plan plan = LauncherClosing.Decide(running, unsaved, server, settings);
+        if (!plan.Close) return false;
+        if (!plan.StopServer) return !plan.SaveSettings || SaveSettingsForClose();
+        _closeInProgress = true;
+        _ = StopServerThenCloseAsync(plan.SaveSettings);
+        return false;
+    }
+
+    private async Task StopServerThenCloseAsync(bool saveSettings)
+    {
+        try
+        {
+            if (!await TryStopServerAsync(ownedWaitMilliseconds: 60_000)) return;
+            if (saveSettings && !SaveSettingsForClose()) return;
+            _closeConfirmed = true;
+            Close();
+        }
+        finally
+        {
+            _closeInProgress = false;
+        }
+    }
+
+    /// <summary>Saves the Settings edits; false (and a message) when they couldn't be saved, so the launcher stays open.</summary>
+    private bool SaveSettingsForClose()
+    {
+        if (_settings is null || !_settings.HasUnsavedChanges) return true;
+        _settings.SaveSettings();
+        if (!_settings.HasUnsavedChanges) return true;
+        // The result names what saved and what didn't (a goals failure after the database parts saved, #1123).
+        SettingsSaveResult? result = _settings.LastSaveResult;
+        string what = result?.Message ?? _settings.StatusText;
+        MessageBox.Show(this, "Not everything in Settings was saved, so the launcher stays open. " + what,
+            result is { Saved: true } ? "Settings partly saved" : "Settings not saved", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        return false;
+    }
+
+    /// <summary>Windows is shutting down: "exit" to this launcher's server, or the request file to an adopted one, without waiting.</summary>
+    private void RequestServerStopWithoutWaiting()
+    {
+        try
+        {
+            if (_serverProcess is { HasExited: false })
+            {
+                _serverProcess.StandardInput.WriteLine("exit");
+                _serverProcess.StandardInput.Flush();
+                return;
+            }
+            using Process? external = FindExactServerProcess();
+            if (external is not null) ServerShutdownRequest.Write(_serverDirectory, external.Id);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>The update install closes the launcher (#1122): unsaved Settings edits are saved, discarded, or the install waits.</summary>
+    private bool ConfirmSettingsBeforeUpdateClose()
+    {
+        if (_settings?.HasUnsavedChanges != true) return true;
+        var (title, text) = LauncherClosing.UpdatePrompt;
+        switch (LauncherClosing.FromDialog(MessageBox.Show(this, text, title, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning)))
+        {
+            case LauncherClosing.Answer.Yes: return SaveSettingsForClose();
+            case LauncherClosing.Answer.No: return true;
+            default: return false;
         }
     }
 
