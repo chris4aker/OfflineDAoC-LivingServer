@@ -442,16 +442,17 @@ internal sealed partial class MainForm : Form
             Size subtitle = _subtitleLabel.GetPreferredSize(new Size(subtitleWidth, 0));
             _subtitleLabel.SetBounds(_subtitleLabel.Left, Math.Max(Px(57), _titleLabel.Bottom + Px(1)), Math.Min(subtitle.Width, subtitleWidth), subtitle.Height);
             Size version = _versionLabel.GetPreferredSize(Size.Empty);
-            _versionLabel.SetBounds(_versionLabel.Left, Math.Max(Px(79), _subtitleLabel.Bottom + Px(3)), version.Width, version.Height);
+            // The version stays at 79 unless its full height would be cut at the header's normal height; then it moves up, at
+            // most to just under the subtitle.
+            int baseRow = Px(HeaderRowHeight);
+            int panelAtBase = titlePanel.ClientSize.Height - (int)Math.Round(_headerRow.Height - baseRow);
+            int versionTop = Math.Max(_subtitleLabel.Bottom + Px(3), Math.Min(Px(79), panelAtBase - version.Height));
+            _versionLabel.SetBounds(_versionLabel.Left, versionTop, version.Width, version.Height);
             int bottom = _versionLabel.Bottom;
             if (_updateStrip.Parent == titlePanel) bottom = Math.Max(bottom, LayoutUpdateStrip(titlePanel, right));
 
-            // The header row grows by what the lines under the version need, and is back to its height when they fit. (The
-            // version line as it always stood, at 79, counts as fitting.)
-            int baseRow = Px(HeaderRowHeight);
-            int panelAtBase = titlePanel.ClientSize.Height - (int)Math.Round(_headerRow.Height - baseRow);
-            int fits = Math.Max(panelAtBase, Px(79) + version.Height);
-            float target = baseRow + Math.Max(0, bottom - fits);
+            // The header row grows by what the lines under the version need, and is back to its height when they fit.
+            float target = baseRow + Math.Max(0, bottom - panelAtBase);
             if (Math.Abs(_headerRow.Height - target) >= 1f) _headerRow.Height = target;
         }
         finally { _layingOutTitle = false; }
