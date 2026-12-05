@@ -227,9 +227,19 @@ internal sealed class SettingsControl : UserControl
             saved = saved with { Social = draft.Social, Options = draft.Options };
             _repairKeys.Clear();
             _editor.MarkSaved(saved);
-            // The Bot Goals table (bot-goals.json), as its tab saved it.
-            if (_goals.HasUnsavedChanges && !_goals.SaveSettings())
-                throw new InvalidOperationException("the bot goals: " + _goals.StatusText);
+            // The Bot Goals table (bot-goals.json), as its tab saved it, after the database commit: a failure here leaves the
+            // database parts saved, and the result and the notice say both (#1123).
+            if (_goals.HasUnsavedChanges)
+            {
+                bool goalsSaved = _goals.SaveSettings();
+                LastSaveResult = result = result.WithGoals(goalsSaved, goalsSaved ? null : _goals.StatusText);
+                if (!goalsSaved)
+                {
+                    SetNotice("PARTLY SAVED. " + result.Message, error: true);
+                    UpdateState();
+                    return;
+                }
+            }
             SetNotice("SAVED. These settings will be used on the next server startup.", error: false);
         }
         catch (Exception ex) { SetNotice("NOT SAVED: " + ex.Message, error: true); }

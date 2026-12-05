@@ -123,6 +123,7 @@ public sealed record LauncherOptions
             throw new InvalidOperationException(problem.Part + ": " + problem.Error);
         using var transaction = connection.BeginTransaction();
         Write(connection, transaction, previous, accountName);
+        CheckReadBack(connection, previous);
         transaction.Commit();
     }
 
@@ -139,6 +140,28 @@ public sealed record LauncherOptions
             LootRateRow(connection, transaction, ItemDropRateKey, ItemDropRate, ItemDropDescription);
         if (previous is null || previous.CoinDropRate != CoinDropRate)
             LootRateRow(connection, transaction, CoinDropRateKey, CoinDropRate, CoinDropDescription);
+    }
+
+    /// <summary>
+    /// #1123: reads the options back inside the caller's transaction and throws, naming the part, unless each part written
+    /// (as <see cref="Write"/> chose it) reads back as this record holds it, so a mismatch rolls the whole save back.
+    /// </summary>
+    internal void CheckReadBack(SQLiteConnection connection, LauncherOptions? previous)
+    {
+        LauncherOptions after = Read(connection);
+        foreach (string part in ChangedParts(previous))
+        {
+            bool same = part switch
+            {
+                XpRatesPart => after.PlayerXpRate == PlayerXpRate && after.BotXpRate == BotXpRate,
+                AnnouncementsPart => after.RvrAnnouncements == RvrAnnouncements && after.PveAnnouncements == PveAnnouncements,
+                MakeMeGmPart => after.MakeMeGm == MakeMeGm,
+                LeanMemoryPart => after.LeanMemory == LeanMemory,
+                LootRatesPart => after.ItemDropRate == ItemDropRate && after.CoinDropRate == CoinDropRate,
+                _ => true,
+            };
+            if (!same) throw new InvalidOperationException($"the {part} didn't read back as written.");
+        }
     }
 
     private static bool ValidDropRate(double rate) => !double.IsNaN(rate) && rate > 0 && rate <= 10;
@@ -283,23 +306,51 @@ public sealed record LauncherOptions
 /// #1123: what one SAVE SETTINGS wrote. <see cref="Saved"/> false means nothing in the world database was written (every
 /// check runs first and the writes share one transaction); <see cref="FailedPart"/> and <see cref="Error"/> say what stopped
 /// it. The Settings tab shows <see cref="Message"/> (or builds its own status from the parts).
+///
+/// API kept stable for the Settings tab's per-part status (#1116 / #1121):
+/// - <see cref="Saved"/>, <see cref="SavedParts"/>, <see cref="FailedPart"/>, <see cref="Error"/>: the world database save
+///   (parts named by <see cref="LivingServerPart"/> and LauncherOptions.*Part).
+/// - <see cref="GoalsSaved"/> / <see cref="GoalsError"/>: the Bot Goals file (bot-goals.json), saved after the database
+///   commit (<see cref="WithGoals"/>); null when it had nothing to save. A goals failure leaves the database parts saved.
+/// - <see cref="Complete"/>: everything asked was saved. <see cref="Message"/>: one line naming both, truthfully.
 /// </summary>
 public sealed record SettingsSaveResult(bool Saved, IReadOnlyList<string> SavedParts, string? FailedPart, string? Error)
 {
-    public const string LivingServerPart = "Living Server settings";
+    public const string LivingServerPart = "Living Server settings", GoalsPart = "bot goals";
+
+    /// <summary>The Bot Goals file: true saved, false not saved (<see cref="GoalsError"/> says why), null nothing to save.</summary>
+    public bool? GoalsSaved { get; init; }
+    public string? GoalsError { get; init; }
+
+    /// <summary>Everything asked was saved: the database parts and, if it had edits, the Bot Goals file.</summary>
+    public bool Complete => Saved && GoalsSaved != false;
 
     public static SettingsSaveResult Success(IReadOnlyList<string> parts) => new(true, parts, null, null);
     public static SettingsSaveResult Failure(string part, string error) => new(false, Array.Empty<string>(), part, error);
 
-    /// <summary>"Saved: XP rates, loot rates." / "Nothing was saved (Make me a GM: ...)."</summary>
-    public string Message => Saved
-        ? SavedParts.Count == 0 ? "Nothing needed saving." : "Saved: " + string.Join(", ", SavedParts) + "."
-        : $"Nothing was saved ({FailedPart}: {Error?.TrimEnd('.')}).";
+    /// <summary>The Bot Goals file's outcome, after a database save that succeeded.</summary>
+    public SettingsSaveResult WithGoals(bool saved, string? error) => this with { GoalsSaved = saved, GoalsError = saved ? null : error };
+
+    /// <summary>
+    /// "Saved: XP rates, loot rates, bot goals." / "Nothing was saved (Make me a GM: ...)." /
+    /// "Saved: Living Server settings. Not saved: bot goals (...)."
+    /// </summary>
+    public string Message
+    {
+        get
+        {
+            if (!Saved) return $"Nothing was saved ({FailedPart}: {Error?.TrimEnd('.')}).";
+            var saved = SavedParts.Concat(GoalsSaved == true ? new[] { GoalsPart } : Array.Empty<string>()).ToList();
+            string text = saved.Count == 0 ? (GoalsSaved == false ? "" : "Nothing needed saving.") : "Saved: " + string.Join(", ", saved) + ".";
+            if (GoalsSaved == false) text = (text + $" Not saved: {GoalsPart} ({GoalsError?.TrimEnd('.')}).").Trim();
+            return text;
+        }
+    }
 }
 
 /// <summary>
 /// #1123: the Settings tab's database save. The Living Server settings and the launcher options (XP rates, announcements,
-/// Make me a GM, lean memory, loot rates) are checked first, then written in one transaction and read back before it
+/// Make me a GM, lean memory, loot rates) are checked first, then written in one transaction and all read back before it
 /// commits, so a failure leaves the world as it was. The Bot Goals file is not in the database; the tab saves it after.
 /// </summary>
 public static class LauncherSettingsSave
@@ -331,7 +382,11 @@ public static class LauncherSettingsSave
                 SocialExpansionSettings.CheckReadBack(connection, changed);
             }
             current = optionParts.Count > 0 ? string.Join(", ", optionParts) : current;
-            if (optionParts.Count > 0) options.Write(connection, transaction, savedOptions, accountName);
+            if (optionParts.Count > 0)
+            {
+                options.Write(connection, transaction, savedOptions, accountName);
+                options.CheckReadBack(connection, savedOptions);
+            }
             transaction.Commit();
             return SettingsSaveResult.Success(parts);
         }

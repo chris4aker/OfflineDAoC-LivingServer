@@ -18,6 +18,20 @@ public static class LauncherClosing
 
     public static readonly Plan Stay = new(false, false, false);
 
+    public enum Immediately { Ask, Close, CloseAskingServerToStop, Stay }
+
+    /// <summary>
+    /// Before any question: an already decided close closes; Windows shutting down (or Task Manager) closes at once, asking
+    /// the server to stop cleanly, even while a stop-then-close is under way (the reason is checked before that); a second
+    /// close while the launcher is stopping the server to close is ignored; otherwise ask.
+    /// </summary>
+    public static Immediately Immediate(CloseReason reason, bool closeConfirmed, bool closeInProgress)
+    {
+        if (closeConfirmed) return Immediately.Close;
+        if (reason is CloseReason.WindowsShutDown or CloseReason.TaskManagerClosing) return Immediately.CloseAskingServerToStop;
+        return closeInProgress ? Immediately.Stay : Immediately.Ask;
+    }
+
     /// <summary>
     /// The next question to ask, given what was answered so far, or null when everything is answered. The server comes
     /// first, because Settings can only be saved with the server stopped: with the server left running, unsaved edits can

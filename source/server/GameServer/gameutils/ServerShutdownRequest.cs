@@ -31,8 +31,11 @@ namespace DOL.GS
         /// <summary>Whether the file asks the process <paramref name="processId"/> to stop. Pure apart from the read.</summary>
         public static bool IsFor(string serverDirectory, int processId)
         {
+            string path = PathIn(serverDirectory);
+            // Checked every second for the server's whole run: no exception when there is no request (#1122 review).
+            if (!File.Exists(path)) return false;
             string text;
-            try { text = File.ReadAllText(PathIn(serverDirectory)); }
+            try { text = File.ReadAllText(path); }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return false; }
             return Matches(text, processId);
         }

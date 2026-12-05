@@ -172,6 +172,37 @@ public sealed class LauncherSave1123Tests
         Assert.That((result.Saved, result.SavedParts.Count, result.Message), Is.EqualTo((true, 0, "Nothing needed saving.")));
     }
 
+    [Test]
+    public void The_options_are_read_back_before_the_commit_and_a_mismatch_writes_nothing()
+    {
+        // Something rewrites the XP rate as it is written (a stand-in for any write that doesn't stick).
+        Exec("""
+            CREATE TRIGGER mangle AFTER INSERT ON ServerProperty WHEN new.`Key`='xp_rate'
+            BEGIN UPDATE ServerProperty SET Value='9' WHERE `Key`='xp_rate'; END;
+            """);
+        var before = Rows();
+        var result = LauncherSettingsSave.SaveDatabase(_database, SocialExpansionSettings.Defaults with { ChatRate = 1 }, SocialExpansionSettings.Defaults,
+            null, Changed, LauncherOptions.Defaults, () => "offline", () => true);
+        Assert.That((result.Saved, result.Error), Is.EqualTo((false, "the XP rates didn't read back as written.")));
+        Assert.That(Rows(), Is.EquivalentTo(before), "the Living Server row written first was rolled back too");
+    }
+
+    [Test]
+    public void A_goals_failure_after_the_database_saved_is_reported_as_both()
+    {
+        var database = SettingsSaveResult.Success(new[] { SettingsSaveResult.LivingServerPart, LauncherOptions.XpRatesPart });
+        Assert.That((database.GoalsSaved, database.Complete), Is.EqualTo(((bool?)null, true)), "no goals edits: nothing to say about them");
+
+        var failed = database.WithGoals(false, "Each row must total 100%.");
+        Assert.That((failed.Saved, failed.Complete, failed.GoalsSaved), Is.EqualTo((true, false, (bool?)false)));
+        Assert.That(failed.SavedParts, Is.EqualTo(database.SavedParts), "the database parts stay saved");
+        Assert.That(failed.Message, Is.EqualTo("Saved: Living Server settings, XP rates. Not saved: bot goals (Each row must total 100%)."));
+
+        Assert.That(database.WithGoals(true, null).Message, Is.EqualTo("Saved: Living Server settings, XP rates, bot goals."));
+        Assert.That(SettingsSaveResult.Success(Array.Empty<string>()).WithGoals(false, "locked").Message, Is.EqualTo("Not saved: bot goals (locked)."));
+        Assert.That(SettingsSaveResult.Success(Array.Empty<string>()).WithGoals(true, null).Message, Is.EqualTo("Saved: bot goals."));
+    }
+
     // ---- #1124 ----------------------------------------------------------------------------------------------------
 
     [Test]
@@ -267,6 +298,20 @@ public sealed class LauncherSave1123Tests
         Assert.That(LauncherClosing.Decide(true, true, Cancel, null), Is.EqualTo(LauncherClosing.Stay), "cancel at the first question");
         Assert.That(LauncherClosing.Next(true, true, Cancel, null), Is.Null, "and nothing more is asked");
         Assert.That(LauncherClosing.FromDialog(DialogResult.None), Is.EqualTo(Cancel), "closing the dialog cancels");
+    }
+
+    [Test]
+    public void Windows_shutting_down_closes_even_while_a_stop_then_close_is_under_way()
+    {
+        Assert.That(LauncherClosing.Immediate(CloseReason.WindowsShutDown, false, closeInProgress: true),
+            Is.EqualTo(LauncherClosing.Immediately.CloseAskingServerToStop), "the reason is checked before the stop in progress");
+        Assert.That(LauncherClosing.Immediate(CloseReason.TaskManagerClosing, false, true), Is.EqualTo(LauncherClosing.Immediately.CloseAskingServerToStop));
+        Assert.That(LauncherClosing.Immediate(CloseReason.WindowsShutDown, false, false), Is.EqualTo(LauncherClosing.Immediately.CloseAskingServerToStop));
+        Assert.That(LauncherClosing.Immediate(CloseReason.UserClosing, false, true), Is.EqualTo(LauncherClosing.Immediately.Stay),
+            "a second click while the server stops is ignored");
+        Assert.That(LauncherClosing.Immediate(CloseReason.UserClosing, false, false), Is.EqualTo(LauncherClosing.Immediately.Ask));
+        Assert.That(LauncherClosing.Immediate(CloseReason.UserClosing, true, true), Is.EqualTo(LauncherClosing.Immediately.Close));
+        Assert.That(LauncherClosing.Immediate(CloseReason.WindowsShutDown, true, false), Is.EqualTo(LauncherClosing.Immediately.Close));
     }
 
     [Test]

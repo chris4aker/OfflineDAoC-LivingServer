@@ -3037,16 +3037,20 @@ internal sealed partial class MainForm : Form
     /// </summary>
     private bool ConfirmClose(CloseReason reason)
     {
-        if (_closeConfirmed) return true;
-        if (_closeInProgress) return false;
+        // The close reason first (#1122 review): Windows shutting down closes even while a stop-then-close is under way.
+        switch (LauncherClosing.Immediate(reason, _closeConfirmed, _closeInProgress))
+        {
+            case LauncherClosing.Immediately.Close:
+                return true;
+            case LauncherClosing.Immediately.CloseAskingServerToStop:
+                // No questions while Windows shuts down: ask the server to stop cleanly and close.
+                if (ServerRunningForClose()) RequestServerStopWithoutWaiting();
+                return true;
+            case LauncherClosing.Immediately.Stay:
+                return false;
+        }
         bool running = ServerRunningForClose();
         bool unsaved = _settings?.HasUnsavedChanges == true;
-        if (reason is CloseReason.WindowsShutDown or CloseReason.TaskManagerClosing)
-        {
-            // No questions while Windows shuts down: ask the server to stop cleanly and close.
-            if (running) RequestServerStopWithoutWaiting();
-            return true;
-        }
         LauncherClosing.Answer? server = null, settings = null;
         while (LauncherClosing.Next(running, unsaved, server, settings) is { } question)
         {
@@ -3084,8 +3088,11 @@ internal sealed partial class MainForm : Form
         if (_settings is null || !_settings.HasUnsavedChanges) return true;
         _settings.SaveSettings();
         if (!_settings.HasUnsavedChanges) return true;
-        MessageBox.Show(this, "Your settings were not saved, so the launcher stays open. " + (_settings.LastSaveResult?.Message ?? _settings.StatusText),
-            "Settings not saved", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        // The result names what saved and what didn't (a goals failure after the database parts saved, #1123).
+        SettingsSaveResult? result = _settings.LastSaveResult;
+        string what = result?.Message ?? _settings.StatusText;
+        MessageBox.Show(this, "Not everything in Settings was saved, so the launcher stays open. " + what,
+            result is { Saved: true } ? "Settings partly saved" : "Settings not saved", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         return false;
     }
 
