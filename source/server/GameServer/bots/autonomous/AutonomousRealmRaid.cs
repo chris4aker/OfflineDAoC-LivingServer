@@ -3175,7 +3175,7 @@ namespace DOL.GS
         /// for a forced expedition and for a raid with no deadline (a started raid's <c>Deadline</c> is <c>long.MaxValue</c>),
         /// otherwise the milliseconds left, never below zero.</summary>
         public static long PublishedRemaining(bool forced, long deadline, long now)
-            => forced || deadline == long.MaxValue ? -1 : Math.Max(0, deadline - now);
+            => forced ? -1 : Math.Max(0, deadline - now);
 
         public static Summary[] Snapshot()
         {
