@@ -33,9 +33,11 @@ public static class AutonomousKeepPocketEscape
     /// </summary>
     public const float StrandedReach = 2048;
     /// <summary>#1130: floors off another island that are checked for a way out before the search gives up.</summary>
-    public const int StrandedChecks = 16;
+    public const int StrandedChecks = 64;
     /// <summary>#1130: floors looked at (nearest first) before the search gives up.</summary>
-    public const int StrandedVisits = 300;
+    public const int StrandedVisits = 250;
+    /// <summary>#1130: how many of the latest dead-end floors a later floor is compared with (either way) for "same island".</summary>
+    public const int StrandedDeadEnds = 8;
     private const float StrandedStep = 192;
     private const float StrandedLayer = 512;
     private const float StrandedLowest = -4096;
@@ -120,7 +122,7 @@ public static class AutonomousKeepPocketEscape
                      .OrderBy(f => Vector3.DistanceSquared(f, pocket)))
         {
             if (visited++ >= StrandedVisits) break;
-            if (dead.Any(d => connected(d, f))) continue;
+            if (dead.TakeLast(StrandedDeadEnds).Any(d => connected(d, f) || connected(f, d))) continue;
             if (asked++ >= StrandedChecks) break;
             if (hasWayOut(f))
             {

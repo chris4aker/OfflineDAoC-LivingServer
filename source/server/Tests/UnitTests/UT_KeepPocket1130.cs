@@ -149,6 +149,7 @@ public class UT_KeepPocket1130
             Zone areaZone = region.GetZone(518000, 368000);
             rows.Add($"O2 zone={(areaZone == null ? "none" : $"{areaZone.ID} {areaZone.Description}")} floors={scanned.Count}");
             int ok2 = 0, bad2 = 0, escapes = 0, unrouted = 0;
+            bool diagnosed = false;
             var samples = new List<string>();
             // The target keep's exterior anchor, as the runtime step takes it (the outer gate's outside point, in the same zone).
             var hurDoors = doors.Where(d => Math.Abs(d.At.X - hurbury.X) < 2500 && Math.Abs(d.At.Y - hurbury.Y) < 2500).ToList();
@@ -169,7 +170,19 @@ public class UT_KeepPocket1130
                     AutonomousKeepPocketEscape.FailuresBeforeEscape, out Vector3 landing);
                 bool routes = landed && Plans(allDoors, region, landing, hurbury, out _);
                 if (routes) escapes++;
-                if (!landed) failures.Add($"O2 {f.X:0},{f.Y:0},{f.Z:0}: no landing floor within {AutonomousKeepPocketEscape.StrandedReach}");
+                if (!landed)
+                {
+                    failures.Add($"O2 {f.X:0},{f.Y:0},{f.Z:0}: no landing floor within {AutonomousKeepPocketEscape.StrandedReach}");
+                    if (!diagnosed)
+                    {
+                        diagnosed = true;
+                        var near = AutonomousKeepPocketEscape.NearbyFloors(allDoors, zone, f);
+                        var leads = near.Where(c => AutonomousZoneItinerary.HasCompleteCorridor(allDoors, zone, c, hurOutside.Value))
+                            .OrderBy(c => Vector3.DistanceSquared(c, f)).ToList();
+                        var nearestLead = leads.Count > 0 ? $"{leads[0].X:0},{leads[0].Y:0},{leads[0].Z:0} rank {near.OrderBy(c => Vector3.DistanceSquared(c, f)).ToList().IndexOf(leads[0])}" : "none";
+                        rows.Add($"O2 diag {f.X:0},{f.Y:0},{f.Z:0}: candidates={near.Count} withWayOut={leads.Count} nearest={nearestLead} flat-reach-ok={leads.Count(c => Vector2.Distance(new(c.X, c.Y), new(f.X, f.Y)) <= AutonomousKeepPocketEscape.StrandedReach)}");
+                    }
+                }
                 else if (!routes) { unrouted++; rows.Add($"O2 landing {landing.X:0},{landing.Y:0},{landing.Z:0} from {f.X:0},{f.Y:0},{f.Z:0} has a corridor to the exterior anchor but the planner does not route"); }
                 if (samples.Count < 4 && landed)
                     samples.Add($"{f.X:0},{f.Y:0},{f.Z:0}->{landing.X:0},{landing.Y:0},{landing.Z:0} (flat {Vector2.Distance(new(f.X, f.Y), new(landing.X, landing.Y)):0}, dz {landing.Z - f.Z:0}, routes {routes})");

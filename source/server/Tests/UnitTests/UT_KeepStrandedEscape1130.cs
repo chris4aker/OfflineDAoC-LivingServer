@@ -10,7 +10,7 @@ namespace DOL.UnitTests;
 /// <summary>
 /// Issue #1130: <see cref="AutonomousKeepPocketEscape.TryStrandedLanding"/> moves a gamebot off a cut-off patch of mesh (the
 /// rc.6 Snowdonia shelf at 518758,368000 z 9800) only after two "No connected exterior route" failures, only when its own floor
-/// has no way out, only to the nearest floor that has one, within 2048 flat, asking about at most 16 floors.
+/// has no way out, only to the nearest floor that has one, within 2048 flat, asking about at most 64 floors.
 /// The installed case is <c>UT_KeepPocket1130</c> on the navmesh job.
 /// </summary>
 [TestFixture]
@@ -67,15 +67,15 @@ public class UT_KeepStrandedEscape1130
     }
 
     [Test]
-    public void AtMostSixteenOtherFloorsAreAskedAbout()
+    public void AtMostSixtyFourOtherFloorsAreAskedAbout()
     {
-        Assert.That(AutonomousKeepPocketEscape.StrandedChecks, Is.EqualTo(16));
-        var deadEnds = Enumerable.Range(1, 40).Select(i => Shelf + new Vector3(i * 40, 0, -600)).ToList();
+        Assert.That(AutonomousKeepPocketEscape.StrandedChecks, Is.EqualTo(64));
+        var deadEnds = Enumerable.Range(1, 80).Select(i => Shelf + new Vector3(i * 20, 0, -600)).ToList();
         int asked = 0;
         Func<Vector3, bool> wayOut = p => { asked++; return false; };
         Assert.That(Land(2, Shelf, deadEnds, wayOut, (_, _) => false, out _), Is.False);
-        Assert.That(asked, Is.EqualTo(1 + 16), "the pocket floor, then sixteen candidates");
-        // A way out beyond the sixteenth nearest is not found.
+        Assert.That(asked, Is.EqualTo(1 + 64), "the pocket floor, then sixty-four candidates");
+        // A way out beyond the sixty-fourth nearest is not found.
         var far = deadEnds.Append(Shelf + new Vector3(1900, 0, -600)).ToList();
         Assert.That(Land(2, Shelf, far, p => p.X > 520000 || p.X == Shelf.X + 1900, (_, _) => false, out _), Is.False);
     }
