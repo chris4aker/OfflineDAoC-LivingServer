@@ -1900,7 +1900,7 @@ namespace DOL.GS
                 Vector3.Distance(home, _musterReference) > MusterFollowDistance)
             {
                 Vector3 old = _musterPoint;
-                if (TryPointApproach(home, participants, out Vector3 approach)) Front = approach;
+                if (TryFrontApproach(_target, home, participants, out Vector3 approach)) Front = approach;
                 _musterPoint = GuardedMuster(participants);
                 log.Info($"REALM_EXPEDITION_MUSTER_MOVED region={_region} target=\"{_target.Name}\" " +
                          $"from={(int)old.X},{(int)old.Y},{(int)old.Z} to={(int)_musterPoint.X},{(int)_musterPoint.Y},{(int)_musterPoint.Z} " +
@@ -1935,7 +1935,7 @@ namespace DOL.GS
                 // Away from its home (out chasing raiders), the raid musters for it at home: the front is the approach there.
                 Vector3 reference = MusterReference(_target);
                 if (Vector3.Distance(reference, new Vector3(_target.X, _target.Y, _target.Z)) > 1 &&
-                    TryPointApproach(reference, participants, out Vector3 homeApproach))
+                    TryFrontApproach(_target, reference, participants, out Vector3 homeApproach))
                     Front = homeApproach;
                 _musterPoint = GuardedMuster(participants);
             }
@@ -2321,7 +2321,7 @@ namespace DOL.GS
             Vector3 at = MusterReference(_target);
             // Only an approach proven from the raid replaces the front: the raw point may be off the walked mesh (the end
             // of a Darkness Falls waypoint chain is the front because no single path reaches the encounter).
-            bool resolved = TryPointApproach(at, participants, out Vector3 approach);
+            bool resolved = TryFrontApproach(_target, at, participants, out Vector3 approach);
             if (resolved)
             {
                 Front = approach;
@@ -3390,6 +3390,22 @@ namespace DOL.GS
         private bool TryEncounterApproach(GameNPC npc, GameLiving[] participants, out Vector3 approach) =>
             TryPointApproach(new(npc.X, npc.Y, npc.Z), participants, out approach);
 
+        /// <summary><see cref="TryPointApproach"/> for the front of <paramref name="target"/>. #851: for a monster Legion's reach
+        /// holds, <paramref name="reference"/> is the pull point; when no approach resolves there the front is the pull point
+        /// itself (a point raiders walked), never the monster's own spot, which lies in Legion's aggro.</summary>
+        private bool TryFrontApproach(GameNPC target, Vector3 reference, GameLiving[] participants, out Vector3 approach)
+        {
+            if (TryPointApproach(reference, participants, out approach)) return true;
+            if (EpicEncounterTactics.AntechamberFrontFor(target) is Vector3 pull && pull == reference)
+            {
+                approach = pull;
+                log.Warn($"REALM_EXPEDITION_FRONT_PULL_POINT region={_region} target=\"{target.Name}\" front={(int)pull.X},{(int)pull.Y},{(int)pull.Z} " +
+                         $"reason=\"no approach resolved at the pull point; the front is the pull point, never the monster's spot in Legion's reach\"");
+                return true;
+            }
+            return false;
+        }
+
         private bool TryPointApproach(Vector3 raw, GameLiving[] participants, out Vector3 approach)
         {
             approach = raw;
@@ -3582,12 +3598,35 @@ namespace DOL.GS
             log.Warn($"REALM_EXPEDITION_TARGET_SWITCH region={_region} from=\"{_target.Name}\" to=\"{attacker.Name}\" level={attacker.Level} " +
                      $"front={(int)front.X},{(int)front.Y},{(int)front.Z} approach={SwitchApproach(resolved, floor)} " +
                      $"reason=\"it is fighting the raid\"");
+            LogLegionReachPull(_target, attacker, _attemptParticipants ?? []);
             _target = attacker; TargetName = attacker.Name; TargetLevel = attacker.Level;
             Front = Destination = front;
             _targetProgressTick = _targetStartTick = now; _targetLowestHealth = _targetLastHealth = attacker.Health;
             _targetClosest = float.MaxValue; _targetApproachTick = now;
             Hold = false; Status = "Clearing " + attacker.Name;
             return false;
+        }
+
+        /// <summary>#851: the raid turns on Legion while its target was a monster of his antechamber (the Chamberlain): who was
+        /// in his reach, what they fought and where the front was, so the next log names what pulled him (rc.6 never said).</summary>
+        private void LogLegionReachPull(GameNPC from, GameNPC attacker, GameLiving[] participants)
+        {
+            if (!EpicEncounterTactics.IsOfType(attacker, "Legion") || !EpicEncounterTactics.IsAntechamberMonster(from) || !log.IsInfoEnabled) return;
+            var legionAt = new Vector3(attacker.X, attacker.Y, attacker.Z);
+            var spawn = new Vector3(attacker.SpawnPoint.X, attacker.SpawnPoint.Y, attacker.SpawnPoint.Z);
+            int aggro = EpicEncounterTactics.LegionAggro(attacker);
+            GameLiving[] alive = participants.Where(p => p.IsAlive && p.CurrentRegionID == _region).ToArray();
+            int Within(Vector3 at, float radius) => alive.Count(p => Vector3.Distance(new(p.X, p.Y, p.Z), at) <= radius);
+            int Targeting(GameNPC npc) => alive.Count(p => p.TargetObject == npc);
+            int petsOn = alive.Count(p => (p as GameBot)?.ControlledBrain?.Body?.TargetObject == attacker);
+            Vector3 pull = EpicEncounterTactics.AntechamberPullPoint;
+            log.Info($"REALM_EXPEDITION_LEGION_REACH_PULL region={_region} from=\"{from.Name}\" legionFromSpawn={(int)Vector3.Distance(legionAt, spawn)} " +
+                     $"aggro={aggro} front={(int)Front.X},{(int)Front.Y},{(int)Front.Z} frontFromLegionSpawn={(int)Vector3.Distance(Front, spawn)} " +
+                     $"frontInReach={Vector3.Distance(Front, spawn) < EpicEncounterTactics.AntechamberRaiderLine(aggro)} " +
+                     $"pullPoint={(int)pull.X},{(int)pull.Y},{(int)pull.Z} engaged={_musterEngaged} " +
+                     $"raidersWithin850OfSpawn={Within(spawn, 850)} raidersWithin850={Within(legionAt, 850)} raidersWithin1000={Within(legionAt, 1000)} " +
+                     $"raidersTargetingLegion={Targeting(attacker)} raidersTargetingFrom={Targeting(from)} petsOnLegion={petsOn} " +
+                     $"fromHealth={from.HealthPercent} fromFromLegionSpawn={(int)Vector3.Distance(new(from.X, from.Y, from.Z), spawn)}");
         }
 
         private GameNPC _courtHoldLord;
@@ -4176,7 +4215,10 @@ namespace DOL.GS
                     }
                 }
                 probes++;
-                Vector3 raw = AutonomousDungeonGoalCatalog.TryGet(npc, out var point) ? point.Position : new(npc.X, npc.Y, npc.Z);
+                // #851: a monster Legion's reach holds (the Chamberlain) is approached from the pull point, so neither the approach nor the
+                // waypoint chain nor the first front lies in Legion's aggro (rc.6: the pull came before the tactic was asked).
+                Vector3 raw = EpicEncounterTactics.AntechamberFrontFor(npc) ??
+                    (AutonomousDungeonGoalCatalog.TryGet(npc, out var point) ? point.Position : new(npc.X, npc.Y, npc.Z));
                 // A flyer is approached on the floor under it (the approach search only looks 256 up or down).
                 if ((npc.Flags & GameNPC.eFlags.FLYING) != 0 &&
                     nav.GetClosestPoint(zone, raw, 128, 128, RangedFlyerReach, nav.DefaultFilters) is Vector3 below && raw.Z - below.Z > 256)
