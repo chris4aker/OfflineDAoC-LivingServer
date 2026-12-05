@@ -79,10 +79,19 @@ namespace DOL.GS
         public const string CensusEnableFileName = "memory-census.on";
         private static readonly bool CensusOn = File.Exists(Path.Combine(AppContext.BaseDirectory, CensusEnableFileName));
 
+        // #731 (2026-12-05): GameBots and summoned pets, held weakly in every session, so SERVER_MEMORY's botDetached= and
+        // petDetached= count the ones still in memory but out of the world even without memory-census.on. Before this they
+        // read 0 in every release session (nothing was tracked), and rc.5's "the brb leak looks fixed" rested on that 0.
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<GameNPC, object> HeldWatch = new();
+
         public static void Track(GameNPC npc)
         {
-            if (!CensusOn) return;
-            try { NpcCensus.AddOrUpdate(npc, null); } catch { }
+            try
+            {
+                if (CensusOn) NpcCensus.AddOrUpdate(npc, null);
+                else if (npc is GameBot or GameSummonedPet) HeldWatch.AddOrUpdate(npc, null);
+            }
+            catch { }
         }
 
         private static long CountNpcs(Func<GameNPC, bool> which)
@@ -90,6 +99,19 @@ namespace DOL.GS
             long count = 0;
             foreach (var entry in NpcCensus)
                 if (which(entry.Key)) count++;
+            return count;
+        }
+
+        /// <summary>
+        /// Bots and pets still in memory but out of the world (state not Active): the census table when it's on, else the
+        /// bot-and-pet table every session keeps. Includes ones only briefly out of the world (made, not yet added); a held one
+        /// shows as growth.
+        /// </summary>
+        public static long CountDetached<T>() where T : GameNPC
+        {
+            long count = 0;
+            foreach (var entry in CensusOn ? NpcCensus : HeldWatch)
+                if (entry.Key is T && entry.Key.ObjectState != GameObject.eObjectState.Active) count++;
             return count;
         }
 
@@ -108,8 +130,8 @@ namespace DOL.GS
             RegisterCache("navQueriesMade", () => LocalPathfindingMgr.QueriesCreated);
             RegisterCache("npcObjects", () => CountNpcs(_ => true));
             RegisterCache("npcDetached", () => CountNpcs(npc => npc.ObjectState != GameObject.eObjectState.Active));
-            RegisterCache("botDetached", () => CountNpcs(npc => npc is GameBot && npc.ObjectState != GameObject.eObjectState.Active));
-            RegisterCache("petDetached", () => CountNpcs(npc => npc is GameSummonedPet && npc.ObjectState != GameObject.eObjectState.Active));
+            RegisterCache("botDetached", CountDetached<GameBot>);
+            RegisterCache("petDetached", CountDetached<GameSummonedPet>);
             // #529: the RvR contact table (per-bot rows plus the realm union); it is not IEnumerable, so the census can't see it.
             RegisterCache("rvrContacts", () => AutonomousWorldBotController.RvrContactTable.Count);
             try { _listener = new GcListener(); }
