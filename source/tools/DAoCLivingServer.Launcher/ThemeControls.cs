@@ -62,13 +62,14 @@ internal static class DaocTheme
         bool committing = false;
         number.TextChanged += (_, _) =>
         {
-            if (committing || !TryTypedValue(number.Text, number, out decimal typed) || typed == number.Value) return;
+            // A box with decimals is never touched while typing: committing a value makes it rewrite its text in its own format
+            // ("1" over "2.00" becomes "1.00", and then "." gives "1..00"). Its screen listens to TextChanged instead.
+            if (committing || number.DecimalPlaces > 0 || !TryTypedValue(number.Text, number, out decimal typed) || typed == number.Value) return;
             committing = true;
             try
             {
-                // Setting Value rewrites the box's text in its own format ("1" over "2.00" becomes "1.00", and the next "."
-                // then makes "1..00"). The text is put back exactly as typed, so typing "1.5" digit by digit works; the box
-                // formats it when the focus leaves, as before.
+                // Setting Value can rewrite the box's text ("05" becomes "5"); it is put back as typed, and the box formats it
+                // when the focus leaves, as before.
                 TextBox? edit = number.Controls.OfType<TextBox>().FirstOrDefault();
                 string text = edit?.Text ?? number.Text;
                 int caret = edit?.SelectionStart ?? 0;

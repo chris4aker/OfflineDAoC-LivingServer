@@ -140,13 +140,12 @@ public sealed class LauncherDialogs1126Tests
         TextBox edit = box.Controls.OfType<TextBox>().First();
 
         edit.Text = "1";
-        Assert.That(box.Value, Is.EqualTo(1m));
         Assert.That(edit.Text, Is.EqualTo("1"), "the typed text is left alone, so the next key still lands where it should");
         edit.Text = "1.";
         Assert.That(edit.Text, Is.EqualTo("1."));
         edit.Text = "1.5";
-
-        Assert.That(box.Value, Is.EqualTo(1.5m));
         Assert.That(edit.Text, Is.EqualTo("1.5"));
+
+        Assert.That(DaocTheme.TryTypedValue(edit.Text, box, out decimal typed) && typed == 1.5m, Is.True, "the screen reads 1.5 from the text");
     }
 }
