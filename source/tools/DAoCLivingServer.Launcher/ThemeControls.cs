@@ -24,6 +24,57 @@ internal static class DaocTheme
     internal static readonly Color Albion = Color.FromArgb(171, 64, 58);
     internal static readonly Color Midgard = Color.FromArgb(62, 94, 144);
     internal static readonly Color Hibernia = Color.FromArgb(57, 117, 66);
+    internal static readonly Color Input = Color.FromArgb(59, 53, 43);
+    internal static readonly Color Highlight = Color.FromArgb(90, 65, 32);
+
+    /// <summary>
+    /// #1116: a NumericUpDown in the launcher's colours. Its value is shown by an inner edit box that keeps the system colours
+    /// under visual styles (dark text on the dark box), so the inner controls are coloured too.
+    /// </summary>
+    internal static void StyleNumber(NumericUpDown number, Color? back = null)
+    {
+        Color background = back ?? Input;
+        number.BackColor = background;
+        number.ForeColor = Text;
+        number.BorderStyle = BorderStyle.FixedSingle;
+        foreach (Control inner in number.Controls)
+        {
+            if (inner is TextBoxBase)
+            {
+                inner.BackColor = background;
+                inner.ForeColor = Text;
+            }
+        }
+    }
+
+    /// <summary>
+    /// #1116: a drop-down list in the launcher's colours. Under visual styles a DropDownList ignores BackColor and draws white,
+    /// so it is flat and draws its own items: the chosen value on the dark box, the open list dark with a gold-brown highlight.
+    /// </summary>
+    internal static void StyleCombo(ComboBox combo, Color? back = null)
+    {
+        combo.BackColor = back ?? Input;
+        combo.ForeColor = Text;
+        combo.FlatStyle = FlatStyle.Flat;
+        if (combo.DrawMode != DrawMode.Normal) return;
+        combo.DrawMode = DrawMode.OwnerDrawFixed;
+        combo.ItemHeight = Math.Max(combo.ItemHeight, combo.Font.Height + 2);
+        combo.FontChanged += (_, _) => combo.ItemHeight = combo.Font.Height + 2;
+        combo.DrawItem += (_, e) =>
+        {
+            bool edit = (e.State & DrawItemState.ComboBoxEdit) != 0;
+            // The open list's highlighted item, and the closed box when it has the keyboard focus (#1121 review).
+            bool selected = (e.State & DrawItemState.Selected) != 0 && (!edit || (e.State & DrawItemState.Focus) != 0);
+            using var fill = new SolidBrush(selected ? Highlight : combo.BackColor);
+            e.Graphics.FillRectangle(fill, e.Bounds);
+            if (e.Index < 0 || e.Index >= combo.Items.Count) return;
+            Color color = !combo.Enabled ? Muted : selected ? GoldLight : combo.ForeColor;
+            TextRenderer.DrawText(e.Graphics, combo.GetItemText(combo.Items[e.Index]), e.Font ?? combo.Font,
+                Rectangle.Inflate(e.Bounds, -2, 0), color,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            if (edit && (e.State & DrawItemState.Focus) != 0 && (e.State & DrawItemState.NoFocusRect) == 0) e.DrawFocusRectangle();
+        };
+    }
 }
 
 internal sealed class StoneSurface : Panel

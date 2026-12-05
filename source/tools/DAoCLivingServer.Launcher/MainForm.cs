@@ -179,8 +179,8 @@ internal sealed partial class MainForm : Form
         _logsDirectory = Path.Combine(_root, "logs");
 
         Text = WindowTitle(_newClient);
-        MinimumSize = new Size(960, 620);
-        Size = new Size(1100, 700);
+        MinimumSize = MinimumWindowSize;
+        Size = DefaultWindowSize;
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = DaocTheme.Void;
         ForeColor = DaocTheme.Text;
@@ -199,7 +199,7 @@ internal sealed partial class MainForm : Form
             Padding = new Padding(5),
             BackColor = Color.Transparent,
         };
-        rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 132));
+        rootLayout.RowStyles.Add(_headerRow);
         rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 116));
         rootLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 31));
@@ -271,8 +271,14 @@ internal sealed partial class MainForm : Form
             _toolTipWatch.Tick += (_, _) => WatchToolTips();
             _toolTipWatch.Start();
         }
-        FormClosing += (_, _) =>
+        FormClosing += (_, e) =>
         {
+            // #1122: a running server and unsaved Settings edits are asked about first (ConfirmClose).
+            if (!ConfirmClose(e.CloseReason))
+            {
+                e.Cancel = true;
+                return;
+            }
             if (LauncherToolTips.UnderWine)
             {
                 _toolTipWatch.Stop();
@@ -282,6 +288,11 @@ internal sealed partial class MainForm : Form
             _serverLog?.Dispose();
         };
         UiScale.Apply(this);
+        // #1119: the header and the Settings rows lay themselves out from scaled pixels and fonts, so they wait for
+        // UiScale.Apply (a pass before it would be scaled a second time) and are laid out once now.
+        _layoutScaled = true;
+        _titlePanel?.PerformLayout();
+        _settings?.ScaleApplied();
     }
 
     protected override void Dispose(bool disposing)
@@ -396,6 +407,105 @@ internal sealed partial class MainForm : Form
         return $"{member.NameWithMeetUpTimer}{role}   •   Level {member.Level} {member.ClassName}   •   {member.ZoneName}";
     }
 
+    /// <summary>
+    /// #1119 (owner, 2026-12-05, A: about 820): at the smallest window every tab body still shows about ten grid rows (the
+    /// roster, Active RvR, the Exchange, Realm Events' events list and its bots view, which opens in the list's place) and at
+    /// least four settings. Was 960x620 (tab bodies of about 150 px). 910 is the measured least that gives those at 960 wide
+    /// (LauncherMinimumSizeTests: at 900 the events list showed 9 rows): the owner's "about 820" was an estimate. UiScale.Apply
+    /// still caps it to the screen's working area.
+    /// </summary>
+    internal static readonly Size MinimumWindowSize = new(960, 910);
+    internal static readonly Size DefaultWindowSize = new(1100, Math.Max(700, MinimumWindowSize.Height));
+
+    // The header's title, subtitle and version (#1119: laid out by LayoutTitle so nothing is cut off in a narrow window).
+    private const int HeaderRowHeight = 132;
+    private readonly RowStyle _headerRow = new(SizeType.Absolute, HeaderRowHeight);
+    private readonly Label _titleLabel = new()
+    {
+        AutoSize = false, // placed and sized by LayoutTitle (#1119)
+        Text = "DAoC - LIVING SERVER",
+        Font = new Font("Georgia", 28f, FontStyle.Bold),
+        ForeColor = DaocTheme.GoldLight,
+        Location = new Point(94, 5),
+    };
+    private readonly Label _subtitleLabel = new()
+    {
+        AutoSize = false, // placed and sized by LayoutTitle (#1119)
+        Text = "CLASSIC + SHROUDED ISLES  •  PLAY ALONE OR ADVENTURE WITH LIVING PLAYER BOTS",
+        Font = new Font("Georgia", 9f),
+        ForeColor = Color.FromArgb(196, 145, 70),
+        Location = new Point(97, 57),
+    };
+    private readonly Label _versionLabel = new()
+    {
+        AutoSize = false, // placed and sized by LayoutTitle (#1119)
+        Font = new Font("Georgia", 12f, FontStyle.Bold),
+        ForeColor = DaocTheme.GoldLight,
+        Location = new Point(97, 79),
+    };
+    private Font? _titleFittedFont;
+    private bool _layingOutTitle, _layoutScaled;
+    private Panel? _titlePanel;
+
+    private int TitleWidth(float size)
+    {
+        using var font = new Font("Georgia", size, FontStyle.Bold);
+        return TextRenderer.MeasureText(_titleLabel.Text, font).Width;
+    }
+
+    /// <summary>
+    /// #1119 (owner decision B, 2026-12-04: keep the header's look, fix only the clipping). Where the window is wide enough
+    /// the header is laid out as before: the title, the subtitle, then the version with the update strip and its status
+    /// beside it. Where it is not: the title's font steps down just enough to fit, the subtitle wraps, and the update strip's
+    /// parts ("Check for updates", the two check boxes, the status) continue on the next line under the version, the status
+    /// always with at least <see cref="UpdateStatusMinWidth"/> of room. The header row grows by what that needs, and is back
+    /// to its normal height in a wide window. Positions are 96-DPI pixels scaled by UiScale.
+    /// </summary>
+    private void LayoutTitle(Panel titlePanel)
+    {
+        if (_layingOutTitle || !_layoutScaled) return;
+        _layingOutTitle = true;
+        try
+        {
+            // Every size here comes from GetPreferredSize, not from a label's last size: the labels are placed explicitly.
+            int Px(int value) => UiScale.Px(titlePanel, value);
+            int right = Math.Max(_subtitleLabel.Left + Px(80), titlePanel.ClientSize.Width - Px(4));
+
+            // The title: its own size (28 pt, times UiScale's text size) where it fits, else the largest size, in steps of half
+            // a point, that does.
+            float fullSize = 28f * UiScale.TextFactor, size = fullSize;
+            while (size > 12f && _titleLabel.Left + TitleWidth(size) > right) size -= 0.5f;
+            if (Math.Abs(_titleLabel.Font.Size - size) > 0.01f)
+            {
+                Font? previous = _titleFittedFont;
+                _titleFittedFont = new Font("Georgia", size, FontStyle.Bold);
+                _titleLabel.Font = _titleFittedFont;
+                previous?.Dispose();
+            }
+            _titleLabel.Size = _titleLabel.GetPreferredSize(Size.Empty);
+
+            // The subtitle wraps inside the column; the version goes under it. As before where the lines fit (57 and 79);
+            // lower only so they never overlap.
+            int subtitleWidth = Math.Max(1, right - _subtitleLabel.Left);
+            Size subtitle = _subtitleLabel.GetPreferredSize(new Size(subtitleWidth, 0));
+            _subtitleLabel.SetBounds(_subtitleLabel.Left, Math.Max(Px(57), _titleLabel.Bottom + Px(1)), Math.Min(subtitle.Width, subtitleWidth), subtitle.Height);
+            Size version = _versionLabel.GetPreferredSize(Size.Empty);
+            // The version stays at 79 unless its full height would be cut at the header's normal height; then it moves up, at
+            // most to just under the subtitle.
+            int baseRow = Px(HeaderRowHeight);
+            int panelAtBase = titlePanel.ClientSize.Height - (int)Math.Round(_headerRow.Height - baseRow);
+            int versionTop = Math.Max(_subtitleLabel.Bottom, Math.Min(Px(79), panelAtBase - version.Height));
+            _versionLabel.SetBounds(_versionLabel.Left, versionTop, version.Width, version.Height);
+            int bottom = _versionLabel.Bottom;
+            if (_updateStrip.Parent == titlePanel) bottom = Math.Max(bottom, LayoutUpdateStrip(titlePanel, right));
+
+            // The header row grows by what the lines under the version need, and is back to its height when they fit.
+            float target = baseRow + Math.Max(0, bottom - panelAtBase);
+            if (Math.Abs(_headerRow.Height - target) >= 1f) _headerRow.Height = target;
+        }
+        finally { _layingOutTitle = false; }
+    }
+
     private Control BuildHeader()
     {
         var banner = new FantasyBanner { Dock = DockStyle.Fill, Margin = new Padding(2, 2, 2, 3) };
@@ -410,33 +520,15 @@ internal sealed partial class MainForm : Form
             Size = new Size(88, 88),
             Location = new Point(0, 6),
         });
-        titlePanel.Controls.Add(new Label
-        {
-            AutoSize = true,
-            Text = "DAoC - LIVING SERVER",
-            Font = new Font("Georgia", 28f, FontStyle.Bold),
-            ForeColor = DaocTheme.GoldLight,
-            Location = new Point(94, 5),
-        });
-        titlePanel.Controls.Add(new Label
-        {
-            AutoSize = true,
-            Text = "CLASSIC + SHROUDED ISLES  •  PLAY ALONE OR ADVENTURE WITH LIVING PLAYER BOTS",
-            Font = new Font("Georgia", 9f),
-            ForeColor = Color.FromArgb(196, 145, 70),
-            Location = new Point(97, 57),
-        });
-        var versionLabel = new Label
-        {
-            AutoSize = true,
-            Text = VersionLabel(),
-            Font = new Font("Georgia", 12f, FontStyle.Bold),
-            ForeColor = DaocTheme.GoldLight,
-            Location = new Point(97, 79),
-        };
-        titlePanel.Controls.Add(versionLabel);
+        titlePanel.Controls.Add(_titleLabel);
+        titlePanel.Controls.Add(_subtitleLabel);
+        _versionLabel.Text = VersionLabel();
+        titlePanel.Controls.Add(_versionLabel);
         // Living Server: its build, "Check for updates" and update news (MainForm.Updates.cs).
-        AddUpdateStrip(titlePanel, versionLabel);
+        AddUpdateStrip(titlePanel, _versionLabel);
+        // #1119 (owner decision B): the header keeps its look; nothing in it is cut off at a narrow window (LayoutTitle).
+        _titlePanel = titlePanel;
+        titlePanel.Layout += (_, _) => LayoutTitle(titlePanel);
         header.Controls.Add(titlePanel, 0, 0);
 
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = true, Padding = new Padding(3, 5, 0, 0), BackColor = Color.Transparent };
@@ -709,7 +801,8 @@ internal sealed partial class MainForm : Form
             () => ReadCredentials().Account, ResetKeepsRelicsAsync,
             // #1117: Settings asks this every 2 s to enable the reset button; it reads the shared probe's last answer instead
             // of probing the port on the UI thread. The reset itself checks again (ResetKeepsRelicsAsync).
-            () => !_resettingKeepsRelics && LauncherSideStopped && _serverProbe.Cached(ServerProbeMaxAge) == true);
+            () => !_resettingKeepsRelics && LauncherSideStopped && _serverProbe.Cached(ServerProbeMaxAge) == true,
+            layoutAfterScale: true);
         settings.Controls.Add(_settings);
         tabs.TabPages.Add(settings);
         return tabs;
@@ -2933,7 +3026,14 @@ internal sealed partial class MainForm : Form
         _footer.Text = "Server is starting — Enter Realm will unlock automatically when it is ready…";
     }
 
-    private async Task StopServerAsync()
+    private async Task StopServerAsync() => await TryStopServerAsync(ownedWaitMilliseconds: 10_000);
+
+    /// <summary>
+    /// Stops the server cleanly: this launcher's own server with "exit" on its console, a server it adopted (started by an
+    /// earlier launcher, #1122) with a shutdown request file naming its process (ServerShutdownRequest). Only if an adopted
+    /// server doesn't stop within a minute is the player asked whether to force-close it. True once it has stopped.
+    /// </summary>
+    private async Task<bool> TryStopServerAsync(int ownedWaitMilliseconds)
     {
         _serverReadinessPoll.Stop();
         Process? externalProcess = null;
@@ -2943,15 +3043,11 @@ internal sealed partial class MainForm : Form
             if (!ownsRunningProcess)
                 externalProcess = FindExactServerProcess();
 
-            if (!ownsRunningProcess && externalProcess is not null &&
-                MessageBox.Show(this, "Gracefully stopping is unavailable because this launcher did not start the process. Force-close this exact local CoreServer process?", "Stop server", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
-                return;
-
             if (!ownsRunningProcess && externalProcess is null)
             {
                 _stoppingServer = false;
                 TryUpdateRuntimeState("Stopped", null);
-                return;
+                return true;
             }
 
             ShowStoppingState();
@@ -2961,33 +3057,159 @@ internal sealed partial class MainForm : Form
             {
                 _serverProcess!.StandardInput.WriteLine("exit");
                 _serverProcess.StandardInput.Flush();
-                if (!await WaitForExitWithinAsync(_serverProcess, 10_000))
+                if (!await WaitForExitWithinAsync(_serverProcess, ownedWaitMilliseconds))
                 {
                     MessageBox.Show(this, "The server is still shutting down. It has not been force-closed.", "Shutdown pending", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    return;
+                    return false;
                 }
             }
             else
             {
-                externalProcess!.Kill(true);
-                if (!await WaitForExitWithinAsync(externalProcess, 5_000))
+                // #1122: no console to a server an earlier launcher started; the server stops itself cleanly on the request.
+                ServerShutdownRequest.Write(_serverDirectory, externalProcess!.Id);
+                _footer.Text = "Server is shutting down safely (asked through " + ServerShutdownRequest.FileName + ")…";
+                bool stopped = await WaitForExitWithinAsync(externalProcess, 60_000);
+                ServerShutdownRequest.Clear(_serverDirectory);
+                if (!stopped)
                 {
-                    MessageBox.Show(this, "The server process has not exited yet.", "Shutdown pending", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    return;
+                    if (MessageBox.Show(this, "The server did not stop by itself within a minute (a server from an older build can't be " +
+                                              "asked to stop from a reopened launcher). Force-close it? Anything since its last world save is lost.",
+                            "Stop server", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+                    {
+                        _stoppingServer = false;
+                        return false;
+                    }
+                    externalProcess.Kill(true);
+                    if (!await WaitForExitWithinAsync(externalProcess, 5_000))
+                    {
+                        MessageBox.Show(this, "The server process has not exited yet.", "Shutdown pending", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        return false;
+                    }
                 }
             }
             _stoppingServer = false;
             TryUpdateRuntimeState("Stopped", null);
+            return true;
         }
         catch (Exception exception)
         {
             _stoppingServer = false;
             MessageBox.Show(this, exception.Message, "Unable to stop server", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return false;
         }
         finally
         {
             externalProcess?.Dispose();
             await RefreshDashboardAsync();
+        }
+    }
+
+    // ---- Closing (#1122) ----------------------------------------------------------------------------------------------
+
+    /// <summary>Set once the close is decided (the questions answered, the server stopped, the settings saved) or for the update install.</summary>
+    private bool _closeConfirmed;
+    private bool _closeInProgress;
+
+    /// <summary>Whether a server of this game runs (this launcher's own, or one it adopted).</summary>
+    private bool ServerRunningForClose()
+    {
+        if (_serverProcess is { HasExited: false }) return true;
+        using Process? external = FindExactServerProcess();
+        return external is not null;
+    }
+
+    /// <summary>
+    /// From FormClosing: true to close now. Asks about a running server and unsaved Settings edits (LauncherClosing); when
+    /// the server must stop first, the close is cancelled here and done again once it has stopped (and the edits are saved).
+    /// </summary>
+    private bool ConfirmClose(CloseReason reason)
+    {
+        // The close reason first (#1122 review): Windows shutting down closes even while a stop-then-close is under way.
+        switch (LauncherClosing.Immediate(reason, _closeConfirmed, _closeInProgress))
+        {
+            case LauncherClosing.Immediately.Close:
+                return true;
+            case LauncherClosing.Immediately.CloseAskingServerToStop:
+                // No questions while Windows shuts down: ask the server to stop cleanly and close.
+                if (ServerRunningForClose()) RequestServerStopWithoutWaiting();
+                return true;
+            case LauncherClosing.Immediately.Stay:
+                return false;
+        }
+        bool running = ServerRunningForClose();
+        bool unsaved = _settings?.HasUnsavedChanges == true;
+        LauncherClosing.Answer? server = null, settings = null;
+        while (LauncherClosing.Next(running, unsaved, server, settings) is { } question)
+        {
+            var (title, text, buttons) = LauncherClosing.Prompt(question);
+            var answer = LauncherClosing.FromDialog(MessageBox.Show(this, text, title, buttons, MessageBoxIcon.Warning));
+            if (question == LauncherClosing.Question.RunningServer) server = answer;
+            else settings = answer;
+        }
+        LauncherClosing.Plan plan = LauncherClosing.Decide(running, unsaved, server, settings);
+        if (!plan.Close) return false;
+        if (!plan.StopServer) return !plan.SaveSettings || SaveSettingsForClose();
+        _closeInProgress = true;
+        _ = StopServerThenCloseAsync(plan.SaveSettings);
+        return false;
+    }
+
+    private async Task StopServerThenCloseAsync(bool saveSettings)
+    {
+        try
+        {
+            if (!await TryStopServerAsync(ownedWaitMilliseconds: 60_000)) return;
+            if (saveSettings && !SaveSettingsForClose()) return;
+            _closeConfirmed = true;
+            Close();
+        }
+        finally
+        {
+            _closeInProgress = false;
+        }
+    }
+
+    /// <summary>Saves the Settings edits; false (and a message) when they couldn't be saved, so the launcher stays open.</summary>
+    private bool SaveSettingsForClose()
+    {
+        if (_settings is null || !_settings.HasUnsavedChanges) return true;
+        _settings.SaveSettings();
+        if (!_settings.HasUnsavedChanges) return true;
+        // The result names what saved and what didn't (a goals failure after the database parts saved, #1123).
+        SettingsSaveResult? result = _settings.LastSaveResult;
+        string what = result?.Message ?? _settings.StatusText;
+        MessageBox.Show(this, "Not everything in Settings was saved, so the launcher stays open. " + what,
+            result is { Saved: true } ? "Settings partly saved" : "Settings not saved", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        return false;
+    }
+
+    /// <summary>Windows is shutting down: "exit" to this launcher's server, or the request file to an adopted one, without waiting.</summary>
+    private void RequestServerStopWithoutWaiting()
+    {
+        try
+        {
+            if (_serverProcess is { HasExited: false })
+            {
+                _serverProcess.StandardInput.WriteLine("exit");
+                _serverProcess.StandardInput.Flush();
+                return;
+            }
+            using Process? external = FindExactServerProcess();
+            if (external is not null) ServerShutdownRequest.Write(_serverDirectory, external.Id);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>The update install closes the launcher (#1122): unsaved Settings edits are saved, discarded, or the install waits.</summary>
+    private bool ConfirmSettingsBeforeUpdateClose()
+    {
+        if (_settings?.HasUnsavedChanges != true) return true;
+        var (title, text) = LauncherClosing.UpdatePrompt;
+        switch (LauncherClosing.FromDialog(MessageBox.Show(this, text, title, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning)))
+        {
+            case LauncherClosing.Answer.Yes: return SaveSettingsForClose();
+            case LauncherClosing.Answer.No: return true;
+            default: return false;
         }
     }
 

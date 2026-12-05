@@ -355,7 +355,7 @@ public sealed record SocialExpansionSettings
         ("bot_xp_rate_by_level", "rates", "Optional XP rate by level range for autonomous gamebots, for example 1-19:1.5;20-34:2.5;35-50:6. Inside a listed range its rate replaces bot_xp_rate; other levels keep bot_xp_rate. In RvR zones the result is still multiplied by rvr_zones_xp_rate, as bot_xp_rate is. Empty (the default) or an invalid value keeps the flat bot_xp_rate. Companion bots and real players are not affected."),
         ("mana_regen_amount_modifier", "rates", "Power regeneration multiplier for real players and gamebots alike. 1 is the classic rate before patch 1.87, which doubled it; 1.5 (the Living Server default) is a middle ground."),
         ("endurance_regen_amount_modifier", "rates", "Endurance regeneration multiplier for real players and gamebots alike, Tireless and endurance songs included. 1 is the classic rate; a tick is rounded down, so below 1 a standing character regenerates nothing."),
-        ("mana_regen_amount_halved_below_50_percent", "rates", "Halve power regeneration below 50% power for list casters (the classic rule). Applies to real players and gamebots alike. Off by default in the Living Server; set in the launcher's Living Server tab."),
+        ("mana_regen_amount_halved_below_50_percent", "rates", "Halve power regeneration below 50% power for list casters (the classic rule). Applies to real players and gamebots alike. Off by default in the Living Server; set in the launcher's Settings tab (Pace and progress)."),
     ];
 
     /// <summary>The server's description of endurance_regen_amount_modifier (ServerProperties.ENDURANCE_REGEN_AMOUNT_MODIFIER).</summary>
@@ -898,47 +898,98 @@ public sealed record SocialExpansionSettings
 
     /// <summary>
     /// Writes the settings that differ from <paramref name="previous"/> (all of them when it is null) and the keys in
-    /// <paramref name="alsoWrite"/> (rows being repaired), in one transaction, then reads them back. Only while the
-    /// server is stopped.
+    /// <paramref name="alsoWrite"/> (rows being repaired), in one transaction, and reads them back before it commits. Only
+    /// while the server is stopped. Each row is written with DefaultValue '' (the player's choice), unless
+    /// <paramref name="untouchedDefaults"/> is given (Setup, #1124: see <see cref="SaveAsFirstInstall"/>).
     /// </summary>
-    public void Save(string database, SocialExpansionSettings? previous, Func<bool> serverStopped, IEnumerable<string>? alsoWrite = null)
+    public void Save(string database, SocialExpansionSettings? previous, Func<bool> serverStopped, IEnumerable<string>? alsoWrite = null,
+        IReadOnlyDictionary<string, string>? untouchedDefaults = null)
     {
         if (Validate() is { } invalid) throw new InvalidOperationException(invalid);
         if (!serverStopped()) throw new InvalidOperationException("Stop the server first. Settings can only change while it is stopped.");
         if (!File.Exists(database)) throw new InvalidOperationException("The world database is missing: " + database);
-        var values = ToStoredValues();
-        var old = previous?.ToStoredValues();
-        var repair = new HashSet<string>(alsoWrite ?? Array.Empty<string>(), StringComparer.Ordinal);
-        var changed = values.Where(pair => old is null || old[pair.Key] != pair.Value || repair.Contains(pair.Key))
-            .ToDictionary(pair => pair.Key, pair => pair.Value);
+        var changed = ChangedValues(previous, alsoWrite);
         if (changed.Count == 0) return;
 
         using var connection = Open(database, readOnly: false);
-        using (var transaction = connection.BeginTransaction())
+        using var transaction = connection.BeginTransaction();
+        WriteRows(connection, transaction, changed, untouchedDefaults);
+        CheckReadBack(connection, changed);
+        transaction.Commit();
+    }
+
+    /// <summary>
+    /// Setup's --apply-recommended-settings (#1124): <see cref="Recommended"/> written as a fresh world holds it. Each row's
+    /// DefaultValue is the shipped default (<see cref="ShippedDefaults"/>), so a row whose value is that default stays the
+    /// server's untouched default and a later changed default still reaches it (LivingServerSettingsUpgrade). Until 1.2.3
+    /// Setup wrote DefaultValue '' (the player's choice), which froze every installer world at the installing build's defaults.
+    /// </summary>
+    public void SaveAsFirstInstall(string database, Func<bool> serverStopped) =>
+        Save(database, null, serverStopped, untouchedDefaults: ShippedDefaults);
+
+    /// <summary>
+    /// What a fresh world holds as each setting's default: the shipped world's value (release-server-settings.json, which
+    /// build_release_037.py writes as both Value and DefaultValue, and which is each server code default), else
+    /// <see cref="Defaults"/>.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> ShippedDefaults { get; } = ReadShippedDefaults();
+
+    private static Dictionary<string, string> ReadShippedDefaults()
+    {
+        var defaults = new Dictionary<string, string>(Defaults.ToStoredValues(), StringComparer.Ordinal);
+        using Stream? stream = typeof(SocialExpansionSettings).Assembly.GetManifestResourceStream("DAoCLivingServer.Updates.release-server-settings.json");
+        if (stream is null) return defaults;
+        using var json = System.Text.Json.JsonDocument.Parse(stream);
+        foreach (var setting in json.RootElement.GetProperty("Settings").EnumerateObject())
         {
-            string updated = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture);
-            foreach (var (key, value) in changed)
-            {
-                var setting = Settings.Single(s => s.Key == key);
-                using var command = connection.CreateCommand();
-                command.Transaction = transaction;
-                // ServerProperty_ID is unique, so new rows use the key, as the server's own rows do. DefaultValue '' marks the
-                // row as the player's choice, on an update too (from 1.2), so the server's settings upgrade
-                // (LivingServerSettingsUpgrade) never moves it to a later changed default.
-                command.CommandText = """
-                    INSERT INTO ServerProperty (Category, `Key`, Description, DefaultValue, Value, LastTimeRowUpdated, ServerProperty_ID)
-                    VALUES (@category, @key, @description, '', @value, @updated, @key)
-                    ON CONFLICT(`Key`) DO UPDATE SET Value=excluded.Value, DefaultValue='', LastTimeRowUpdated=excluded.LastTimeRowUpdated
-                    """;
-                command.Parameters.AddWithValue("@category", setting.Category);
-                command.Parameters.AddWithValue("@key", key);
-                command.Parameters.AddWithValue("@description", setting.Description);
-                command.Parameters.AddWithValue("@value", value);
-                command.Parameters.AddWithValue("@updated", updated);
-                command.ExecuteNonQuery();
-            }
-            transaction.Commit();
+            if (defaults.ContainsKey(setting.Name) && setting.Value.GetString() is { } value)
+                defaults[setting.Name] = value;
         }
+        return defaults;
+    }
+
+    /// <summary>The stored values that differ from <paramref name="previous"/> (all when it is null), plus the repaired keys.</summary>
+    internal Dictionary<string, string> ChangedValues(SocialExpansionSettings? previous, IEnumerable<string>? alsoWrite)
+    {
+        var values = ToStoredValues();
+        var old = previous?.ToStoredValues();
+        var repair = new HashSet<string>(alsoWrite ?? Array.Empty<string>(), StringComparer.Ordinal);
+        return values.Where(pair => old is null || old[pair.Key] != pair.Value || repair.Contains(pair.Key))
+            .ToDictionary(pair => pair.Key, pair => pair.Value);
+    }
+
+    /// <summary>Writes <paramref name="changed"/> inside <paramref name="transaction"/> (the caller commits).</summary>
+    internal static void WriteRows(SQLiteConnection connection, SQLiteTransaction transaction, IReadOnlyDictionary<string, string> changed,
+        IReadOnlyDictionary<string, string>? untouchedDefaults = null)
+    {
+        string updated = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture);
+        foreach (var (key, value) in changed)
+        {
+            var setting = Settings.Single(s => s.Key == key);
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            // ServerProperty_ID is unique, so new rows use the key, as the server's own rows do. DefaultValue '' marks the
+            // row as the player's choice, on an update too (from 1.2), so the server's settings upgrade
+            // (LivingServerSettingsUpgrade) never moves it to a later changed default. Setup passes the shipped defaults
+            // instead (#1124), so its rows read as a fresh world's.
+            command.CommandText = """
+                INSERT INTO ServerProperty (Category, `Key`, Description, DefaultValue, Value, LastTimeRowUpdated, ServerProperty_ID)
+                VALUES (@category, @key, @description, @default, @value, @updated, @key)
+                ON CONFLICT(`Key`) DO UPDATE SET Value=excluded.Value, DefaultValue=excluded.DefaultValue, LastTimeRowUpdated=excluded.LastTimeRowUpdated
+                """;
+            command.Parameters.AddWithValue("@category", setting.Category);
+            command.Parameters.AddWithValue("@key", key);
+            command.Parameters.AddWithValue("@description", setting.Description);
+            command.Parameters.AddWithValue("@default", untouchedDefaults?.GetValueOrDefault(key) ?? "");
+            command.Parameters.AddWithValue("@value", value);
+            command.Parameters.AddWithValue("@updated", updated);
+            command.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>Throws unless every written row reads back as written (inside the transaction, so a mismatch rolls back).</summary>
+    internal static void CheckReadBack(SQLiteConnection connection, IReadOnlyDictionary<string, string> changed)
+    {
         var after = ReadStored(connection, changed.Keys);
         foreach (var (key, value) in changed)
         {
@@ -947,7 +998,7 @@ public sealed record SocialExpansionSettings
         }
     }
 
-    private static SQLiteConnection Open(string database, bool readOnly)
+    internal static SQLiteConnection Open(string database, bool readOnly)
     {
         var builder = new SQLiteConnectionStringBuilder { DataSource = database, Pooling = false, DefaultTimeout = 10, ReadOnly = readOnly };
         var connection = new SQLiteConnection(builder.ConnectionString);
