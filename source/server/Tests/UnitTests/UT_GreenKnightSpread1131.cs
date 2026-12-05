@@ -17,10 +17,17 @@ namespace DOL.UnitTests
     /// is 250 heat damage on 30% of his hits). Pure geometry only; nothing here was played: tests only until an overnight log
     /// shows the rows' byRole= with no healer or caster caught (stillIn= low).
     /// </summary>
-    [TestFixture]
+    [TestFixture, NonParallelizable]
     public sealed class UT_GreenKnightSpread1131
     {
         private static readonly Vector3 Boss = new(0, 0, 0);
+        private EpicTestServerScope _server;
+
+        [SetUp]
+        public void SetUp() => _server = new EpicTestServerScope();
+
+        [TearDown]
+        public void TearDown() => _server.Dispose();
 
         [Test]
         public void HisCatalogRowSpreadsOnTheRadiusOfHisAreaHit()
