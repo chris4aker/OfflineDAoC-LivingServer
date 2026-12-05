@@ -17,24 +17,79 @@ internal sealed partial class MainForm
     private bool _eventRequestPending;
     private string _eventSort = "", _eventMemberSort = "";
     private bool _eventAscending = true, _eventMemberAscending = true;
+    // #1119 (owner, 2026-12-05, A): the selected event's bots open in place of the events list (BOTS IN THIS EVENT, a double
+    // click or Enter on an event; BACK TO EVENTS, or Esc, returns), so each list gets the tab's full height. The event
+    // controls below stay in reach in both views.
+    private readonly Panel _eventMembersView = new() { Dock = DockStyle.Fill, Visible = false, Margin = Padding.Empty };
+    private const string EventHint = "Double-click an event, or BOTS IN THIS EVENT, to see its bots";
+    // The line beside the filters: the hint, or which event's bots are shown.
+    private readonly Label _eventHint = new() { Text = EventHint, AutoSize = true, ForeColor = DaocTheme.GoldLight, Padding = new Padding(3, 6, 0, 0) };
+    private Button? _eventBotsButton;
+
+    /// <summary>The selected event's bots are shown (in place of the events list).</summary>
+    internal bool EventMembersShown => _eventMembersView.Visible;
+
+    /// <summary>Shows the selected event's bots in place of the events list, or the events list again.</summary>
+    internal void ShowEventMembers(bool show)
+    {
+        if (show)
+        {
+            _eventMembersView.Visible = true;
+            RenderEventParticipants();
+        }
+        else
+        {
+            _eventMembersView.Visible = false;
+            _eventHint.Text = EventHint;
+        }
+        _eventMembersView.Visible = show;
+        _rvrObjectivesGrid.Visible = !show;
+        if (_eventBotsButton != null) _eventBotsButton.Text = show ? "◂ BACK TO EVENTS" : "BOTS IN THIS EVENT ▸";
+        if (show) { if (_eventMembers.CanFocus) _eventMembers.Focus(); }
+        else if (_rvrObjectivesGrid.CanFocus) _rvrObjectivesGrid.Focus();
+    }
+
+    /// <summary>Esc returns from the bots view to the events list wherever the focus is (the bots grid takes it too).</summary>
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        if (keyData == Keys.Escape && _eventMembersView.Visible && _eventMembersView.Parent?.Visible == true)
+        {
+            ShowEventMembers(false);
+            return true;
+        }
+        return base.ProcessCmdKey(ref msg, keyData);
+    }
 
     private Control BuildRealmEventsPanel()
     {
-        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(7) };
+        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(7) };
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
         panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        panel.RowStyles.Add(new RowStyle(SizeType.Percent, 55));
+        // #1119 (A): the events list, or the selected event's bots in its place, takes the tab's height; the controls below.
+        panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        panel.RowStyles.Add(new RowStyle(SizeType.Percent, 45));
-        panel.Controls.Add(_rvrUpdated, 0, 0);
+        // #1119 A: the hint shares the top line with the update time, so the filters keep to one line at 960 wide.
+        var top = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty, Padding = Padding.Empty };
+        top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        top.Controls.Add(_rvrUpdated, 0, 0);
+        _eventHint.Padding = new Padding(3, 4, 6, 0);
+        _eventHint.Anchor = AnchorStyles.Right | AnchorStyles.Top;
+        top.Controls.Add(_eventHint, 1, 0);
+        panel.Controls.Add(top, 0, 0);
         var filters = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true };
         _eventRealm.Items.AddRange(["All realms", "Albion", "Midgard", "Hibernia"]);
         _eventKind.Items.AddRange(["All events", "Keep", "Relic keep", "Relic", "Dragon", "Open-world boss", "Epic dungeon", "Neutral raid"]);
         _eventActingRealm.Items.AddRange(["Albion", "Midgard", "Hibernia"]);
         _eventRealm.SelectedIndex = _eventKind.SelectedIndex = _eventActingRealm.SelectedIndex = 0;
-        filters.Controls.AddRange([_eventRealm, _eventKind, _eventSearch, _eventActiveOnly,
-            new Label { Text = "Select an event to inspect its assigned bots below", AutoSize = true, ForeColor = DaocTheme.GoldLight, Padding = new Padding(3, 6, 0, 0) }]);
+        // #1119 A: opens the selected event's bots in the list's place (and back); beside the filters, which wrap at 960 wide.
+        _eventBotsButton = ActionButton("BOTS IN THIS EVENT ▸", DaocTheme.Iron);
+        _eventBotsButton.Width = 175;
+        _eventBotsButton.Height = 24;
+        _eventBotsButton.Margin = new Padding(3, 1, 3, 1);
+        _eventBotsButton.Click += (_, _) => ShowEventMembers(!EventMembersShown);
+        filters.Controls.AddRange([_eventRealm, _eventKind, _eventSearch, _eventActiveOnly, _eventBotsButton]);
         _eventRealm.SelectedIndexChanged += (_, _) => RenderRealmEvents();
         _eventKind.SelectedIndexChanged += (_, _) => RenderRealmEvents();
         _eventSearch.TextChanged += (_, _) => RenderRealmEvents();
@@ -86,7 +141,20 @@ internal sealed partial class MainForm
         // the current cell changes so clicking a new event never shows the
         // previous event's participant roster or sends controls to it.
         _rvrObjectivesGrid.CurrentCellChanged += (_, _) => RenderEventParticipants();
-        panel.Controls.Add(_rvrObjectivesGrid, 0, 2);
+        _rvrObjectivesGrid.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) ShowEventMembers(true); };
+        // The grid takes Enter as a move to the next row before KeyDown sees it; marked an input key, it reaches KeyDown.
+        _rvrObjectivesGrid.PreviewKeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) e.IsInputKey = true; };
+        _rvrObjectivesGrid.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode != Keys.Enter || _rvrObjectivesGrid.CurrentRow == null) return;
+            e.Handled = e.SuppressKeyPress = true;
+            ShowEventMembers(true);
+        };
+        // The events list and the bots view share one cell; one of them is shown.
+        var views = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
+        views.Controls.Add(_eventMembersView);
+        views.Controls.Add(_rvrObjectivesGrid);
+        panel.Controls.Add(views, 0, 2);
         var controls = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, RowCount = 2, ColumnCount = 1, Margin = Padding.Empty };
         controls.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         controls.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -132,7 +200,16 @@ internal sealed partial class MainForm
                 { _eventAscending = property != _eventSort || !_eventAscending; _eventSort = property; RenderRealmEvents(); }
             };
         }
-        panel.Controls.Add(_eventMembers, 0, 4);
+        _eventMembers.PreviewKeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) e.IsInputKey = true; };
+        _eventMembers.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode != Keys.Escape) return;
+            e.Handled = e.SuppressKeyPress = true;
+            ShowEventMembers(false);
+        };
+        // The bots view is the bots grid alone, so it has the list's full height; the button beside the filters (now
+        // "◂ BACK TO EVENTS") and Esc return to the events.
+        _eventMembersView.Controls.Add(_eventMembers);
         return panel;
     }
 
@@ -200,6 +277,9 @@ internal sealed partial class MainForm
     private void RenderEventParticipants()
     {
         var selected = _rvrObjectivesGrid.CurrentRow?.DataBoundItem as RvrObjective;
+        // The hint follows the selected event while the bots are shown (a filter or refresh can change it).
+        if (_eventMembersView.Visible)
+            _eventHint.Text = (selected == null ? "Bots in the selected event" : "Bots in " + selected.Name) + " · Esc or BACK TO EVENTS returns";
         _eventMembers.DataSource = SortEventRows(_rvrWorld?.Participants?.Where(p => p.EventId == selected?.Id)
             .OrderBy(p => p.Realm).ThenBy(p => p.GroupId).ThenBy(p => p.Name), _eventMemberSort, _eventMemberAscending);
         SetEventSortGlyph(_eventMembers, _eventMemberSort, _eventMemberAscending);

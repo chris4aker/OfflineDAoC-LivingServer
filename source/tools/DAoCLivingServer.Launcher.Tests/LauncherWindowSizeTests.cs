@@ -16,9 +16,9 @@ public sealed class LauncherWindowSizeTests
     private static readonly BindingFlags HiddenInstance = BindingFlags.Instance | BindingFlags.NonPublic;
     private static readonly string[] HeaderButtons = ["_startButton", "_stopButton", "_playButton", "_joinFriendButton", "_hostFriendsButton"];
 
-    // The normal window (MainForm's Size), its minimum, and maximized on 1080p, 1440p and 4K screens (work area less the taskbar).
-    [TestCase(1100, 700)]
-    [TestCase(960, 620)]
+    // The normal window (MainForm's Size), its minimum, the minimum capped by a 1080p screen at 125% (LauncherSizes), and
+    // maximized on 1080p, 1440p and 4K screens (work area less the taskbar).
+    [TestCaseSource(typeof(LauncherSizes), nameof(LauncherSizes.Small))]
     [TestCase(1920, 1040)]
     [TestCase(2560, 1400)]
     [TestCase(3840, 2100)]
@@ -44,8 +44,7 @@ public sealed class LauncherWindowSizeTests
     /// the grid, so Activity shrank to nothing and Name scrolled off the left. At every size the columns now fit without a
     /// horizontal scroll, Name, task left and Activity are shown, and Activity keeps its minimum width.
     /// </summary>
-    [TestCase(1100, 700)]
-    [TestCase(960, 620)]
+    [TestCaseSource(typeof(LauncherSizes), nameof(LauncherSizes.Small))]
     [TestCase(1920, 1040)]
     [TestCase(3840, 2100)]
     public void RosterColumnsFitTheGridAtEverySize(int width, int height)
