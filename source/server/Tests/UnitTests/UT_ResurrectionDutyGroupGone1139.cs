@@ -21,5 +21,19 @@ namespace DOL.UnitTests
                 Assert.That(reads, Is.EqualTo(1), "the group is read once, not once for a check and again for the scan");
             });
         }
+
+        // GroupmateHasStrongerSpeed (Warden chant upkeep) had the same check-then-read shape.
+        [Test]
+        public void MembersOfAVanishedGroupAreNoneAndTheGroupIsReadOnce()
+        {
+            int reads = 0;
+            System.Collections.Generic.List<GameLiving> members = null;
+            Assert.DoesNotThrow(() => members = BotGroupSupport.MembersOfGroup(() => { reads++; return null; }));
+            Assert.Multiple(() =>
+            {
+                Assert.That(members, Is.Empty);
+                Assert.That(reads, Is.EqualTo(1));
+            });
+        }
     }
 }
