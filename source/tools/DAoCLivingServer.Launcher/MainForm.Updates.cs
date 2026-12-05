@@ -298,9 +298,13 @@ internal sealed partial class MainForm
             running = RunningGameParts();
             if (running.Count > 0)
                 throw new PackageRefusedException($"{string.Join(", ", running)} started during the download. Close it and click GET UPDATE again; the download is kept.");
+            // #1122: the launcher closes for the install, so unsaved Settings edits are saved or discarded first (or it waits).
+            if (!ConfirmSettingsBeforeUpdateClose())
+                throw new PackageRefusedException("Your Settings edits are not saved yet. Save or discard them, then click GET UPDATE again; the download is kept.");
             SetUpdateStatus($"Installing {name}: the launcher closes now and opens again when it's done.", DaocTheme.GoldLight);
             Updater.StartHandoff(prepared, Environment.ProcessId, Environment.ProcessPath, noPause: false);
             Updater.Log.Write("Closing the launcher for the install.");
+            _closeConfirmed = true;
             Close();
         }
         catch (Exception e)
