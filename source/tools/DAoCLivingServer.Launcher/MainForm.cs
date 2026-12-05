@@ -1253,7 +1253,13 @@ internal sealed partial class MainForm : Form
         _grid.Columns.Add(TextColumn("Skill", "Skill", 70));
         _grid.Columns.Add(TextColumn("Guild", "Guild", 130));
         foreach (DataGridViewColumn column in _grid.Columns)
+            column.Name = column.DataPropertyName;
+        foreach (DataGridViewColumn column in _grid.Columns)
             column.SortMode = DataGridViewColumnSortMode.Programmatic;
+        // #1111: the columns fit the grid's width (a windowed launcher hid Activity and scrolled Name off the left).
+        _grid.Columns[RosterColumnFit.Activity]!.MinimumWidth = RosterColumnFit.ActivityMinimum;
+        _grid.Resize += (_, _) => FitRosterColumns();
+        _grid.HandleCreated += (_, _) => FitRosterColumns();
         _grid.ColumnHeaderMouseClick += (_, eventArgs) => SortBotsByColumn(eventArgs.ColumnIndex);
         _grid.CellFormatting += (_, eventArgs) =>
         {
@@ -1906,9 +1912,50 @@ internal sealed partial class MainForm : Form
     {
         var realm = _realmFilter.SelectedItem?.ToString() ?? "All realms";
         IEnumerable<BotRow> filtered = RosterQuery.Filter(_bots, realm, _search.Text, _onlineOnly.Checked);
-        _botSource.DataSource = SortBots(filtered).ToList();
+        // #1111: a refresh, a search or a sort keeps the selected bot and the scroll position (it jumped to the first row,
+        // so the details panel switched to another bot at every auto-refresh).
+        BotRow? selected = SelectedBot();
+        int firstRow = _grid.FirstDisplayedScrollingRowIndex;
+        List<BotRow> rows = SortBots(filtered).ToList();
+        _botSource.DataSource = rows;
         _botSource.ResetBindings(false);
+        int index = selected == null ? -1 : rows.FindIndex(row => RosterQuery.SameBot(row, selected));
+        if (index >= 0 && index < _grid.Rows.Count)
+        {
+            try
+            {
+                if (firstRow >= 0 && firstRow < _grid.Rows.Count) _grid.FirstDisplayedScrollingRowIndex = firstRow;
+                _grid.CurrentCell = _grid.Rows[index].Cells[_grid.CurrentCell?.ColumnIndex is int column and >= 0 && _grid.Columns[column].Visible ? column : _grid.Columns["Name"]!.Index];
+            }
+            catch (InvalidOperationException) { /* the grid is mid-layout: the selection stays on the first row */ }
+        }
         UpdateBotSortGlyph();
+    }
+
+    private bool _fittingRosterColumns;
+
+    /// <summary>#1111: hides and sizes the roster's columns for the grid's width (<see cref="RosterColumnFit"/>).</summary>
+    private void FitRosterColumns()
+    {
+        if (_fittingRosterColumns || _grid.Columns.Count == 0 || _grid.ClientSize.Width <= 0) return;
+        _fittingRosterColumns = true;
+        try
+        {
+            double scale = UiScale.Factor(_grid);
+            int available = _grid.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 4;
+            (HashSet<string> hidden, Dictionary<string, int> widths) = RosterColumnFit.Fit(available, scale);
+            foreach (DataGridViewColumn column in _grid.Columns)
+            {
+                if (column.Name == RosterColumnFit.Activity)
+                {
+                    column.MinimumWidth = (int)Math.Round(RosterColumnFit.ActivityMinimum * scale);
+                    continue;
+                }
+                column.Visible = !hidden.Contains(column.Name);
+                if (widths.TryGetValue(column.Name, out int width) && column.Width != width) column.Width = width;
+            }
+        }
+        finally { _fittingRosterColumns = false; }
     }
 
     private void SortBotsByColumn(int columnIndex)

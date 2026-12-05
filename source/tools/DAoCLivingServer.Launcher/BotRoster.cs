@@ -47,6 +47,10 @@ internal static class RosterQuery
                 .Contains(text, StringComparison.OrdinalIgnoreCase)));
     }
 
+    /// <summary>The same bot in two snapshots: the same gamebot id, or for a companion (no id) the same name.</summary>
+    public static bool SameBot(IRosterRow a, IRosterRow b) =>
+        a.BotId is long id ? b.BotId == id : b.BotId == null && a.Name.Equals(b.Name, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Sorted by a column's property, then by name. Level and task left sort as numbers; "—" sorts after any value.</summary>
     public static IEnumerable<T> Sort<T>(IEnumerable<T> bots, string property, bool ascending) where T : IRosterRow
     {
@@ -274,5 +278,55 @@ internal sealed record BotDetails(string Name, string Heading, string ActivityLi
                 ("Bot friends", standing?.Friends is int friends ? friends.ToString(CultureInfo.InvariantCulture) : BotProfileText.Missing),
                 ("Nemesis", standing?.Nemesis ?? BotProfileText.Missing),
             ]);
+    }
+}
+
+/// <summary>
+/// The roster's column widths for the space the grid has (#1111). Every column but Activity has a preferred and a minimum
+/// width; Activity fills what is left and never gets less than <see cref="ActivityMinimum"/>. When the columns don't fit
+/// even at their minimums, the ones the details panel already shows are hidden first (gender, race, guild, skill,
+/// personality, state), then realm and zone. Name, class, level, task left and activity always stay. Widths are 96-DPI
+/// pixels times <c>scale</c>. Pure.
+/// </summary>
+internal static class RosterColumnFit
+{
+    public const string Activity = "Activity";
+    public const int ActivityMinimum = 220;
+
+    /// <summary>Each column but Activity: its preferred and its minimum width (96 DPI).</summary>
+    public static readonly IReadOnlyDictionary<string, (int Preferred, int Minimum)> Widths = new Dictionary<string, (int, int)>
+    {
+        ["Name"] = (120, 100), ["Realm"] = (70, 60), ["RaceName"] = (85, 70), ["Gender"] = (60, 52), ["ClassName"] = (105, 86),
+        ["Level"] = (45, 34), ["ZoneName"] = (110, 90), ["TaskRemaining"] = (95, 86), ["State"] = (65, 56),
+        ["Personality"] = (90, 76), ["Skill"] = (70, 56), ["Guild"] = (130, 80),
+    };
+
+    /// <summary>The order columns are hidden in when the grid is too narrow.</summary>
+    public static readonly string[] HideOrder = ["Gender", "RaceName", "Guild", "Skill", "Personality", "State", "Realm", "ZoneName"];
+
+    /// <summary>The columns to hide and the width of each shown column but Activity, for <paramref name="available"/> pixels.</summary>
+    public static (HashSet<string> Hidden, Dictionary<string, int> Widths) Fit(int available, double scale = 1.0)
+    {
+        int Scaled(int pixels) => (int)Math.Round(pixels * scale);
+        var hidden = new HashSet<string>(StringComparer.Ordinal);
+        int activity = Scaled(ActivityMinimum);
+        int MinimumSum() => Widths.Where(w => !hidden.Contains(w.Key)).Sum(w => Scaled(w.Value.Minimum)) + activity;
+        foreach (string column in HideOrder)
+        {
+            if (MinimumSum() <= available) break;
+            hidden.Add(column);
+        }
+        var shown = Widths.Where(w => !hidden.Contains(w.Key)).ToList();
+        int preferred = shown.Sum(w => Scaled(w.Value.Preferred)), minimum = shown.Sum(w => Scaled(w.Value.Minimum));
+        int room = Math.Max(minimum, available - activity);
+        var widths = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (column, (pref, min)) in shown)
+        {
+            int low = Scaled(min), high = Scaled(pref);
+            widths[column] = room >= preferred || preferred == minimum
+                ? high
+                : low + (int)((long)(high - low) * (room - minimum) / (preferred - minimum));
+        }
+        return (hidden, widths);
     }
 }
