@@ -9,8 +9,13 @@ namespace DOL.GS;
 public static class RealmExchangeExpiry
 {
     public static readonly TimeSpan BotListingLifetime = TimeSpan.FromHours(24);
+    /// <summary>The most listings one minute's sweep removes, after the first sweep.</summary>
+    public const int MinuteSweepLimit = 200;
+    /// <summary>How long after start the first sweep runs: that one removes every expired listing (#1118).</summary>
+    public const int FirstSweepDelayMilliseconds = 10_000;
     private static Timer _timer;
     private static int _running;
+    private static int _firstSweepDone;
     public static DateTime? ExpiresUtc(DbInventoryItem item) =>
         item != null && RealmExchangeBroker.IsExchangeOwnerLot(item.OwnerLot) &&
         AutonomousBotEconomy.TryParseOwnerId(item.OwnerID, out _) &&
@@ -38,22 +43,42 @@ public static class RealmExchangeExpiry
             item.RealmExchangeListedUtc = DateTime.UtcNow.ToString("O");
             GameServer.Database.SaveObject(item);
         }
-        _timer ??= new Timer(_ => Sweep(), null, 60_000, 60_000);
+        // #1118: the first sweep, soon after start, removes every expired listing (a world stopped for a day kept
+        // thousands of them, and 200 a minute took hours); later sweeps stay bounded.
+        _timer ??= new Timer(_ => Sweep(), null, FirstSweepDelayMilliseconds, 60_000);
     }
+
+    /// <summary>The limit of the next sweep: none for the first one after start, <see cref="MinuteSweepLimit"/> after it.</summary>
+    public static int NextSweepLimit() => Volatile.Read(ref _firstSweepDone) == 0 ? int.MaxValue : MinuteSweepLimit;
+
+    /// <summary>One timer sweep (#1118): the first after start removes every expired listing, later ones at most
+    /// <see cref="MinuteSweepLimit"/>. Returns how many were removed.</summary>
+    public static int SweepOnce(DateTime utcNow)
+    {
+        int removed = ExpireDue(utcNow, NextSweepLimit());
+        Volatile.Write(ref _firstSweepDone, 1);
+        return removed;
+    }
+
+    /// <summary>Tests only: the next <see cref="SweepOnce"/> counts as the first after start again.</summary>
+    public static void ResetFirstSweepForTests() => Volatile.Write(ref _firstSweepDone, 0);
 
     private static void Sweep()
     {
         if (Interlocked.Exchange(ref _running, 1) != 0) return;
-        try { ExpireDue(DateTime.UtcNow); }
+        try { SweepOnce(DateTime.UtcNow); }
         catch (Exception error) { Logging.LoggerManager.Create(typeof(RealmExchangeExpiry)).Error("Realm Exchange expiry sweep failed; retained remaining items.", error); }
         finally { Volatile.Write(ref _running, 0); }
     }
 
-    public static int ExpireDue(DateTime utcNow)
+    public static int ExpireDue(DateTime utcNow) => ExpireDue(utcNow, MinuteSweepLimit);
+
+    /// <summary>Removes up to <paramref name="limit"/> expired bot listings (the timer's sweep: once a minute, bounded
+    /// writes, nothing in individual AI turns; the first sweep after start has no limit).</summary>
+    public static int ExpireDue(DateTime utcNow, int limit)
     {
         int removed = 0;
-        // Once a minute, bounded writes; nothing runs in individual AI turns.
-        foreach (DbInventoryItem item in MarketCache.SearchItems(new ItemQuery()).Where(item => IsExpired(item, utcNow)).Take(200))
+        foreach (DbInventoryItem item in MarketCache.SearchItems(new ItemQuery()).Where(item => IsExpired(item, utcNow)).Take(Math.Max(0, limit)))
         {
             lock (RealmExchangeBroker.TransactionLock)
             using (AiProfile.Lock(AutonomousBotStatusPersistence.DatabaseWriteLock, AiSystem.LockDatabaseWrite))

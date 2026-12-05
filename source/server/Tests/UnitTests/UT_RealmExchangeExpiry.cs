@@ -147,6 +147,37 @@ public sealed class UT_RealmExchangeExpiry
         Assert.That(MarketCache.SearchItems(new ItemQuery { Owner = dueBot.OwnerID }), Does.Contain(dueBot));
     }
 
+    /// <summary>#1118: a world stopped for a day held thousands of expired listings and the minute sweep removed 200 at a
+    /// time. The first sweep after start removes all of them; the minute sweeps after it stay bounded.</summary>
+    [Test]
+    public void FirstSweepAfterStartRemovesEveryExpiredListingAndLaterSweepsStayBounded()
+    {
+        DateTime now = new(2026, 12, 4, 12, 0, 0, DateTimeKind.Utc);
+        for (int i = 0; i < RealmExchangeExpiry.MinuteSweepLimit + 150; i++)
+        {
+            DbInventoryItem expired = BotListing(now.AddHours(-30).ToString("O"));
+            expired.OwnerID = AutonomousBotEconomy.GetOwnerId(1000 + i);
+            Add(expired);
+        }
+        RealmExchangeExpiry.ResetFirstSweepForTests();
+        try
+        {
+            Assert.That(RealmExchangeExpiry.NextSweepLimit(), Is.EqualTo(int.MaxValue), "the first sweep has no limit");
+            Assert.That(RealmExchangeExpiry.SweepOnce(now), Is.EqualTo(RealmExchangeExpiry.MinuteSweepLimit + 150));
+            Assert.That(RealmExchangeExpiry.NextSweepLimit(), Is.EqualTo(RealmExchangeExpiry.MinuteSweepLimit));
+
+            for (int i = 0; i < RealmExchangeExpiry.MinuteSweepLimit + 50; i++)
+            {
+                DbInventoryItem later = BotListing(now.AddHours(-25).ToString("O"));
+                later.OwnerID = AutonomousBotEconomy.GetOwnerId(5000 + i);
+                Add(later);
+            }
+            Assert.That(RealmExchangeExpiry.SweepOnce(now), Is.EqualTo(RealmExchangeExpiry.MinuteSweepLimit), "a minute sweep stays bounded");
+            Assert.That(RealmExchangeExpiry.SweepOnce(now), Is.EqualTo(50));
+        }
+        finally { RealmExchangeExpiry.ResetFirstSweepForTests(); }
+    }
+
     private static DbInventoryItem BotListing(string listedUtc) => new()
     {
         OwnerLot = RealmExchangeBroker.HiberniaOwnerLot,
