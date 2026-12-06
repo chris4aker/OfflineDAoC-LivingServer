@@ -28,7 +28,11 @@ function Get-LauncherDllName([string]$folder) {
 # changed CoreDatabase, CoreBase and CoreServer, and a server whose GameServer.dll was new but CoreDatabase.dll released
 # stopped at start, playtest 2026-11-04). Each one replaces the folder's copy only where the folder has one; its .pdb
 # goes with it where the folder has a .pdb too.
-$Script:CoreFiles = @('CoreBase.dll', 'CoreDatabase.dll', 'CoreServer.dll')
+# OpenTelemetry too (#873): GameServer.dll is built against the version in GameServer.csproj (1.20.1), and the base
+# release's copies (0.37: 1.15.0) don't bind, so MetricsEnabled=true stopped the server at start.
+$Script:CoreFiles = @('CoreBase.dll', 'CoreDatabase.dll', 'CoreServer.dll',
+    'OpenTelemetry.dll', 'OpenTelemetry.Api.dll', 'OpenTelemetry.Api.ProviderBuilderExtensions.dll', 'OpenTelemetry.Exporter.Console.dll',
+    'OpenTelemetry.Exporter.OpenTelemetryProtocol.dll', 'OpenTelemetry.Extensions.Hosting.dll', 'OpenTelemetry.Instrumentation.Runtime.dll')
 # Also the 0.37c new client and its launcher, which share the game's runtime.
 $Script:ProcessNames = @('CoreServer', 'DOLServer', 'DAoCLivingServer', 'OfflineDAoC', 'game', 'camelot', 'connect', 'Godot_v4.7.2-stable_mono_win64')
 
