@@ -86,8 +86,13 @@ public class UT_BattlegroundPortalGuards866
     {
         var central = new DbKeep { KeepID = 32, Name = "Dun Murdaigean", Region = 251, Realm = 0, BaseLevel = 31 };
         Assert.That(BattlegroundPortalGuards.MissingRows(central, []), Is.Empty, "the central keep");
-        var frontierPortal = Keep((20, 100, eRealm.Hibernia, 596157, 581610, 6031, 3555));
+        // A portal keep outside the battlegrounds, standing like Thidranki's Hibernian keep, so only the region rule stops it.
+        var frontierPortal = Keep((20, 100, eRealm.Hibernia, 18362, 18257, 4320, 3517));
         Assert.That(BattlegroundPortalGuards.MissingRows(frontierPortal, []), Is.Empty, "a frontier portal keep");
+        // The central keep once a realm holds it: realm-owned, but not a portal keep (owner, 2026-12-04: central keeps
+        // untouched).
+        var capturedCentral = Keep((41, 251, eRealm.Hibernia, 18362, 18257, 4320, 3517), baseLevel: 31);
+        Assert.That(BattlegroundPortalGuards.MissingRows(capturedCentral, []), Is.Empty, "a central keep a realm holds");
         var turned = Keep((41, 251, eRealm.Hibernia, 18362, 18257, 4320, 100));
         Assert.That(BattlegroundPortalGuards.MissingRows(turned, []), Is.Empty, "a keep turned from the layout's heading");
     }
