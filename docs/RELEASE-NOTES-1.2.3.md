@@ -265,6 +265,7 @@ These work for your `/spawn` and `/raid` helpers, hired and `/bot` companions, a
 - **Gamebots fight as groups in the battlegrounds:** they form parties at their wave's muster and at the keep rally,
   fight as one battlegroup at the keep, wait until their wave is strong enough, and fight people before engines.
 - **Keep storms clear the gate again** and close in on the gate guard they call.
+- **Keep archers on the walls fight enemy bots at the gate.** Hunters, scouts and rangers standing on a keep wall now open fire on enemy bots below at the gate, as the guards on the ground always did. A guard on the same level still can't see a bot through a wall, and nothing changes for players.
 - **Gamebots that out-level a battleground stay until they die,** and bots leave cleanly instead of looping at the entry.
 
 **Relics**
