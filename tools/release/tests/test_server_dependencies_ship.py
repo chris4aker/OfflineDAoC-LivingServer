@@ -7,7 +7,7 @@ release carries, the package step in build-and-test.yml, and the core files of b
 
 Only OpenTelemetry assemblies are covered, not their transitive Microsoft.Extensions.* dependencies: at 1.20.1 those bind
 from what installs already carry (checked by hand on a Linux/Wine 1.2.2 install, 2026-11-30). Check them again at the
-next OpenTelemetry bump. MySqlConnector (CoreDatabase) has the same gap: see its follow-up issue.
+next OpenTelemetry bump. MySqlConnector (CoreDatabase) has the same gap: #1151.
 """
 import re
 import unittest
