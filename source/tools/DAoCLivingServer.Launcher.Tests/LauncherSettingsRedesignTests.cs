@@ -223,7 +223,7 @@ public class LauncherSettingsRedesignTests
             SettingKind.Toggle => current == "True" ? "False" : "True",
             SettingKind.Choice => item.Choices.First(choice => choice.Value != current).Value,
             SettingKind.Number => (item.Max.ToString("0.##", CultureInfo.InvariantCulture) != current ? item.Max : item.Min).ToString("0.##", CultureInfo.InvariantCulture),
-            SettingKind.XpRange => item.Id == "xp_rate_by_level" ? SocialExpansionSettings.SuggestedPlayerXp : SocialExpansionSettings.SuggestedBotXp,
+            SettingKind.XpRange => item.Id == "xp_rate_by_level" ? "1-19:2;20-50:4" : "1-19:1;20-50:2",
             _ => throw new InvalidOperationException(item.Id),
         };
     }

@@ -220,10 +220,10 @@ public sealed class LauncherSave1123Tests
             Assert.That(rows[key].Value, Is.EqualTo(value), key);
             Assert.That(rows[key].DefaultValue, Is.EqualTo(defaults[key]), key + ": DefaultValue is the shipped default, not ''");
         }
-        // Every row but the suggested XP ranges (a choice; their default is empty) is the untouched default, as in a fresh
-        // world, so the server's settings upgrade moves it when a later build changes that default.
+        // Every row is the untouched default, as in a fresh world (#1144: the suggested XP ranges are the default too), so
+        // the server's settings upgrade moves it when a later build changes that default.
         var chosen = recommended.Where(pair => !SameValue(rows[pair.Key].Value, rows[pair.Key].DefaultValue)).Select(pair => pair.Key).ToArray();
-        Assert.That(chosen, Is.EquivalentTo(new[] { "xp_rate_by_level", "bot_xp_rate_by_level" }));
+        Assert.That(chosen, Is.Empty);
         Assert.That(rows["bot_schedule_mode"], Is.EqualTo(("off", "off", "bot_schedule_mode")));
 
         // The Settings tab still marks what the player saves as their choice (DefaultValue '').
