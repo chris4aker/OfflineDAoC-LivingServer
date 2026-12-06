@@ -2483,6 +2483,7 @@ namespace DOL.GS
 
             AutonomousPetSupport.CancelPendingCharm(this);
             bool necromancerPetDied = false;
+            Vector3? petDeathSpot = null;
             if (ControlledBrain != null)
             {
                 var brain = ControlledBrain;
@@ -2491,6 +2492,8 @@ namespace DOL.GS
                     servant.BotReleaseReason = !servant.IsAlive ? "death" : reason.ToString();
                 necromancerPetDied = CharacterClass?.ID == (int)eCharacterClass.Necromancer &&
                                       petBody != null && !petBody.IsAlive;
+                if (necromancerPetDied)
+                    petDeathSpot = PositionOf(petBody);
                 bool syntheticCharm = petBody?.TempProperties.GetProperty<bool>(AutonomousPetSupport.SyntheticCharmPetProperty) == true;
                 // Let the summon effect perform its normal release cleanup.
                 // This removes caster/pet effects and, for a Bonedancer
@@ -2515,6 +2518,25 @@ namespace DOL.GS
                 if (necromancerPetDied && IsAlive)
                     Health = 1;
             }
+            if (necromancerPetDied)
+                NotePetlessNecromancer(petDeathSpot);
+        }
+
+        /// <summary>#868: when and where this Necromancer bot's pet last died (the brain runs from there; NecromancerPetlessFlee).</summary>
+        public long NecromancerPetLostAt { get; private set; } = long.MinValue / 2;
+        public Vector3 NecromancerPetLostSpot { get; private set; }
+        public ushort NecromancerPetLostRegion { get; private set; }
+
+        /// <summary>Where an NPC stands, read without its movement component when it has none (a body not in the world).</summary>
+        private static Vector3 PositionOf(GameNPC npc) => npc.movementComponent != null
+            ? new Vector3(npc.X, npc.Y, npc.Z)
+            : new Vector3(npc.RealX, npc.RealY, npc.RealZ);
+
+        private void NotePetlessNecromancer(Vector3? spot)
+        {
+            NecromancerPetLostAt = GameLoop.GameLoopTime;
+            NecromancerPetLostSpot = spot ?? PositionOf(this);
+            NecromancerPetLostRegion = CurrentRegionID;
         }
 
         public override bool RemoveControlledBrain(IControlledBrain controlledBrain)
@@ -2534,6 +2556,8 @@ namespace DOL.GS
                 Shade(false);
             if (deadNecromancerPet && IsAlive)
                 Health = 1;
+            if (deadNecromancerPet)
+                NotePetlessNecromancer(PositionOf(controlledBrain.Body));
             return true;
         }
 
@@ -4511,6 +4535,7 @@ namespace DOL.GS
             record.SerializedAbilities = $"trained-level|{_lastAutonomousTrainedLevel}|realm-points|{AutonomousBotRealmAbilities.TrainedPoints(this)}" +
                                          AutonomousStarterGear.MarkerSuffix(_starterGearGiven);
             record.UnspentSpecPoints = m_leftOverSpecPoints;
+            BotRosterProfile.Write(this); // #1084: personality and skill tier into offline_bot_roster_profile, for the launcher's roster
             record.LastSavedUtc = DateTime.UtcNow.ToString("O");
             record.LastUpdateUtc = record.LastSavedUtc;
             record.PersistedStateVersion = 1;
@@ -5711,6 +5736,8 @@ namespace DOL.GS
 
         private bool EnsureConfiguredMeleeOffhand()
         {
+            if (StowStrayOffhandWeapon())
+                return true;
             if (!RequiresMeleeOffhand || PreferredOffhandWeaponType == 0)
                 return false;
 
@@ -5730,6 +5757,24 @@ namespace DOL.GS
 
             return TryCreateConfiguredStarterWeapon(
                 eInventorySlot.LeftHandWeapon, PreferredOffhandWeaponType);
+        }
+
+        /// <summary>
+        /// #997: an autonomous gamebot (not a hired companion, not a /spawn or /bot companion; BotWeaponStats.StowsStrayOffhand)
+        /// whose class has no left-hand weapon line and that holds a melee weapon in its left hand (a sword
+        /// a Hero took as loot before the slot rule, BotWeaponStats.OffhandWeaponUnusable) puts it in its backpack, so the
+        /// hand is free for its shield. A hired companion's hands are its player's choice (AutonomousBotEconomy
+        /// .MoveStrayOffhandWeapon moves such a weapon to its empty main hand instead).
+        /// </summary>
+        private bool StowStrayOffhandWeapon()
+        {
+            if (!BotWeaponStats.StowsStrayOffhand(IsAutonomousWorldBot, IsHiredCompanion, IsTemporaryGroupHelper) || CharacterClass == null)
+                return false;
+            DbInventoryItem left = Inventory?.GetItem(eInventorySlot.LeftHandWeapon);
+            if (left == null || !BotWeaponStats.IsMeleeWeapon((eObjectType)left.Object_Type) ||
+                !BotWeaponStats.OffhandWeaponUnusable(CharacterClass.CanUseLefthandedWeapon, eInventorySlot.LeftHandWeapon))
+                return false;
+            return TryMoveEquippedItemToBackpack(eInventorySlot.LeftHandWeapon);
         }
 
         private bool StowInvalidInactiveWeaponSlots(eInventorySlot primarySlot)

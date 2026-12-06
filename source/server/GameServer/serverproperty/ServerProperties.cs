@@ -859,6 +859,16 @@ namespace DOL.GS.ServerProperties
 		/// </summary>
 		[ServerProperty("rates", "money_drop", "Money Drop Modifier - Edit this to change the amount of money which is dropped e.g 1.5 is 50% more 2.0 is twice the amount (100%) 0.5 is half the amount (50%)", 1.0)]
 		public static double MONEY_DROP;
+
+		/// <summary>
+		/// The item drop rate (#1083): multiplies the chance of every random item drop, capped at 100, for kills whose loot
+		/// goes to a real player or the player's group (the top damage dealer, not the killing blow). Steps 0.25, 0.5, 0.75,
+		/// 1, 1.5, 2 (other values are clamped to the nearest); low chances scale exactly. Unchanged: fixed drops, named
+		/// monsters, epic and raid bosses (dragons included), one-time and timed drops, keep lords' seals, lore books (one
+		/// copy with a cooldown), coin (money_drop) and the money chests, and gamebots' own loot.
+		/// </summary>
+		[ServerProperty("rates", "item_drop_rate", "Item Drop Rate - multiplies the chance of every random item drop when the loot goes to you or your group (the top damage dealer): 0.25, 0.5, 0.75, 1, 1.5 or 2 (1 is normal). Covers loot-table items, generated items, Atlantean Glass, Aurulite, dragon scales, Glowing Dreaded Seals and random drops. Unchanged: fixed drops, named monsters, epic and raid bosses, one-time and timed drops, keep lords' seals, lore books, coin and chests, and gamebots' own loot.", 1.0)]
+		public static double ITEM_DROP_RATE;
 		
 		/// <summary>
 		/// The small chest drop chance
@@ -918,7 +928,7 @@ namespace DOL.GS.ServerProperties
 		/// The classic list-caster rule: half power regeneration below 50% power. Living Server 1.1.2: off by default, and it applies
 		/// to real players and GameBots alike when on (bots were exempt before).
 		/// </summary>
-		[ServerProperty("rates", "mana_regen_amount_halved_below_50_percent", "Halve power regeneration below 50% power for list casters (the classic rule). Applies to real players and gamebots alike. Off by default in the Living Server; set in the launcher's Living Server tab.", false)]
+		[ServerProperty("rates", "mana_regen_amount_halved_below_50_percent", "Halve power regeneration below 50% power for list casters (the classic rule). Applies to real players and gamebots alike. Off by default in the Living Server; set in the launcher's Settings tab (Pace and progress).", false)]
 		public static bool MANA_REGEN_AMOUNT_HALVED_BELOW_50_PERCENT;
 
 		/// <summary>
@@ -2437,7 +2447,8 @@ namespace DOL.GS.ServerProperties
 		[ServerProperty("classes", "volley_roof_check", "Enables roof obstruction checks for Volley", false)]
 		public static bool VOLLEY_ROOF_CHECK;
 
-		[ServerProperty("classes", "ground_target_snap_max_distance", "Max snap distance for ground-targets onto a walkable surface. Failed checks invalidate the ground target. (0 = disabled)", 32f)]
+		// #1049: the key is kept so stored values still apply; it now governs only where an Animist's pet is summoned.
+		[ServerProperty("classes", "ground_target_snap_max_distance", "Max distance to look for a walkable surface near the ground target when a player summons an Animist pet; no surface in reach fails the summon. Ground targets themselves are no longer moved. (0 = disabled)", 32f)]
 		public static float GROUND_TARGET_SNAP_MAX_DISTANCE;
 
 		#endregion
@@ -2761,6 +2772,12 @@ namespace DOL.GS.ServerProperties
 		/// </summary>
 		[ServerProperty("bots", "rvr_bot_keep_attack_tactics", "RvR fight profiles (#600): Autonomous gamebots committed to a siege, at the keep they attack, fight with their group's plan, as in the open field: the assist train on the defenders who come out, crowd control with immunity, interrupts, peel, positioning and realm actives. They fight on at the keep instead of retreating (no stance retreat, no size-up fall-back), never chase into the keep's guards, and the plan never calls a guard, door or lord. Siege engine operators, companions and the player's group are not affected. Needs rvr_bot_field_tactics. Log: RVR_FIGHT_BOARD profile=KeepAttack, RVR_ASSIST_CALL, RVR_CC_ASSIGN.", true)]
 		public static bool RVR_BOT_KEEP_ATTACK_TACTICS;
+
+		/// <summary>
+		/// #600 step 5 (owner 107A): the player's-group fight profile of the RvR group plan (RvrPlayerGroupProfile).
+		/// </summary>
+		[ServerProperty("bots", "rvr_bot_player_group_tactics", "RvR fight profiles (#600): Autonomous gamebots in a group with a real player fight with the group plan, with the player as main assist (owner 107A): they take his target while he attacks or casts at it, crowd-control and interrupt the others, and a player who stops attacking ends the call. They never pick a target of their own, never open a fight he did not start and take no stance of their own (no size-up fall-back, no stance retreat); a group order he gives owns their targets while it lasts. Peel, places and formation stay with the player's group (peel guards the player first). Companions (/spawn helpers, hired companions, /bot companions) are not affected. Needs rvr_bot_field_tactics. Log: RVR_FIGHT_BOARD profile=PlayerGroup, RVR_ASSIST_CALL, RVR_CC_ASSIGN.", true)]
+		public static bool RVR_BOT_PLAYER_GROUP_TACTICS;
 
 		/// <summary>
 		/// 1.2 work package 6 (roamers): the population split of RvR gamebots not in a siege (owner decision 2, 2026-11-16).

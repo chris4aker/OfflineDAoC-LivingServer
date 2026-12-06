@@ -16,9 +16,9 @@ public sealed class LauncherWindowSizeTests
     private static readonly BindingFlags HiddenInstance = BindingFlags.Instance | BindingFlags.NonPublic;
     private static readonly string[] HeaderButtons = ["_startButton", "_stopButton", "_playButton", "_joinFriendButton", "_hostFriendsButton"];
 
-    // The normal window (MainForm's Size), its minimum, and maximized on 1080p, 1440p and 4K screens (work area less the taskbar).
-    [TestCase(1100, 700)]
-    [TestCase(960, 620)]
+    // The normal window (MainForm's Size), its minimum, the minimum capped by a 1080p screen at 125% (LauncherSizes), and
+    // maximized on 1080p, 1440p and 4K screens (work area less the taskbar).
+    [TestCaseSource(typeof(LauncherSizes), nameof(LauncherSizes.Small))]
     [TestCase(1920, 1040)]
     [TestCase(2560, 1400)]
     [TestCase(3840, 2100)]
@@ -40,29 +40,34 @@ public sealed class LauncherWindowSizeTests
     }
 
     /// <summary>
-    /// Issue #795: the update status line had only the width left of the update controls (about 65 px), so its messages
-    /// showed only as a hover tooltip. At every size it is now wide and tall enough for its longest usual message, and
-    /// no control that holds it cuts it off.
+    /// #1111 (rc.6, owner's PC, 2026-12-04): in a window the roster's fixed columns (1,045 px with the #1084 ones) overflowed
+    /// the grid, so Activity shrank to nothing and Name scrolled off the left. At every size the columns now fit without a
+    /// horizontal scroll, Name, task left and Activity are shown, and Activity keeps its minimum width.
     /// </summary>
-    [TestCase(1100, 700)]
-    [TestCase(960, 620)]
+    [TestCaseSource(typeof(LauncherSizes), nameof(LauncherSizes.Small))]
     [TestCase(1920, 1040)]
-    public void TheUpdateStatusLineHasRoomForItsMessages(int width, int height)
+    [TestCase(3840, 2100)]
+    public void RosterColumnsFitTheGridAtEverySize(int width, int height)
     {
-        if (DAoCLivingServer.Updates.LauncherBuild.Version == null)
-            Assert.Ignore("This build has no Living Server name, so the launcher has no update strip.");
-        WithLauncher(width, height, (root, form, type) =>
+        WithLauncher(width, height, (_, form, type) =>
         {
-            var status = (Label)type.GetField("_updateStatus", HiddenInstance)!.GetValue(form)!;
-            const string message = "The update to 1.2.3 didn't install, and the game is as it was.";
-            Size needed = TextRenderer.MeasureText(message, status.Font);
-            Assert.That(status.Width, Is.GreaterThanOrEqualTo(needed.Width), $"status line width at {width}x{height}");
-            Assert.That(status.Height, Is.GreaterThanOrEqualTo(needed.Height), $"status line height at {width}x{height}");
-            AssertInsideEveryParent(root, status, $"{width}x{height}");
+            var grid = (DataGridView)type.GetField("_grid", HiddenInstance)!.GetValue(form)!;
+            grid.PerformLayout();
+            string size = $"{width}x{height}";
+            int shown = grid.Columns.Cast<DataGridViewColumn>().Where(c => c.Visible).Sum(c => c.Width);
+            Assert.That(shown, Is.LessThanOrEqualTo(grid.ClientSize.Width), $"At {size} the shown columns ({shown} px) fit the grid ({grid.ClientSize.Width} px)");
+            foreach (string column in new[] { "Name", "ClassName", "Level", "TaskRemaining", "Activity" })
+                Assert.That(grid.Columns[column]!.Visible, Is.True, $"{column} is shown at {size}");
+            Assert.That(grid.Columns["Activity"]!.Width, Is.GreaterThanOrEqualTo(grid.Columns["Activity"]!.MinimumWidth), $"Activity keeps its minimum at {size}");
+            Assert.That(grid.Columns["Activity"]!.MinimumWidth, Is.GreaterThanOrEqualTo(RosterColumnFitMinimum), $"Activity's minimum at {size}");
+            if (width >= 1920)
+                Assert.That(grid.Columns.Cast<DataGridViewColumn>().All(c => c.Visible), Is.True, $"every column is shown at {size}");
         });
     }
 
-    /// <summary>The header-button check is not empty: a transparent panel laid over the buttons (the kind of overlay looked for) is found.</summary>
+    private const int RosterColumnFitMinimum = 220;
+
+    /// <summary>The check above is not empty: a transparent panel laid over the buttons (the kind of overlay looked for) is found.</summary>
     [Test]
     public void TheHitTestFindsAnOverlayOverTheButtons()
     {

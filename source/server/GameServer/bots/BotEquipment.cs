@@ -65,6 +65,20 @@ namespace DOL.GS
             return item;
         }
 
+        // #1047: the lists the gear generator picks from, kept by what was asked of the item table. Each was read from the
+        // database again for every piece of every bot, so a batch of bots coming online stalled the game loop. The generator
+        // only reads them; a GM change to the item templates forgets them all (ForgetTemplateLists).
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, IList<DbItemTemplate>> TemplateLists = new();
+
+        /// <summary>#1047: the item template list for <paramref name="query"/>, read with <paramref name="read"/> the first
+        /// time and kept. Read-only to callers.</summary>
+        public static IList<DbItemTemplate> KeptTemplates(string query, Func<IList<DbItemTemplate>> read) =>
+            TemplateLists.GetOrAdd(query, _ => read());
+
+        /// <summary>#1047: forget every kept list, so the next bot's gear is picked from the item table as it is now. Called
+        /// when a GM saves, updates or reloads item templates.</summary>
+        public static void ForgetTemplateLists() => TemplateLists.Clear();
+
         // Templates marked for this realm but built on another realm's model (a
         // Midgard hat on the Hibernia mesh has no Valkyn or Troll fit). Bots skip them.
         private static IList<DbItemTemplate> WithoutCrossRealmLooks(IList<DbItemTemplate> items) =>
@@ -114,10 +128,10 @@ namespace DOL.GS
             if (bot.Inventory.GetItem(slot) != null)
                 return; // Repeated spec requests cannot overwrite dual-wield gear or fail an occupied slot.
             var candidates = bot.IsEndgameCompanion ? Array.Empty<DbItemTemplate>() :
-                GameServer.Database.SelectObjects<DbItemTemplate>(DB.Column("Level").IsGreaterOrEqualTo(Math.Max(1, bot.Level - 2))
+                KeptTemplates($"companion|{Math.Max(1, bot.Level - 2)}|{bot.Level}|{(int)bot.Realm}|{(int)type}", () => GameServer.Database.SelectObjects<DbItemTemplate>(DB.Column("Level").IsGreaterOrEqualTo(Math.Max(1, bot.Level - 2))
                     .And(DB.Column("Level").IsLessOrEqualTo(bot.Level))
                     .And(DB.Column("Realm").IsEqualTo((int)bot.Realm))
-                    .And(DB.Column("Object_Type").IsEqualTo((int)type))).ToArray();
+                    .And(DB.Column("Object_Type").IsEqualTo((int)type)))).ToArray();
             var item = SelectCompanionWeapon(candidates, bot.Level, bot.Realm,
                 (eCharacterClass)bot.CharacterClass.ID, type, slot, damage, shieldSize);
             if (!bot.Inventory.AddItem(slot, GameInventoryItem.Create(item)))
@@ -214,11 +228,11 @@ namespace DOL.GS
             int max = MaximumEquipmentLevel(player, Math.Min(51, player.Level + 4));
 
             IList<DbItemTemplate> itemList;
-            itemList = GameServer.Database.SelectObjects<DbItemTemplate>(DB.Column("Level").IsGreaterOrEqualTo(min).And(
+            itemList = KeptTemplates($"melee|{min}|{max}|{(int)weapType}|{(int)player.Realm}", () => GameServer.Database.SelectObjects<DbItemTemplate>(DB.Column("Level").IsGreaterOrEqualTo(min).And(
                                                                        DB.Column("Level").IsLessOrEqualTo(max).And(
                                                                        DB.Column("Object_Type").IsEqualTo((int)weapType).And(
                                                                        DB.Column("Realm").IsEqualTo((int)player.Realm)).And(
-                                                                       DB.Column("IsPickable").IsEqualTo(1)))));
+                                                                       DB.Column("IsPickable").IsEqualTo(1))))));
             itemList = WithoutCrossRealmLooks(itemList);
 
             if (itemList.Count != 0)
@@ -270,12 +284,12 @@ namespace DOL.GS
             int max = MaximumEquipmentLevel(player, Math.Min(51, player.Level + 3));
 
             IList<DbItemTemplate> itemList;
-            itemList = GameServer.Database.SelectObjects<DbItemTemplate>(DB.Column("Level").IsGreaterOrEqualTo(min).And(
+            itemList = KeptTemplates($"ranged|{min}|{max}|{(int)weapType}|{(int)player.Realm}", () => GameServer.Database.SelectObjects<DbItemTemplate>(DB.Column("Level").IsGreaterOrEqualTo(min).And(
                                                                        DB.Column("Level").IsLessOrEqualTo(max).And(
                                                                        DB.Column("Object_Type").IsEqualTo((int)weapType).And(
                                                                        DB.Column("Item_Type").IsEqualTo(13).And(
                                                                        DB.Column("Realm").IsEqualTo((int)player.Realm)).And(
-                                                                       DB.Column("IsPickable").IsEqualTo(1))))));
+                                                                       DB.Column("IsPickable").IsEqualTo(1)))))));
             itemList = WithoutCrossRealmLooks(itemList);
 
             itemList = itemList.Where(BotRangedCombat.IsUsableTemplate).ToList();
@@ -303,12 +317,12 @@ namespace DOL.GS
             int max = MaximumEquipmentLevel(player, Math.Min(51, player.Level + 3));
 
             IList<DbItemTemplate> itemList;
-            itemList = GameServer.Database.SelectObjects<DbItemTemplate>(DB.Column("Level").IsGreaterOrEqualTo(min).And(
+            itemList = KeptTemplates($"shield|{min}|{max}|{shieldSize}|{(int)player.Realm}", () => GameServer.Database.SelectObjects<DbItemTemplate>(DB.Column("Level").IsGreaterOrEqualTo(min).And(
                                                                        DB.Column("Level").IsLessOrEqualTo(max).And(
                                                                        DB.Column("Object_Type").IsEqualTo((int)eObjectType.Shield).And(
                                                                        DB.Column("Realm").IsEqualTo((int)player.Realm)).And(
                                                                        DB.Column("Type_Damage").IsEqualTo(shieldSize).And(
-                                                                       DB.Column("IsPickable").IsEqualTo(1))))));
+                                                                       DB.Column("IsPickable").IsEqualTo(1)))))));
             itemList = WithoutCrossRealmLooks(itemList);
 
             if (itemList.Count != 0)
@@ -331,11 +345,11 @@ namespace DOL.GS
             int max = MaximumEquipmentLevel(player, Math.Min(51, player.Level + 3));
 
             IList<DbItemTemplate> itemList;
-            itemList = GameServer.Database.SelectObjects<DbItemTemplate>(DB.Column("Level").IsGreaterOrEqualTo(min).And(
+            itemList = KeptTemplates($"armor|{min}|{max}|{(int)armorType}|{(int)player.Realm}", () => GameServer.Database.SelectObjects<DbItemTemplate>(DB.Column("Level").IsGreaterOrEqualTo(min).And(
                                                                        DB.Column("Level").IsLessOrEqualTo(max).And(
                                                                        DB.Column("Object_Type").IsEqualTo((int)armorType).And(
                                                                        DB.Column("Realm").IsEqualTo((int)player.Realm)).And(
-                                                                       DB.Column("IsPickable").IsEqualTo(1)))));
+                                                                       DB.Column("IsPickable").IsEqualTo(1))))));
             itemList = WithoutCrossRealmLooks(itemList);
 
             if (itemList.Count != 0)
@@ -385,12 +399,12 @@ namespace DOL.GS
             int max = MaximumEquipmentLevel(player, Math.Min(51, player.Level + 3));
 
             IList<DbItemTemplate> itemList;
-            itemList = GameServer.Database.SelectObjects<DbItemTemplate>(DB.Column("Level").IsGreaterOrEqualTo(min).And(
+            itemList = KeptTemplates($"instrument|{min}|{max}|{(int)weapType}|{(int)instrumentType}|{(int)player.Realm}", () => GameServer.Database.SelectObjects<DbItemTemplate>(DB.Column("Level").IsGreaterOrEqualTo(min).And(
                                                                        DB.Column("Level").IsLessOrEqualTo(max).And(
                                                                        DB.Column("Object_Type").IsEqualTo((int)weapType).And(
                                                                        DB.Column("DPS_AF").IsEqualTo((int)instrumentType).And(
                                                                        DB.Column("Realm").IsEqualTo((int)player.Realm)).And(
-                                                                       DB.Column("IsPickable").IsEqualTo(1))))));
+                                                                       DB.Column("IsPickable").IsEqualTo(1)))))));
             itemList = WithoutCrossRealmLooks(itemList);
 
             if (itemList.Count != 0)
@@ -416,11 +430,11 @@ namespace DOL.GS
             List<DbItemTemplate> neckList = new List<DbItemTemplate>();
             List<DbItemTemplate> waistList = new List<DbItemTemplate>();
 
-            itemList = GameServer.Database.SelectObjects<DbItemTemplate>(DB.Column("Level").IsGreaterOrEqualTo(min).And(
+            itemList = KeptTemplates($"magical|{min}|{max}|{(int)player.Realm}", () => GameServer.Database.SelectObjects<DbItemTemplate>(DB.Column("Level").IsGreaterOrEqualTo(min).And(
                                                                        DB.Column("Level").IsLessOrEqualTo(max).And(
                                                                        DB.Column("Object_Type").IsEqualTo((int)eObjectType.Magical).And(
                                                                        DB.Column("Realm").IsEqualTo((int)player.Realm)).And(
-                                                                       DB.Column("IsPickable").IsEqualTo(1)))));
+                                                                       DB.Column("IsPickable").IsEqualTo(1))))));
             itemList = WithoutCrossRealmLooks(itemList);
 
             if (itemList.Count != 0)
@@ -428,10 +442,7 @@ namespace DOL.GS
                 foreach (DbItemTemplate template in itemList)
                 {
                     if (template.Item_Type == Slot.CLOAK)
-                    {
-                        template.Color = Util.Random((Enum.GetValues(typeof(eColor)).Length));
                         cloakList.Add(template);
-                    }
                     else if (template.Item_Type == Slot.JEWELRY)
                         jewelryList.Add(template);
                     else if (template.Item_Type == Slot.LEFTRING || template.Item_Type == Slot.RIGHTRING)
@@ -457,7 +468,8 @@ namespace DOL.GS
                     if (list.Count != 0)
                     {
                         DbItemTemplate itemTemplate = list[Util.Random(list.Count - 1)];
-                        AddItem(player, itemTemplate);
+                        // A cloak's random colour goes on the bot's own cloak, not on the shared template (#1047).
+                        AddItem(player, itemTemplate, color: list == cloakList ? RandomCloakColor() : null);
                     }
                 }
 
@@ -481,17 +493,16 @@ namespace DOL.GS
                     DbItemTemplate cloak = GameServer.Database.FindObjectByKey<DbItemTemplate>("cloak");
 
                     if (cloak != null)
-                    {
-                        cloak.Color = Util.Random((Enum.GetValues(typeof(eColor)).Length));
-                        AddItem(player, cloak);
-                    }
+                        AddItem(player, cloak, color: RandomCloakColor());
                 }
             }
             else
                 log.Info("No jewelry of any kind found for " + player.Name);
         }
 
-        private static void AddItem(IGamePlayer player, DbItemTemplate itemTemplate, eHand hand = eHand.None)
+        private static int RandomCloakColor() => Util.Random(Enum.GetValues(typeof(eColor)).Length);
+
+        private static void AddItem(IGamePlayer player, DbItemTemplate itemTemplate, eHand hand = eHand.None, int? color = null)
         {
             if (itemTemplate == null)
             {
@@ -500,6 +511,9 @@ namespace DOL.GS
             }
 
             DbInventoryItem item = GameInventoryItem.Create(itemTemplate);
+
+            if (item != null && color.HasValue)
+                item.Color = color.Value;
 
             if (item != null)
             {

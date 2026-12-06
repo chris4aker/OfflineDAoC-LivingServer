@@ -11,8 +11,10 @@ internal sealed class RealmEventRecordsControl : UserControl
     private readonly ComboBox _kind=new(){DropDownStyle=ComboBoxStyle.DropDownList,Width=125};
     private readonly ComboBox _outcome=new(){DropDownStyle=ComboBoxStyle.DropDownList,Width=165};
     private readonly TextBox _search=new(){Width=200,PlaceholderText="Search event or outcome details"};
-    private readonly Button _refresh=new(){Text="REFRESH",AutoSize=true},_previous=new(){Text="Previous",AutoSize=true},_next=new(){Text="Next",AutoSize=true};
-    private readonly Button _deleteAll=new(){Text="DELETE ALL RECORDS",AutoSize=true};
+    // #1116: the launcher's rune buttons (a plain Button drew the page's light text on the light system face: no label).
+    private readonly Button _refresh=Themed("REFRESH",DaocTheme.Gold),_previous=Themed("PREVIOUS",DaocTheme.Iron),_next=Themed("NEXT",DaocTheme.Iron);
+    private readonly Button _deleteAll=Themed("DELETE ALL RECORDS",DaocTheme.Danger);
+    private static RuneButton Themed(string text,Color accent)=>new(){Text=text,Accent=accent,AutoSize=true,MinimumSize=new Size(96,30),Margin=new Padding(4,2,4,2),AccessibleName=text};
     private readonly DataGridView _grid=new();
     private readonly Label _status=new(){AutoSize=true,ForeColor=DaocTheme.GoldLight};
     private readonly TextBox _details=new(){ReadOnly=true,Multiline=true,Dock=DockStyle.Fill,ScrollBars=ScrollBars.Vertical,BackColor=DaocTheme.StoneDark,ForeColor=DaocTheme.Text};

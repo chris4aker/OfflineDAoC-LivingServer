@@ -1776,6 +1776,7 @@ namespace DOL.GS.Commands
                                             Id_nb = idnb
                                         };
                                         GameServer.Database.AddObject(itemTemplate);
+                                        BotEquipment.ForgetTemplateLists(); // #1047: bots pick from the table as it is now
 										Log.Debug("Added New Item Template: " + itemTemplate.Id_nb);
 										DisplayMessage(client, "Added New Item Template: " + itemTemplate.Id_nb);
 										GameInventoryItem newItem = GameInventoryItem.Create(itemTemplate);
@@ -1815,6 +1816,7 @@ namespace DOL.GS.Commands
 								item.Template.Dirty = true;
 								GameServer.Database.SaveObject(item.Template);
 								GameServer.Database.UpdateInCache<DbItemTemplate>(item.Template.Id_nb);
+								BotEquipment.ForgetTemplateLists(); // #1047
 								DisplayMessage(client, "Updated Inventory Item: " + item.Id_nb);
 
 								if (item.Template is DbItemTemplate && (item.Template as DbItemTemplate).AllowUpdate)
@@ -1862,6 +1864,8 @@ namespace DOL.GS.Commands
 						#region Load
 					case "load":
 						{
+							BotEquipment.ForgetTemplateLists(); // #1047
+
 							if (GameServer.Database.UpdateInCache<DbItemTemplate>(args[2]))
 							{
 								Log.DebugFormat("Item {0} updated or added to ItemTemplate cache.", args[2]);
@@ -1877,6 +1881,7 @@ namespace DOL.GS.Commands
 					case "reloadall":
 						{
 							var allItems = DOLDB<DbItemTemplate>.SelectAllObjects();
+							BotEquipment.ForgetTemplateLists(); // #1047
 							
 							if (allItems != null)
 							{

@@ -115,7 +115,7 @@ class BotPeopleDescriptionsMatch(unittest.TestCase):
 
     def test_no_switch_says_it_changes_nothing_yet(self):
         server = (REPO / "source/server/GameServer/serverproperty/ServerProperties.cs").read_text(encoding="utf-8")
-        card = (HERE / "DAoCLivingServer.Launcher/SocialExpansionSettingsControl.cs").read_text(encoding="utf-8")
+        card = (HERE / "DAoCLivingServer.Launcher/LauncherSettingsCatalog.cs").read_text(encoding="utf-8")  # the Settings tab, #1084
         server_text = dict(re.findall(r'\[ServerProperty\("bots", "(\w+)", "([^"]*)"', server))
         waiting = sorted(key for key, text in server_text.items() if "changes nothing yet" in text)
         self.assertEqual(waiting, [], "work package 6 (milestones) is built: every package is")

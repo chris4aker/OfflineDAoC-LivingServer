@@ -9,12 +9,37 @@ namespace DAoCLivingServer.Launcher;
 /// </summary>
 public static class GmAccess
 {
+    public const string NoAccountFile = "No local account in account.txt.";
+    public const string NoAccountRow = "Your local account must exist before changing GM access. Enter the game once, then stop the server and retry.";
+
     public static void Persist(SQLiteConnection connection, string account, bool enabled)
     {
         if (string.IsNullOrWhiteSpace(account))
-            throw new ArgumentException("No local account in account.txt.", nameof(account));
+            throw new ArgumentException(NoAccountFile, nameof(account));
 
         using var transaction = connection.BeginTransaction();
+        Write(connection, transaction, account, enabled);
+        transaction.Commit();
+    }
+
+    /// <summary>
+    /// Why GM access can't be changed for <paramref name="account"/> (no account in account.txt, or no such account in the
+    /// world yet), or null. The Settings save checks this before it writes anything (#1123).
+    /// </summary>
+    public static string? Problem(SQLiteConnection connection, string? account)
+    {
+        if (string.IsNullOrWhiteSpace(account)) return NoAccountFile;
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='Account'";
+        if (Convert.ToInt64(command.ExecuteScalar()) == 0) return NoAccountRow;
+        command.CommandText = "SELECT count(*) FROM Account WHERE Name=@account";
+        command.Parameters.AddWithValue("@account", account);
+        return Convert.ToInt64(command.ExecuteScalar()) == 1 ? null : NoAccountRow;
+    }
+
+    /// <summary>The GM write inside the caller's transaction (the caller commits; a missing account throws, so it rolls back).</summary>
+    internal static void Write(SQLiteConnection connection, SQLiteTransaction transaction, string account, bool enabled)
+    {
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = "CREATE TABLE IF NOT EXISTS offline_local_options (Key TEXT PRIMARY KEY,Value TEXT NOT NULL)";
@@ -26,7 +51,6 @@ public static class GmAccess
         command.Parameters.AddWithValue("@privilege", enabled ? 2 : 1);
         command.Parameters.AddWithValue("@account", account);
         if (command.ExecuteNonQuery() != 1)
-            throw new InvalidOperationException("Your local account must exist before changing GM access. Enter the game once, then stop the server and retry.");
-        transaction.Commit();
+            throw new InvalidOperationException(NoAccountRow);
     }
 }

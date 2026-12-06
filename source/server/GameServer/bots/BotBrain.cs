@@ -398,8 +398,31 @@ namespace DOL.AI.Brain
             return living.effectListComponent.ContainsEffectForEffectType(eEffect.Shade);
         }
 
+        /// <summary>
+        /// Whether a threat of <paramref name="effective"/> (object <paramref name="objectId"/>) beats the best so far. The aggro
+        /// list is a ConcurrentDictionary keyed by GameLiving and enumerates in hash-code order, which differs from run to run,
+        /// so two equal threats used to be picked by chance (batch 8: Scenario 8's two runs of one seed parted when A03Mercenary
+        /// took M05Healer once and M06Healer the next). The rule is unchanged: higher threat wins, and a tie goes to the lower
+        /// object id. No sort, no allocation. Pure.
+        /// </summary>
+        public static bool BeatsThreat(long effective, int objectId, long bestEffective, int bestObjectId) =>
+            effective > bestEffective || effective == bestEffective && objectId < bestObjectId;
+
+        private static int IdOf(GameLiving living) => living?.ObjectID ?? int.MaxValue;
+
+        /// <summary>The aggro entry with the lowest object id (null when empty): the fallback pick, the same every run.</summary>
+        private GameLiving LowestIdAggro()
+        {
+            GameLiving lowest = null;
+            foreach (var pair in AggroList)
+                if (pair.Key != null && (lowest == null || pair.Key.ObjectID < lowest.ObjectID))
+                    lowest = pair.Key;
+            return lowest;
+        }
+
         protected virtual GameLiving CleanUpAggroListAndGetHighestModifiedThreat()
         {
+            FollowGonePetsToOwners();   // #867: a dead pet's owner is the next pick, in this same turn
             OrderedAggroList.Clear();
 
             int attackRange = Body.attackComponent.AttackRange;
@@ -407,6 +430,7 @@ namespace DOL.AI.Brain
             KeyValuePair<GameLiving, AggroAmount> currentTarget = default;
             long highestEffectiveAggro = -1;
             long highestEffectiveAggroInAttackRange = -1;
+            GameLiving inRangeThreat = null;
 
             // A mesmerized or rooted monster waits while anything else is in the fight (BotBrain.CrowdControlRespect).
             bool uncontrolledAvailable = false;
@@ -450,19 +474,19 @@ namespace DOL.AI.Brain
                                         (long)Math.Ceiling(aggroAmount.Base * (EFFECTIVE_AGGRO_AMOUNT_CALCULATION_DISTANCE_THRESHOLD / distance)) :
                                         aggroAmount.Base;
 
-                if (aggroAmount.Effective > highestEffectiveAggroInAttackRange)
+                // Higher threat wins as before; a tie goes to the lower object id (BeatsThreat), whatever the list's order.
+                if (distance <= attackRange &&
+                    BeatsThreat(aggroAmount.Effective, living.ObjectID, highestEffectiveAggroInAttackRange, IdOf(inRangeThreat)))
                 {
-                    if (distance <= attackRange)
-                    {
-                        highestEffectiveAggroInAttackRange = aggroAmount.Effective;
-                        LastHighestThreatInAttackRange = living;
-                    }
+                    highestEffectiveAggroInAttackRange = aggroAmount.Effective;
+                    inRangeThreat = living;
+                    LastHighestThreatInAttackRange = living;
+                }
 
-                    if (aggroAmount.Effective > highestEffectiveAggro)
-                    {
-                        highestEffectiveAggro = aggroAmount.Effective;
-                        highestThreat = living;
-                    }
+                if (BeatsThreat(aggroAmount.Effective, living.ObjectID, highestEffectiveAggro, IdOf(highestThreat)))
+                {
+                    highestEffectiveAggro = aggroAmount.Effective;
+                    highestThreat = living;
                 }
             }
 
@@ -473,7 +497,7 @@ namespace DOL.AI.Brain
             }
             else
             {
-                return AggroList.FirstOrDefault().Key?.ControlledBrain?.Body;
+                return LowestIdAggro()?.ControlledBrain?.Body;
             }
 
             return highestThreat;
@@ -1337,6 +1361,18 @@ namespace DOL.AI.Brain
         /// <summary>Beyond this distance from its slot, a gamebot following the player paths instead of walking straight.</summary>
         public const int GamebotPathFollowDistance = 600;
 
+        /// <summary>
+        /// #486 decision A: a gamebot away ("brb") in a player's group follows him in formation (the camp holds it, as always)
+        /// and does nothing else: no pull, no fight, no cast, no rest walk.
+        /// </summary>
+        private void AwayFollow()
+        {
+            if (AssistedPlayer is { IsAlive: true })
+                FollowFormation();
+            else if (Body.IsMoving)
+                Body.StopMoving();
+        }
+
         private void FollowFormation(bool ambientWander = false)
         {
             // Any FOLLOW entry or support path must honor a temporary caster's
@@ -1519,6 +1555,19 @@ namespace DOL.AI.Brain
             // the player until the window closes (at most two minutes; a fight ends it at once). Off with bot_crafter_commerce.
             if (DOL.GS.CraftingEconomy.BotTrades.HoldsStill(BotBody))
                 return;
+            // #486: a gamebot that said "brb" is away until its "back", its time runs out, or its group fights
+            // (BotWordsWithActs). In a group with a real player it stays on follow but takes no pulls, fights or casts
+            // (owner decision A, 2026-12-04); elsewhere it stands still and does nothing.
+            switch (BotWordsWithActs.Away(BotBody))
+            {
+                case BotWordsWithActs.AwayKind.FollowOnly:
+                    AwayFollow();
+                    return;
+                case BotWordsWithActs.AwayKind.StandStill:
+                    if (BotBody.IsMoving)
+                        BotBody.StopMoving();
+                    return;
+            }
             // Beggars (bot_living_beggars): a few Crafters live on a corner of their capital and do nothing else.
             if (AutonomousBeggars.Think(this))
                 return;
@@ -2854,6 +2903,15 @@ namespace DOL.AI.Brain
                         member.CurrentRegionID == bot.CurrentRegionID &&
                         bot.IsWithinRadius(member, GROUP_DEFENSE_ASSIST_RADIUS) && member.InCombat) == true;
                 bool traveling = bot.IsMoving || bot.IsReturningAfterRelease || bot.Group?.LivingLeader?.IsMoving == true;
+                // #1045: an autonomous Warden keeps its travel chant through short stops (a cast, a turn, a route pause).
+                // Wardens never run the performers' song hold, so its travel fields serve here. Companions and Wardens in a
+                // player's group follow the player's own movement, as before.
+                if (bot.IsAutonomousWorldBot && !bot.IsPlayerLedGroup && !bot.IsPlayerCompanion)
+                {
+                    bool routeIntent = traveling || bot.movementComponent is { IsDestinationValid: true, IsAtDestination: false };
+                    traveling = _songTraveling = BotSongTwistPolicy.KeepWardenTravelAnchor(routeIntent, GameLoop.GameLoopTime,
+                        _songTraveling, ref _songStoppedSince);
+                }
                 eSpellType anchor = BotSongTwistPolicy.WardenAnchor(traveling, combat,
                     bot.Group?.MemberCount > 1, chants.Any(spell => spell.SpellType == eSpellType.Bladeturn));
                 // A faster speed in the group (a performer's song) replaces the
@@ -3225,9 +3283,11 @@ namespace DOL.AI.Brain
         /// </summary>
         private bool GroupmateHasStrongerSpeed(Spell speed)
         {
-            if (Body?.Group == null || speed == null)
+            // #1139: read the group once; a disband on another service nulls it between a check and a second read.
+            List<GameLiving> members = BotGroupSupport.MembersOfGroup(() => Body?.Group);
+            if (members.Count == 0 || speed == null)
                 return false;
-            foreach (GameLiving member in Body.Group.GetMembersInTheGroup())
+            foreach (GameLiving member in members)
             {
                 if (member == Body || !member.IsAlive)
                     continue;
@@ -3518,6 +3578,8 @@ namespace DOL.AI.Brain
                 _brain.AlreadyCheckedHeals = false;
                 if (_aggroEndTime == long.MaxValue)
                     _aggroEndTime = GameLoop.GameLoopTime + LEAVE_WHEN_OUT_OF_COMBAT_FOR;
+                // #867: the pet the bot was fighting died; its owner takes its place before an empty list ends the fight.
+                _brain.FollowGonePetsToOwners();
 
                 if (_brain._returnToFormationAfterPull && _brain.ActiveOrderedPullTarget == null &&
                     _brain.CalculateNextAttackTarget() == null)
@@ -6751,9 +6813,9 @@ namespace DOL.AI.Brain
             if (resurrection == null || bot.Group == null || !bot.IsAlive)
                 return false;
             int range = bot.castingComponent.CalculateSpellRange(resurrection);
-            bool corpseWaiting = bot.Group.GetMembersInTheGroup().Any(member => member != bot && !member.IsAlive &&
-                member.ObjectState == GameObject.eObjectState.Active && member.CurrentRegionID == bot.CurrentRegionID &&
-                bot.IsWithinRadius(member, range) && member.TempProperties.GetProperty<GameLiving>("RESURRECT_CASTER") == null);
+            // #1139: the group can be disbanded (Group becomes null) by another service between the check above and
+            // here; the corpse scan reads the group once and treats a vanished group as nobody waiting.
+            bool corpseWaiting = BotGroupSupport.CorpseWaitingInGroup(bot, () => bot.Group, range);
             return BotGroupSupport.ResurrectionOutranksUpkeep(true, true, bot.Mana >= bot.PowerCost(resurrection), corpseWaiting);
         }
 
@@ -6762,10 +6824,11 @@ namespace DOL.AI.Brain
         // minute, and only while a dead group member is actually within spell range.
         private void ReportResurrectionBlock(Spell resurrection, string reason, GameLiving corpse = null)
         {
-            if (Body.Group == null || !BotBody.IsAutonomousWorldBot || GameLoop.GameLoopTime < _nextResurrectionBlockReportTick)
+            Group group = Body.Group; // read once (#1139): a disband on another service nulls it
+            if (group == null || !BotBody.IsAutonomousWorldBot || GameLoop.GameLoopTime < _nextResurrectionBlockReportTick)
                 return;
             int range = BotBody.castingComponent.CalculateSpellRange(resurrection);
-            corpse ??= Body.Group.GetMembersInTheGroup().FirstOrDefault(member => member != Body && !member.IsAlive &&
+            corpse ??= group.GetMembersInTheGroup().FirstOrDefault(member => member != Body && !member.IsAlive &&
                 member.ObjectState == GameObject.eObjectState.Active && member.CurrentRegionID == Body.CurrentRegionID &&
                 Body.IsWithinRadius(member, range));
             if (corpse == null)
