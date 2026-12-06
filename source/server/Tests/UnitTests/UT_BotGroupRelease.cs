@@ -4,9 +4,9 @@ using NUnit.Framework;
 
 namespace DOL.UnitTests
 {
-    // /allrelease and the way back after a release (BotGroupRelease): a portal keep only for a gamebot going back to a
-    // player's group and under the battleground's level cap, a gamebot joins only the living player who leads it, after
-    // the wait, and what the player is told.
+    // /allrelease and the way back after a release (BotGroupRelease): a battleground's portal keep for a gamebot under
+    // the battleground's level cap (in a player's group only on its way back to it; #866 4A), a gamebot joins only the
+    // living player who leads it, after the wait, and what the player is told.
     [TestFixture]
     public class UT_BotGroupRelease
     {
@@ -17,11 +17,20 @@ namespace DOL.UnitTests
         public void PortalKeep_OnlyInABattlegroundUnderItsCap(bool battleground, int level, int maxLevel, bool expected) =>
             Assert.That(BotGroupRelease.PortalKeepApplies(true, true, battleground, level, maxLevel), Is.EqualTo(expected));
 
-        [TestCase(false, true, TestName = "Solo gamebot or bot-only group")]
-        [TestCase(true, false, TestName = "Not going back to the party")]
-        [TestCase(false, false, TestName = "Neither")]
-        public void PortalKeep_OnlyOnTheWayBackToAPlayersGroup(bool playerLed, bool returnToParty) =>
+        [TestCase(true, false, TestName = "In a player's group, not going back to it")]
+        public void PortalKeep_InAPlayersGroupOnlyOnTheWayBack(bool playerLed, bool returnToParty) =>
             Assert.That(BotGroupRelease.PortalKeepApplies(playerLed, returnToParty, true, 22, 24), Is.False);
+
+        // #866 (owner, 2026-12-04, 4A): a solo gamebot or a bot-only group releases to its battleground spawn keep, not
+        // its capital, whether its group goes on or disbands; never above the cap or outside a battleground.
+        [TestCase(false, true, true, 22, 24, true, TestName = "Solo or bot-only group, group goes on")]
+        [TestCase(false, false, true, 22, 24, true, TestName = "Solo or bot-only group, group disbands")]
+        [TestCase(false, true, true, 25, 24, false, TestName = "Solo above the cap")]
+        [TestCase(false, true, false, 22, 24, false, TestName = "Solo outside a battleground")]
+        public void PortalKeep_SoloAndBotOnlyGroupsReleaseToTheirSpawnKeep(bool playerLed, bool returnToParty,
+            bool battleground, int level, int maxLevel, bool expected) =>
+            Assert.That(BotGroupRelease.PortalKeepApplies(playerLed, returnToParty, battleground, level, maxLevel),
+                Is.EqualTo(expected));
 
         [TestCase(true, false, true, true, true, true, true)]
         [TestCase(false, false, true, true, true, true, false)]
