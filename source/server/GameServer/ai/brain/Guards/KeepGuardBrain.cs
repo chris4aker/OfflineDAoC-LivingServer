@@ -59,8 +59,8 @@ namespace DOL.AI.Brain
                     // #522: a stealther guard sees stealthed gamebots as it sees stealthed players (CheckPlayerAggro); the
                     // other guards find them by the uncover timer (StealthRules), as they find a stealthed player.
                     if (!npc.IsAlive || npc.IsStealthed && Body is not GuardStealther || !CanAggroTarget(npc) ||
-                        !PathfindingProvider.Instance.HasLineOfSight(Body.CurrentZone, new(Body.X, Body.Y, Body.Z),
-                            new(npc.X, npc.Y, npc.Z), PathfindingProvider.Instance.DefaultFilters)) continue;
+                        !GuardBotSight.Sees(PathfindingProvider.Instance, Body.CurrentZone, new(Body.X, Body.Y, Body.Z),
+                            new(npc.X, npc.Y, npc.Z), _keepGuardBody != null && GuardBotSight.IsRanged(_keepGuardBody))) continue;
                     AddToAggroList(npc);
                     continue;
                 }
