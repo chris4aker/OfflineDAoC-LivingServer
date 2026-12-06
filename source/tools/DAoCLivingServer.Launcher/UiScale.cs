@@ -86,13 +86,21 @@ internal static class UiScale
     /// <summary>The smallest layout the launcher works at (96-DPI pixels): the base of the text-size cap (#1119).</summary>
     internal static readonly Size SmallestLayout = new(960, 620);
 
+    /// <summary>
+    /// Tests only (#1145): the screen work area <see cref="Apply"/> caps to, in place of the real one. CI's screen (about
+    /// 1024x768) caps any text size to about 1.07, so a test of the launcher at a scale of 1.5 or 2 sets a 4K work area here.
+    /// </summary>
+    internal static Rectangle? TestWorkingArea { get; set; }
+
+    private static Rectangle WorkingArea(Control control) => TestWorkingArea ?? Screen.FromControl(control).WorkingArea;
+
     /// <summary>Scales a fully built form once, before it is shown.</summary>
     internal static void Apply(Form form)
     {
         // Never make the smallest layout the launcher can work at larger than the screen: cap the extra text size
         // (Windows display scaling itself is left alone). #1119: the cap is the old 960x620 layout, not the window's minimum,
         // which is taller for the tabs' sake: Windows text size keeps working on 1080p and 1440p screens.
-        Rectangle screen = Screen.FromControl(form).WorkingArea;
+        Rectangle screen = WorkingArea(form);
         float dpi = form.DeviceDpi / 96f;
         float fits = Math.Min(screen.Width / (float)SmallestLayout.Width, screen.Height / (float)SmallestLayout.Height);
         TextFactor = Math.Max(1f, Math.Min(TextFactor, fits / dpi));
@@ -101,7 +109,7 @@ internal static class UiScale
             ScaleTree(form, factor);
 
         // Keep the window on screen (#1119: also at 100%, now that the minimum height can be taller than a small screen).
-        Rectangle area = Screen.FromControl(form).WorkingArea;
+        Rectangle area = WorkingArea(form);
         form.MinimumSize = new Size(Math.Min(form.MinimumSize.Width, area.Width), Math.Min(form.MinimumSize.Height, area.Height));
         form.Size = new Size(Math.Min(form.Width, area.Width), Math.Min(form.Height, area.Height));
     }
