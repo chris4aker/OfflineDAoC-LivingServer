@@ -26,6 +26,7 @@ public class UpdateCheckWiringTests
     {
         if (LauncherBuild.Version == null)
             Assert.Ignore("This build has no Living Server name, so the launcher has no update check.");
+        _shown.Clear(); // NUnit keeps one fixture instance for all its tests: a box from the last test isn't this one's
         _game = UpdateFixtures.TempFolder();
         _form = (Form)Activator.CreateInstance(Main)!;
         _ = _form.Handle; // the box opens only on a live window
