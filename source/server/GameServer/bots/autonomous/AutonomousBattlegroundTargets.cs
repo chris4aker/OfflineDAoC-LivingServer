@@ -9,7 +9,7 @@ namespace DOL.GS;
 /// #617 (and FarmVibes' crowd-control finding on #600): how an autonomous gamebot in a battleground picks among the enemies
 /// its frontier scan found. Battlegrounds only; field RvR, companions and the player keep their picks.
 /// - People first: enemy players, gamebots and pets rank above siege engines; an engine is taken only when no enemy person
-///   is left among the candidates (OpenDAoC's keep guards never aggro an engine on sight; True165's kill order puts
+///   is left among the candidates (OpenDAoC's keep guards never aggro an engine on sight; the kill order puts
 ///   engines last).
 /// - An attacking siege crew leaves its engine when an enemy person comes within <see cref="CrewFightRadius"/>
 ///   (<see cref="SiegeCrewReleases"/>, beside AutonomousWorldBotController.SiegeOperatorMayEngage).

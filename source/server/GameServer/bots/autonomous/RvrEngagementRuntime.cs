@@ -252,15 +252,18 @@ public static class RvrEngagementRuntime
             return;
         Vector3 fight = board.FriendlyCentroid;
         Vector3 enemies = board.EnemyCentroid ?? fight;
-        Vector3 point = BotGroupRetreat.SafePoint(fight,
-            BotGroupRetreat.NearestBind(board.RegionId, (int)fight.X, (int)fight.Y, board.Realm), null, enemies,
-            BotGroupRetreat.RetreatPoint(fight, null, enemies));
+        // #533 step 2: to the nearest friendly keep, portal keep or own milegate the planner walks to, else back the way the
+        // group came, else the bind, else straight away; the members path again every 3 s along the route
+        RvrRetreatChoice choice = RvrRetreatPoint.ChooseFor(bot, board.RegionId, board.Realm, fight, enemies);
+        Vector3 point = choice.Point;
         var order = new BotGroupRetreat.Order
         {
             Region = board.RegionId,
             Point = point,
             Until = now + RvrEngagement.MaxRetreatMilliseconds,
             Reason = $"{OrderReasonPrefix}{reason} odds={sizeUp.Odds:0.00}",
+            Route = choice.Route,
+            Repath = true,
         };
         lock (runtime.Lock)
         {
@@ -292,7 +295,8 @@ public static class RvrEngagementRuntime
             Log.Info($"RVR_RETREAT group={GroupName(bot)} realm={GlobalConstants.RealmToName(board.Realm)} region={board.RegionId} " +
                      $"reason=\"{reason}\" odds={sizeUp.Odds:0.00} read={sizeUp.PerceivedOdds:0.00} friendly=\"{sizeUp.Friendly}\" " +
                      $"enemy=\"{sizeUp.Enemy}\" skill={plan.SkillTier} runners={runners} holdouts={holdouts} slowestMs={slowest} " +
-                     $"to={board.RegionId}:{(int)point.X},{(int)point.Y} relayedTo={relayed} relay={relay} relayed={relayedHere}" +
+                     $"to={board.RegionId}:{(int)point.X},{(int)point.Y} toKind={choice.KindName} toName=\"{choice.Name}\" " +
+                     $"routePoints={choice.Route.Length} routesTried={choice.RoutesTried} relayedTo={relayed} relay={relay} relayed={relayedHere}" +
                      (relayFrom != null ? $" from={relayFrom}" : string.Empty) + $" fight={RvrFights.IdOf(bot)}");
         RvrDecide.Event(bot, "plan", "flee", $"{board.RegionId}:{(int)point.X},{(int)point.Y}",
             relayedHere ? "flee.stanceRelayed" : "flee.stance", reason);
@@ -307,7 +311,7 @@ public static class RvrEngagementRuntime
             runtime.RegroupReason = reason;
         }
         int relayed = Relay(bot, bot.Group, runtime, board, plan, RvrStance.Regroup, now, out string relay);
-        Vector3 rally = plan.RallyPoint ?? board.FriendlyCentroid;
+        Vector3 rally = plan.RallyPoint ?? board.FriendlyMainBody;   // #766: what the regroup turn walks to
         RvrEngagementFacts facts = board.State.Engagement ?? RvrEngagementFacts.Empty;
         double fromFight = Vector2.Distance(new Vector2(rally.X, rally.Y), new Vector2(facts.LastFightPoint.X, facts.LastFightPoint.Y));
         if (Log.IsInfoEnabled)
@@ -376,7 +380,7 @@ public static class RvrEngagementRuntime
         {
             if (!RvrEngagement.RelayReaches(board.RegionId, from, BodyOf(other)))
                 continue;
-            if (RvrEngagement.RelayTo(stance, now, Random.Shared.NextDouble(), sender) is not { } relay)
+            if (RvrEngagement.RelayTo(stance, now, BotRandom.NextDouble(), sender) is not { } relay)
                 continue;
             RvrFightBoards.UpdateState(other, state => state.WithEngagement(f => f with { Relay = relay }));
             told++;
@@ -433,7 +437,7 @@ public static class RvrEngagementRuntime
                      $"friendly=\"{s.Friendly}\" enemy=\"{s.Enemy}\" friendlyPower={s.FriendlyPower:0.00} enemyPower={s.EnemyPower:0.00} " +
                      $"odds={s.Odds:0.00} read={s.PerceivedOdds:0.00} thirdParty={s.ThirdParty} bigger={s.EnemyBigger} " +
                      $"kiteMelee={s.KiteMelee} contact={s.InContact} decision={plan.Stance} reason=\"{reason}\" skill={plan.SkillTier} " +
-                     $"wipes={board.State.WipesWithin(now)}");
+                     $"wipes={board.State.WipesWithin(now)} partners={s.Partners}");
     }
 
     private static void LogWatch(Runtime runtime, string groupName, RvrFightBoard board, in RvrSizeUp s, RvrFightPlan plan, long now)

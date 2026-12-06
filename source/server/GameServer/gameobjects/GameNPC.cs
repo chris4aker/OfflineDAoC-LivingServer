@@ -894,6 +894,12 @@ namespace DOL.GS
 			movementComponent.ForcePathReplot();
 		}
 
+		/// <summary>#766: the pending autonomous path failure's destination, left pending.</summary>
+		public bool PeekAutonomousPathFailure(out Vector3 destination)
+		{
+			return movementComponent.PeekAutonomousPathFailure(out destination);
+		}
+
 		public bool TryConsumeAutonomousPathFailure(out PathfindingStatus status, out Vector3 destination)
 		{
 			return movementComponent.TryConsumeAutonomousPathFailure(out status, out destination);
@@ -1728,7 +1734,7 @@ namespace DOL.GS
 		/// <returns>True if the NPC should show quest indicator, false otherwise</returns>
 		public virtual eQuestIndicator GetQuestIndicator(GamePlayer player)
 		{
-			// One set of rules for every NPC (QuestIndicators.For, from HearthDAoC): turn in, then the current step, then a
+			// One set of rules for every NPC (QuestIndicators.For): turn in, then the current step, then a
 			// quest to take whose minimum level is at most 15 below the player's. The lists are copied under their locks.
 			AbstractQuest[] scripted;
 			lock (_questListToGiveLock)
@@ -1801,38 +1807,7 @@ namespace DOL.GS
 		/// <returns>true if this npc is the last step of one quest, false otherwise</returns>
 		public bool CanFinishOneQuest(GamePlayer player)
 		{
-			foreach (var pair in player.QuestList)
-			{
-				AbstractQuest quest = pair.Key;
-
-				// Handle Data Quest here.
-				if (quest is DataQuest dataQuest && QuestNames.Same(dataQuest.TargetName, Name) && (dataQuest.TargetRegion == 0 || dataQuest.TargetRegion == CurrentRegionID))
-				{
-					switch (dataQuest.StepType)
-					{
-						case DataQuest.eStepType.DeliverFinish:
-						case DataQuest.eStepType.InteractFinish:
-						case DataQuest.eStepType.KillFinish:
-						case DataQuest.eStepType.WhisperFinish:
-						case DataQuest.eStepType.CollectFinish:
-							return true;
-					}
-				}
-
-				// Handle Reward Quest here.
-				if (quest is RewardQuest rewardQuest && rewardQuest.QuestGiver == this)
-				{
-					bool done = true;
-
-					foreach (RewardQuest.QuestGoal goal in rewardQuest.Goals)
-						done &= goal.IsAchieved;
-
-					if (done)
-						return true;
-				}
-			}
-
-			return false;
+			return player.HasQuestToFinishAt(this);
 		}
 
 		/// <summary>
@@ -1848,8 +1823,8 @@ namespace DOL.GS
 			AbstractQuest quest = HasQuest(questType);
 			if (quest != null)
 			{
-				// Building the quest saves its record, so a full journal refuses first (HearthDAoC).
-				if (QuestJournal.IsFull(player.QuestList.Count))
+				// Building the quest saves its record, so a full journal refuses first.
+				if (QuestJournal.IsFull(player.ActiveQuestCount))
 				{
 					player.Out.SendMessage(QuestJournal.FullText, eChatType.CT_System, eChatLoc.CL_SystemWindow);
 					return false;
@@ -2796,6 +2771,14 @@ namespace DOL.GS
 		/// </summary>
 		public const int CHARMED_NOEXP_TIMEOUT = 60000;
 
+		/// <summary>Charmed within the last <see cref="CHARMED_NOEXP_TIMEOUT"/> milliseconds (no experience, and #1043: not
+		/// put back at its spawn when it can't path there).</summary>
+		public bool WasRecentlyCharmed =>
+			WasCharmedWithin(TempProperties.GetProperty<long>(CHARMED_TICK_PROP), CurrentRegion?.Time ?? GameLoop.GameLoopTime);
+
+		/// <summary>Whether a charm at <paramref name="charmedTick"/> (0: never) is recent at <paramref name="now"/> (pure).</summary>
+		public static bool WasCharmedWithin(long charmedTick, long now) => charmedTick != 0 && now < charmedTick + CHARMED_NOEXP_TIMEOUT;
+
 		public virtual void StopAttack()
 		{
 			attackComponent.StopAttack();
@@ -2844,8 +2827,10 @@ namespace DOL.GS
 				// primary weapon before starting the swing cycle.
 				bool standardUsable = BotWeaponStats.CanUseMelee(bot, rightHand);
 				bool twoHandUsable = BotWeaponStats.CanUseMelee(bot, twoHand);
-				bool preferTwoHand = twoHandUsable &&
-				                    (!standardUsable || bot.BotSpec?.Is2H == true);
+				// #569 step 7: the same rule as the brain (BotWeaponSetPolicy), so the two never switch a bot back and forth.
+				bool preferTwoHand = BotWeaponSetPolicy.On
+					? BotWeaponSetPolicy.PreferTwoHanded(bot, twoHandUsable, standardUsable, BotWeaponSetPolicy.TwoHandedBuild(bot))
+					: BotWeaponSetPolicy.OldRule(twoHandUsable, standardUsable, bot.BotSpec?.Is2H == true);
 
 				if (!standardUsable && !twoHandUsable)
 				{
@@ -2854,8 +2839,9 @@ namespace DOL.GS
 					twoHand = Inventory?.GetItem(eInventorySlot.TwoHandWeapon);
 					standardUsable = BotWeaponStats.CanUseMelee(bot, rightHand);
 					twoHandUsable = BotWeaponStats.CanUseMelee(bot, twoHand);
-					preferTwoHand = twoHandUsable &&
-					                    (!standardUsable || bot.BotSpec?.Is2H == true);
+					preferTwoHand = BotWeaponSetPolicy.On
+						? BotWeaponSetPolicy.PreferTwoHanded(bot, twoHandUsable, standardUsable, BotWeaponSetPolicy.TwoHandedBuild(bot))
+						: BotWeaponSetPolicy.OldRule(twoHandUsable, standardUsable, bot.BotSpec?.Is2H == true);
 				}
 
 				if (!standardUsable && !twoHandUsable)
@@ -2971,9 +2957,7 @@ namespace DOL.GS
 				if (Brain is IControlledBrain)
 					return RewardEligibility.DeniedInvalid;
 
-				long charmedTick = TempProperties.GetProperty<long>(CHARMED_TICK_PROP);
-
-				if (charmedTick != 0 && CurrentRegion.Time < charmedTick + CHARMED_NOEXP_TIMEOUT)
+				if (WasRecentlyCharmed)
 					return RewardEligibility.DeniedRecentlyCharmed;
 
 				return RewardEligibility.Eligible;
@@ -3022,12 +3006,17 @@ namespace DOL.GS
 
 			if (killer != null)
 			{
-				if (this is GameBot)
+				if (this is GameBot bot)
 				{
+					// An RvR kill gets the classic realm-coloured "X was just killed by Y" line (GameBotDeathMessages, #528);
+					// a PvE or same-realm death, or one over the region's rate cap, keeps the local "X dies!" line.
 					// Owner 2026-10-07: an enemy gamebot's real name showed in the death line. Each viewer reads the name
 					// they see (its race for an enemy realm's gamebot; AutonomousNameMask).
-					foreach (GamePlayer viewer in GetPlayersInRadius(WorldMgr.INFO_DISTANCE))
-						viewer.Out.SendMessage($"{AutonomousNameMask.NameFor(viewer, this, 0, true)} dies!", eChatType.CT_PlayerDied, eChatLoc.CL_SystemWindow);
+					if (!GameBotDeathMessages.TryAnnounce(bot, killer))
+					{
+						foreach (GamePlayer viewer in GetPlayersInRadius(WorldMgr.INFO_DISTANCE))
+							viewer.Out.SendMessage($"{AutonomousNameMask.NameFor(viewer, this, 0, true)} dies!", eChatType.CT_PlayerDied, eChatLoc.CL_SystemWindow);
+					}
 				}
 				else
 				{
@@ -3323,7 +3312,13 @@ namespace DOL.GS
 
 		public override void OnAttackedByEnemy(AttackData ad)
 		{
-			Flags &= ~eFlags.STEALTH;
+			// An autonomous gamebot is uncovered by the player's rule instead (GameLiving.OnAttackedByEnemy: a hit, never under
+			// Vanish; #531 step 2c-2). Clearing the flag here skipped Stealth(false), so Vanish and the uncover timer outlived the
+			// stealth. Companions and every other NPC keep today's rule (any attack uncovers them; #521).
+			if (!DOL.GS.ServerRules.PvpRules.IsAutonomousGamebot(this))
+				Flags &= ~eFlags.STEALTH;
+			if (this is not GameBot && Brain is IControlledBrain)
+				CompanionRvrEngage.NoteHit(this, ad); // #664: a bot's pet under /hold answers the first spell hit
 
 			if (this is not GameBot && Brain is ControlledMobBrain)
 				BotBrain.NotifyNearbyGroupBots(this, ad);

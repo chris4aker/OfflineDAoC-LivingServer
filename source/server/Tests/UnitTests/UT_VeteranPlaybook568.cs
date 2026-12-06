@@ -9,7 +9,7 @@ using NUnit.Framework;
 namespace DOL.UnitTests
 {
     /// <summary>
-    /// #568 C6 (ported from True165 66f782d8d, UT_VeteranPlaybook; its veteran review 2026-11-11, M1): the veteran playbook - a fixed attack order per bot (built once per spell list) in place
+    /// #568 C6 (veteran review 2026-11-11, M1): the veteran playbook - a fixed attack order per bot (built once per spell list) in place
     /// of the random final pick, and resist debuffs only for the caster's own damage. Order only: no spell, damage, cost or
     /// range number is touched.
     /// </summary>

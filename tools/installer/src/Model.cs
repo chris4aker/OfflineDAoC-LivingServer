@@ -487,7 +487,7 @@ namespace LivingServerSetup
             }
             catch (Exception e)
             {
-                Log.Write("Could not read the release manifests (" + e.Message + "); using the 0.37 sizes.");
+                Log.Write("Could not read the release manifests (" + e.Message + "); using the built-in sizes.");
             }
         }
     }

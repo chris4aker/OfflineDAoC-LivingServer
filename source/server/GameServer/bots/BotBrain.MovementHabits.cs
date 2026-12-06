@@ -128,11 +128,11 @@ namespace DOL.AI.Brain
                     ? enemyBot.DatabaseID : target.ObjectID);
                 _strafeFightCounted = false;
                 _nextStrafeAt = now + BotMovementHabits.StrafeSettleMs +
-                    BotMovementHabits.NextStrafeDelay(Random.Shared.NextDouble()) / 2;
+                    BotMovementHabits.NextStrafeDelay(BotRandom.NextDouble()) / 2;
             }
             if (!_strafeFight || now < _nextStrafeAt)
                 return false;
-            _nextStrafeAt = now + BotMovementHabits.NextStrafeDelay(Random.Shared.NextDouble());
+            _nextStrafeAt = now + BotMovementHabits.NextStrafeDelay(BotRandom.NextDouble());
             if (!BotMovementHabits.StrafeAllowed(bot.ActiveWeaponSlot != eActiveWeaponSlot.Distance, PrefersCurrentSpellRange(),
                     bot.IsAttacking, true, bot.IsWithinRadius(target, bot.MeleeAttackRange + BotMovementHabits.StrafeReachSlack),
                     bot.IsMoving, target.IsMoving, bot.IsCasting, bot.IsStealthed,
@@ -152,10 +152,10 @@ namespace DOL.AI.Brain
             using var aiProfile = AiProfile.Scope(AiSystem.MovementHabits);
             Vector2 center = new(target.X, target.Y), self = new(bot.X, bot.Y);
             float radius = Vector2.Distance(center, self);
-            float sweep = BotMovementHabits.StrafeSweep(radius, Random.Shared.NextDouble());
+            float sweep = BotMovementHabits.StrafeSweep(radius, BotRandom.NextDouble());
             Style flankStyle = FlankStyle();
             Style.eOpeningPosition? keep = flankStyle == null ? null : (Style.eOpeningPosition)flankStyle.OpeningRequirementValue;
-            int direction = BotCombatMovement.ChooseDirection(target.GetAngle(bot), sweep, 0, false, keep, Random.Shared.NextDouble());
+            int direction = BotCombatMovement.ChooseDirection(target.GetAngle(bot), sweep, 0, false, keep, BotRandom.NextDouble());
             Vector2[] arc = BotCombatMovement.ArcLegs(center, radius, target.GetHeading(bot), direction, sweep);
             Vector3[] legs = BotMovementHabitsRuntime.ProveLegs(bot, new(bot.X, bot.Y, bot.Z), arc);
             if (legs.Length == 0)
@@ -189,8 +189,8 @@ namespace DOL.AI.Brain
             // attacker along a slight arc: the habit changes facing and the path, never the safety distance. A caster,
             // which did not kite before, backs off 80 units.
             Vector2[] ends = kiteSpot is Vector2 spot
-                ? BotMovementHabits.ArcLegsTo(self, spot, Random.Shared.NextDouble())
-                : BotMovementHabits.BackOffLegs(self, new(attacker.X, attacker.Y), refuge, Random.Shared.NextDouble());
+                ? BotMovementHabits.ArcLegsTo(self, spot, BotRandom.NextDouble())
+                : BotMovementHabits.BackOffLegs(self, new(attacker.X, attacker.Y), refuge, BotRandom.NextDouble());
             Vector3[] legs = BotMovementHabitsRuntime.ProveLegs(bot, new(bot.X, bot.Y, bot.Z), ends);
             if (!BotMovementHabits.FaceWalkTaken(legs.Length, ends.Length,
                     legs.Length == 0 ? 0 : Vector2.Distance(self, new(legs[^1].X, legs[^1].Y)),
@@ -217,7 +217,7 @@ namespace DOL.AI.Brain
         {
             if (now < _faceReadyAt || RvrPositioning.KiteFrom(Body, me.X, me.Y, board.Enemies) is not { Living: GameLiving melee })
                 return false;
-            _faceReadyAt = now + BotMovementHabits.NextFaceDelay(Random.Shared.NextDouble());
+            _faceReadyAt = now + BotMovementHabits.NextFaceDelay(BotRandom.NextDouble());
             return TryRvrFaceBack(bot, melee, line, plan.SkillTier, ++_faceContacts);
         }
     }

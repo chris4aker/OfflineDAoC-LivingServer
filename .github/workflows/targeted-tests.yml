@@ -1,0 +1,154 @@
+# Targeted test runs on GitHub's runners (#961). Agents and reviewers start this through the REST API instead of building
+# and testing on the shared workspace, so each request gets its own Windows runner and nothing queues behind one build
+# lock. It builds the server solution at `ref` and runs `dotnet test --filter <filter>`; the job summary gives the counts
+# and the failing tests, and the trx is uploaded. It gates nothing: build-and-test stays the required CI.
+#
+# Start:  gh api -X POST repos/<owner>/<repo>/actions/workflows/targeted-tests.yml/dispatches \
+#           -f ref=main -f 'inputs[ref]=<branch or sha>' -f 'inputs[filter]=FullyQualifiedName~UT_Foo' -f 'inputs[label]=<id>'
+# Find:   gh api "repos/<owner>/<repo>/actions/workflows/targeted-tests.yml/runs?event=workflow_dispatch&per_page=20" \
+#           --jq '.workflow_runs[] | select(.display_title | contains("<id>")) | "\(.id) \(.status) \(.conclusion)"'
+# docs/CI.md ("Targeted test runs") has the whole recipe, including mutation checks on tmp/ branches.
+name: targeted-tests
+run-name: "targeted-tests [${{ inputs.label }}] ${{ inputs.ref }} :: ${{ inputs.filter }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch, tag or commit sha to build and test"
+        required: true
+        type: string
+      filter:
+        description: "dotnet test --filter expression, e.g. FullyQualifiedName~UT_Foo|FullyQualifiedName~UT_Bar"
+        required: true
+        type: string
+      label:
+        description: "Free text that ends up in the run name, so the caller can find its run (e.g. pr942-mut3-a1b2)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  # One run per label: a second dispatch with the same label cancels the first (a re-push of the same mutation).
+  group: targeted-tests-${{ inputs.label || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      # #739: the NuGet package cache, one per job's solution (no lock files, so keyed on every project and props file; a
+      # miss restores from nuget.org as before).
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-server-${{ hashFiles('source/**/*.csproj', 'source/**/*.props') }}
+          restore-keys: nuget-${{ runner.os }}-server-
+
+      - name: Create local server config (build only needs it to exist)
+        shell: bash
+        run: cp source/server/CoreServer/config/serverconfig.example.xml source/server/CoreServer/config/serverconfig.xml
+
+      - name: Build server
+        run: dotnet build "source/server/Dawn of Light.sln" -c Release
+
+      - name: Run the filtered tests
+        id: test
+        shell: bash
+        env:
+          FILTER: ${{ inputs.filter }}
+        run: |
+          rc=0
+          dotnet test source/server/Tests/Tests.csproj -c Release --no-build --filter "$FILTER" \
+            --results-directory TestResults --logger "trx;LogFileName=targeted.trx" || rc=$?
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Summary
+        id: summary
+        if: always()
+        shell: bash
+        env:
+          FILTER: ${{ inputs.filter }}
+          REF: ${{ inputs.ref }}
+          RC: ${{ steps.test.outputs.rc }}
+        run: |
+          mkdir -p TestResults
+          python - <<'EOF'
+          import glob, os, xml.etree.ElementTree as ET
+          ns = {"t": "http://microsoft.com/schemas/VisualStudio/TeamTest/2010"}
+          total = passed = failed = skipped = 0
+          failures = []
+          for path in glob.glob("TestResults/*.trx"):
+              root = ET.parse(path).getroot()
+              for r in root.iterfind(".//t:UnitTestResult", ns):
+                  total += 1
+                  outcome = r.get("outcome")
+                  if outcome == "Passed":
+                      passed += 1
+                  elif outcome == "Failed":
+                      failed += 1
+                      msg = r.find(".//t:Message", ns)
+                      failures.append((r.get("testName"), (msg.text or "").strip().splitlines()[:3] if msg is not None else []))
+                  else:
+                      skipped += 1
+          rc = os.environ.get("RC") or "missing"
+          verdict = "PASS" if rc == "0" and failed == 0 and total > 0 else "FAIL"
+          lines = [
+              f"## targeted-tests: {verdict}",
+              f"- ref: `{os.environ['REF']}`",
+              f"- filter: `{os.environ['FILTER']}`",
+              f"- tests: {total} run, {passed} passed, {failed} failed, {skipped} skipped (dotnet test exit {rc})",
+          ]
+          if total == 0:
+              lines.append("- **no test matched the filter** (a filter that matches nothing is not a pass)")
+          for name, msg in failures[:50]:
+              lines.append(f"- FAILED `{name}`" + (": " + " / ".join(m.strip() for m in msg) if msg else ""))
+          text = "\n".join(lines) + "\n"
+          print(text)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
+              fh.write(text)
+          with open("TestResults/verdict.txt", "w", encoding="utf-8") as fh:
+              fh.write(text)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"total={total}\nfailed={failed}\nrc={rc}\n")
+          EOF
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: targeted-tests-${{ github.run_id }}
+          path: TestResults/
+          if-no-files-found: warn
+
+      # Two separate verdict steps, so a caller (tools/ci/targeted_tests.py --expect fail) can tell "a test failed" from
+      # "nothing ran": only the first counts as a caught break.
+      - name: No test matched the filter
+        if: always()
+        shell: bash
+        env:
+          TOTAL: ${{ steps.summary.outputs.total }}
+        run: |
+          test "${TOTAL:-0}" -gt 0
+
+      - name: A test failed
+        if: always() && steps.summary.outputs.total != '' && steps.summary.outputs.total != '0'
+        shell: bash
+        env:
+          FAILED: ${{ steps.summary.outputs.failed }}
+          RC: ${{ steps.summary.outputs.rc }}
+        run: |
+          test "${FAILED:-1}" -eq 0 && test "$RC" = "0"

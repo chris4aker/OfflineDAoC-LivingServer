@@ -478,6 +478,9 @@ public static partial class AutonomousBotChatCoordinator
                 if (!BroadcastFaction(starter.Name, starter.Realm, text))
                     return false;
                 Note(AutonomousChatThreads.Faction(starter.Realm), starter, text, null);
+                // #604 step 3: a field inc's own RVR_VOICE_EVENT row (channel=faction), for the transcript check.
+                if (said.FieldInc != null)
+                    RvrFightCalls.LogFieldInc(starter, said.FieldInc);
                 // 1.1.3: a group or camp asked for in /faction may be asked after later tonight (AutonomousChatRecall).
                 if (AutonomousChatRecall.AskedOf(said.Kind) is { } asked)
                     AutonomousChatRecall.Of(starter.Realm).Add(new AutonomousChatRecall.Note(asked, starter.DatabaseID, starter.Name, said.Idea, GameLoop.GameLoopTime));
@@ -587,7 +590,8 @@ public static partial class AutonomousBotChatCoordinator
         }
         AutonomousChatFieldTalk.Memory memory = AutonomousChatFieldTalk.MemoryOf(starter.Realm);
         AutonomousChatFieldTalk.Facts answererFacts = answerer == null ? null : AutonomousChatFieldTalk.Of(answerer, random);
-        string known = answerer == null ? null : KnownAnswer(starter, answerer, said, random);
+        ChatNewsItem sighting = null;
+        string known = answerer == null ? null : KnownAnswer(starter, answerer, said, random, out sighting);
         List<AutonomousChatFieldTalk.Step> steps = null;
         // 1.1.3: an answer that is only a reaction ("oof", "rip", "lol") the channel heard in the last ten minutes is said
         // another way, or the line goes unanswered.
@@ -627,7 +631,30 @@ public static partial class AutonomousBotChatCoordinator
                                  (said.Place == null || AtPlace(bot, said.Place) == AtPlace(answerer, said.Place)))
                 .ToArray();
         PlayThread(steps, [starter, answerer, third], faction, said.Text, "field thread " + said.Kind, exchange, code, standIns,
-            said.WayTo == null ? null : speaker => BotWayFinding.Told(starter, speaker, said), said, broadcastAnswer: answerOnly);
+            said.WayTo == null ? null : speaker => BotWayFinding.Told(starter, speaker, said), said, broadcastAnswer: answerOnly,
+            onLine: faction ? SightingAnswerRow(sighting, known) : null);
+    }
+
+    /// <summary>
+    /// #604 (rc.5 transcript, 22:29:15: "heard 6 hibs at breifine, just now" listed as contradicting): a /faction thread whose
+    /// answer was made from one of the realm's sightings (<see cref="AutonomousChatLiveAnswers.EnemySighting(GameBot, Random, out ChatNewsItem)"/>)
+    /// writes that answer's RVR_VOICE_EVENT row, with the sighting's realm and count, when the answer (line 1) is said, once,
+    /// by whoever says it. Null when the answer came from no sighting.
+    /// </summary>
+    public static Action<GameBot, int> SightingAnswerRow(ChatNewsItem sighting, string known,
+        Action<GameBot, eRealm, int, int> log = null)
+    {
+        log ??= RvrFightCalls.LogFactionInc;
+        if (sighting == null || string.IsNullOrWhiteSpace(known))
+            return null;
+        bool logged = false;
+        return (bot, who) =>
+        {
+            if (who != 1 || logged)
+                return;
+            logged = true;
+            log(bot, sighting.Enemy, sighting.Size, AutonomousChatLiveAnswers.SightingSaidCount(sighting));
+        };
     }
 
     /// <summary>
@@ -674,8 +701,9 @@ public static partial class AutonomousBotChatCoordinator
     /// trainer and its town, the stable master with the route, the camps bots of that level really use, the enemies and enemy
     /// stealthers the realm can see, and who of the realm is at a keep or in a zone.
     /// </summary>
-    private static string KnownAnswer(GameBot asker, GameBot answerer, AutonomousChatFieldTalk.Said said, Random random)
+    private static string KnownAnswer(GameBot asker, GameBot answerer, AutonomousChatFieldTalk.Said said, Random random, out ChatNewsItem sighting)
     {
+        sighting = null;
         try
         {
             switch (said.Family)
@@ -689,7 +717,7 @@ public static partial class AutonomousBotChatCoordinator
                 case "rvr_stealth":
                     return AutonomousChatLiveAnswers.StealthSighting(answerer, random, asker.Level);
                 case "rvr_enemy":
-                    return AutonomousChatLiveAnswers.EnemySighting(answerer, random);
+                    return AutonomousChatLiveAnswers.EnemySighting(answerer, random, out sighting);
                 case "rvr_keep" or "rvr_out" when said.Place != null:
                     return AutonomousChatLiveAnswers.WhoIsAt(answerer, said.Place, random);
                 default:
@@ -800,7 +828,7 @@ public static partial class AutonomousBotChatCoordinator
     /// </summary>
     private static void PlayThread(List<AutonomousChatFieldTalk.Step> steps, GameBot[] speakers, bool faction, string trigger, string rule, long exchange,
         string code = null, GameBot[] answererStandIns = null, Action<GameBot> onSaid = null, AutonomousChatFieldTalk.Said promises = null,
-        bool broadcastAnswer = false)
+        bool broadcastAnswer = false, Action<GameBot, int> onLine = null)
     {
         if (steps == null || steps.Count == 0 || speakers[0] == null)
             return;
@@ -852,6 +880,7 @@ public static partial class AutonomousBotChatCoordinator
                     return false;
                 (lastSaid, lastSpeaker) = (line.Text, bot);
                 onSaid?.Invoke(bot);
+                onLine?.Invoke(bot, line.Who);
                 return true;
             }, faction ? AutonomousChatExchange.Rules.Faction : AutonomousChatExchange.Rules.Say,
             standIns: answererStandIns is { Length: > 0 } ? [null, answererStandIns] : null);
@@ -1768,15 +1797,21 @@ public static partial class AutonomousBotChatCoordinator
         // The player's line is a turn of the /say conversation first, so their hired companion (CompanionChat165) answers with
         // the conversation in hand: the companion that has the floor takes a line that names nobody (chat audit E7).
         ChatConversations.Live.NotePlayer(player.Name, AutonomousChatThreads.Say(player.CurrentRegionID), message, GameLoop.GameLoopTime);
-        CompanionChat165.OnPlayerSay(player, message);
         BotChatTranscript.Player("say", player, message);
-        // The screen first: a scam draws nothing, not even from a beggar (round 3).
+        // The screen first: a scam draws nothing, not even from a beggar or a companion (round 3; #479: the companion came first).
         if (Screened(player, message, "say"))
             return;
         // Asking for gold or items near a beggar in a capital: the beggar takes it personally (AutonomousBeggars).
         if (AutonomousBeggars.OnPlayerSay(player, message))
         {
             AutonomousChatWhy.Dropped(player.Name, player.Realm, "say", AutonomousChatWhy.Codes.HandledElsewhere, "a beggar nearby took it personally");
+            return;
+        }
+        // Realism 2b (#479): a hired companion that takes the line answers it on the party reply path; the gamebots nearby leave it
+        // to the companion (channels.md finding 1: its "ok" was followed by a gamebot's answer).
+        if (CompanionChat165.OnPlayerSay(player, message))
+        {
+            AutonomousChatWhy.Dropped(player.Name, player.Realm, "say", AutonomousChatWhy.Codes.HandledElsewhere, "the player's hired companion answers it");
             return;
         }
         if (AutonomousChatIntentModel.Predict(message) == eAutonomousChatIntent.IgnoreOutOfWorld)
@@ -1986,7 +2021,7 @@ public static partial class AutonomousBotChatCoordinator
     /// <summary>After this long busy, the bot sends one "sec, fighting" (DESIGN-003: it never reached a tell before).</summary>
     public const int TellBusyAckMs = 4_000;
     /// <summary>The longest a reply to a tell or a line naming the bot takes to type (DESIGN-018: 25 wpm made it 15-35 s).</summary>
-    public const int DirectTypingCapMs = 12_000;
+    public const int DirectTypingCapMs = AutonomousChatArbiter.TypingCapMs;
 
     /// <summary>
     /// When a reply to a player's line is due: as read, thought and typed (<paramref name="due"/>), but no later than
@@ -2115,7 +2150,7 @@ public static partial class AutonomousBotChatCoordinator
         long now = GameLoop.GameLoopTime;
         string channel = AutonomousChatThreads.Tell(player.Name, bot.Name);
         // Conversation memory (DESIGN-040): "how do i get there", "how much for it" completed from what the tell holds.
-        if (voices && ChatConversations.Resolve(message, ChatConversations.Live.For(player.Name, bot.DatabaseID, channel, now)) is { } resolved &&
+        if (voices && ChatConversations.Resolve(message, ChatConversations.Live.For(player.Name, bot.DatabaseID, channel, now), player.Level) is { } resolved &&
             resolved != message)
         {
             message = resolved;
@@ -2628,13 +2663,20 @@ public static partial class AutonomousBotChatCoordinator
     public static string LastHeld;
 
     /// <summary>
+    /// The bot a /faction line's CHAT_SAY row names (id=): the speaker the caller passed, else the tagged exchange's speaker,
+    /// either only when its name is the line's (#604: the frontier alarm passed none, so its row had no id). Pure.
+    /// </summary>
+    public static T SpeakerBody<T>(string speakerName, T speaker, T tagged, Func<T, string> nameOf) where T : class =>
+        speaker != null && nameOf(speaker) == speakerName ? speaker : tagged != null && nameOf(tagged) == speakerName ? tagged : null;
+
+    /// <summary>
     /// A bot's /faction line through the speech pass, counted by the realm's meter as an ambient line, or (1.2) as a reply when
     /// <paramref name="kind"/> says so: replies have a budget of their own (AutonomousChatBudget.DecideReply). False when it
     /// wasn't said (see <see cref="BroadcastFactionAsWritten"/>).
     /// </summary>
     public static bool BroadcastFaction(string speakerName, eRealm realm, string message,
-        AutonomousChatBudget.LineKind kind = AutonomousChatBudget.LineKind.Ambient) =>
-        BroadcastFactionAsWritten(speakerName, realm, AutonomousRoleplayers.VoiceByName(speakerName, realm, message), kind);
+        AutonomousChatBudget.LineKind kind = AutonomousChatBudget.LineKind.Ambient, GameBot speaker = null) =>
+        BroadcastFactionAsWritten(speakerName, realm, AutonomousRoleplayers.VoiceByName(speakerName, realm, message), kind, speaker);
 
     /// <summary>
     /// A bot's /faction line exactly as written (a roleplayer's own in-character line skips the speech pass). 1.1.3: every bot
@@ -2643,7 +2685,7 @@ public static partial class AutonomousBotChatCoordinator
     /// Callers that start more lines stop when their first one isn't said.
     /// </summary>
     public static bool BroadcastFactionAsWritten(string speakerName, eRealm realm, string message,
-        AutonomousChatBudget.LineKind kind = AutonomousChatBudget.LineKind.Ambient)
+        AutonomousChatBudget.LineKind kind = AutonomousChatBudget.LineKind.Ambient, GameBot speaker = null)
     {
         LastHeld = null;
         // 1.1.3, after RC6: whatever wrote it, a line says "today", not "tonight", by day on the PC's clock ("busy tonight" at 10:44 AM).
@@ -2674,7 +2716,7 @@ public static partial class AutonomousBotChatCoordinator
             return false;
         }
         // Issue #475: out through the say gate (a pass-through: SendFaction sends, and the gate records what it sent).
-        string safe = BotSayGate.Say(new BotSayGate.Utterance("faction", speakerName, realm, message) { Body = source?.Speaker?.Name == speakerName ? source.Speaker : null },
+        string safe = BotSayGate.Say(new BotSayGate.Utterance("faction", speakerName, realm, message) { Body = SpeakerBody(speakerName, speaker, source?.Speaker, bot => bot.Name) },
             said => SendFaction(speakerName, realm, said));
         if (safe == null)
         {
@@ -2773,7 +2815,7 @@ public static partial class AutonomousBotChatCoordinator
         string room = faction ? AutonomousChatThreads.Faction(player.Realm) : AutonomousChatThreads.Say(player.CurrentRegionID);
         // Conversation memory (DESIGN-040): the bot that has the floor with this player, and "how do i get there" completed.
         long floor = voices ? ChatConversations.Live.FloorHolder(player.Name, room, nowMs) : 0;
-        if (voices && ChatConversations.Resolve(message, ChatConversations.Live.In(player.Name, room, nowMs)) is { } resolved)
+        if (voices && ChatConversations.Resolve(message, ChatConversations.Live.In(player.Name, room, nowMs), player.Level) is { } resolved)
             message = resolved;
         eAutonomousChatIntent intent = AutonomousChatIntentModel.Predict(message);
         bool shortTalk = voices && AutonomousChatReplyPath.IsShortTalk(message, intent);
@@ -3001,12 +3043,13 @@ public static partial class AutonomousBotChatCoordinator
             planned++;
             int replyIndex = planned;
             int before = due;
-            // 1.2.2 (F11): the first answer to a question that is a short known fact types faster.
-            int wpm = primary && question && AutonomousChatArbiter.IsQuickFact(choice.Route, response) ? AutonomousChatArbiter.QuickWpm(Wpm(responder)) : Wpm(responder);
-            due = voices ? AutonomousChatArbiter.DelayMs(message, response, wpm, due, Random.Shared) : ReplyDelayMs(response, due, Random.Shared);
-            // 1.2 chat audit (DESIGN-018): a line that names the bot is answered within 12 s, however slowly it types; so is the
-            // first answer to a player's question in /faction (PC check 0730, build 5154cae: 33 s, typing alone).
-            due = PlayerAnswerDueMs(due, before, directed, faction && primary && question);
+            // 1.2.2 (F11): the first answer to a question that is a short known fact types faster. 1.2 chat audit (DESIGN-018): a
+            // line that names the bot is answered within 12 s, however slowly it types; so is the first answer to a player's question
+            // in /faction (PC check 0730, build 5154cae: 33 s, typing alone). Realism 2b (#479): one delay function for every channel.
+            due = voices
+                ? AutonomousChatArbiter.AnswerDelayMs(message, response, Wpm(responder), choice.Route, primary && question,
+                    directed || faction && primary && question, before, Random.Shared)
+                : PlayerAnswerDueMs(ReplyDelayMs(response, due, Random.Shared), before, directed, faction && primary && question);
             if (primary)
                 firstDue = due;
             if (faction)
@@ -3846,7 +3889,7 @@ public static partial class AutonomousBotChatCoordinator
             long now = GameLoop.GameLoopTime;
             if (ChatConversations.Live.In(player.Name, key, now)?.Turns.LastOrDefault() is not { ByPlayer: true } last || last.Text != message.Trim())
                 ChatConversations.Live.NotePlayer(player.Name, key, message, now);
-            message = ChatConversations.Resolve(message, ChatConversations.Live.In(player.Name, key, now));
+            message = ChatConversations.Resolve(message, ChatConversations.Live.In(player.Name, key, now), player.Level);
         }
         return Budgeted(VoicedChoice(responder, message, () => null, player, addressed: true, channel: channel), responder, message, named, channel, player);
     }
@@ -3951,7 +3994,7 @@ public static partial class AutonomousBotChatCoordinator
     }
 
     private static bool Eligible(GameBot bot) => bot?.IsAutonomousWorldBot == true && !bot.IsTemporaryGroupHelper &&
-        !bot.IsHiredCompanion &&   // hired companions never join the world's talk (CompanionChat165, from True 1.65)
+        !bot.IsHiredCompanion &&   // hired companions never join the world's talk (CompanionChat165)
         bot.IsAlive && bot.ObjectState == GameObject.eObjectState.Active && !bot.InCombat && !bot.IsCasting &&
         !bot.IsOnStableMasterRoute && !bot.IsOnHorse && !AutonomousBeggars.Is(bot);   // beggars talk only on their corner
 

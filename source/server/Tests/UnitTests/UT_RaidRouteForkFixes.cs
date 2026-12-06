@@ -4,7 +4,7 @@ using NUnit.Framework;
 namespace DOL.UnitTests
 {
     /// <summary>
-    /// Raid route fixes from rambodolphin13/DividedRealms (Living Server 1.2, tests only): the next-encounter search has a
+    /// Raid route fixes (Living Server 1.2, tests only): the next-encounter search has a
     /// time budget per pass and resumes from the same candidate and anchor (an overnight 4,500-bot run stalled a tick for
     /// 7.7 s), and an entrance through an approach dungeon needs a proven walk (146 raiders held 72 minutes in Hall of the
     /// Corrupt).

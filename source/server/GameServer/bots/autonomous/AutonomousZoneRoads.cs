@@ -66,12 +66,15 @@ public static class AutonomousZoneRoads
     /// <summary>
     /// The road anchors to walk through from start to end inside one zone (each consecutive leg,
     /// including start to the first anchor and the last anchor to end, is a proven corridor).
-    /// False when the zone has no road data, the points are close, or no proven route joins them.
+    /// False when the zone has no road data, the points are closer than <paramref name="minimumDistance"/>, or no proven
+    /// route joins them. A remembered near-miss dead end (<see cref="AutonomousNearMissDeadEnds"/>, #570) asks with no
+    /// minimum distance: the bot stands on a cliff edge just above its target and the way down is the long one.
     /// </summary>
-    public static bool TryRoute(IPathfindingMgr nav, Zone zone, Vector3 start, Vector3 end, out Vector3[] via)
+    public static bool TryRoute(IPathfindingMgr nav, Zone zone, Vector3 start, Vector3 end, out Vector3[] via,
+        float minimumDistance = MinimumDistance)
     {
         via = null;
-        if (nav == null || zone == null || Vector3.DistanceSquared(start, end) < MinimumDistance * MinimumDistance ||
+        if (nav == null || zone == null || Vector3.DistanceSquared(start, end) < minimumDistance * minimumDistance ||
             !Data.Value.TryGetValue(zone.ID, out ZoneRoads roads))
             return false;
         long now = GameLoop.GameLoopTime;
@@ -243,6 +246,34 @@ public static class AutonomousZoneRoads
                 if (roads.Cells.TryGetValue(CellKey(cx + dx, cy + dy), out List<int> anchors))
                     foreach (int anchor in anchors)
                         if (roads.Areas[anchor] == area && roads.Next[anchor].Length > 0) into.Add(roads.Anchors[anchor]);
+        return into.Count;
+    }
+
+    /// <summary>
+    /// #845: fills <paramref name="into"/> with up to <paramref name="count"/> anchors of one walkable area (with at least one
+    /// proven leg) within <paramref name="maxLateral"/> of the point, nearest first by plan distance. Returns the count; 0
+    /// without road data. Reads only: no corridor query.
+    /// </summary>
+    public static int NearestAnchorsOfArea(Zone zone, Vector3 point, int area, float maxLateral, int count, List<Vector3> into)
+    {
+        into.Clear();
+        if (zone == null || count <= 0 || !Data.Value.TryGetValue(zone.ID, out ZoneRoads roads)) return 0;
+        int reach = (int)MathF.Ceiling(maxLateral / roads.Cell);
+        int cx = (int)MathF.Floor(point.X / roads.Cell), cy = (int)MathF.Floor(point.Y / roads.Cell);
+        var found = new List<(float Distance, Vector3 Anchor)>();
+        float limit = maxLateral * maxLateral;
+        for (int dx = -reach; dx <= reach; dx++)
+            for (int dy = -reach; dy <= reach; dy++)
+                if (roads.Cells.TryGetValue(CellKey(cx + dx, cy + dy), out List<int> anchors))
+                    foreach (int anchor in anchors)
+                    {
+                        if (roads.Areas[anchor] != area || roads.Next[anchor].Length == 0) continue;
+                        Vector3 at = roads.Anchors[anchor];
+                        float d = Vector2.DistanceSquared(new(at.X, at.Y), new(point.X, point.Y));
+                        if (d <= limit) found.Add((d, at));
+                    }
+        found.Sort((a, b) => a.Distance.CompareTo(b.Distance));
+        for (int i = 0; i < found.Count && into.Count < count; i++) into.Add(found[i].Anchor);
         return into.Count;
     }
 

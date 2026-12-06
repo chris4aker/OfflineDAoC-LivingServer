@@ -46,8 +46,12 @@ namespace DOL.GS
         /// may not give up again yet). A <paramref name="cautious"/> solo bot (one that died in the
         /// last half hour) treats a yellow like an orange.
         /// </summary>
+        /// <param name="aboveCeiling">1.2.3 (#536, rc.5): the monster is above the party's pull ceiling (the con band's cap
+        /// against its <b>lowest</b> member, <see cref="AutonomousGroupCampBand.PullCeiling"/>). Con here is to the leader, and
+        /// a party pulled up to red to it on the road: purple to its lower members. Such a monster is never pulled: the party
+        /// goes around it, else gives the camp up, else walks on, as for any monster it can't manage. Parties only.</param>
         public static RouteThreatAction Decide(ConColor con, bool grouped, int packSize, bool bossLike,
-            bool detourAvailable, int detoursSoFar, bool mayRetarget, bool cautious = false)
+            bool detourAvailable, int detoursSoFar, bool mayRetarget, bool cautious = false, bool aboveCeiling = false)
         {
             // A grey monster is no threat (and in DAoC rarely aggroes); lower cons are fought in
             // bigger packs. Run 7 (2026-10-06): 14% of give-ups were greys 6+ levels below the
@@ -72,6 +76,9 @@ namespace DOL.GS
                     return RouteThreatAction.Pull;
                 return mayRetarget ? RouteThreatAction.Retarget : RouteThreatAction.Ignore;
             }
+            if (grouped && aboveCeiling)
+                return canDetour ? RouteThreatAction.Detour
+                    : mayRetarget ? RouteThreatAction.Retarget : RouteThreatAction.Ignore;
             int easyPack = grouped ? con <= ConColor.BLUE ? 5 : 3
                 : con <= ConColor.GREEN ? 3 : con <= ConColor.BLUE ? 2 : 1;
             int manageablePack = grouped ? con <= ConColor.BLUE ? 6 : 4

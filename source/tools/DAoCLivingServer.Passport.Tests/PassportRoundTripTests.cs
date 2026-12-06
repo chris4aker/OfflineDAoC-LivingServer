@@ -1,4 +1,4 @@
-// Character passport tests. From rambodolphin13/DividedRealms (da78651, da92848; credit: rambodolphin13), on a synthetic
+// Character passport tests, on a synthetic
 // Living Server schema: no played save is used or committed.
 using System.Data.SQLite;
 using NUnit.Framework;

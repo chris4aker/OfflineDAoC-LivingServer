@@ -1,0 +1,5 @@
+---
+version: 1.2.3
+section: Tools
+---
+- **Merge queue** (#969; owner, 2026-12-01: "merge queue, label-driven, guard rails, nightly repeat check"). build-and-test also runs on the merge queue's groups (`merge_group`), with the same six required checks, so each pull request is tested merged onto main and the pull requests ahead of it before it reaches main; the generated-file guard checks each pull request of a group on its own. A reviewer adds the `merge-ready` label and `merge-ready.yml` turns on auto-merge, unless the pull request carries `needs-owner` or `blocked` or touches the guard list (`.github/merge-ready-guard.json`: the frozen update contract, raid period sizes, the ratchets, every workflow and the merge machinery), which the owner merges or clears by hand with `owner-approved-merge` (an agent session's addition doesn't count). Only the reviewed commit can merge: enabling names the head it was reviewed at, and a new commit takes the pull request out of the queue. `determinism-nightly.yml` runs the seeded fight and rehearsal tests three times each night and opens "Nightly: seeded tests differ" when they disagree. docs/CI.md, "Merge queue".

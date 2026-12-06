@@ -87,7 +87,7 @@ checklist for that day, written for 0.38.
 - **shadowofze pulled the "dead gamebots stay where they fall" fix** from his 0.38 changelog, with no reason given.
   Living Server still has it.
 - **The siege expiry throttle bug and the effect leak** were fixed in Beta 1.1 (PR #27) and are in his `main`
-  since 2026-10-29, credited to Living Server (and stefanrows's fork for finding the siege one).
+  since 2026-10-29, credited to Living Server.
 - **In his `main` and not in Living Server (2026-10-31; all in Living Server since, per the 2026-11 harvest):** area spells and add control for every class, Celerity,
   pet focus shields, Reaver auras, mesmerized and rooted monsters left alone, camp spread, tank Protect/Guard/
   Intercept, raid tether and rally fixes, performers holding one song, relic campaigns and relic captures, raid loot

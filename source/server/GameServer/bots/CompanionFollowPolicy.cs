@@ -97,7 +97,8 @@ namespace DOL.GS
 
         public static bool DeferBuff(GameLiving caster, Spell spell)
         {
-            if (caster is not GameBot bot || !Applies(bot) || !WaitingForLeaderToStop(bot))
+            // #846: a camped bot doesn't wait for the player to stop walking (he walks off to pull) before it buffs.
+            if (caster is not GameBot bot || !Applies(bot) || PartyCamp.Holds(bot) || !WaitingForLeaderToStop(bot))
                 return false;
             if (IsNativeCompanionTravelSpeed(bot, spell))
                 return !CanStopForNativeTravelSpeed(bot, spell);

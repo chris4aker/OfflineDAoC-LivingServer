@@ -15,6 +15,8 @@ public sealed partial class AutonomousWorldBotController
     private long _rvrStanceRestUntil;
     private Vector3 _rvrStanceRallyRaw;
     private Vector3? _rvrStanceRallySnapped;
+    private bool _rvrStanceRallyKnown;
+    private long _rvrStanceRallyCheckedAt;
 
     /// <summary>While a regroup rest owns the bot, the turn's start does not wake it (the rest is kept for this long after each turn).</summary>
     private const long RvrStanceRestKeepMilliseconds = 3_000;
@@ -32,7 +34,8 @@ public sealed partial class AutonomousWorldBotController
     /// </summary>
     private GameLiving[] RvrStanceGateThreats(BotBrain brain, GameBot bot, GameLiving[] visible)
     {
-        if (visible == null || visible.Length == 0 || bot?.Group == null || !RvrStanceSwitchesOn || brain?.RvrTacticsActive() != true)
+        if (visible == null || visible.Length == 0 || bot?.Group == null || !RvrStanceSwitchesOn || brain?.RvrTacticsActive() != true ||
+            !RvrPlayerGroupProfile.PlanMoves(brain.RvrTacticsProfileNow()))
             return visible;
         using var aiProfile = AiProfile.Scope(AiSystem.RvrTactics);
         long now = GameLoop.GameLoopTime;
@@ -133,10 +136,13 @@ public sealed partial class AutonomousWorldBotController
     private bool RvrStanceRegroupTurn(BotBrain brain, GameBot bot, RvrFightBoard board, long now)
     {
         RvrFightPlan plan = board.Plan;
-        Vector3 rally = plan.RallyPoint is { } point && plan.RallyRegion == bot.CurrentRegionID ? point : board.FriendlyCentroid;
-        Vector3 target = RvrStanceSnapRally(bot, rally);
-        float distance = Vector2.Distance(new(bot.X, bot.Y), new(target.X, target.Y));
-        if (distance > RvrEngagement.RallyArriveRadius)
+        // #766: with no retreat point the group meets where most of it stands, not at the mean of everyone.
+        Vector3 rally = plan.RallyPoint is { } point && plan.RallyRegion == bot.CurrentRegionID ? point : board.FriendlyMainBody;
+        // #766: null when the rally has no floor or no walk from here: the bot rests where it stands instead of pathing
+        // to it every 3 s (each NoPathFound counted against its route; three dropped its goal).
+        Vector3? walkTo = RvrStanceSnapRally(bot, rally, now);
+        float distance = walkTo is Vector3 target ? Vector2.Distance(new(bot.X, bot.Y), new(target.X, target.Y)) : 0;
+        if (walkTo is Vector3 to && distance > RvrEngagement.RallyArriveRadius)
         {
             bool moving = bot.IsMoving || bot.IsMovingOnPath;
             if (!moving || now >= _rvrStanceNextMove)
@@ -144,7 +150,7 @@ public sealed partial class AutonomousWorldBotController
                 _rvrStanceNextMove = now + 3_000;
                 if (bot.IsRecoveryResting)
                     bot.WakeRecoveryRest();
-                moving = IssuePath(bot, target);
+                moving = IssuePath(bot, to);
             }
             if (moving)
             {
@@ -170,17 +176,63 @@ public sealed partial class AutonomousWorldBotController
         return true;
     }
 
-    /// <summary>The rally point on the navigation mesh (kept while the rally does not move); the point itself when none is found.</summary>
-    private Vector3 RvrStanceSnapRally(GameBot bot, Vector3 rally)
+    /// <summary>
+    /// #766: the rally point on the navigation mesh of its own zone (AutonomousGoalSnap: the pick box, then the wider boxes),
+    /// walkable from the bot when both stand in one zone (AutonomousGoalSnap.IsReachableFrom); null when it has no floor or
+    /// no walk (RvrRegroupRally.Target). The point itself without a navmesh. Kept while the rally stays within
+    /// <see cref="RvrRegroupRally.SameRally"/> for <see cref="RvrRegroupRally.RecheckMilliseconds"/>.
+    /// </summary>
+    private Vector3? RvrStanceSnapRally(GameBot bot, Vector3 rally, long now)
     {
-        if (_rvrStanceRallySnapped.HasValue && _rvrStanceRallyRaw == rally)
-            return _rvrStanceRallySnapped.Value;
+        if (_rvrStanceRallyKnown && RvrRegroupRally.Keeps(_rvrStanceRallyRaw, rally, _rvrStanceRallyCheckedAt, now))
+            return _rvrStanceRallySnapped;
         var nav = PathfindingProvider.Instance;
-        Vector3? floor = nav.IsAvailable && bot.CurrentZone != null
-            ? nav.GetClosestPoint(bot.CurrentZone, rally, 128, 128, 256, nav.DefaultFilters)
-            : null;
+        Region region = bot.CurrentRegion;
+        Zone zone = region?.GetZone((int)rally.X, (int)rally.Y);
+        Vector3? walkTo;
+        if (nav == null || !nav.IsAvailable || zone == null || !nav.HasNavmesh(zone))
+            walkTo = rally;
+        else
+        {
+            AutonomousGoalSnap.Outcome outcome = AutonomousGoalSnap.TrySnap(nav, zone, rally,
+                p => region.GetZone((int)p.X, (int)p.Y) == zone, out Vector3 floor);
+            Vector3 current = new(bot.X, bot.Y, bot.Z);
+            bool reachable = outcome is AutonomousGoalSnap.Outcome.NoFloor ||
+                AutonomousGoalSnap.IsReachableFrom(nav, bot.CurrentZone == zone ? zone : null, current, floor);
+            walkTo = RvrRegroupRally.Target(outcome, rally, floor, reachable);
+        }
+        _rvrStanceRallyKnown = true;
         _rvrStanceRallyRaw = rally;
-        _rvrStanceRallySnapped = floor ?? rally;
-        return _rvrStanceRallySnapped.Value;
+        _rvrStanceRallyCheckedAt = now;
+        _rvrStanceRallySnapped = walkTo;
+        return walkTo;
     }
+}
+
+/// <summary>
+/// #766: where a regrouping member walks. rc.3 (1226c04e6f56): 5,923 of region 200's 7,776 route recoveries (and 3,712 of
+/// region 1's, 2,714 of region 100's) were aimed at a regroup rally or retreat point; 1,979 of the 2,004 region-200
+/// regroup-only rallies lay more than 512 above or below every floor of their column. The regroup turn snapped the rally
+/// only in the bot's own zone and pathed to the raw point when that failed, every 3 s. Pure.
+/// </summary>
+public static class RvrRegroupRally
+{
+    /// <summary>A rally that moved less than this keeps its last answer.</summary>
+    public const float SameRally = 256f;
+    /// <summary>The answer is checked again after this long (members move, a walk opens).</summary>
+    public const long RecheckMilliseconds = 5_000;
+
+    /// <summary>The point to walk to: the rally on the mesh, or its floor in the wider boxes when the bot can walk there;
+    /// null when there is no floor or no walk (the bot rests where it stands).</summary>
+    public static Vector3? Target(AutonomousGoalSnap.Outcome outcome, Vector3 rally, Vector3 floor, bool reachable) => outcome switch
+    {
+        AutonomousGoalSnap.Outcome.OnMesh => reachable ? rally : null,
+        AutonomousGoalSnap.Outcome.Snapped => reachable ? floor : null,
+        _ => null,
+    };
+
+    /// <summary>Whether the last answer still stands for this rally.</summary>
+    public static bool Keeps(Vector3 lastRally, Vector3 rally, long checkedAt, long now) =>
+        now - checkedAt < RecheckMilliseconds &&
+        Vector2.DistanceSquared(new(lastRally.X, lastRally.Y), new(rally.X, rally.Y)) <= SameRally * SameRally;
 }

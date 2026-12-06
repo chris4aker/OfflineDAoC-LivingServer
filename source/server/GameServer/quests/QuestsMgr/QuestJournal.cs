@@ -6,7 +6,7 @@ namespace DOL.GS.Quests
     /// <summary>
     /// The quest journal's rules for GamePlayer.AddQuest and the quest starts. Upstream's AddQuest began
     /// "if (QuestList.Count > 25)" with no body, so the journal had no limit and the duplicate check after it ran only
-    /// above 25 quests (and compared C# types, which every data quest shares). From lometur/HearthDAoC.
+    /// above 25 quests (and compared C# types, which every data quest shares).
     /// </summary>
     public static class QuestJournal
     {
@@ -41,7 +41,7 @@ namespace DOL.GS.Quests
         }
 
         /// <summary>
-        /// The lowest journal slot no quest holds. A freed slot queued in GamePlayer.AvailableQuestIndexes can have been
+        /// The lowest journal slot no quest holds; GamePlayer.AddQuest picks it under the quest list lock. A freed slot queued in the old GamePlayer.AvailableQuestIndexes could have been
         /// taken since by a quest that moved in from past the capacity (SendQuestListUpdate), so AddQuest gives a slot
         /// only while no quest holds it (owner 2026-10-30; two quests on one slot showed as one).
         /// </summary>

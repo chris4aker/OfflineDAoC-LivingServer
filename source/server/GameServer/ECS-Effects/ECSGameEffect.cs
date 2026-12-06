@@ -42,7 +42,7 @@ namespace DOL.GS
         /// Set when this instance is ended after a newer copy of the same pulsing spell took its place in its owner's
         /// effect list (EffectListComponent replaces a pulsing spell's effect in place, without stopping the old
         /// instance or starting the new one). The copy in the list carries the effect on; this one is retired without
-        /// its <see cref="OnStopEffect"/>. Port of FelixGagnonB/OfflineDAoC 471b04186.
+        /// its <see cref="OnStopEffect"/>.
         /// </summary>
         public bool IsStaleCopy { get; set; }
 

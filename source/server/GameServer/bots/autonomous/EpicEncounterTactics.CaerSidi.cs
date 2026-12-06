@@ -894,11 +894,15 @@ namespace DOL.GS
             lock (CourtHolds)
             {
                 bool drifting = Vector3.Distance(at, hold) > CourtHoldLeash && fromPatrol < CourtHoldPatrolReach;
-                if (!drifting) { CourtHeldSince.Remove(court); return null; }
+                if (!drifting) { if (!Probing) CourtHeldSince.Remove(court); return null; }
                 if (!CourtHeldSince.TryGetValue(court, out long since))
                 {
-                    if (CourtHeldSince.Count > 256) CourtHeldSince.Clear();
-                    CourtHeldSince[court] = since = now;
+                    since = now;
+                    if (!Probing)
+                    {
+                        if (CourtHeldSince.Count > 256) CourtHeldSince.Clear();
+                        CourtHeldSince[court] = since;
+                    }
                 }
                 return CourtLeashHolds(at, hold, fromPatrol, now - since) ? hold : null;
             }
@@ -1425,6 +1429,10 @@ namespace DOL.GS
         public static bool TakeAttackerSlot(GameNPC boss, GameLiving raider, int cap, long now, bool ask = true)
         {
             if (boss == null || raider == null) return false;
+            // A probe takes no slot and frees none: it only asks whether the raider holds one.
+            if (Probing)
+                lock (SilencerSlots)
+                    return SilencerSlots.TryGetValue(boss, out var held) && held.ContainsKey(raider);
             lock (SilencerSlots)
             {
                 if (!SilencerSlots.TryGetValue(boss, out var slots))

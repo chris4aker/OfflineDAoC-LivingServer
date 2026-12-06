@@ -23,7 +23,7 @@ namespace DOL.GS
     {
         /// <summary>
         /// The executor seam of the task-break activities (Crafting 2.0 WP0, DOL.GS.CraftingEconomy.IBotBreakActivity). WP4
-        /// implements it in its own partial file with DividedRealms' craft trip (HandleCraftTrip): set
+        /// implements it in its own partial file with the craft trip (HandleCraftTrip): set
         /// <paramref name="handled"/> when the activity used this turn. Unimplemented, every call compiles away.
         /// </summary>
         partial void RunBreakActivities(GameBot bot, ref bool handled);
@@ -53,7 +53,7 @@ namespace DOL.GS
         private const int EmptyCampReplanMilliseconds = 75_000;
         private const int DarknessFallsSoloRespawnHoldMilliseconds = 240_000;
         private const int EmptyGroupCampRoamMilliseconds = 180_000;
-        private const int RouteStallReplotMilliseconds = 12_000;
+        public const int RouteStallReplotMilliseconds = 12_000;
         private const int RouteRecoveryAttemptsBeforeNewGoal = AutonomousRouteRecoveryPolicy.MaximumLocalAttempts;
         private static readonly Logger Log = LoggerManager.Create(MethodBase.GetCurrentMethod().DeclaringType);
         private static readonly object ZonePointLock = new();
@@ -130,12 +130,16 @@ namespace DOL.GS
         private Vector3 _pathSegmentOrigin;
         private AutonomousZoneBoundaryRouting.Step? _resolvedBoundaryStep;
         private Zone _resolvedBoundaryZone;
-        // The last seam step handed out for the current goal and how many times the next one took it back (see IsReversal).
-        private AutonomousZoneBoundaryRouting.Step? _lastSeamStep;
-        private Vector3 _lastSeamGoal;
-        private long _lastSeamStepTick;
-        private int _seamReversals;
-        public const int MaximumSeamReversals = 3;
+        // The last seam step handed out for the current goal and how many times the next one took it back (#570:
+        // AutonomousSeamReversalGuard), where that step was planned (to forget it from the shared memory) and how long a
+        // group member waits after its own step was failed.
+        private AutonomousSeamReversalGuard.State _seamReversal;
+        private Zone _lastSeamPlanZone;
+        private Vector3 _lastSeamPlanStart;
+        private long _seamMemberHoldUntilTick;
+        // #532 step 1a: a route-pocket escape that waited because a player could see it (AutonomousRvrUnseenMove).
+        private long _unseenMoveHoldUntilTick;
+        public const int MaximumSeamReversals = AutonomousSeamReversalGuard.TriggerReversals;
         private Vector3? _patrolDestination;
         // RvR uses the same collision-safe/stable/zone route machinery as PvE,
         // but never treats the destination as a monster camp.
@@ -143,6 +147,13 @@ namespace DOL.GS
         private bool _rvrSharedEvent;
         private long _nextSiegeCombatAttendanceTick;
         public const int SiegeCombatAttendanceRadius = 9_500;
+
+        /// <summary>#572 step 2: a ram crew member (frontier or battleground) at its seat stays there through wall arrows,
+        /// spells and the aggro they bring; only an enemy striking it at melee reach sends it to the ordinary fight.</summary>
+        public static bool HoldsRamSeat(GameBot bot) => bot != null && !bot.IsCasting &&
+            (AutonomousObjectiveAssignments.Is(bot, eAutonomousObjectiveKind.RvR) ||
+             AutonomousObjectiveAssignments.Is(bot, eAutonomousObjectiveKind.Battleground)) &&
+            AutonomousRamCrews.AtSeat(bot) && !BotSiegeRuntime.StruckInMeleeReach(bot);
 
         /// <summary>
         /// A siege participant fighting at the keep (inside the rally-post ring) is physically there.
@@ -187,7 +198,7 @@ namespace DOL.GS
         private int _terminalRouteFailuresInPocket;
         // 1.2.1 (#420, #421): identical pocket escapes for one goal (AutonomousRouteRecoveryPolicy.PocketEscapeRun)
         private readonly AutonomousRouteRecoveryPolicy.PocketEscapeRun _pocketEscapeRun = new();
-        // Route goal fixes (stefanrows): the latest IssuePath was a precise arrival; an off-mesh goal walked to its
+        // Route goal fixes: the latest IssuePath was a precise arrival; an off-mesh goal walked to its
         // floor; a goal with no usable floor (not tried again); a snapped goal that failed again; another mover's
         // failure set aside once; the floor step's budget and its miss memo.
         private bool _issuedPreciseArrival;
@@ -213,7 +224,7 @@ namespace DOL.GS
         private long _lfgPauseUntilTick;
         private long _lfgNextRollTick;
         private ConColor? _lastEngagedCon;
-        // True 1.65: the con it last died to, and camps it just left as crowded (AutonomousCampCrowdWidening)
+        // The con it last died to, and camps it just left as crowded (AutonomousCampCrowdWidening)
         private ConColor? _lastDeathCon;
         private long _lastDeathConTick;
         private readonly List<(string CampId, long Until)> _busyCamps = new();
@@ -260,7 +271,7 @@ namespace DOL.GS
             bool IsFrontier,
             ConColor? FallbackMaximumCon = null,
             int TargetLevel = 0,
-            // True 1.65: what the background builder worked out about the camp (AutonomousCampKnowledge)
+            // What the background builder worked out about the camp (AutonomousCampKnowledge)
             AutonomousCampKnowledge.Traits Traits = default);
 
         private sealed record CampCatalogCell(
@@ -288,14 +299,14 @@ namespace DOL.GS
             int PoolMobs = -1,
             // owner 2026-11-08: a merged camp's other anchors (x, y, z triples) tried in turn when its own fails projection
             int[] FallbackAnchors = null,
-            // True 1.65 (its owner 2026-11-10): most live monsters of its name around it fly (AutonomousFlyerCampPolicy)
+            // Most live monsters of its name around it fly (AutonomousFlyerCampPolicy)
             bool FlyerCamp = false,
-            // True 1.65: pack factor, casters, creature type and weaknesses (AutonomousCampKnowledge)
+            // Pack factor, casters, creature type and weaknesses (AutonomousCampKnowledge)
             AutonomousCampKnowledge.Traits Traits = default);
 
         private static CampCatalogCell[] _campCatalog = [];
 
-        /// <summary>True 1.65 (M11 / M6): each published outdoor camp's safe spot by camp id (built with each catalog generation).</summary>
+        /// <summary>Each published outdoor camp's safe spot by camp id (built with each catalog generation).</summary>
         private static Dictionary<string, (ushort Region, Vector3 Safe)> _campSafeSpots = new(StringComparer.OrdinalIgnoreCase);
 
         private static void PublishCampSafeSpots(IEnumerable<CampCatalogCell> cells)
@@ -343,6 +354,8 @@ namespace DOL.GS
         /// onto it, then every route from it failed (242 stable approaches to Ulufgar since 10/09, raid hub routes, ~600 ms
         /// of route recovery each) before a later escape moved them off.
         /// </summary>
+        private const float ListedPocketReach = 600;
+
         private static bool TryLeaveListedPocket(GameBot bot, out bool inPocket)
         {
             inPocket = false;
@@ -351,7 +364,9 @@ namespace DOL.GS
                 return false;
             inPocket = true;
             if (!AutonomousNavigationSurface.TryNearestWalkableFloor(PathfindingProvider.Instance, zone,
-                    new Vector3(bot.X, bot.Y, bot.Z), 600, out Vector3 floor, leavePocket: true) ||
+                    new Vector3(bot.X, bot.Y, bot.Z), ListedPocketReach, out Vector3 floor, leavePocket: true) ||
+                // #532 step 1a: not in sight of a player (the caller checks again in a minute).
+                AutonomousRvrUnseenMove.Holds(bot, floor, "listed_pocket") ||
                 !bot.MoveInRegion(bot.CurrentRegionID, (int)floor.X, (int)floor.Y, (int)floor.Z, bot.Heading, true))
                 return false;
             bot.StopMovingOnPath();
@@ -406,6 +421,8 @@ namespace DOL.GS
                 VisitPlaces(bot, GameLoop.GameLoopTime);
                 return false;
             }
+            // #572 51B: the in-bracket sighting an out-levelled stay needs (no-op outside the battlegrounds).
+            ObserveBattlegroundStay(bot);
 
             try
             {
@@ -551,7 +568,7 @@ namespace DOL.GS
                     return true;
 
                 // Relic audit 2026-10-31 (L4): a relic carrier runs home. It used to stand and fight (the combat block below
-                // ran first) and, in True 1.65, walk to loot bags. Only a crowd-controlled or cornered carrier fights back.
+                // ran first) and walk to loot bags. Only a crowd-controlled or cornered carrier fights back.
                 if (RelicCarrierRuns(brain, bot, nowTick))
                     return ExecuteRvr(brain, bot);
 
@@ -568,6 +585,11 @@ namespace DOL.GS
                 if (!brain.HasAggro && !bot.IsAttacking && !bot.IsCasting &&
                     AutonomousObjectiveAssignments.Is(bot,eAutonomousObjectiveKind.RvR) && BotSiegeRuntime.HoldingPosition(bot))
                     return ExecuteRvr(brain,bot);
+                // #572 step 2: a ram crew member holds its seat against arrows and spells from the walls too, in the
+                // frontier and in a battleground; only a blow at melee reach sends it to the ordinary fight.
+                if (HoldsRamSeat(bot))
+                    return AutonomousObjectiveAssignments.Is(bot,eAutonomousObjectiveKind.Battleground)
+                        ? ExecuteBattleground(brain,bot) : ExecuteRvr(brain,bot);
 
                 bool postCombatRecovery = BotRestRecovery.NeedsOrContinuesRest(bot) && !BotRestRecovery.BlocksRest(bot);
                 if (brain.HasAggro || (bot.InCombat && !postCombatRecovery) || bot.IsAttacking)
@@ -575,8 +597,7 @@ namespace DOL.GS
                     // Defense owns movement; do not resume an old dragon-ring
                     // waypoint from a different position after the fight.
                     _dragonRallyPlanning = null;
-                    _dragonRallyRoute = null;
-                    _dragonRallyRetry = 0;
+                    _dragonRally.Interrupt();
                     if (_camp != null && _groupDirective?.IsDynamic != true)
                         _recoverBeforeNextCampTarget = true;
 
@@ -660,6 +681,10 @@ namespace DOL.GS
                     bot.WakeRecoveryRest();
 
                 if (bot.IsCasting && !BotSongTwistPolicy.HasMobileSongCast(bot))
+                    return true;
+
+                // #1098: a realm performer is singing nearby; a free bot may stop to listen (RealmMinstrels.Decide).
+                if (HandleMinstrelListening(bot, nowTick))
                     return true;
 
                 // Bots as people WP4: tagging along or a wrong road owns the walk for a while; when one ends the route is replanned.
@@ -777,7 +802,7 @@ namespace DOL.GS
                             AutonomousObjectiveAssignments.TryCompleteBetweenTaskServicesIfSatisfied(bot);
                             return true;
                         }
-                        // A seam (Crafting 2.0 WP0): a registered break activity's executor (DividedRealms' craft trip,
+                        // A seam (Crafting 2.0 WP0): a registered break activity's executor (the craft trip,
                         // WP4's partial file). With no implementation the compiler removes the call.
                         bool breakActivityHandled = false;
                         RunBreakActivities(bot, ref breakActivityHandled);
@@ -967,7 +992,12 @@ namespace DOL.GS
                 // authored monster coordinate may be farther away or above
                 // that floor; never replace the ordered chain with a generic
                 // direct PathTo merely because raw spawn distance is large.
-                if (!certifiedDarknessFallsCamp && (campDistance > CampArrivalRadius || dungeonApproach))
+                // #569 step 9: a non-leader puller beside an arrived leader is at the camp (outdoors
+                // only), so its formation slot outside the ring no longer keeps it from its camp turn.
+                bool pullerArrivedWithLeader = PartyPullerArrivedWithLeader(bot, campDistance, dungeonApproach,
+                    certifiedDarknessFallsCamp);
+                if (!certifiedDarknessFallsCamp && !pullerArrivedWithLeader &&
+                    (campDistance > CampArrivalRadius || dungeonApproach))
                 {
                     _emptyCampSinceTick = 0;
                     _patrolDestination = null;
@@ -1345,8 +1375,9 @@ namespace DOL.GS
         {
             HashSet<ushort> reachable = ReachableRegions(bot.Realm, bot.CurrentRegionID);
             bool exchange = kind == eWorldServiceKind.RealmExchange;
-            GameNPC best = null;
-            double bestMinutes = double.MaxValue;
+            // #570 step 2: the nearest service whose trip passes no learned danger spot, else the nearest one
+            var choice = new AutonomousLearnedDangerTrips.SafestNearest<GameNPC>();
+            DateTime dangerUtc = DateTime.UtcNow;
             if (kind == eWorldServiceKind.SealMerchant)
             {
                 // Only the bot's own realm's seal merchants in Darkness Falls that have something it can pay for.
@@ -1354,7 +1385,7 @@ namespace DOL.GS
                     if (merchant is GameDarknessFallsSealsMerchant seals && IsServiceCandidate(bot, seals) &&
                         AutonomousBotEconomy.FindSealPurchase(bot, seals) != null)
                         ConsiderService(seals);
-                return best;
+                return Chosen();
             }
             // Same candidates and ordering as before (first candidate wins a tie,
             // like OrderBy + FirstOrDefault), but merchants come from each
@@ -1387,18 +1418,25 @@ namespace DOL.GS
                     }
                 }
             }
-            return best;
+            return Chosen();
 
             void ConsiderService(GameNPC npc)
             {
                 if (AutonomousServiceReachability.IsSkipped(AutonomousServiceReachability.Key(npc), bot.DatabaseID, GameLoop.GameLoopTime))
                     return;
                 double minutes = EstimateTravelMinutes(bot, npc.CurrentRegionID, npc.X, npc.Y);
-                if (minutes < bestMinutes)
-                {
-                    bestMinutes = minutes;
-                    best = npc;
-                }
+                choice.Consider(npc, minutes, AutonomousLearnedDangerTrips.ServiceDangerous(npc is RealmExchangeBroker,
+                    bot.CurrentRegionID, bot.X, bot.Y, bot.Level, npc.CurrentRegionID, npc.X, npc.Y, dangerUtc));
+            }
+
+            GameNPC Chosen()
+            {
+                // #570 step 2: one line when a learned danger spot changed the service the bot walks to
+                if (choice.Skipped)
+                    Log.Info($"AUTONOMOUS_SERVICE_DANGER_SKIP bot={bot.Name} id={bot.DatabaseID} level={bot.Level} " +
+                             $"kind={kind} region={bot.CurrentRegionID} skipped=\"{choice.Nearest.Name}\" " +
+                             $"chosen=\"{choice.NearestSafe.Name}\" dangerous={choice.Dangerous}");
+                return choice.Choice;
             }
         }
 
@@ -1542,6 +1580,7 @@ namespace DOL.GS
                 _failedTrainerAnchors.Remove(expired);
             HashSet<ushort> reachable = ReachableRegions(bot.Realm, bot.CurrentRegionID);
             eCharacterClass characterClass = (eCharacterClass)bot.CharacterClass.ID;
+            DateTime dangerUtc = DateTime.UtcNow;
             GameTrainer[] candidates = WorldMgr.GetAllRegions()
                 .Where(region => region != null &&
                                  AutonomousCapnBryGoalCatalog.IsClassicOrShroudedIslesExpansion(region.Expansion) &&
@@ -1553,6 +1592,9 @@ namespace DOL.GS
                 .Where(trainer => trainer.TrainedClass == characterClass || trainer.TrainedClass == eCharacterClass.Unknown)
                 .Where(trainer => trainer.CurrentZone == null || IsZoneAccessible(bot.Realm, trainer.CurrentZone))
                 .OrderBy(trainer => trainer.TrainedClass == characterClass ? 0 : 1)
+                // #570 step 2: a trainer whose trip passes no learned danger spot first, a dangerous one only when no other
+                .ThenBy(trainer => AutonomousLearnedDangerTrips.ServiceDangerous(false, bot.CurrentRegionID, bot.X, bot.Y,
+                    bot.Level, trainer.CurrentRegionID, trainer.X, trainer.Y, dangerUtc) ? 1 : 0)
                 .ThenBy(trainer => EstimateTravelMinutes(bot, trainer.CurrentRegionID, trainer.X, trainer.Y))
                 .ToArray();
             foreach (GameTrainer trainer in candidates)
@@ -1563,6 +1605,27 @@ namespace DOL.GS
                 _failedTrainerAnchors[trainer] = GameLoop.GameLoopTime + 30 * 60_000;
             }
             return null;
+        }
+
+        /// <summary>#1003 part 2: a bot in a dungeon with no route to its frontier walks out by the dungeon's real exit toward
+        /// its realm's safe capital (the same egress as <see cref="LeaveDungeonForGroupMatchmaking"/>); the next review sends it
+        /// on to the frontier from there.</summary>
+        private bool LeaveDungeonForFrontier(GameBot bot, CampDestination destination)
+        {
+            AutonomousStuckWatchdog.CapitalLocation capital = AutonomousStuckWatchdog.SafeCapitalFor(bot.Realm);
+            if (capital.RegionId == 0)
+                return false;
+            CampDestination previous = _camp;
+            _camp = new("rvr-dungeon-egress", "dungeon exit", capital.Name,
+                capital.RegionId, capital.X, capital.Y, capital.Z, 1, false, false);
+            bool handled;
+            try { handled = TravelAcrossRegions(bot); }
+            finally { _camp = previous; }
+            _nextRvrPlanReview = Math.Min(_nextRvrPlanReview, GameLoop.GameLoopTime + 20_000);
+            if (bot.CurrentZone?.IsDungeon == true)
+                SetRvrStatus(bot, "Leaving dungeon for the frontier", destination.MonsterName,
+                    $"No porter reaches {destination.ZoneName} from a dungeon; using the dungeon's real exit first");
+            return handled;
         }
 
         private bool LeaveDungeonForGroupMatchmaking(GameBot bot)
@@ -1664,6 +1727,8 @@ namespace DOL.GS
                     return true;
                 }
 
+                // #536 (owner 2A): a member walking to its meetup goes around monsters above its party's pull ceiling
+                GuardMeetupTravel(bot, approach);
                 if (!IssuePath(bot, approach, preciseArrival: true))
                 {
                     AutonomousBotGroupCoordinator.ReportUnreachableRendezvous(
@@ -1882,7 +1947,7 @@ namespace DOL.GS
         public const int FormationFollowReach = 2_500;
 
         /// <summary>
-        /// Pure rule for the follow step (Nikse77 b0fcd555, via rambodolphin13/DividedRealms 0996fff6ea): a faster
+        /// Pure rule for the follow step: a faster
         /// independent route (a stablemaster horse or town teleporter) is only for the leader, and never for a formed PvE
         /// party. A follower that took one every turn dropped and re-took its formation follow: a one-second stutter.
         /// </summary>
@@ -1954,7 +2019,7 @@ namespace DOL.GS
             Vector3 strategicDestination = directive.Camp == null
                 ? new Vector3(leader.X, leader.Y, leader.Z)
                 : new Vector3(directive.Camp.X, directive.Camp.Y, directive.Camp.Z);
-            // Nikse77 2026-11-01 (via rambodolphin13): only the leader may take an independent route (a town teleporter, a
+            // Only the leader may take an independent route (a town teleporter, a
             // plotted leg). A member that took one every turn released its formation follow, the next turn re-issued it,
             // and the party visibly jerked once per second instead of walking behind its leader.
             if (MayTakeIndependentRouteWhileFollowing(directive.ObjectiveKind, bot == leader) &&
@@ -1963,8 +2028,7 @@ namespace DOL.GS
                 return true;
 
             bool tight = leader.CurrentRegion?.IsDungeon == true || leader.CurrentZone?.IsDungeon == true;
-            // Aim around where the leader is about to be, not where it was
-            // (smooth group travel from the stefanrows/OfflineDAoC fork).
+            // Aim around where the leader is about to be, not where it was (smooth group travel).
             Vector3 formationCenter = leader.IsMoving && !tight ? AutonomousGroupMotion.PredictLeader(leader) : new(leader.X, leader.Y, leader.Z);
             Vector3 formation = AutonomousBotGroupCoordinator.FormationPoint(bot, formationCenter, tight);
             // Close the gap on the move so the party travels as one unit instead of the
@@ -2065,11 +2129,11 @@ namespace DOL.GS
         /// Outside a turn the proposal is written at once. Null: refused, nothing changed.
         /// </summary>
         private AutonomousRvrEventLayer.ForceIntent ProposeRvrIntent(GameBot bot, AutonomousRvrEventLayer.IntentProposal proposal,
-            bool mirrorIntent, bool mirrorKeep, string forceId = null)
+            bool mirrorIntent, bool mirrorKeep, string forceId = null, bool? writer = null)
         {
             bool outside = !_forceTurn.Open;
             if (outside)
-                _forceTurn.Begin(forceId ?? RvrForceId(bot), IsRvrForceWriter(bot));
+                _forceTurn.Begin(forceId ?? RvrForceId(bot), writer ?? IsRvrForceWriter(bot));
             AutonomousRvrEventLayer.ForceIntent decided =
                 _forceTurn.Propose(new(_rvrIntent, _rvrSharedEvent), proposal, GameLoop.GameLoopTime);
             if (decided != null)
@@ -2111,6 +2175,8 @@ namespace DOL.GS
             GameRelic carriedRelic = bot.TempProperties.GetProperty<GameRelic>(GameRelic.PLAYER_CARRY_RELIC_WEAK);
             if (carriedRelic?.CurrentCarrier == bot)
                 return RelicCarrierTurn(bot, carriedRelic);
+            if (HandedRelicEscortTurn(bot))
+                return true;
             // Home defense first: a warband committed to an attack (mustering, marching or at the siege) re-plans when
             // its own realm's keep calls it home. The rally, march and siege paths below return before any re-plan, so
             // the check runs here (2026-10-20: Hlidskialf Faste fell with no Albion defense while Albion's army
@@ -2226,6 +2292,20 @@ namespace DOL.GS
                 return FollowDynamicGroupLeader(bot, _groupDirective);
             }
 
+            // #599 step 1: a battlegroup's follower group trails its lead group outside any event; its leader goes where
+            // the lead's leader goes instead of choosing its own destination (its members follow it, above).
+            if (!battleActive && committedPlan == null && !carrying && dynamicWarband && _groupDirective.Leader == bot &&
+                AutonomousRvrEventLayer.BattlegroupLeadOf(forceId) is { } battlegroupLead &&
+                AutonomousBotGroupCoordinator.BattlegroupLeader(battlegroupLead) is { IsAlive: true } battlegroupLeader &&
+                battlegroupLeader != bot && battlegroupLeader.CurrentRegionID == bot.CurrentRegionID)
+                return TrailBattlegroupLead(bot, forceId, battlegroupLead, battlegroupLeader);
+
+            // #599 step 3: the realm's zerg. Its lead holds the region's gates in turn; a recruit in another region travels to
+            // the zerg first (once in the lead's region it trails the lead, above).
+            if (!battleActive && committedPlan == null && !carrying && dynamicWarband && _groupDirective.Leader == bot &&
+                !_rvrSharedEvent && AutonomousRvrEventLayer.ZergOrderOf(forceId) is { } zergOrder && TakeZergTurn(bot, forceId, zergOrder))
+                return true;
+
             if (_rvrDestination?.Id.StartsWith("rvr-relic-carrier-", StringComparison.Ordinal) == true)
             {
                 GameRelic escorted = RelicMgr.GetRelics().FirstOrDefault(relic =>
@@ -2250,7 +2330,9 @@ namespace DOL.GS
                     {
                         bot.StopMovingOnPath();
                         bot.StopMoving();
-                        escorted.TryPickup(bot);
+                        // #862 1A: a real player of the realm beside a fresh drop gets the first 20 s at it.
+                        if (!RelicCourtesy.BotYieldsDroppedRelic(bot, escorted, GameLoop.GameLoopTime))
+                            escorted.TryPickup(bot);
                     }
                     else TravelRvrObjective(bot, _rvrDestination);
                     SetRvrStatus(bot, "Recovering dropped relic", escorted.Name, "Recovering the real dropped item for the realm");
@@ -2398,8 +2480,9 @@ namespace DOL.GS
                 .Where(guard => !closedDoor || guard is not GuardLord)
                 // Holding at a battleground rally: what comes at the rally (the gatherers' rule), never the lord (the rally goes
                 // up together). Was any guard within 1,500 of the rally point, which stood inside the keep on build 3b808b4.
+                // The one gather-hold rule (#530 step 5a), as in the threat scan and the combat drop.
                 .Where(guard => _battlegroundRallyHold is not { } rally || !BattlegroundBrackets.IsBattlegroundRegion(bot.CurrentRegionID) ||
-                    guard is not GuardLord && GathererMayEngage(bot, guard, rally))
+                    MusterAllowsFight(bot, AutonomousRvrEventLayer.MusterHold.Rally, rally, guard, picking: true))
                 .Where(guard => GameServer.ServerRules.IsAllowedToAttack(bot, guard, true))
                 .Where(guard => PathfindingProvider.Instance.HasLineOfSight(bot.CurrentZone, new(bot.X, bot.Y, bot.Z),
                     new(guard.X, guard.Y, guard.Z), PathfindingProvider.Instance.BlockingDoorAvoidanceFilters))
@@ -2453,12 +2536,19 @@ namespace DOL.GS
             long actorKey = bot.DatabaseID > 0 ? bot.DatabaseID : bot.ObjectID;
             // Some attackers focus the objective carrier; the others fight its
             // screen. A human is not preferred merely because it is human.
-            if (unchecked((ulong)actorKey) % 3 == 0)
-            {
-                GameLiving carrier = candidates.FirstOrDefault(GameRelic.IsPlayerCarryingRelic);
-                if (carrier != null) return carrier;
-            }
+            GameLiving carrier = CarrierFocus(bot, candidates);
+            if (carrier != null) return carrier;
             return candidates[AutonomousRvrStaging.TargetIndex(actorKey, candidates.Length, warbandSize)];
+        }
+
+        /// <summary>A relic carrier among <paramref name="candidates"/> for the third of the bots (by id) that focus the
+        /// objective carrier, or null.</summary>
+        private static GameLiving CarrierFocus(GameBot bot, GameLiving[] candidates)
+        {
+            if (candidates == null || candidates.Length == 0)
+                return null;
+            long actorKey = bot.DatabaseID > 0 ? bot.DatabaseID : bot.ObjectID;
+            return unchecked((ulong)actorKey) % 3 == 0 ? candidates.FirstOrDefault(GameRelic.IsPlayerCarryingRelic) : null;
         }
 
         private bool TryEngageSharedDungeonOpponent(BotBrain brain, GameBot bot)
@@ -2549,6 +2639,10 @@ namespace DOL.GS
                     try { return TravelAcrossRegions(bot); }
                     finally { _camp = previous; }
                 }
+                // #1003 part 2: in a dungeon no porter ever comes. Leave it by its real exit first (as the group-matchmaking
+                // leave does); with no route out the pocket escape and the recovery behind it take over.
+                if (AutonomousFrontierTransport.LeavesDungeonFirst(bot.CurrentRegionID, bot.CurrentZone?.IsDungeon == true))
+                    return LeaveDungeonForFrontier(bot, destination);
                 // Only a porter reaches that frontier and it is not available yet (search cooling down, or no
                 // ticket). Wait here and let the next review choose again rather than abandoning a PvE camp.
                 _rvrFrontierCommittedUntil = 0;
@@ -2754,7 +2848,7 @@ namespace DOL.GS
                 foreach (CampCatalogCell cell in CampCatalogSnapshot()
                     .Where(c => c.IsFrontier && !c.IsDungeon && c.LiveMobCount > 0 && local.Contains(c.RegionId) &&
                         c.Zone != null && IsFrontierRegionPoint(c.RegionId, c.X, c.Y))
-                    .OrderBy(_ => Random.Shared.Next()).Take(24))
+                    .OrderBy(_ => BotRandom.Current.Next()).Take(24))
                 {
                     Vector3 raw = new(cell.X, cell.Y, cell.Z);
                     Vector3? floor = patrolNav.GetClosestPoint(cell.Zone, raw, 64, 64, 96, patrolNav.DefaultFilters);
@@ -2771,6 +2865,17 @@ namespace DOL.GS
                     objectives.Add(new(id, name, AutonomousRvrEventLayer.Intent.Roam, eRealm.None, cell.RegionId,
                         x, y, z, false, 0, 0, 0, 0));
                 }
+            }
+
+            // #766 step 2: an objective given up at a sight-hold cap stays out of this bot's picks for a while.
+            // Re-review of #970: nor is a pick whose way runs through the enemies the capped bot keeps clear of.
+            if (_sightAvoidId != null || _sightCapped)
+            {
+                long avoidNow = GameLoop.GameLoopTime;
+                rejected += choices.RemoveAll(choice => SightAvoids(choice.Id, choice.RegionId, choice.X, choice.Y, avoidNow) ||
+                    SightContactBlocks(bot, choice.RegionId, choice.X, choice.Y, avoidNow));
+                objectives.RemoveAll(objective => SightAvoids(objective.Id, objective.RegionId, objective.X, objective.Y, avoidNow) ||
+                    SightContactBlocks(bot, objective.RegionId, objective.X, objective.Y, avoidNow));
             }
 
             if (choices.Count == 0)
@@ -2792,7 +2897,14 @@ namespace DOL.GS
                     (unchecked((ulong)(_groupDirective?.Leader?.DatabaseID ?? bot.DatabaseID)) * 2654435761UL % 100) < 30,
                     warband.Select(member => member.DatabaseID).ToArray(), strength.MinimumLevel,
                     RecentWipes: RvrEngagement.RecentWipes(bot.Group, GameLoop.GameLoopTime), RoamingEight: RvrTacticsIsRoamingEight(bot)),
-                objectives, GameLoop.GameLoopTime, Random.Shared.NextDouble());
+                objectives, GameLoop.GameLoopTime, BotRandom.Current.NextDouble());
+            // #766 step 2: an event joined at the objective given up at a cap is left again at once.
+            if (plan != null && (SightAvoids(plan.TargetId, plan.RegionId, plan.X, plan.Y, GameLoop.GameLoopTime) ||
+                                 SightContactBlocks(bot, plan.RegionId, plan.X, plan.Y, GameLoop.GameLoopTime)))
+            {
+                AutonomousRvrEventLayer.RemoveForce(_groupDirective?.GroupId ?? $"rvr-{bot.DatabaseID}");
+                plan = null;
+            }
             bool planShared = plan?.IsSharedEvent == true;
             AutonomousRvrEventLayer.Intent planIntent = plan?.Intent ?? AutonomousRvrEventLayer.Intent.Roam;
             RvrAtObjective.Remember(bot, plan?.RegionId ?? 0, plan?.X ?? 0, plan?.Y ?? 0, plan != null);
@@ -3195,7 +3307,7 @@ namespace DOL.GS
             if (!BotIdleLife.BreathesAfterKill(AutonomousBotBodyLanguage.IsWatched(bot), brain.HasAggro, fightNear,
                     bot.IsPlayerLedGroup, AutonomousLivingServer.InRvrParty(bot), raid))
                 return false;
-            long until = lastFight + BotIdleLife.BreatherMs(Random.Shared.NextDouble());
+            long until = lastFight + BotIdleLife.BreatherMs(BotRandom.Current.NextDouble());
             if (until <= GameLoop.GameLoopTime)
                 return false;
             _breatherUntilTick = _nextTargetSearchTick = until;
@@ -3232,7 +3344,7 @@ namespace DOL.GS
             if (!brain.HasAggro && !bot.InCombat && AutonomousGroupMatchmakingPause.ShouldHold(
                     bot.Group == null && AutonomousObjectiveAssignments.IsAwaitingGroupMatchmaking(bot), bot.Level,
                     GameLoop.GameLoopTime, ref _lfgPauseUntilTick, ref _lfgNextRollTick,
-                    Random.Shared.NextDouble(), Random.Shared.NextDouble()))
+                    BotRandom.Current.NextDouble(), BotRandom.Current.NextDouble()))
             {
                 bot.StopMovingOnPath();
                 bot.StopMoving();
@@ -3242,6 +3354,9 @@ namespace DOL.GS
                 return true;
             }
 
+            // #570 step 3: most of the last kills here conned green, so a solo bot moves up a spot
+            if (TryMoveUpSpot(brain, bot))
+                return true;
             GameNPC target = FindCampTarget(bot);
             // A level-up can turn a whole low-level camp grey. Those kills give no
             // experience, so a solo bot fought on in place until the stuck watchdog
@@ -3269,6 +3384,8 @@ namespace DOL.GS
                 }
                 if (GuardDungeonTravel(bot, new(target.X, target.Y, target.Z)))
                     return !brain.HasAggro;
+                long emptySinceBefore = _emptyCampSinceTick;
+                string reportedEmptyBefore = _reportedEmptySharedCampId;
                 _emptyCampSinceTick = 0;
                 _reportedEmptySharedCampId = string.Empty;
                 _patrolDestination = null;
@@ -3284,8 +3401,19 @@ namespace DOL.GS
                     AbandonCamp(bot, $"{benchedPulls} {_camp.MonsterName} had no ranged firing point");
                     return true;
                 }
-                if (!SavageBotCombatPolicy.MustMeleePull((eCharacterClass)bot.CharacterClass.ID) &&
-                    AutonomousDefensivePull.TryBegin(bot, target))
+                PartyPullStart partyPullWhy = PartyPullStart.NotApplicable;
+                bool partyPullHandled = !SavageBotCombatPolicy.MustMeleePull((eCharacterClass)bot.CharacterClass.ID) &&
+                    AutonomousDefensivePull.TryBegin(bot, target, out partyPullWhy);
+                // #569 step 9: too far = look for a nearer target, never the ordinary pull's walk into the
+                // pack; the ordinary pull only in the designed cases (contact, no ranged pull, benched, not a pull party).
+                // Outdoors only: dungeon and Darkness Falls camps keep today's pull.
+                PartyPullFallback partyPullNext = AutonomousPartyPullCamp.AfterPartyPull(partyPullHandled, partyPullWhy,
+                    AutonomousPartyPullCamp.CampTurn && !_camp.IsDungeon &&
+                    _camp.RegionId != AutonomousDarknessFallsPolicy.RegionId);
+                NotePartyPullOutcome(partyPullNext);
+                if (partyPullNext == PartyPullFallback.SkipTooFar)
+                    return SkipTooFarPartyTarget(bot, target, emptySinceBefore, reportedEmptyBefore);
+                if (partyPullNext == PartyPullFallback.Handled)
                 {
                     // Claimed only once the shot is under way, not while the party waits out a retry.
                     if (AutonomousDefensivePull.IsPulling(bot.Group, target))
@@ -3313,6 +3441,7 @@ namespace DOL.GS
             }
 
             _emptyCampSinceTick = _emptyCampSinceTick == 0 ? GameLoop.GameLoopTime : _emptyCampSinceTick;
+            NotePartyEmptyCampTurn();   // #569 step 9: a truly empty camp ends the too-far episode
             // A crowded camp that others keep empty is left after 15 s, not 75 s (owner 2026-11-05, reset-day S36): the
             // extra bots spread to other camps instead of queueing for each respawn.
             bool crowdedCamp = (bot.Group?.MemberCount ?? 1) <= 1 && AutonomousCampCompetition.Occupancy(_camp.Id) > 4;
@@ -3324,7 +3453,17 @@ namespace DOL.GS
                     {
                         _reportedEmptySharedCampId = _camp.Id;
                         AutonomousBotGroupCoordinator.ReportCampTemporarilyEmpty(
-                            bot, GameLoop.GameLoopTime - _emptyCampSinceTick);
+                            bot, GameLoop.GameLoopTime - _emptyCampSinceTick, _campAboveCeilingCount);
+                    }
+                    // #536 review: only monsters above the party's con cap live here; holding walked the party among them
+                    // until the task clock. It gives the camp up for another at its level, inside the same task.
+                    if (AutonomousGroupCampBand.LeavesCampAboveCeiling(_campAboveCeilingSince, GameLoop.GameLoopTime))
+                    {
+                        int above = _campAboveCeilingCount;
+                        _campAboveCeilingSince = 0;
+                        AbandonCamp(bot, $"Only {_camp.MonsterName} above the party's con cap remained at the camp (aboveCeiling={above})",
+                            campStillHunted: true);
+                        return true;
                     }
                     long waited = GameLoop.GameLoopTime - _emptyCampSinceTick;
                     if (waited >= EmptyGroupCampRoamMilliseconds &&
@@ -3371,13 +3510,16 @@ namespace DOL.GS
                         return true;
                     }
                 }
-                // True 1.65: a solo bot leaving a crowded camp skips it and its same-spawn copies for 10 minutes
+                // A solo bot leaving a crowded camp skips it and its same-spawn copies for 10 minutes
                 if (crowdedCamp && AutonomousCampCrowdWidening.BusySiblingMemory)
                     AutonomousCampCrowdWidening.RememberBusy(_busyCamps, _camp.Id, GameLoop.GameLoopTime);
                 AbandonCamp(bot, $"No live {_camp.MonsterName} remained at the camp");
                 return true;
             }
 
+            // #569 step 9: a party puller that is not the leader waits with the party (patrolling broke formation)
+            if (HoldPartyPullerAtEmptyCamp(bot))
+                return true;
             PatrolCamp(bot);
             if (_camp == null) return true;
             SetStatus(bot, $"Searching the {_camp.MonsterName} camp", GoalText(),
@@ -3405,10 +3547,13 @@ namespace DOL.GS
             // is alive there. Prefer a real, same-name target and its connected
             // approach. This is a search route, not a through-wall attack: the
             // normal corridor clearing, rest, formation and attack LOS remain.
+            // #536 review: a party repositions only toward monsters and spawn cells it may pull
+            int partyPullCeiling = PartyPullCeiling(bot);
             if (bot.CurrentZone != null)
             {
                 IPathfindingMgr nav = PathfindingProvider.Instance;
                 foreach (GameNPC npc in bot.GetNPCsInRadius(TargetSearchRadius)
+                    .Where(npc => AutonomousGroupCampBand.MayPull(partyPullCeiling, npc.EffectiveLevel))
                     .Where(npc => npc.IsAlive && IsExperienceMonster(npc) && npc.CurrentRegionID == _camp.RegionId &&
                         npc.CurrentZone == bot.CurrentZone && GameServer.ServerRules.IsAllowedToAttack(bot, npc, true) &&
                         string.Equals(npc.Name, _camp.MonsterName, StringComparison.OrdinalIgnoreCase) &&
@@ -3428,6 +3573,7 @@ namespace DOL.GS
                 }
             }
             CampCatalogCell candidate = CampCatalogSnapshot()
+                .Where(cell => AutonomousGroupCampBand.CellHasPullableLevel(cell.Levels, partyPullCeiling))
                 .Where(cell => cell.RegionId == _camp.RegionId && cell.IsDungeon == _camp.IsDungeon &&
                                string.Equals(cell.MonsterName, _camp.MonsterName, StringComparison.OrdinalIgnoreCase) &&
                                Vector2.DistanceSquared(new(bot.X, bot.Y), new(cell.X, cell.Y)) <=
@@ -3618,7 +3764,15 @@ namespace DOL.GS
             eCharacterClass searchClass = (eCharacterClass)(bot.CharacterClass?.ID ?? 0);
             bool canPullFromRange = BotSpellPower.IsOffensiveCaster(bot) ||
                 searchClass is eCharacterClass.Scout or eCharacterClass.Hunter or eCharacterClass.Ranger;
-            GameNPC FindWithin(ushort radius) => bot.GetNPCsInRadius(radius)
+            // #570 step 3 (AutonomousHuntingGround): a solo bot pulls the monster standing apart first, an assassin,
+            // healer, bard or archer prefers blue to yellow, and with the camp's own monster gone it hunts the area around the camp
+            bool huntingRules = AutonomousHuntingGround.Enabled && IsSoloHunter(bot);
+            ConColor preferredCon = huntingRules
+                ? AutonomousHuntingGround.PreferredSoloCon(searchClass) : ConColor.YELLOW;
+            // 1.2.3 (#536 reopened): a party below 50 pulls only up to its band's con cap against its lowest member
+            int partyPullCeiling = PartyPullCeiling(bot);
+            _campAboveCeilingCount = 0;
+            GameNPC FindAmong(List<GameNPC> nearby, bool area) => PreferIsolatedWhenSolo(nearby
                 .Where(npc => IsExperienceMonster(npc) && npc.IsAlive && npc.CurrentRegionID == _camp.RegionId &&
                     !AutonomousAuditedCampPolicy.IsBotExcludedNpc(npc) &&
                     !AutonomousPveTargetPolicy.IsUnreachableFlyer(npc.Flags, npc.Z, bot.Z) &&
@@ -3630,8 +3784,12 @@ namespace DOL.GS
                         new(_camp.X, _camp.Y, _camp.Z), new(npc.X, npc.Y, npc.Z)))
                 // Planning owns level selection. Once assigned, neither solo
                 // nor group execution may reject that named monster by level.
-                .Where(npc => AutonomousPveTargetPolicy.IsAssignedTarget(
+                // (area: the camp's own monster is gone, any monster around the camp that cons right, #570 step 3)
+                .Where(npc => area ? IsAreaHuntTarget(bot, npc, nowTick) : AutonomousPveTargetPolicy.IsAssignedTarget(
                     _camp.MonsterName, npc.Name, npc.EffectiveLevel))
+                // ...except that a party below 50 never pulls a camp monster above its band's con cap (#536 reopened):
+                // planning took the camp for one in-band level, and the party used to pull its highest spawn first
+                .Where(npc => AutonomousGroupCampBand.MayPull(partyPullCeiling, npc.EffectiveLevel))
                 // Level 50 solo bots never pull below the solo camp floor (no waiting on a
                 // rare green among greys: with none left the empty-camp timeout moves on).
                 .Where(npc => _groupDirective?.IsDynamic == true ||
@@ -3645,7 +3803,7 @@ namespace DOL.GS
                 .Where(npc => GameServer.ServerRules.IsAllowedToAttack(bot, npc, true))
                 // A monster already fighting someone outside the bot's side (its group, or its realm raid) is theirs,
                 // as players left it; and one another bot or player outside it has pulled or hit, even before it turns on
-                // them. No "sry ks" and no shared XP (port of True165 e4d2498ca). Self-defense is handled elsewhere.
+                // them. No "sry ks" and no shared XP. Self-defense is handled elsewhere.
                 .Where(npc => !npc.InCombat || npc.TargetObject == bot ||
                               npc.TargetObject is GameLiving fighting && AutonomousMobClaims.SameFight(bot, fighting) ||
                               npc.TargetObject is not GameLiving)
@@ -3655,7 +3813,8 @@ namespace DOL.GS
                 .OrderForPull(_groupDirective?.IsDynamic == true, bot)
                 // 1.2.3 (#535): a solo bot takes a grey only when nothing else is near, so a grey pick really means outleveled
                 .ThenBy(npc => _groupDirective?.IsDynamic != true && AutonomousSoloCampFloor.IsGrey(bot.EffectiveLevel, npc.EffectiveLevel) ? 1 : 0)
-                .ThenBy(npc => bot.GetDistanceTo(npc) + Math.Abs((int)ConLevels.GetConColor(bot.GetConLevel(npc))) * 220)
+                .ThenBy(npc => bot.GetDistanceTo(npc) +
+                    AutonomousHuntingGround.ConSortPenalty(ConLevels.GetConColor(bot.GetConLevel(npc)), preferredCon)), nearby)
                 // Run native checks only after cheap filters and sorting, and
                 // stop at the first reachable target. Self-defense is handled
                 // separately and must never be suppressed by this pull gate.
@@ -3716,9 +3875,61 @@ namespace DOL.GS
 
             // Preserve the old cheap local lookup for ordinary pulls. Only an
             // empty local ring pays for the requested 5,000-unit expansion.
-            return FindWithin(ImmediateTargetSearchRadius) ??
-                   (GameLoop.GameLoopTime >= _wideTargetSearchAfterTick ? FindWithin(TargetSearchRadius) : null);
+            List<GameNPC> wide = null;
+            List<GameNPC> immediate = bot.GetNPCsInRadius(ImmediateTargetSearchRadius);
+            bool wideAllowed = GameLoop.GameLoopTime >= _wideTargetSearchAfterTick;
+            GameNPC found = FindAmong(immediate, area: false) ??
+                   (wideAllowed ? FindAmong(wide = bot.GetNPCsInRadius(TargetSearchRadius), area: false) : null);
+            // #570 step 3: the camp's own monster is gone, so a solo bot hunts the area around the camp before the
+            // empty-camp wait sends it elsewhere. A grey pick of the camp's own monster still means "outleveled".
+            // The wide scan above is reused when it ran (one scan per search). While the wide-search pause after a far
+            // pull give-up is in force, the area hunt looks only at the near scan, so it never sends the bot back out far.
+            if (found == null && AreaHuntingApplies(bot))
+            {
+                found = FindAmong(wide ?? (wideAllowed ? bot.GetNPCsInRadius(TargetSearchRadius) : immediate), area: true);
+                LogAreaHunt(bot, found);
+            }
+            // #536 review: a party that found nothing it may pull counts the camp's harder monsters it passed over; standing
+            // among only those for AboveCeilingLeaveMilliseconds gives the camp up (HandleEmptyCamp)
+            if (partyPullCeiling >= 0)
+            {
+                if (found == null)
+                    _campAboveCeilingCount = AutonomousGroupCampBand.CountAboveCeiling(wide ?? immediate,
+                        npc => npc.IsAlive && npc.CurrentRegionID == _camp.RegionId &&
+                               AutonomousPveTargetPolicy.IsAssignedTarget(_camp.MonsterName, npc.Name, npc.EffectiveLevel),
+                        npc => npc.EffectiveLevel, partyPullCeiling);
+                // the mark belongs to one camp: a new camp starts its own clock
+                _campAboveCeilingSince = AutonomousGroupCampBand.NoteAboveCeiling(_campAboveCeilingSince,
+                    string.Equals(_campAboveCeilingCampId, _camp.Id, StringComparison.Ordinal), found != null,
+                    _campAboveCeilingCount, nowTick);
+                _campAboveCeilingCampId = _camp.Id;
+            }
+            else
+                _campAboveCeilingSince = 0;
+            return found;
+
+            IEnumerable<GameNPC> PreferIsolatedWhenSolo(IEnumerable<GameNPC> sorted, List<GameNPC> nearby) => huntingRules
+                ? AutonomousHuntingGround.PreferIsolated(sorted, nearby,
+                    npc => AutonomousSoloCampFloor.IsGrey(bot.EffectiveLevel, npc.EffectiveLevel) ? 1 : 0)
+                : sorted;
         }
+
+        /// <summary>
+        /// The highest camp monster level this bot's party pulls (<see cref="AutonomousGroupCampBand.PullCeiling"/>), read live
+        /// from its members so a lower-level joiner lowers it at once; -1 (no cap) for a solo bot, a non-PvE party or a party
+        /// whose lowest member is 50.
+        /// </summary>
+        private int PartyPullCeiling(GameBot bot)
+        {
+            if (_groupDirective is not { IsDynamic: true } directive || bot.Group == null) return -1;
+            return AutonomousGroupCampBand.PartyCeiling(bot.Group.GetMembersInTheGroup().Select(member => member.EffectiveLevel).ToArray(),
+                directive.ObjectiveKind == eAutonomousObjectiveKind.GroupPve, directive.WipePenalty);
+        }
+
+        // #536 review: the camp's harder monsters seen on the last empty search, and since when only those stood there
+        private int _campAboveCeilingCount;
+        private long _campAboveCeilingSince;
+        private string _campAboveCeilingCampId = string.Empty;
 
         private void PatrolCamp(GameBot bot)
         {
@@ -3831,9 +4042,14 @@ namespace DOL.GS
             // and add the battleground of the bot's bracket when the whole party fits it (level only).
             HashSet<ushort> reachableRegions = ReachableRegions(bot.Realm,
                 BattlegroundBrackets.IsBattlegroundRegion(bot.CurrentRegionID) ? RealmRaidNeutralEvents.HomeRegion(bot.Realm) : bot.CurrentRegionID);
-            BattlegroundBrackets.Bracket campBattleground = AutonomousTownTeleporters.IsEnabled ? BattlegroundBrackets.ForLevel(bot.Level) : null;
+            // #572 step 4: no battleground camps for a bot just forced out of one (30 minutes).
+            // #572 51B: a bot staying out-levelled keeps the camps of the battleground it is in (entry keeps the cap).
+            BattlegroundBrackets.Bracket campBattleground = AutonomousTownTeleporters.IsEnabled &&
+                !AutonomousBattlegroundExit.ReentryBlocked(bot.DatabaseID) ? WorkingBattleground(bot) : null;
             if (campBattleground != null && (!sharedGroup || bot.Group == null ||
-                    bot.Group.GetMembersInTheGroup().All(member => BattlegroundBrackets.Allows(campBattleground, member.Level))))
+                    bot.Group.GetMembersInTheGroup().All(member => AutonomousBattlegroundExit.MayBeIn(campBattleground,
+                        member.Level, member is GameBot stayer && stayer.CurrentRegionID == campBattleground.RegionId &&
+                        StaysOutlevelled(stayer)))))
                 reachableRegions.Add(campBattleground.RegionId);
             HashSet<string> rejectedDungeons = AutonomousBotGroupCoordinator.RejectedDungeonCamps(bot);
             foreach (string id in _rejectedDungeonCamps.Where(pair => pair.Value <= GameLoop.GameLoopTime).Select(pair => pair.Key).ToArray())
@@ -3845,8 +4061,10 @@ namespace DOL.GS
             rejectedDungeons.UnionWith(_rejectedDungeonCamps.Keys);
             Dictionary<string, CampDestination> destinations = new(StringComparer.OrdinalIgnoreCase);
             Dictionary<string, (eRealm Wing, float Distance)> darknessFallsRoutes = new(StringComparer.OrdinalIgnoreCase);
+            // #536 reopened: each party camp's highest spawn level, for the preference for camps within the pull ceiling
+            Dictionary<string, int> campHighestSpawnLevel = new(StringComparer.OrdinalIgnoreCase);
             List<AutonomousBotDecisionEngine.Camp> camps = new();
-            // True 1.65: a solo bot with no ranged attack is not sent to a flyer camp (mygga); groups keep them
+            // A solo bot with no ranged attack is not sent to a flyer camp (mygga); groups keep them
             eCharacterClass planClass = (eCharacterClass)(bot.CharacterClass?.ID ?? 0);
             bool skipFlyerCamps = AutonomousFlyerCampPolicy.SkipsCamp(true, !sharedGroup && bot.Group == null,
                 AutonomousFlyerCampPolicy.HasRangedAttack(BotSpellPower.IsOffensiveCaster(bot),
@@ -3876,6 +4094,10 @@ namespace DOL.GS
                                         (sharedGroup || !_recentFailedSoloCamps.ContainsKey(cell.Id)) &&
                                         !AutonomousCampRouteQuarantine.IsQuarantined(cell.Id) &&
                                         (sharedGroup || !AutonomousCampDangerBench.IsBenched(cell.Id, cell.RegionId, cell.MonsterName)) &&
+                                        // #569 step 2: a party skips camps benched for its level band, and camps beside a
+                                        // spot where parties of its band lost members to far stronger monsters
+                                        (!sharedGroup || AutonomousGroupDangerRetreat.AllowsPartyCamp(cell.Id, cell.RegionId,
+                                            cell.X, cell.Y, planningLevel, GameLoop.GameLoopTime)) &&
                                         IsZoneAccessible(bot.Realm, cell.Zone, bot.CurrentRegionID) &&
                                         AutonomousOrdinaryPveRealmPolicy.CanAssignCamp(bot.Realm, cell.RegionId,
                                             cell.Zone?.ID ?? 0, planningLevel) &&
@@ -3897,7 +4119,7 @@ namespace DOL.GS
                 if (validCount == 0 ||
                     !sharedGroup && !AutonomousSoloCampFloor.CampQualifies(bot.Level, validCount, cell.Levels.Length))
                     continue;
-                // No camp beside a spot where a monster far above this bot killed one recently (stefanrows' boss danger).
+                // No camp beside a spot where a monster far above this bot killed one recently (boss danger).
                 if (AutonomousPveBossDanger.IsNear(cell.RegionId, cell.X, cell.Y, sharedGroup ? lowestMemberLevel : planningLevel, dangerUtc))
                     continue;
                 // Nor beside a place where this bot itself died again and again (AutonomousRepeatDeathSpots).
@@ -3963,6 +4185,8 @@ namespace DOL.GS
 
                 destinations[cell.Id] = new(cell.Id, cell.MonsterName, cell.ZoneName, cell.RegionId,
                     cell.X, cell.Y, cell.Z, cell.LiveMobCount, cell.IsDungeon, cell.IsFrontier, Traits: cell.Traits);
+                if (sharedGroup)
+                    campHighestSpawnLevel[cell.Id] = cell.Levels.Max();
                 camps.Add(new(
                     cell.Id,
                     cell.ZoneName,
@@ -3985,6 +4209,10 @@ namespace DOL.GS
             }
             if (campGiveUpSkipped)
                 AutonomousRouteGoalFixMetrics.CampRepickBlocked();
+            // #570 step 2b: a solo bot plans no camp at or straight past a spot where 3 solo bots of its level gave a camp
+            // up for a route blocker in the last 30 minutes, while another camp is left
+            if (!sharedGroup && bot.Group == null && camps.Count > 1 && AutonomousRouteBlockMemory.AnyActive(GameLoop.GameLoopTime))
+                camps = AvoidRouteBlocks(bot, camps, destinations);
 
             // Once realm/accessibility/level/con filters have been applied, each
             // distinct location is drawn in proportion to its live spawns (capped).
@@ -4013,7 +4241,7 @@ namespace DOL.GS
                 // every dungeon candidate before the preference was rolled.
                 AutonomousBotDecisionEngine.Camp[] categoryCandidates = legal.ToArray();
                 environment = AutonomousBotDecisionEngine.SelectPveEnvironment(
-                    categoryCandidates, groupSize, planningLevel, Random.Shared,
+                    categoryCandidates, groupSize, planningLevel, BotRandom.Current,
                     AutonomousBotPersonality.DungeonPreferencePercent(_groupDirective.Leader ?? bot));
                 legal = categoryCandidates.Where(camp => environment == AutonomousBotDecisionEngine.PveEnvironment.Dungeon
                     ? camp.IsDungeon : !camp.IsDungeon);
@@ -4028,10 +4256,19 @@ namespace DOL.GS
                 int selectedLevel = AutonomousGroupCampBand.SelectLevel(
                     legal.Select(camp => camp.AverageMobLevel), groupBand);
                 legal = legal.Where(camp => camp.AverageMobLevel == selectedLevel);
+                // #536 reopened: at that level, camps with no spawn the party may not pull come first (a preference only)
+                legal = AutonomousGroupCampBand.PreferWithinCeiling(legal,
+                    camp => campHighestSpawnLevel.TryGetValue(camp.Id, out int highest) ? highest : camp.AverageMobLevel,
+                    AutonomousGroupCampBand.PullCeilingApplies(_groupDirective.ObjectiveKind == eAutonomousObjectiveKind.GroupPve,
+                        lowestMemberLevel)
+                        ? AutonomousGroupCampBand.PullCeiling(lowestMemberLevel, groupSize, _groupDirective.WipePenalty)
+                        : -1);
             }
             else
             {
                 legal = legal.Where(camp => camp.LowestCon >= minimumTargetCon && camp.TypicalCon <= maximumTargetCon);
+                // #570 step 3: most kills at the last camp conned green, so blue or harder when one exists
+                legal = ApplyMoveUp(legal);
                 // A bot grinding while it waits for group matchmaking stays
                 // outdoors: recruitment needs it in an overworld region, and a
                 // dungeon camp would only be abandoned when the party forms.
@@ -4041,7 +4278,7 @@ namespace DOL.GS
                     legal, _recentFailedSoloTargets, GameLoop.GameLoopTime);
                 AutonomousBotDecisionEngine.Camp[] categoryCandidates = legal.ToArray();
                 environment = AutonomousBotDecisionEngine.SelectPveEnvironment(
-                    categoryCandidates, groupSize, planningLevel, Random.Shared,
+                    categoryCandidates, groupSize, planningLevel, BotRandom.Current,
                     AutonomousBotPersonality.DungeonPreferencePercent(bot));
                 legal = categoryCandidates.Where(camp => environment == AutonomousBotDecisionEngine.PveEnvironment.Dungeon
                     ? camp.IsDungeon : !camp.IsDungeon);
@@ -4062,15 +4299,19 @@ namespace DOL.GS
                 legalCells = legalCells.Where(camp => camp.RegionId != AutonomousDarknessFallsPolicy.RegionId)
                     .Concat(df).ToArray();
             }
-            // spots that keep coming up empty are left out while other camps remain (AutonomousCampEmptyMemory, True 1.65)
+            // spots that keep coming up empty are left out while other camps remain (AutonomousCampEmptyMemory)
             legalCells = AvoidEmptySpots(legalCells, destinations);
-            // True 1.65: busy siblings, then one con step up when every allowed camp is crowded (solo bots only)
+            // Busy siblings, then one con step up when every allowed camp is crowded (solo bots only)
             if (!sharedGroup && bot.Group == null)
                 legalCells = ApplySoloCrowdRules(bot, legalCells, camps, destinations, environment, minimumTargetCon,
                     maximumTargetCon, naturalMaximumTargetCon);
             // Less competition first: crowded camps only when every camp is crowded (AutonomousCampCompetition).
             legalCells = AutonomousCampCompetition.PreferQuiet(legalCells, camp => camp.Id, camp => camp.LiveMobCount,
                 bot.PersistentRecord?.CurrentCampId, sharedGroup ? groupSize : 1);
+            // #569 step 3: a PvE party picks camps it can reach within its task time (after the quiet filter)
+            if (sharedGroup && AutonomousGroupTravelBudget.Enabled &&
+                _groupDirective?.ObjectiveKind == eAutonomousObjectiveKind.GroupPve)
+                legalCells = BudgetGroupCamps(bot, legalCells, destinations);
             // Spread over the zone (owner 2026-11-05: "zones should have bots spread out in them", bots clumped in a few
             // camps while others stood untouched): an empty camp draws far more often than one already worked, a near
             // one more often than a far one, still in proportion to its spawns.
@@ -4082,7 +4323,7 @@ namespace DOL.GS
                 Dictionary<string, int> campsPerMonster = legalCells
                     .GroupBy(camp => AutonomousCampCompetition.NormalizeName(camp.MonsterName))
                     .ToDictionary(group => group.Key, group => group.Count());
-                // True 1.65 (veteran review M11): camp traits from the background builder weigh the draw (AutonomousCampKnowledge)
+                // Veteran review M11: camp traits from the background builder weigh the draw (AutonomousCampKnowledge)
                 bool knowledge = AutonomousCampKnowledge.Enabled;
                 bool partyHasCrowdControl = knowledge && sharedGroup && bot.Group != null &&
                     bot.Group.GetMembersInTheGroup().Any(member => member is GameBot mate && KnowsMesmerize(mate));
@@ -4096,6 +4337,10 @@ namespace DOL.GS
                         destinations.TryGetValue(camp.Id, out CampDestination known) ? known.Traits : default)
                 }).ToArray();
             }
+            // #570 step 3: a solo bot keeps its hunting ground (its zone x8, neighbouring zones x3, the rest of the region
+            // x1, other regions x0.25), among the quiet camps left above (AutonomousHuntingGround)
+            if (!sharedGroup)
+                legalCells = WeighHuntingGround(bot, legalCells, destinations);
             // This is the deployed selection point. Each distinct verified
             // location has one entry; outdoor draws are weighted by live spawns
             // (capped) with no distance or name preference.
@@ -4104,7 +4349,7 @@ namespace DOL.GS
             Func<AutonomousBotDecisionEngine.Camp, int> weigher = !weighTravel ? taste
                 : camp => Math.Max(1, (taste?.Invoke(camp) ?? 100) * AutonomousBotDecisionEngine.TravelWeightPercent(camp.TravelMinutes) / 100);
             AutonomousBotDecisionEngine.Camp chosen = AutonomousBotDecisionEngine.SelectWithinEnvironment(
-                legalCells, environment, Random.Shared, weigher);
+                legalCells, environment, BotRandom.Current, weigher);
             bool usedDeathFallback = false;
             if (chosen == null && !sharedGroup && _deathDifficultySteps > 0)
             {
@@ -4114,7 +4359,7 @@ namespace DOL.GS
                         _recentFailedSoloTargets, GameLoop.GameLoopTime),
                     _lastFailedCampId,
                     _lastFailedTargetName,
-                    Random.Shared);
+                    BotRandom.Current);
                 usedDeathFallback = chosen != null;
                 if (usedDeathFallback)
                 {
@@ -4146,6 +4391,7 @@ namespace DOL.GS
             _pendingStableChoice = null;
             bot.PersistentRecord.CurrentCampId = selected.Id;
             AutonomousCampCompetition.NoteAssigned(selected.Id, sharedGroup ? groupSize : 1);
+            NoteHuntingGround(bot, selected, sharedGroup);   // #570 step 3
             AutonomousBotPersonality.RememberZone(bot, selected.ZoneName);
             SetStatus(bot, $"Planning route to {selected.MonsterName}", GoalText(), decision.Reason,
                 selected.MonsterName, selected.ZoneName, true);
@@ -4390,15 +4636,52 @@ namespace DOL.GS
                         IsFrontierZone(representative.CurrentRegionID, representative.CurrentZone.ID)));
                 }
 
+                int liveUncovered = AddUncoveredLiveCamps(cells, snapshot);
                 AddStarterCamps(cells, snapshot);
                 AddVerifiedDungeonCamps(cells, liveByZoneAndName);
-                return FinishCatalogDraft(cells, snapshot, sourceEmpty);
+                return FinishCatalogDraft(cells, snapshot, sourceEmpty, liveUncovered);
         }
 
         /// <summary>
-        /// True 1.65 (its owner 2026-11-08) stopped publishing capnbry-source-empty camps, because its AddUncoveredLiveCamps
-        /// turns their monsters into live camps instead. Living Server 1.2 has no such pass, so turning them off would leave
-        /// whole zones with few camps: they stay on here. With it off, a source-empty camp is still published when its
+        /// GitHub #544: live outdoor spawn clusters that no camp of their
+        /// name covers become <c>live-uncovered:</c> camps, in every realm alike (AutonomousUncoveredLiveCamps). Without it
+        /// a CapnBry-covered zone offered camps only at its sightings, while the mostly Hibernian source-empty zones offered
+        /// every cluster. Starter creatures (level 0-1) stay with AddStarterCamps and its route check from the zone hub.
+        /// Returns the number of camps added.
+        /// </summary>
+        private static int AddUncoveredLiveCamps(List<CampCatalogCell> cells, CampMonster[] snapshot)
+        {
+            var covered = cells
+                .GroupBy(cell => (cell.RegionId, Name: AutonomousUncoveredLiveCamps.NormalizeName(cell.MonsterName)))
+                .ToDictionary(group => group.Key, group => group.Select(cell => (cell.X, cell.Y)).ToArray());
+            CampMonster[] eligible = snapshot.Where(npc =>
+                    npc.CurrentZone != null && npc.CurrentZone.IsDungeon != true &&
+                    npc.CurrentZone.ZoneRegion != null && npc.CurrentZone.ZoneRegion.IsDungeon != true &&
+                    AutonomousCapnBryGoalCatalog.IsClassicOrShroudedIslesExpansion(npc.CurrentZone.ZoneRegion.Expansion) &&
+                    !BattlegroundBrackets.IsBattlegroundRegion(npc.CurrentRegionID) &&
+                    !AutonomousAuditedCampPolicy.UsesLiveAnchor(npc.CurrentRegionID, npc.Name) &&
+                    npc.EffectiveLevel > StarterCampMaximumMobLevel)
+                .ToArray();
+            var spawns = eligible.Select(npc => new AutonomousUncoveredLiveCamps.Spawn(npc.CurrentZone.ID,
+                npc.CurrentRegionID, npc.X, npc.Y, npc.Name, npc.EffectiveLevel, npc.InternalId)).ToArray();
+            List<AutonomousUncoveredLiveCamps.Cluster> clusters =
+                AutonomousUncoveredLiveCamps.Find(spawns, covered, TargetSearchRadius);
+            foreach (AutonomousUncoveredLiveCamps.Cluster cluster in clusters)
+            {
+                CampMonster representative = eligible[cluster.Representative];
+                cells.Add(new CampCatalogCell(cluster.CampId, representative.Name,
+                    representative.CurrentZone.Description ?? representative.CurrentZone.ZoneRegion?.Description ?? $"region {representative.CurrentRegionID}",
+                    representative.CurrentRegionID, representative.X, representative.Y, representative.Z,
+                    cluster.Members.Select(index => eligible[index].EffectiveLevel).OrderBy(level => level).ToArray(),
+                    cluster.Members.Length, representative.CurrentZone, false,
+                    IsFrontierZone(representative.CurrentRegionID, representative.CurrentZone.ID)));
+            }
+            return clusters.Count;
+        }
+
+        /// <summary>
+        /// The uncovered live camps (#544, 1.2.3) also turn the monsters of capnbry-source-empty camps into live camps. Living
+        /// Server still keeps these camps on: they also hold clusters of one or two spawns, and turning them off is a separate call. With it off, a source-empty camp is still published when its
         /// realm and level band would otherwise have no camp at all (FinishCatalogDraft).
         /// </summary>
         private static readonly bool AssignSourceEmptyCamps = true;
@@ -4412,7 +4695,7 @@ namespace DOL.GS
         /// no longer add up the same monsters (AutonomousCampCompetition). Spatial buckets keep it linear in the snapshot.
         /// </summary>
         private static CampCatalogCell[] FinishCatalogDraft(List<CampCatalogCell> cells, CampMonster[] snapshot,
-            List<CampCatalogCell> sourceEmptyFallback = null)
+            List<CampCatalogCell> sourceEmptyFallback = null, int liveUncovered = 0)
         {
             int threatCell = (int)AutonomousRouteThreatPolicy.CampSkipRadius;
             int poolCell = AutonomousCampCompetition.NeighbourRadius;
@@ -4471,7 +4754,7 @@ namespace DOL.GS
                 return Math.Max(count, cell.LiveMobCount);
             }
 
-            // True 1.65: most live monsters of the camp's name within the pool radius fly (AutonomousFlyerCampPolicy)
+            // Most live monsters of the camp's name within the pool radius fly (AutonomousFlyerCampPolicy)
             bool FlyerNear(CampCatalogCell cell)
             {
                 if (cell.IsDungeon)
@@ -4493,7 +4776,7 @@ namespace DOL.GS
                 return AutonomousFlyerCampPolicy.IsFlyerCamp(flying, total);
             }
 
-            // True 1.65 (veteran review M11): the camp's monsters (its name, within the pool radius) as AutonomousCampKnowledge sees them
+            // Veteran review M11: the camp's monsters (its name, within the pool radius) as AutonomousCampKnowledge sees them
             AutonomousCampKnowledge.Traits TraitsNear(CampCatalogCell cell)
             {
                 string name = AutonomousCampCompetition.NormalizeName(cell.MonsterName);
@@ -4637,7 +4920,7 @@ namespace DOL.GS
                         bands.Append(band == 0 ? "" : ",").Append(coverage[(int)realm - 1, band]);
                 }
                 Log.Info($"AUTONOMOUS_CAMP_CATALOG_DEDUPE cells={cells.Count} published={result.Count} merged={merged} " +
-                         $"amongStrongerAggressive={dangerous} sourceEmptyFallback={fallback} campsPer5LevelBand:{bands}");
+                         $"amongStrongerAggressive={dangerous} sourceEmptyFallback={fallback} liveUncovered={liveUncovered} campsPer5LevelBand:{bands}");
             }
             return result.ToArray();
         }
@@ -4679,9 +4962,13 @@ namespace DOL.GS
 
         private static bool IsSourceEmptyCamp(string campId) =>
             !string.IsNullOrWhiteSpace(campId) &&
-            campId.StartsWith("capnbry-source-empty:", StringComparison.OrdinalIgnoreCase);
+            (campId.StartsWith("capnbry-source-empty:", StringComparison.OrdinalIgnoreCase) ||
+             // #544: live-uncovered camps are live clusters too, so their targets get the same route proof
+             campId.StartsWith(AutonomousUncoveredLiveCamps.Prefix, StringComparison.OrdinalIgnoreCase));
 
-        private void AbandonCamp(GameBot bot, string reason)
+        /// <param name="campStillHunted">#536 review: the camp is left for this party only (its monsters are above the party's
+        /// con cap), not as a route failure: no shared route quarantine, a quick replan, counted as an empty camp.</param>
+        private void AbandonCamp(GameBot bot, string reason, bool campStillHunted = false)
         {
             if (AutonomousRealmRaid.GetView(bot.Group) != null)
             {
@@ -4702,7 +4989,7 @@ namespace DOL.GS
                 // too. Otherwise the coordinator immediately republishes the same
                 // failed shared camp and all members retry it every few seconds.
                 _rejectedDungeonCamps[_camp.Id] = GameLoop.GameLoopTime + 30 * 60_000;
-                AutonomousBotGroupCoordinator.RejectUnreachableCamp(bot, _camp.Id, reason);
+                AutonomousBotGroupCoordinator.RejectUnreachableCamp(bot, _camp.Id, reason, quarantineRoute: !campStillHunted);
                 // owner 2026-11-08: only "no live target" outcomes teach the empty-camp memory (never deaths or routes),
                 // and only after the full empty wait - leaving a crowded camp after 15 s says it is busy, not empty
                 if (!_camp.IsDungeon && reason.StartsWith("No live ", StringComparison.Ordinal) && _emptyCampSinceTick > 0 &&
@@ -4710,7 +4997,7 @@ namespace DOL.GS
                     AutonomousCampEmptyMemory.RecordEmpty(EmptyMemoryKey(_camp.Id, _camp), GameLoop.GameLoopTime);
             }
             AutonomousGoalDiagnostics.End(bot,
-                reason.StartsWith("No live ", StringComparison.Ordinal) ? GoalAttemptEnd.EmptyCamp :
+                campStillHunted || reason.StartsWith("No live ", StringComparison.Ordinal) ? GoalAttemptEnd.EmptyCamp :
                 reason.StartsWith("Outleveled ", StringComparison.Ordinal) ? GoalAttemptEnd.Expired :
                 GoalAttemptEnd.RouteFailure,
                 reason);
@@ -4725,7 +5012,7 @@ namespace DOL.GS
             // the same disconnected source polygon. Empty live camps can replan
             // quickly; physical route failures get one quiet recovery window.
             _nextPlanTick = GameLoop.GameLoopTime + AutonomousRouteRecoveryPolicy.ReplanDelayMilliseconds(
-                reason.StartsWith("No live ", StringComparison.Ordinal), bot.ObjectID);
+                campStillHunted || reason.StartsWith("No live ", StringComparison.Ordinal), bot.ObjectID);
             ResetRouteOrderState();
             bot.StopMovingOnPath();
             bot.StopMoving();
@@ -5323,6 +5610,11 @@ namespace DOL.GS
                 _routeRecoveryBaselineDistance = -1f;
             }
 
+            if (HoldAfterSeamReversal(current, now, destinationChanged))
+                return true;
+            if (HoldForUnseenMove(bot, current, now, destinationChanged))
+                return true;
+
             if (_routeInterruptedByCombat)
             {
                 _routeInterruptedByCombat = false;
@@ -5461,79 +5753,7 @@ namespace DOL.GS
             }
 
             if (destinationZone != currentZone)
-            {
-                if (!_resolvedBoundaryStep.HasValue || _resolvedBoundaryZone != currentZone)
-                {
-                    IPathfindingMgr nav = PathfindingProvider.Instance;
-                    if (!AutonomousZoneItinerary.TryNextStep(bot.CurrentRegion, currentZone, destinationZone,
-                            current, destination, nav, out var resolved,
-                            zone => AutonomousRealmBoundary.Allows(bot.Realm, bot.CurrentRegionID, zone.ID)))
-                    {
-                        if (TryPlanCapitalTransit(bot, destination))
-                            return HandleCapitalTransit(bot);
-                        // Four live-audited Hibernian source components have no
-                        // safe seam despite valid destinations. Only those exact
-                        // pockets may use a mesh-proven escape; everyone else
-                        // retains ordinary rejection and cooldown behavior.
-                        if (TryEscapeTerminalRoutePocket(bot, current, destination))
-                            return true;
-                        RejectPendingBoarding(bot, "No safe connected zone seam on the approach");
-                        AbandonCamp(bot, "No safe connected zone seam on the selected route");
-                        return false;
-                    }
-                    long seamNow = GameLoop.GameLoopTime;
-                    if (_lastSeamStep is { } lastSeam && seamNow - _lastSeamStepTick < 5 * 60_000 &&
-                        Vector3.DistanceSquared(_lastSeamGoal, destination) < 500f * 500f &&
-                        AutonomousZoneBoundaryRouting.IsReversal(lastSeam, resolved))
-                        _seamReversals++;
-                    else
-                        _seamReversals = 0;
-                    _lastSeamStep = resolved;
-                    _lastSeamGoal = destination;
-                    _lastSeamStepTick = seamNow;
-                    if (_seamReversals >= MaximumSeamReversals)
-                    {
-                        // Each zone sends the bot back to the other: it stands on ground that joins neither zone's main ground.
-                        // The planner never fails here, so the failure paths below never ran; take them now.
-                        _seamReversals = 0;
-                        _lastSeamStep = null;
-                        _resolvedBoundaryStep = null;
-                        _resolvedBoundaryZone = null;
-                        StuckHotspots.NoteShared("seam", bot);
-                        Log.Warn($"AUTONOMOUS_ZONE_SEAM_CYCLE bot={bot.Name} id={bot.DatabaseID} level={bot.Level} " +
-                                 $"realm={GlobalConstants.RealmToName(bot.Realm)} region={bot.CurrentRegionID} zone={currentZone.ID} " +
-                                 $"position={bot.X},{bot.Y},{bot.Z} goalZone={destinationZone.ID} goal={(int)destination.X},{(int)destination.Y},{(int)destination.Z} " +
-                                 $"step={(int)resolved.Inside.X},{(int)resolved.Inside.Y}>{(int)resolved.Outside.X},{(int)resolved.Outside.Y} " +
-                                 $"activity=\"{bot.PersistentRecord?.Activity}\"");
-                        if (TryPlanCapitalTransit(bot, destination))
-                            return HandleCapitalTransit(bot);
-                        if (TryEscapeTerminalRoutePocket(bot, current))
-                            return true;
-                        RejectPendingBoarding(bot, "A zone seam route that turns back on itself");
-                        AbandonCamp(bot, "A zone seam route that turns back on itself");
-                        return false;
-                    }
-                    _resolvedBoundaryStep = resolved;
-                    _resolvedBoundaryZone = currentZone;
-                }
-                AutonomousZoneBoundaryRouting.Step step = _resolvedBoundaryStep.Value;
-                if (Vector3.DistanceSquared(current, step.Inside) <= 96 * 96)
-                    bot.WalkTo(step.Outside, bot.MaxSpeed);
-                else
-                {
-                    _pathSegmentOrigin = current;
-                    if (bot.movementComponent is NpcMovementComponent mover)
-                    {
-                        // Both seam points were validated by the itinerary. If
-                        // this enters the goal zone, its final corridor was too.
-                        Vector3? final = destinationZone == bot.CurrentRegion.GetZone((int)step.Outside.X, (int)step.Outside.Y)
-                            ? destination : null;
-                        mover.PathAcrossValidatedSeam(step.Inside, step.Outside, final, bot.MaxSpeed);
-                    }
-                    else bot.PathTo(step.Inside, bot.MaxSpeed);
-                }
-                return true;
-            }
+                return StepAcrossZoneBorder(bot, current, destination, currentZone, destinationZone);
 
             // The canonical Detour destination is authoritative. Do not insert
             // per-bot lateral corridor waypoints: those cosmetic offsets made
@@ -5544,6 +5764,149 @@ namespace DOL.GS
                 continuousMover.PathViaValidatedWaypoint(destination, validatedContinuation.Value, bot.MaxSpeed);
             else
                 bot.PathTo(destination, bot.MaxSpeed);
+            return true;
+        }
+
+        /// <summary>
+        /// #570 review: a group member whose seam step was failed waits out its hold; the progress clock restarts meanwhile
+        /// so the wait never becomes stall recovery (which can end in AbandonCamp and drop the group's camp). A moved goal
+        /// (the leader walked on) ends the hold at once: the member follows its leader again.
+        /// </summary>
+        private bool HoldAfterSeamReversal(Vector3 current, long now, bool destinationChanged)
+        {
+            if (now >= _seamMemberHoldUntilTick) return false;
+            if (destinationChanged)
+            {
+                _seamMemberHoldUntilTick = 0;
+                return false;
+            }
+            _lastRoutePosition = current;
+            _lastRouteProgressTick = now;
+            return true;
+        }
+
+        /// <summary>
+        /// #532 step 1a: a bot whose pocket escape waited for no player to see it stands out the hold instead of planning the
+        /// same failing route again (each failure can be hundreds of queries). The progress clock restarts meanwhile so the
+        /// wait never becomes stall recovery; the watchdog's own still clock is untouched. A moved goal ends the hold.
+        /// </summary>
+        private bool HoldForUnseenMove(GameBot bot, Vector3 current, long now, bool destinationChanged)
+        {
+            if (now >= _unseenMoveHoldUntilTick) return false;
+            if (destinationChanged)
+            {
+                _unseenMoveHoldUntilTick = 0;
+                return false;
+            }
+            if (bot.IsMoving)
+            {
+                bot.StopMovingOnPath();
+                bot.StopMoving();
+            }
+            _lastRoutePosition = current;
+            _lastRouteProgressTick = now;
+            return true;
+        }
+
+        /// <summary>One zone-border step toward a goal in another zone (the itinerary's step, checked by the seam reversal guard).</summary>
+        private bool StepAcrossZoneBorder(GameBot bot, Vector3 current, Vector3 destination, Zone currentZone, Zone destinationZone)
+        {
+            if (!_resolvedBoundaryStep.HasValue || _resolvedBoundaryZone != currentZone)
+            {
+                IPathfindingMgr nav = PathfindingProvider.Instance;
+                Func<Zone, bool> allowedZones = zone => AutonomousRealmBoundary.Allows(bot.Realm, bot.CurrentRegionID, zone.ID);
+                if (!AutonomousZoneItinerary.TryNextStep(bot.CurrentRegion, currentZone, destinationZone,
+                        current, destination, nav, out var resolved, allowedZones))
+                {
+                    if (TryPlanCapitalTransit(bot, destination))
+                        return HandleCapitalTransit(bot);
+                    // Four live-audited Hibernian source components have no
+                    // safe seam despite valid destinations. Only those exact
+                    // pockets may use a mesh-proven escape; everyone else
+                    // retains ordinary rejection and cooldown behavior.
+                    if (TryEscapeTerminalRoutePocket(bot, current, destination))
+                        return true;
+                    RejectPendingBoarding(bot, "No safe connected zone seam on the approach");
+                    AbandonCamp(bot, "No safe connected zone seam on the selected route");
+                    return false;
+                }
+                long seamNow = GameLoop.GameLoopTime;
+                if (AutonomousSeamReversalGuard.ShouldFail(ref _seamReversal, resolved, destination, seamNow))
+                {
+                    // Each zone sends the bot back to the other: it stands on ground that joins neither zone's main ground.
+                    // The planner never fails here, so the failure paths below never ran; take them now (#570: at the
+                    // second reversal).
+                    int reversals = _seamReversal.Reversals;
+                    // A group member holds and then follows its leader again, at most MaxMemberHolds times in the window;
+                    // only after that does it give up like a leader or a solo bot (#570 review: a member's give-up drops
+                    // the whole group's camp).
+                    bool memberHolds = AutonomousSeamReversalGuard.FailsMemberOnly(
+                                           _groupDirective?.IsDynamic == true && bot.Group != null,
+                                           _groupDirective?.Leader == null || _groupDirective.Leader == bot,
+                                           AutonomousRealmRaid.GetView(bot.Group) != null) &&
+                                       AutonomousSeamReversalGuard.TakeMemberHold(ref _seamReversal, seamNow);
+                    AutonomousSeamReversalGuard.ClearReversals(ref _seamReversal);
+                    // Both legs leave the shared step memory so no other bot is handed them. Remembered as failed only on
+                    // a give-up: a held member plans again from this spot, and a failed step there would end its trip.
+                    AutonomousZoneItinerary.ForgetStep(bot.CurrentRegion, currentZone, destinationZone, current, destination,
+                        allowedZones, rememberFailed: !memberHolds);
+                    if (_lastSeamPlanZone != null && _lastSeamPlanZone != currentZone)
+                        AutonomousZoneItinerary.ForgetStep(bot.CurrentRegion, _lastSeamPlanZone, destinationZone,
+                            _lastSeamPlanStart, destination, allowedZones, rememberFailed: !memberHolds);
+                    _lastSeamPlanZone = null;
+                    _resolvedBoundaryStep = null;
+                    _resolvedBoundaryZone = null;
+                    StuckHotspots.NoteShared("seam", bot);
+                    // One row per seam reversal caught, when a gamebot's zone steps turned back over the same border for one goal.
+                    Log.Warn($"AUTONOMOUS_ZONE_SEAM_CYCLE bot={bot.Name} id={bot.DatabaseID} level={bot.Level} " +
+                             $"realm={GlobalConstants.RealmToName(bot.Realm)} region={bot.CurrentRegionID} zone={currentZone.ID} " +
+                             $"position={bot.X},{bot.Y},{bot.Z} goalZone={destinationZone.ID} goal={(int)destination.X},{(int)destination.Y},{(int)destination.Z} " +
+                             $"step={(int)resolved.Inside.X},{(int)resolved.Inside.Y}>{(int)resolved.Outside.X},{(int)resolved.Outside.Y} " +
+                             $"reversals={reversals} group={bot.Group?.MemberCount ?? 1} holds={_seamReversal.MemberHolds} " +
+                             $"outcome={(memberHolds ? "member_hold" : "give_up")} activity=\"{bot.PersistentRecord?.Activity}\"");
+                    if (memberHolds)
+                    {
+                        // The group keeps its shared camp: this member stops, waits, then follows its leader again.
+                        RejectPendingBoarding(bot, "A zone seam route that turns back on itself");
+                        bot.StopMovingOnPath();
+                        bot.StopMoving();
+                        _nextMoveOrderTick = seamNow + AutonomousSeamReversalGuard.MemberHoldMilliseconds;
+                        _seamMemberHoldUntilTick = _nextMoveOrderTick;
+                        _lastRoutePosition = current;
+                        _lastRouteProgressTick = seamNow;
+                        // The route goes on after the hold: true, as the held turns return (a false reads as a failed
+                        // route to callers such as keep travel, which drop their hop and retry 30 s later).
+                        return true;
+                    }
+                    if (TryPlanCapitalTransit(bot, destination))
+                        return HandleCapitalTransit(bot);
+                    if (TryEscapeTerminalRoutePocket(bot, current))
+                        return true;
+                    RejectPendingBoarding(bot, "A zone seam route that turns back on itself");
+                    AbandonCamp(bot, "A zone seam route that turns back on itself");
+                    return false;
+                }
+                _lastSeamPlanZone = currentZone;
+                _lastSeamPlanStart = current;
+                _resolvedBoundaryStep = resolved;
+                _resolvedBoundaryZone = currentZone;
+            }
+            AutonomousZoneBoundaryRouting.Step step = _resolvedBoundaryStep.Value;
+            if (Vector3.DistanceSquared(current, step.Inside) <= 96 * 96)
+                bot.WalkTo(step.Outside, bot.MaxSpeed);
+            else
+            {
+                _pathSegmentOrigin = current;
+                if (bot.movementComponent is NpcMovementComponent mover)
+                {
+                    // Both seam points were validated by the itinerary. If
+                    // this enters the goal zone, its final corridor was too.
+                    Vector3? final = destinationZone == bot.CurrentRegion.GetZone((int)step.Outside.X, (int)step.Outside.Y)
+                        ? destination : null;
+                    mover.PathAcrossValidatedSeam(step.Inside, step.Outside, final, bot.MaxSpeed);
+                }
+                else bot.PathTo(step.Inside, bot.MaxSpeed);
+            }
             return true;
         }
 
@@ -5661,6 +6024,9 @@ namespace DOL.GS
                     new(current.X, current.Y), new(destination.X, destination.Y));
             }
             _routeStallReplans++;
+            // #570 step 2b: the first stall at a near miss teaches the spot and walks the zone roads there
+            if (_routeStallReplans == 1 && TryNearMissRoadRecovery(bot, current, failureStatus, failedDestination))
+                return true;
             // A PathTo order aimed at a short recovery corner can report a
             // partial path even while the actor still has a complete native
             // corridor to the real camp goal. Do not make the failed corner
@@ -5740,6 +6106,69 @@ namespace DOL.GS
         }
 
         private float _routeRecoveryArrivalRadius = 70;
+
+        /// <summary>The camps not at or straight past a shared route block for this bot's level (all of them when every
+        /// one is); see <see cref="AutonomousRouteBlockMemory"/>.</summary>
+        private static List<AutonomousBotDecisionEngine.Camp> AvoidRouteBlocks(GameBot bot,
+            List<AutonomousBotDecisionEngine.Camp> camps, Dictionary<string, CampDestination> destinations)
+        {
+            long now = GameLoop.GameLoopTime;
+            // the blocks of each destination region, read once per region in this pass
+            Dictionary<ushort, AutonomousRouteBlockMemory.Block[]> blocks = new();
+            List<AutonomousBotDecisionEngine.Camp> kept = AutonomousRouteBlockMemory.KeepUnblocked(camps, camp =>
+            {
+                if (!destinations.TryGetValue(camp.Id, out CampDestination d))
+                    return false;
+                if (!blocks.TryGetValue(d.RegionId, out AutonomousRouteBlockMemory.Block[] inRegion))
+                    blocks[d.RegionId] = inRegion = AutonomousRouteBlockMemory.ActiveFor(bot.Level, d.RegionId, now);
+                return inRegion.Length > 0 && AutonomousRouteBlockMemory.Blocks(inRegion, bot.CurrentRegionID, bot.X, bot.Y,
+                    d.RegionId, d.X, d.Y);
+            }, out int skipped);
+            if (skipped > 0)
+                Log.Info($"AUTONOMOUS_ROUTE_BLOCK_AVOID bot={bot.Name} id={bot.DatabaseID} level={bot.Level} " +
+                         $"region={bot.CurrentRegionID} skipped={skipped} kept={kept.Count}");
+            return kept;
+        }
+
+        /// <summary>
+        /// #570 step 2b: a path that stopped within 256 of its target in the bot's own zone (Detour's nearest point on
+        /// other ground, such as a cliff edge just above a zone crossing) is remembered, so every later gamebot walk to that
+        /// target asks the zone road graph (<see cref="AutonomousNearMissDeadEnds"/>); this bot walks the road there now
+        /// when the graph has one. True when that walk was ordered.
+        /// </summary>
+        private bool TryNearMissRoadRecovery(GameBot bot, Vector3 current, PathfindingStatus failureStatus, Vector3 failedDestination)
+        {
+            Zone zone = bot.CurrentZone;
+            if (!bot.IsAutonomousWorldBot || bot.IsHiredCompanion || zone == null ||
+                !AutonomousNearMissDeadEnds.IsNearMissStall(failureStatus, current, failedDestination,
+                    bot.CurrentRegion?.GetZone((int)failedDestination.X, (int)failedDestination.Y) == zone))
+                return false;
+            long now = GameLoop.GameLoopTime;
+            if (AutonomousNearMissDeadEnds.Remember(zone.ID, failedDestination, now))
+                Log.Info($"AUTONOMOUS_NEAR_MISS_DEAD_END bot={bot.Name} id={bot.DatabaseID} region={bot.CurrentRegionID} " +
+                         $"zone={zone.ID} position={(int)current.X},{(int)current.Y},{(int)current.Z} " +
+                         $"target={(int)failedDestination.X},{(int)failedDestination.Y},{(int)failedDestination.Z} " +
+                         $"gap={Vector3.Distance(current, failedDestination):0}");
+            if (!PathfindingProvider.Instance.IsAvailable ||
+                !AutonomousZoneRoads.TryRoute(PathfindingProvider.Instance, zone, current, failedDestination, out Vector3[] via, 0f))
+                return false;
+            Log.Info($"AUTONOMOUS_NEAR_MISS_ROAD_RECOVERY bot={bot.Name} id={bot.DatabaseID} region={bot.CurrentRegionID} " +
+                     $"position={(int)current.X},{(int)current.Y},{(int)current.Z} " +
+                     $"target={(int)failedDestination.X},{(int)failedDestination.Y},{(int)failedDestination.Z} anchors={via.Length}");
+            bot.StopMoving();
+            bot.ForcePathReplot();
+            _routeRecoveryWaypoint = failedDestination;
+            _routeRecoveryArrivalRadius = 48;
+            _nextMoveOrderTick = GameLoop.GameLoopTime + 1_500;
+            _lastRoutePosition = current;
+            _lastRouteProgressTick = GameLoop.GameLoopTime;
+            _pathSegmentOrigin = current;
+            bot.PathTo(failedDestination, bot.MaxSpeed);
+            SetStatus(bot, "Recovering around blocked terrain", GoalText(),
+                "Taking the zone road around a cliff edge before resuming the same route",
+                _camp?.MonsterName ?? string.Empty, _camp?.ZoneName ?? string.Empty);
+            return true;
+        }
         private static bool TryFindLocalRecoveryWaypoint(
             GameBot bot,
             Vector3 current,
@@ -5814,6 +6243,9 @@ namespace DOL.GS
         private bool TryEscapeTerminalRoutePocket(GameBot bot, Vector3 current, Vector3? goal = null)
         {
             long now = GameLoop.GameLoopTime;
+            // #532 step 1a: the escape is waiting for no player to see it; the failure is not counted again meanwhile.
+            if (now < _unseenMoveHoldUntilTick)
+                return true;
             bool repeated = AutonomousRouteRecoveryPolicy.IsSameRepeatedFailurePocket(
                 _lastTerminalRouteFailureRegion, bot.CurrentRegionID,
                 _lastTerminalRouteFailurePosition, current, now - _lastTerminalRouteFailureTick);
@@ -5829,6 +6261,8 @@ namespace DOL.GS
             ushort escapeRegion;
             string escapeName;
             bool shortHop = false;   // one of the three audited local escapes below (not a raid front or a capital)
+            bool listedNudge = false;   // #532 step 1a: a listed pocket's own floor, taken in place of the capital
+            bool sideNudge = false;   // #845: listed side ground's nearest main-ground floor, taken in place of the capital
             // 2026-10-16 (owner's session, Camelot Hills): Haroorwin failed the same route every 7 seconds for minutes,
             // each failure an 800-query, 2-9 second AI turn that froze the server (rubberbanding). Every escape was a short
             // hop beside the pocket and reset the failure count, so it never reached the real relocation. Repeated
@@ -5883,20 +6317,49 @@ namespace DOL.GS
                 // failure instead of after several.
                 bool walledPocket = bot.CurrentZone is Zone pocketZone &&
                     AutonomousZonePockets.Contains(pocketZone.ID, current.X, current.Y, current.Z);
-                if (_terminalRouteFailuresInPocket < AutonomousRouteRecoveryPolicy.FailuresBeforeSafeRelocation && !walledPocket)
+                // #845: listed side ground (a rim joined to the main ground only far away) is left at the first failure for
+                // the nearest main-ground road anchor of its zone, unless the goal is on side ground too or the bot can
+                // walk to that anchor. Without such a floor the bot recovers as before.
+                Vector3 sideFloor = default;
+                bool sideGround = !walledPocket && bot.CurrentZone is Zone sideZone &&
+                    AutonomousZoneSideGround.TryEscapeFloor(PathfindingProvider.Instance, bot.CurrentRegionID, sideZone, current,
+                        goal, goal is { } sideGoal ? bot.CurrentRegion?.GetZone((int)sideGoal.X, (int)sideGoal.Y) : null, out sideFloor);
+                if (_terminalRouteFailuresInPocket < AutonomousRouteRecoveryPolicy.FailuresBeforeSafeRelocation && !walledPocket && !sideGround)
                     return false;
-                // The bot stands on connected ground and the goal hangs off the mesh: the capital fixes nothing.
-                if (!walledPocket && goal.HasValue && !_issuedPreciseArrival && IsGoalTheFault(bot, current, goal.Value))
+                // #532 step 1a: a bot the gate covers in a listed pocket with real floor within reach takes that floor (the
+                // same one TryLeaveListedPocket nudges it to) as a move within the region, never the capital. The gate below
+                // asks about it like any other escape: with a player in sight the bot holds, and once nobody can see it the
+                // nudge goes, whether this route failure or the pocket check comes first. A nudge under 64 units never waits.
+                // A pocket with no real floor within reach, and every bot the gate doesn't cover, relocates as before.
+                if (walledPocket && TryListedPocketFloor(bot, current, out Vector3 pocketFloor))
                 {
-                    AutonomousRouteGoalFixMetrics.PocketEscapeSkipped();
-                    return false;
+                    escapeRegion = bot.CurrentRegionID;
+                    escape = pocketFloor;
+                    escapeName = bot.CurrentZone?.Description ?? $"region {escapeRegion}";
+                    listedNudge = true;
                 }
-                AutonomousStuckWatchdog.CapitalLocation capital = AutonomousStuckWatchdog.SafeCapitalFor(bot.Realm);
-                if (capital.RegionId == 0)
-                    return false;
-                escapeRegion = capital.RegionId;
-                escape = new(capital.X, capital.Y, capital.Z);
-                escapeName = capital.Name;
+                else if (sideGround)
+                {
+                    escapeRegion = bot.CurrentRegionID;
+                    escape = sideFloor;
+                    escapeName = bot.CurrentZone?.Description ?? $"region {escapeRegion}";
+                    sideNudge = true;
+                }
+                else
+                {
+                    // The bot stands on connected ground and the goal hangs off the mesh: the capital fixes nothing.
+                    if (!walledPocket && goal.HasValue && !_issuedPreciseArrival && IsGoalTheFault(bot, current, goal.Value))
+                    {
+                        AutonomousRouteGoalFixMetrics.PocketEscapeSkipped();
+                        return false;
+                    }
+                    AutonomousStuckWatchdog.CapitalLocation capital = AutonomousStuckWatchdog.SafeCapitalFor(bot.Realm);
+                    if (capital.RegionId == 0)
+                        return false;
+                    escapeRegion = capital.RegionId;
+                    escape = new(capital.X, capital.Y, capital.Z);
+                    escapeName = capital.Name;
+                }
             }
 
             // 1.2.1 (#420, #421): a short hop that already failed to fix this goal twice will not fix it a third time
@@ -5919,6 +6382,16 @@ namespace DOL.GS
                     _pocketEscapeRun.Clear();
                     return false;
                 }
+            }
+
+            // #532 step 1a: an escape within the region waits while a player could see either end. The failure just counted
+            // is taken back, so waiting never climbs to the capital move; the bot stands for the hold and then tries again.
+            if (escapeRegion == bot.CurrentRegionID &&
+                AutonomousRvrUnseenMove.Holds(bot, escape,
+                    listedNudge ? "listed_pocket_escape" : sideNudge ? "side_ground_escape" : shortHop ? "pocket_hop" : "pocket_escape"))
+            {
+                HoldPocketEscape(bot, now, escapeName);
+                return true;
             }
 
             ushort failedSourceRegion = bot.CurrentRegionID;
@@ -5944,7 +6417,8 @@ namespace DOL.GS
                      $"to={escapeRegion}:{(int)escape.X},{(int)escape.Y},{(int)escape.Z} " +
                      $"terminalFailures={_terminalRouteFailuresInPocket} sameEscapes={sameEscapes} " +
                      $"camp=\"{_camp?.Id}\" target=\"{_camp?.MonsterName}\"" +
-                     (goal is { } aim ? $" goal={(int)aim.X},{(int)aim.Y},{(int)aim.Z}" : string.Empty));
+                     (goal is { } aim ? $" goal={(int)aim.X},{(int)aim.Y},{(int)aim.Z}" : string.Empty) +
+                     (sideNudge ? " ground=side" : string.Empty));
             ResetRouteOrderState();
             // A short hop keeps the pocket's failure count (the bot comes back to the same spot); a real relocation clears it.
             if (!localHopsLeft || escapeRegion != failedSourceRegion ||
@@ -5957,6 +6431,33 @@ namespace DOL.GS
                 $"Reached validated ground in {escapeName}; resuming the same goal",
                 _camp?.MonsterName ?? string.Empty, _camp?.ZoneName ?? escapeName, true);
             return true;
+        }
+
+        /// <summary>
+        /// #532 step 1a: a pocket escape waits for no player to see it. The failure just counted is taken back, so waiting
+        /// never climbs to the capital move, and the bot stands for the hold (HoldForUnseenMove) before it tries again.
+        /// </summary>
+        private void HoldPocketEscape(GameBot bot, long now, string placeName)
+        {
+            _terminalRouteFailuresInPocket = Math.Max(0, _terminalRouteFailuresInPocket - 1);
+            _unseenMoveHoldUntilTick = now + AutonomousRvrUnseenMove.HoldMilliseconds;
+            bot.StopMovingOnPath();
+            bot.StopMoving();
+            SetStatus(bot, "Finding a way round", GoalText(),
+                "No route from this spot; looking for another way while others are near",
+                _camp?.MonsterName ?? string.Empty, _camp?.ZoneName ?? placeName);
+        }
+
+        /// <summary>
+        /// #532 step 1a: the listed pocket's own floor (the same floor TryLeaveListedPocket takes) for a bot the gate covers.
+        /// Only a covered bot searches for it; every other bot is unchanged and relocates as before.
+        /// </summary>
+        private static bool TryListedPocketFloor(GameBot bot, Vector3 current, out Vector3 floor)
+        {
+            floor = default;
+            return AutonomousRvrUnseenMove.Covers(bot) && bot.CurrentZone is Zone zone &&
+                AutonomousNavigationSurface.TryNearestWalkableFloor(PathfindingProvider.Instance, zone, current, ListedPocketReach,
+                    out floor, leavePocket: true);
         }
 
         private static void ClearZonePointQuarantine(GameBot bot, ushort sourceRegion,
@@ -5981,7 +6482,7 @@ namespace DOL.GS
             _terminalRouteFailuresInPocket = 0;
         }
 
-        // ---- Route goal fixes, ported from stefanrows/OfflineDAoC (AutonomousRouteGoalFix.cs) ----
+        // ---- Route goal fixes ----
 
         private Vector3 ApplyGoalSnap(Vector3 point) =>
             Vector3.DistanceSquared(point, _goalSnapFrom) <= 16 * 16 ? _goalSnapTo : point;
@@ -6091,6 +6592,12 @@ namespace DOL.GS
             {
                 AutonomousRouteGoalFixMetrics.FloorStepGated();
                 found = false;
+            }
+            // #532 step 1a: not in sight of a player. Not a miss (the floor is good): the step is asked again after the hold.
+            if (found && AutonomousRvrUnseenMove.Holds(bot, floor, "floor_step"))
+            {
+                _nextFloorStepTick = GameLoop.GameLoopTime + AutonomousRvrUnseenMove.HoldMilliseconds;
+                return false;
             }
             if (!found || !bot.MoveInRegion(bot.CurrentRegionID, (int)floor.X, (int)floor.Y, (int)floor.Z, bot.Heading, true))
             {
@@ -6252,6 +6759,8 @@ namespace DOL.GS
             _capitalTransit = null;
             _resolvedBoundaryStep = null;
             _resolvedBoundaryZone = null;
+            _seamMemberHoldUntilTick = 0;
+            _unseenMoveHoldUntilTick = 0;
             _nextMoveOrderTick = 0;
             _issuedRouteDestination = null;
             _routeRecoveryWaypoint = null;
@@ -6493,7 +7002,8 @@ namespace DOL.GS
         private static bool IsInFrontier(GamePlayer player) =>
             player?.CurrentZone != null && IsFrontierZone(player.CurrentRegionID, player.CurrentZone.ID);
 
-        private static bool IsSafeArea(GameObject obj)
+        /// <summary>The object stands in a safe or bind area (also read by the player's group pick, CompanionRvrEngage).</summary>
+        public static bool IsSafeArea(GameObject obj)
         {
             List<IArea> areas = obj?.CurrentZone?.GetAreasOfSpot(obj);
             if (areas == null) return false;
@@ -6804,7 +7314,7 @@ namespace DOL.GS
             (int)Math.Sqrt(DistanceSquared(ax, ay, bx, by));
 
         /// <summary>
-        /// The camp draw weight (True 1.65, owner of that edition 2026-11-05 and 11-08: bots clumped in a few camps while
+        /// The camp draw weight (bots clumped in a few camps while
         /// others stood untouched, and one monster with many camps took most draws): the camp's capped spawns x nearness (4
         /// within 15,000 in the bot's region, 3 within 25,000, 2 within 40,000, 1 beyond or elsewhere), divided by one plus
         /// the bots already there and by the square root of its monster's camps, and scaled down for a spot that keeps
@@ -6824,7 +7334,7 @@ namespace DOL.GS
                 campsOfThisMonster, empty);
         }
 
-        /// <summary>True 1.65 (veteran review M11): the spread weight times the camp-trait factor for this bot or party.</summary>
+        /// <summary>Veteran review M11: the spread weight times the camp-trait factor for this bot or party.</summary>
         private static int KnowledgeWeight(int weight, bool enabled, bool party, bool partyHasCrowdControl,
             eCharacterClass soloClass, eDamageType soloDamage, AutonomousCampKnowledge.Traits traits)
         {
@@ -6835,7 +7345,7 @@ namespace DOL.GS
             return Math.Max(1, (int)Math.Round(weight * factor));
         }
 
-        /// <summary>The bot knows a single-target mesmerize at its level (crowd control for the party; from True 1.65).</summary>
+        /// <summary>The bot knows a single-target mesmerize at its level (crowd control for the party).</summary>
         private static bool KnowsMesmerize(GameBot bot)
         {
             if (bot?.Spells is not { } spells)
@@ -6858,7 +7368,7 @@ namespace DOL.GS
                 : AutonomousCampEmptyMemory.Key(destination.RegionId, destination.MonsterName, destination.X, destination.Y);
 
         /// <summary>
-        /// True 1.65 (AutonomousCampCrowdWidening): a solo bot skips camps sharing spawns with ones it just left as crowded
+        /// AutonomousCampCrowdWidening: a solo bot skips camps sharing spawns with ones it just left as crowded
         /// (never all of them), and, held below its natural con after deaths, takes an uncrowded camp one con step harder
         /// when every camp it may take is crowded (never the con it died to). The harder list is built only then; the
         /// at-camp target filter is unchanged.
@@ -6923,7 +7433,7 @@ namespace DOL.GS
             return picked;
         }
 
-        /// <summary>The camps whose spot has not kept coming up empty (all of them when every one has; True 1.65).</summary>
+        /// <summary>The camps whose spot has not kept coming up empty (all of them when every one has).</summary>
         private static AutonomousBotDecisionEngine.Camp[] AvoidEmptySpots(AutonomousBotDecisionEngine.Camp[] camps,
             Dictionary<string, CampDestination> destinations)
         {

@@ -102,7 +102,6 @@ namespace DOL.Network
 
                 // Listening on every network (Host for Friends): map to this PC's address on the router's network, not
                 // 0.0.0.0. Each port is asked for on its own, so one the router refuses doesn't stop the other.
-                // Both from rambodolphin13/DividedRealms (6f22a7a, ec0e456), Living Server 1.2.
                 IPAddress localAddress = MappingAddress(configuration.IP, _gateway.LocalAddress);
                 TryForward(configuration.UDPPort, ProtocolType.Udp, $"Offline DAoC UDP {configuration.UDPPort}", localAddress);
                 TryForward(configuration.Port, ProtocolType.Tcp, $"Offline DAoC TCP {configuration.Port}", localAddress);

@@ -217,7 +217,7 @@ namespace DOL.GS
 
         private static void LogLeechExposure(GameNPC boss, GameLiving anchor, IReadOnlyList<GameNPC> live, long now)
         {
-            if (!Log.IsInfoEnabled) return;
+            if (!Log.IsInfoEnabled || Probing) return;
             lock (LastLeechExposureLog)
             {
                 if (LastLeechExposureLog.TryGetValue(boss, out long last) && now - last < LeechExposureLogMilliseconds) return;

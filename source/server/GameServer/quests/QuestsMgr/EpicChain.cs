@@ -5,7 +5,7 @@ namespace DOL.GS.Quests;
 
 // The GM's /epic command's decisions: which classic data quests make up a class's epic chain, the state of each step
 // for a character, and which steps "/epic done <level>" marks finished. It reads nothing from the running server, so
-// unit tests drive it directly; EpicCommand feeds it the quest rows and the character's quests. From lometur/HearthDAoC.
+// unit tests drive it directly; EpicCommand feeds it the quest rows and the character's quests.
 
 // One classic data quest. Classes empty: every class. Dependencies: its QuestDependency entries.
 public sealed record EpicQuest(int Id, string Name, int MinLevel, int MaxLevel, ushort StartRegion,

@@ -8,9 +8,8 @@ namespace DOL.GS.CraftingEconomy
     /// and every package read the same keys. <b>WP0 reads none of them</b>: declaring a key changes nothing until the
     /// package that reads it is merged. Owner rule (2026-11-16, replacing "every bot-side switch defaults to off"): every
     /// Living Server feature is on by default; only diagnostics, the classic crafting rules and test-only switches stay off.
-    /// A mode (pace, commissions) does nothing while <see cref="BOT_CRAFTERS"/> is off. Keys taken from a fork keep
-    /// the fork's name where it had one (True165's crafting_skill_rate; DividedRealms' bot_craft_orders), so a port
-    /// changes only which class it reads.
+    /// A mode (pace, commissions) does nothing while <see cref="BOT_CRAFTERS"/> is off. Keys keep their existing
+    /// names (crafting_skill_rate, bot_craft_orders), so code written against them changes only which class it reads.
     /// </summary>
     public static class CraftingEconomyProperties
     {
@@ -22,7 +21,7 @@ namespace DOL.GS.CraftingEconomy
         [ServerProperty("crafting", "crafting_secondary_caps", "Secondary crafting skills capped at 75% (the order's own secondary) and 40% (the others) of the primary, as a 2002 player reported.", false)]
         public static bool CRAFTING_SECONDARY_CAPS;
 
-        // From shadowofze's True165 (CraftingRate165, 00f9fbf): whole points per skill gain, 1-10 offered, never past a cap.
+        // CraftingRate165: whole points per skill gain, 1-10 offered, never past a cap.
         [ServerProperty("crafting", "crafting_skill_rate", "Player crafting pace: skill points per gain (1 = classic). A gain still needs the normal chance, so a grey recipe gives nothing.", 1.0)]
         public static double CRAFTING_SKILL_RATE = 1.0;
 
@@ -43,7 +42,7 @@ namespace DOL.GS.CraftingEconomy
         [ServerProperty("bots", "bot_crafters", "Master switch for gamebot crafters: Crafter-type gamebots join an order, buy real materials, work at real stations and sell what they make. Off: no gamebot crafts.", true)]
         public static bool BOT_CRAFTERS = true;
 
-        // DividedRealms' second switch (AutonomousBotCraftOrders, ceac061a), on by default (owner 2026-11-16), only with bot_crafters.
+        // The second switch (AutonomousBotCraftOrders, ceac061a), on by default (owner 2026-11-16), only with bot_crafters.
         [ServerProperty("bots", "bot_craft_orders", "Gamebots pay crafter gamebots of their realm to make an upgrade, with the coin held until delivery. Needs bot_crafters.", true)]
         public static bool BOT_CRAFT_ORDERS = true;
 
@@ -72,7 +71,7 @@ namespace DOL.GS.CraftingEconomy
         [ServerProperty("bots", "bot_crafter_chat_rate", "Crafter gamebots' trade and station chat, as a multiple of normal (0 = silent).", 1.0)]
         public static double BOT_CRAFTER_CHAT_RATE = 1.0;
 
-        // DividedRealms: 3 posts plus 3 for a crafter's own work (OwnWorkExtraListings, ceac061a).
+        // 3 posts plus 3 for a crafter's own work (OwnWorkExtraListings, ceac061a).
         [ServerProperty("bots", "bot_crafter_exchange_listings", "Realm Exchange posts a crafter gamebot may hold for its own work (other bots hold 3).", 6)]
         public static int BOT_CRAFTER_EXCHANGE_LISTINGS = 6;
 

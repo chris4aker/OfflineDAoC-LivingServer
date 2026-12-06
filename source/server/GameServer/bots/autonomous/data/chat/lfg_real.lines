@@ -27,7 +27,6 @@ lfg {level} {class}, solo xp is killing me
 {class} {level} lf anything with xp, pst
 @needs solo,xp_high
 {level} {class} lfg, so close to a ding
-@needs solo
 @needs solo,outdoors
 {class} {level} lfg {zone} or close
 lfg in {zone}, {level} {class}
@@ -63,6 +62,9 @@ lfg {level} {class}, speed and songs
 lfg {level} {class}, can heal and rez
 
 # ---- lfm: the bot's group is really recruiting ---------------------------------------------
+# #853: a line that claims something about the party needs the flag the leader sets only when it is true
+# (AutonomousPartyReplacement.AskFlags): replacing (a member left), last_seat (one seat free), asked_before (asked
+# for the same need before), long_session (out two hours or more), at_camp (at its camp now).
 @kind lfg
 @topic lfm
 @who *
@@ -73,11 +75,16 @@ lf {need} at {camp}
 {camp} group lf {need}, pst
 need {need} for {camp}, xp is good
 group at {camp} needs {need}
+@needs recruiting,in_group,at_camp
 lf {need}, we are at {camp}
+@needs recruiting,in_group
 lfm, need {need}, {camp}
 anyone? need {need} at {camp}
+@needs recruiting,in_group,last_seat
 lf {need} for {camp}, rest of the grp is set
+@needs recruiting,in_group,last_seat
 {camp} group, only missing {need}
+@needs recruiting,in_group
 {camp} group needs {need}, send a tell
 lf {need}, {camp}, steady pulls
 looking for {need} at {camp}, pst me
@@ -89,34 +96,48 @@ group lf {need} at {camp}, pst
 {camp} grp lfm, need {need}
 need {need} badly, {camp}
 lf {need} @ {camp}, pst
+@needs recruiting,in_group,asked_before
 still lf {need} at {camp}
+@needs recruiting,in_group,asked_before
 {camp} still needs {need}, pst
+@needs recruiting,in_group
 lf {need}, {camp}, any level close is fine
 {camp} xp group needs {need}, pst
+@needs recruiting,in_group,replacing
 lf {need} for {camp}, just lost ours
+@needs recruiting,in_group
 lfm, {need} wanted at {camp}
 we need {need} at {camp}, anyone?
+@needs recruiting,in_group,last_seat
 one spot open for {need} at {camp}
+@needs recruiting,in_group
 {camp}, need {need}, spawn is fast
+@needs recruiting,in_group,last_seat
 lf {need} to finish the group at {camp}
+@needs recruiting,in_group,long_session,!day
 need {need} at {camp}, been short all night
+@needs recruiting,in_group
 lfm {need}, {camp}, nice and chill
 @who Socialite
 lf {need} at {camp}, we are a fun bunch
 @who Leveler
 lf {need} at {camp}, xp is flowing
+@needs recruiting,in_group,long_session,!day
 need {need} for {camp}, chain pulling all night
+@needs recruiting,in_group
 @who Daredevil
 {camp}, lf {need}, we pull big
+@needs recruiting,in_group,long_session
 @who NoLifer
 lf {need} at {camp}, long session, pst
+@needs recruiting,in_group
 @who Explorer
 lf {need} for {camp}, then maybe somewhere new
 @who Crafter
 lf {need} at {camp}, need coin for materials
 @who *
 @needs recruiting,in_group,in_dungeon
-lf {need}, we are down in {camp}
+lf {need}, we are down in {dungeon}
 @needs recruiting,in_group,at_camp
 at {camp} now, need {need}, pst
 

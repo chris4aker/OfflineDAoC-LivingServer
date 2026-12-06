@@ -8,8 +8,8 @@ using NUnit.Framework;
 namespace DOL.GS.Tests;
 
 /// <summary>
-/// Crafting 2.0 WP5: the Realm Exchange flood cap, ported from rambodolphin13's DividedRealms UT_RealmExchangeSaturation
-/// (702ef108, GPL-3.0); plus ours: it applies only with bot_crafters on, through WP0's item policy. Tests only.
+/// Crafting 2.0 WP5: the Realm Exchange flood cap;
+/// plus: it applies only with bot_crafters on, through WP0's item policy. Tests only.
 /// </summary>
 [TestFixture, NonParallelizable]
 public sealed class UT_RealmExchangeSaturation

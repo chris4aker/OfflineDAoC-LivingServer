@@ -84,7 +84,7 @@ namespace DOL.GS
             ReadOnlySpan<Vector3> corridor = route[..count];
 
             // A solo bot bends around monsters far above it, remembered death spots and its own repeat-death spots
-            // before the one-monster rules below (stefanrows' route bends; AutonomousPveDangerBypass). Level 50s too
+            // before the one-monster rules below (route bends; AutonomousPveDangerBypass). Level 50s too
             // since 2026-10-20: no level-50 bot ever bent a route, and two died 72 and 61 times to one glimmer pack.
             if (!grouped && !detouring && TryDangerBypass(bot, nav, zone, corridor))
                 return false;
@@ -139,14 +139,20 @@ namespace DOL.GS
             int detours = _routeThreatDetours.GetValueOrDefault(blocker);
             bool mayRetarget = _camp != null &&
                                now - _lastRouteThreatRetargetTick >= AutonomousRouteThreatPolicy.RetargetCooldownMilliseconds;
+            // #536 (rc.5): a party below 50 never pulls a route monster above its pull ceiling (orange to its lowest member, red
+            // for eight), the same cap as at the camp; con above is to the leader
+            int partyPullCeiling = grouped ? PartyPullCeiling(bot) : -1;
+            bool aboveCeiling = !AutonomousGroupCampBand.MayPull(partyPullCeiling, blocker.EffectiveLevel);
             RouteThreatAction action = AutonomousRouteThreatPolicy.Decide(con, grouped, pack, bossLike,
-                detour.HasValue, detours, mayRetarget, cautious: !grouped && now < _routeCautionUntilTick);
+                detour.HasValue, detours, mayRetarget, cautious: !grouped && now < _routeCautionUntilTick,
+                aboveCeiling: aboveCeiling);
             if (action == RouteThreatAction.Ignore)
                 return false;
 
             Log.Info($"AUTONOMOUS_ROUTE_THREAT bot={bot.Name} id={bot.DatabaseID} class=\"{bot.ClassName}\" level={bot.Level} " +
                      $"group={(grouped ? _groupDirective.GroupId : "solo")} action={action} target=\"{blocker.Name}\" " +
                      $"targetLevel={blocker.Level} con={con} pack={pack} aggro={blockerBrain.AggroRange} along={first:0} " +
+                     $"aboveCeiling={(aboveCeiling ? partyPullCeiling.ToString() : "no")} " +
                      $"detours={detours} zone=\"{zone.Description}\" at={blocker.X},{blocker.Y},{blocker.Z}");
 
             switch (action)
@@ -164,6 +170,12 @@ namespace DOL.GS
 
                 case RouteThreatAction.Retarget:
                     _lastRouteThreatRetargetTick = now;
+                    // #570 step 2b: solo give-ups are shared; 3 bots at one spot make it a block for 30 minutes
+                    if (!grouped && bot.Group == null &&
+                        AutonomousRouteBlockMemory.RecordGiveUp(blocker.CurrentRegionID, blocker.X, blocker.Y, bot.DatabaseID,
+                            bot.Level, now, out bool newBlock, out int blockBots) is { } block && newBlock)
+                        Log.Info($"AUTONOMOUS_ROUTE_BLOCK region={block.Region} at={block.X},{block.Y} maxBotLevel={block.MaxBotLevel} " +
+                                 $"bots={blockBots} target=\"{blocker.Name}\" by={bot.Name} zone=\"{zone.Description}\"");
                     AbandonCamp(bot, $"Route blocked by {blocker.Name} (level {blocker.Level}, {pack} together) with no way around");
                     return true;
 

@@ -6,9 +6,9 @@ using NUnit.Framework;
 namespace DOL.UnitTests
 {
     /// <summary>
-    /// Port of True165 d2fc3fe3d (its veteran review M2, 2026-11-11): spec-aware group roles - a shield tank main-tanks
+    /// Veteran review M2 (2026-11-11): spec-aware group roles - a shield tank main-tanks
     /// and pulls, two-hander tanks are damage or the off-tank, the healer slot is ranked by spec, one crowd-control slot.
-    /// (True165's kill-target and peel sheet is not ported; its tests are left out.)
+    /// (the kill-target and peel sheet is not ported; its tests are left out.)
     /// </summary>
     [TestFixture]
     public class UT_VeteranGroupRoles

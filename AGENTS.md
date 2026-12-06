@@ -8,7 +8,7 @@ Claude Code as `CLAUDE.md`.
 
 DAoC - Living Server is a single-player DAoC server (built on OpenDAoC, .NET 10, SQLite) with autonomous
 gamebots, companion bots and a Windows launcher. It is its own repository, owned by the project owner, not a fork.
-Releases are numbered **1.x** (1.2 is out, 1.2.1 is next) and ship one edition: the classic classes on the
+Releases are numbered **1.x** (1.2.2 is out, 1.2.3 is in release candidates) and ship one edition: the classic classes on the
 **original game client**. The product is **DAoC - Living Server** (owner, 2026-11-25, #641): from 1.2.3 the files are
 `DAoC-LivingServer-Setup-<version>.exe`, `DAoC-LivingServer-<version>.zip` (plus a copy as
 `OfflineDAoC-LivingServer-<version>.zip` for 1.2.x launchers) and the launcher `DAoCLivingServer.exe` (with
@@ -125,12 +125,25 @@ In a playable folder:
   - **Locally, run the build and the targeted tests only** (`dotnet test --filter` on the classes you touched). The full
     suite is CI's job: every push runs it. Don't run the dotnet build at all unless you changed C#.
   - Share the build machine: `flock /tmp/dotnet.lock dotnet build ... -nodeReuse:false -p:UseSharedCompilation=false`.
+  - **Test on GitHub's runners, not the shared box** (owner, 2026-12-01, #961): send test runs and mutation checks to the
+    `targeted-tests` workflow (`tools/ci/targeted_tests.py`; [docs/CI.md](docs/CI.md), "Targeted test runs"). Builders build
+    locally at most once and run their own mutation check before marking a PR ready; reviewers don't build locally.
+  - **Merge through the line** (owner, 2026-12-01, #969, #975): a reviewer who approves adds the `merge-ready` label
+    instead of merging by hand, and never on a pull request that carries `needs-owner` or `blocked` or touches the guard
+    list (`.github/merge-ready-guard.json`; the owner merges those). `merge-next` then updates it with main, runs its
+    checks and auto-merge merges it, one pull request at a time. A clean merge of main keeps the review; a merge with a
+    resolved conflict or any other new commit takes the pull request out for a fresh review. Agents never add `owner-approved-merge`: it is the owner's own label, and the workflow refuses one added
+    through an agent session. [docs/CI.md](docs/CI.md), "Merging: next in line".
   - **Push early.** Open a draft pull request at your first commit and push every checkpoint after it, so nothing
     lives only on a workspace disk. Mark it ready when done.
   - **`tools/check.sh` before every push** (`python tools\check.py` on Windows). It runs every Python check CI runs
     (encounter catalog, command reference, say-gate ratchet, lore lints, `source/tools/tests`, the versions job, the
     changelog fragments) so fast checks don't fail only in CI. A check added to the workflow must be added to
     `tools/check.py` (`source/tools/tests/test_check.py` fails otherwise).
+  - **Generated on main, not in pull requests** (owner decision 59A, #817): `docs/LOG-ROWS.md` and
+    `tools/grafana/alloy/config.alloy`. A pull request that adds a log row doesn't commit them (CI fails one that does;
+    `git checkout origin/main -- <file>` restores main's copy); the `generated-files` workflow regenerates them after
+    each merge in the `bot/generated-files` pull request. `kit.py --write` still writes the dashboards, which you commit.
   - **Changelog fragments, not changelog edits.** Each pull request adds `changelog.d/<issue-or-branch>.md` (front
     matter `version` and `section`; [changelog.d/README.md](changelog.d/README.md)) and leaves
     `CHANGELOG-LIVING-SERVER.md` alone. `source/tools/assemble_changelog.py` folds them in at release.

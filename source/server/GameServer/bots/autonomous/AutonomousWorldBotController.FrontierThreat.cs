@@ -241,9 +241,14 @@ public sealed partial class AutonomousWorldBotController
             ? (GameSiegeWeapon)bot.TargetObject : null;
         if (bot?.IsAutonomousWorldBot != true || bot.IsTemporaryGroupHelper || bot.IsPlayerLedGroup ||
             !bot.IsAlive || bot.ObjectState != GameObject.eObjectState.Active || bot.IsReturningAfterRelease ||
-            bot.IsOnStableMasterRoute || !IsBattleground(bot) ||
-            (brain.HasAggro || bot.InCombat || bot.IsAttacking) && previousEngine == null && engineInHand == null ||
-            brain.FSM.GetCurrentState()?.StateType == eFSMStateType.PASSIVE ||
+            bot.IsOnStableMasterRoute || !IsBattleground(bot)) return false;
+        if ((brain.HasAggro || bot.InCombat || bot.IsAttacking) && previousEngine == null && engineInHand == null)
+        {
+            // #529 step 3: a fighting bot does not scan for a new fight, but it keeps looking (its contacts feed the board).
+            RefreshRvrContactsInCombat(brain, bot);
+            return false;
+        }
+        if (brain.FSM.GetCurrentState()?.StateType == eFSMStateType.PASSIVE ||
             !_frontierThreat.Due(GameLoop.GameLoopTime, bot.DatabaseID) || IsSafeArea(bot)) return false;
         // AI_PROFILE: only the scan itself is timed, not the cheap checks above that skip it.
         using var aiProfile = AiProfile.Scope(AiSystem.FrontierThreatScan);
@@ -268,10 +273,10 @@ public sealed partial class AutonomousWorldBotController
         RvrScanBudget.Add(bot.Realm, RvrScanBudget.Counter.Scans);
         // Away from its objective a bot looks only to where noticing stops (never less than 2,600), not 5,000.
         int searchRadius = AutonomousRvrPerception.ScanRadius(rvr.Profile, rvr.Rules.FieldRadius, TargetSearchRadius);
-        // A stealthed enemy is a candidate only close up, for the stealth rule (RvrStealthNotice); never otherwise.
+        // A stealthed enemy is a candidate only close up (anywhere in sight on True Sight), for the stealth rule (RvrStealthNotice).
         // #522: at an objective too (RvrScanContext.StealthNotice), now that gamebots no longer uncover stealthers like monsters.
         bool StealthOk(GameLiving target) => !target.IsStealthed ||
-            rvr.StealthNotice && bot.IsWithinRadius(target, RvrStealthNotice.MaxRange);
+            rvr.StealthNotice && bot.IsWithinRadius(target, StealthCandidateRange(bot));
         // Cheap rejections first (most nearby livings are friendly bots); the area lookup last
         // (IsSafeArea/GetAreasOfZone were ~64 MB per 40 s of allocations in run 11).
         bool Eligible(GameLiving target) => target != bot && StealthOk(target) && !IsIgnoredPvpTarget(target) &&
@@ -302,16 +307,13 @@ public sealed partial class AutonomousWorldBotController
             // #617: in a battleground the engines come after the people (the visibility budget looks at people first).
             .ThenBy(target => AutonomousBattlegroundTargets.Rank(battleground, target is GameSiegeWeapon))
             .ThenBy(bot.GetDistanceTo).ToArray();
-        // Nobody calls out a stealther they have not seen: the alarms hear only the visible enemies.
-        AutonomousLivingServer.ObserveEnemies(bot, rvr.StealthNotice ? nearby.Where(target => !target.IsStealthed).ToArray() : nearby);
         bool Ray(bool seen)
         {
             RvrScanBudget.Add(bot.Realm, RvrScanBudget.Counter.Rays);
             return seen;
         }
         bool Visible(GameLiving target) => FiringOnRealm(bot, target) && !target.IsStealthed ||
-            !RvrSkipsLineOfSight(bot, target, rvr, scanNow) && Ray(nav.HasLineOfSight(bot.CurrentZone,
-            new(bot.X, bot.Y, bot.Z + 48), new(target.X, target.Y, target.Z + 48), nav.BlockingDoorAvoidanceFilters));
+            !RvrSkipsLineOfSight(bot, target, rvr, scanNow) && Ray(RvrSightRay(nav, bot, target));
         var visible = siegeFighter
             ? _frontierThreat.VisiblePriority(nearby.Where(AutonomousRvrDefense.IsCombatant).ToArray(),
                 nearby.OfType<GameSiegeWeapon>().Cast<GameLiving>().ToArray(), Visible)
@@ -323,6 +325,10 @@ public sealed partial class AutonomousWorldBotController
         // RvR perception (owner 2026-11-01; enemy gamebots and stealth since 1.2 work package 1): perceived targets only
         // once noticed and after a reaction delay. At its objective (near the keep it holds or besieges) as before.
         visibleTargets = PerceiveRvrTargets(bot, visibleTargets, rvr);
+        // #529 step 2 ("Also, now"): the /faction alarm and the news board hear what this bot knows (its fresh contacts:
+        // noticed, told or hit), not everyone within the scan radius before the ray and the notice (structure.md finding 1,
+        // "a fourth leak"). Nobody calls out a stealther.
+        AutonomousLivingServer.ObserveEnemies(bot, RvrAlarmHears(bot, scanNow));
         // A bot gathering for its realm's battleground wave fights only what comes at it (owner's PC, build 3d67b6f: the
         // gatherers saw the keep's Albion defenders and other realms within 5,000 and were pulled into the guards).
         // The same for a bot holding at its realm's keep rally once the doors are down, and a stormer going up to the lord
@@ -339,18 +345,14 @@ public sealed partial class AutonomousWorldBotController
             visibleTargets = rallyContacts;
         if (!defending && !siegeFighter && visibleTargets.Length > 0)
         {
-            GameLiving[] allowed = null;
-            bool atRally;
-            if (BattlegroundGatherHold(bot, out Vector3 gatherStaging, out atRally))
-                allowed = visibleTargets.Where(target => GathererMayEngage(bot, target, gatherStaging))
+            // The one gather-hold rule (#530 step 5a, AutonomousRvrEventLayer.MusterAllowsFight), as in the combat drop and
+            // the keep's guard pick.
+            AutonomousRvrEventLayer.MusterHold hold = BattlegroundMusterHold(bot, out Vector3 gatherStaging);
+            bool atRally = hold != AutonomousRvrEventLayer.MusterHold.Gather;
+            if (hold != AutonomousRvrEventLayer.MusterHold.None)
+            {
+                GameLiving[] allowed = visibleTargets.Where(target => MusterAllowsFight(bot, hold, gatherStaging, target))
                     .Concat(rallyContacts).Distinct().ToArray();
-            else if (BattlegroundStormHold(bot))
-            {
-                atRally = true;
-                allowed = visibleTargets.Where(target => StormerMayEngage(bot, target)).ToArray();
-            }
-            if (allowed != null)
-            {
                 if (allowed.Length == 0)
                 {
                     NoteBattlegroundHeldBack(bot, atRally, dropped: false);
@@ -375,7 +377,28 @@ public sealed partial class AutonomousWorldBotController
             target => HeldByCrowdControl(bot, target));
         var operatorThreats=visibleTargets.Where(target=>target.IsAttacking && target.TargetObject is GameBot friendly &&
             friendly.Realm==bot.Realm && bot.IsWithinRadius(friendly,1000) && BotSiegeRuntime.HoldingPosition(friendly)).ToArray();
-        GameLiving enemy = SelectDistributedRvrTarget(bot, operatorThreats.Length>0 ? operatorThreats : visibleTargets);
+        GameLiving[] pickFrom = operatorThreats.Length > 0 ? operatorThreats : visibleTargets;
+        // #531 step 1: in the field the group's plan picks the first target (one opener for the whole group, by the call,
+        // the mates' target or the kill order); a third of the bots still go for a relic carrier first. Everyone else, and
+        // the field with rvr_bot_assist off, keeps the spread pick.
+        string pickRule = "spread";
+        GameLiving enemy = null;
+        if (!defending && !siegeFighter && FirstPickApplies(bot))
+        {
+            enemy = CarrierFocus(bot, pickFrom);
+            pickRule = "carrier";
+            if (enemy == null)
+            {
+                enemy = PlanFirstPick(bot, pickFrom, target => FiringOnRealm(bot, target) || AttackingGroup(bot, target), scanNow,
+                    out RvrFirstPickReason firstPick);
+                pickRule = RvrFirstPick.Label(firstPick);
+            }
+        }
+        if (enemy == null)
+        {
+            enemy = SelectDistributedRvrTarget(bot, pickFrom);
+            pickRule = "spread";
+        }
         if (enemy == null || !Eligible(enemy)) return false;
         if (previousEngine != null && enemy is GameSiegeWeapon) return false;
         // #617: on an engine already, the bot stays on it unless the pick is a person; then it leaves the engine for him.
@@ -427,7 +450,7 @@ public sealed partial class AutonomousWorldBotController
             FiringOnRealm(bot, enemy) ? "firing" : rvr.AtObjective ? "objective" : "noticed";
         long fight = RvrFights.Touch(bot, enemy, "engage");
         RvrRecordRows.Engage(bot, enemy, list, visibleTargets.Length, fight);
-        RvrDecide.Event(bot, "scan", "engage", RvrRecordText.Who(enemy), "scan." + list, $"visible={visibleTargets.Length}",
+        RvrDecide.Event(bot, "scan", "engage", RvrRecordText.Who(enemy), "scan." + list, $"visible={visibleTargets.Length} pick={pickRule}",
             enemy is GamePlayer engagedPlayer ? engagedPlayer.Name : null);
         // #625: BG_TARGET_PICK (sampled) and BG_RALLY_RESPONSE (a rallied bot's first engage of a posted contact); logs only.
         if (battleground)

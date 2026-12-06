@@ -1,0 +1,89 @@
+{
+  "id": "albion",
+  "realm": "Albion",
+  "intro": "Gather in, friends, and hear {title}, as the minstrels of Camelot have it.",
+  "outro": "And there the song rests. Remember it kindly, and remember who sang it.",
+  "greetings": [
+    "Stay for a song when the bell turns, friend. I have the old ones, and they are all true, more or less.",
+    "No coin wanted. The king's songs were never sold in his own country.",
+    "If you want the Green Chapel, wait for it. The axe falls in the third verse, and it is worth the wait."
+  ],
+  "songs": [
+    {
+      "id": "the-green-chapel",
+      "title": "The Green Chapel",
+      "era": "alb-the-old-kingdoms",
+      "provenance": "original",
+      "source": "Original verse retelling the history/albion fact of the green giant's beheading game and the green girdle (the Middle English poem).",
+      "verses": [
+        "At the new year's feast a green man rode his green horse into the hall, / holly in one hand and an axe in the other, and laughed at the silent court.",
+        "'Strike me once,' he said, 'and take the same from me in a year and a day.' / The king's young nephew rose, and the green head rolled among the rushes.",
+        "The green man stooped and lifted his head by the hair, and the head spoke: / 'At the Green Chapel, nephew, a year from now. Do not make me wait.'",
+        "The nephew rode north through the frost and kept the feast in a strange lord's hall, / where each evening the host and the guest traded whatever each had won that day.",
+        "The lady of the hall gave him kisses, and he paid every one to his host; / she gave him a green girdle that would keep him from harm, and that he kept back.",
+        "At the chapel the axe came down three times and opened one thin line on his neck. / 'That is for the girdle,' the green man said. 'The rest of you was honest.'",
+        "So the court wore green sashes after, for his honour and for his shame together, / and a minstrel of Albion wears one still on the nights he sings it."
+      ]
+    },
+    {
+      "id": "the-seat-no-man-could-hold",
+      "title": "The Seat No Man Could Hold",
+      "era": "alb-the-old-kingdoms",
+      "provenance": "original",
+      "source": "Original verse retelling the history/albion facts of the Siege Perilous, the sword in the floating stone and the Grail at Sarras (Malory).",
+      "verses": [
+        "There was a seat at the Round Table that struck down whoever was unworthy of it, / and the clerks of the court left it empty and dusted round it for years.",
+        "At Pentecost a young knight in red came in with an old man at his side / and sat down in the perilous seat, and lived, and his name stood on it in letters of gold.",
+        "That same day a stone came floating down the river below Camelot with a sword in it, / and every knight of the court tried the hilt, and only Galahad drew it.",
+        "Then the fellowship rode out after the Grail, and most came home with nothing; / three rode on to Sarras by the sea: Percival, Bors, and the knight in red.",
+        "In Sarras the cup was shown to them uncovered, and the young knight asked to leave the world, / and was let go, and the Grail went up with him, and no hand has held it since.",
+        "Percival kept a hermit's cell to the end of his days; Bors rode home alone to tell it. / So the song ends where he ended it, at the gate of Camelot, weeping, and alive."
+      ]
+    },
+    {
+      "id": "the-sword-given-back",
+      "title": "The Sword Given Back",
+      "era": "alb-the-old-kingdoms",
+      "provenance": "original",
+      "source": "Original verse retelling the history/albion facts of Excalibur returned to the water and the barge of the queens (Malory).",
+      "verses": [
+        "After Camlann the field was still, and the king lay hurt to death beside the water, / and one knight was left standing with the strength to carry him.",
+        "'Take my sword to the mere,' said Arthur, 'and throw it in, and tell me what you see.' / The knight looked at the jewels in the hilt, and hid the sword under a tree.",
+        "'I saw the wind on the water,' he said. 'You lie,' said the king. 'Go again.' / He went again, and hid it again, and lied again, and the king's voice was failing.",
+        "The third time he threw it, wheeling, as far out as an arm could send it, / and an arm in white silk rose from the mere and caught it, and shook it three times, and went down.",
+        "Then a barge came over the water with queens in it, hooded in black and keening, / and they took the king aboard, and said they bore him to Avalon to heal him of his wound.",
+        "The last knight watched until the mist had it, then walked all night through the forest, / and kept the grass short on a grave at Glastonbury for the rest of his days, and was never sure whose it was."
+      ]
+    },
+    {
+      "id": "the-afanc-of-llyn-barfog",
+      "title": "The Afanc of Llyn Barfog",
+      "era": "alb-the-old-kingdoms",
+      "provenance": "original",
+      "source": "Original verse retelling the history/albion fact of the afanc dragged from Llyn Barfog (Welsh folklore of Carn March Arthur).",
+      "verses": [
+        "In the bearded lake under the hills there lived a beast like a beaver the size of a barn, / and when it thrashed, the water came over the fields and drowned the young corn.",
+        "The valley people went to Arthur, and he came with a chain and his grey mare Llamrei, / and the lake went quiet the way water goes quiet over something that waits.",
+        "He threw the chain round the afanc's neck as it rose, and the beast pulled for the deep, / and the mare set her hooves in the shore and pulled for the hills.",
+        "The ground split under her and the chain sang like a harp string, / and a hand's breadth at a time the afanc came up out of the lake into the light it hated.",
+        "So it was dragged over the hills to a lake under the mountain, and shut away there, / and the hoof of the king's mare is pressed into a stone on the shore where she stood.",
+        "Shepherds put their thumbs in the hoofprint for luck and say the mare was never tired. / The lake has kept to its bed since, and the corn below it stands."
+      ]
+    },
+    {
+      "id": "the-tribute-of-cornwall",
+      "title": "The Tribute of Cornwall",
+      "era": "alb-the-old-kingdoms",
+      "provenance": "original",
+      "source": "Original verse retelling the history/albion fact of Tristan of Lyonesse and the Irish champion Marhaus (Malory).",
+      "verses": [
+        "When Ireland sent to Cornwall for its tribute, King Mark had no man who would fight for it, / and the Irish champion Marhaus walked the shore every morning and laughed at the court.",
+        "Then up stood the king's own sister's son, out of Lyonesse, not yet a knight, / and asked for a sword, and a boat to the island where the fight would be.",
+        "They fought from morning past noon, and the young man's blade went through the champion's helm, / and a piece of the edge broke off and stayed in the bone.",
+        "Marhaus went back to his ships with the steel in his head and died of it in Ireland, / and Cornwall paid no tribute from that day on.",
+        "The young man took a poisoned wound in the fight and lay sick a long while after, / and only Irish hands could heal it, which is another song, and a sadder one.",
+        "But Tristan was given the dead champion's seat at the Round Table, / and the minstrels give him the last word: a man may be young and still be the one who stands up."
+      ]
+    }
+  ]
+}

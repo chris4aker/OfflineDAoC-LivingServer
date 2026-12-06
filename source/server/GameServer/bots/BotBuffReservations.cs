@@ -40,8 +40,34 @@ namespace DOL.GS
             T result = null;
             int count = 0;
             foreach (T candidate in candidates)
-                if (candidate != null && eligible(candidate) && (roll ?? Random.Shared.Next)(++count) == 0)
+                if (candidate != null && eligible(candidate) && (roll ?? BotRandom.Next)(++count) == 0)
                     result = candidate;
+            return result;
+        }
+
+        /// <summary>
+        /// The eligible candidate of the lowest rank, one picked at random among equals (so two buffers of a group still
+        /// spread over a rank). #571 step 4: who a player-group buffer buffs first.
+        /// </summary>
+        public static T ChooseBest(IEnumerable<T> candidates, Func<T, bool> eligible, Func<T, int> rank, Func<int, int> roll = null)
+        {
+            T result = null;
+            int best = int.MaxValue, count = 0;
+            foreach (T candidate in candidates)
+            {
+                if (candidate == null || !eligible(candidate))
+                    continue;
+                int r = rank(candidate);
+                if (r > best)
+                    continue;
+                if (r < best)
+                {
+                    best = r;
+                    count = 0;
+                }
+                if ((roll ?? BotRandom.Next)(++count) == 0)
+                    result = candidate;
+            }
             return result;
         }
     }
@@ -60,9 +86,15 @@ namespace DOL.GS
         public const long DecisionMemoryMilliseconds = 30_000;
         /// <summary>At most this many decisions are kept (oldest dropped first by the prune).</summary>
         public const int MaxKept = 64;
+        /// <summary>
+        /// <see cref="Waits"/> drops finished decisions at most this often, whatever the count (#865: the prune ran only at
+        /// <see cref="MaxKept"/>, so a caster kept up to 63 old targets for good, deleted bots and pets among them).
+        /// </summary>
+        public const long PruneEveryMilliseconds = 30_000;
 
         private readonly object _gate = new();
         private readonly Dictionary<(T Target, int Spell), (long Decided, long Until)> _decided = new();
+        private long _nextPrune = long.MinValue;
 
         /// <summary>
         /// True while the caster lets this missing buff lapse. <paramref name="decide"/> (called once per expiry, with
@@ -99,6 +131,8 @@ namespace DOL.GS
             {
                 if (_decided.Count >= MaxKept)
                     Prune(now);
+                else if (now >= _nextPrune || now < _nextPrune - PruneEveryMilliseconds)
+                    DropFinished(now, null);
                 _decided[(target, spellId)] = (now, now + lapse);
             }
             return lapse > 0;
@@ -109,11 +143,46 @@ namespace DOL.GS
             get { lock (_gate) return _decided.Count; }
         }
 
+        /// <summary>
+        /// Drops the decisions that are over (<see cref="Waits"/> no longer reads them) and every decision about a target
+        /// <paramref name="gone"/> says has left for good (the brain passes a Deleted object: a bot that logged out comes
+        /// back as a new object, so its old decisions can never apply again). Returns how many were dropped. #865: the
+        /// lapses of every live caster kept deleted bots and pets alive, and each of those its own lapses' targets.
+        /// </summary>
+        public int Forget(long now, Func<T, bool> gone = null)
+        {
+            lock (_gate)
+                return DropFinished(now, gone);
+        }
+
+        /// <summary>Forgets every decision (a deleted caster's brain lets go of its targets, #865).</summary>
+        public void Clear()
+        {
+            lock (_gate)
+                _decided.Clear();
+        }
+
+        // Under _gate. A finished decision reads the same as none (Waits decides again), so dropping it changes nothing.
+        private int DropFinished(long now, Func<T, bool> gone)
+        {
+            _nextPrune = now + PruneEveryMilliseconds;
+            if (_decided.Count == 0)
+                return 0;
+            List<(T Target, int Spell)> drop = null;
+            foreach (var entry in _decided)
+                if (now >= entry.Value.Until + DecisionMemoryMilliseconds || now < entry.Value.Decided ||
+                    gone != null && gone(entry.Key.Target))
+                    (drop ??= new()).Add(entry.Key);
+            if (drop == null)
+                return 0;
+            foreach (var key in drop)
+                _decided.Remove(key);
+            return drop.Count;
+        }
+
         private void Prune(long now)
         {
-            foreach (var key in _decided.Where(entry => now >= entry.Value.Until + DecisionMemoryMilliseconds || now < entry.Value.Decided)
-                         .Select(entry => entry.Key).ToArray())
-                _decided.Remove(key);
+            DropFinished(now, null);
             if (_decided.Count >= MaxKept)
                 _decided.Clear();
         }

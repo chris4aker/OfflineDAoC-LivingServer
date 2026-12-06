@@ -19,7 +19,8 @@
 #             with --no-update, and the embedded one when the release's digest is wrong or missing
 #   classoff  (after fresh, 1.2) the new install is the 0.37 edition (classes / enable_sluaghbinder False, the classic
 #             game.dll), and its installed server, on a playtester copy of that world, refuses the Sluaghbinder at
-#             character creation, makes a classic class, and keeps a character over a restart (-Playtester)
+#             character creation, makes a classic class, and keeps a character over a restart (-Playtester); the
+#             world passes source/tools/check_release_edition.py (#848)
 #   update114 (1.2) Living Server 1.1.4's own published Setup (-FromSetup) installs a new 1.1.4 game; a character, a
 #             gamebot roster and changed settings are seeded (seed_progress.py); this Setup updates the game; everything
 #             seeded must be kept, also after the updated server's first start (smoke on the updated game)
@@ -298,7 +299,7 @@ if ($Scenario -contains 'fresh') {
     # the steps were recognised from the downloader's own output, not only marked done at the end
     Check ($r.Log -match '\] Downloading the base game \| [\d.]+ (MB|GB) of ') 'fresh: download progress measured in bytes'
     Check ($r.Log -match '\] Unpacking the game \| [\d.]+ (MB|GB) of ') 'fresh: unpacking progress measured in bytes'
-    Check ($r.Log -match '\] Updating the game to ') 'fresh: the official update step recognised from its output'
+    Check ($r.Log -match '\] Updating the game files') 'fresh: the official update step recognised from its output'
     # A first install turns every Living Server feature on at the suggested settings (owner 2026-10-28).
     # (A package from before Beta 1.1 has a launcher without the settings mode: Setup says so and goes on.)
     Check (($r.Log -match 'Recommended settings: exit 0') -or ($r.Log -match 'Recommended settings: this launcher has no settings mode')) 'fresh: every Living Server feature turned on at the suggested settings (or skipped for an older launcher)'
@@ -486,6 +487,12 @@ if ($Scenario -contains 'classoff') {
     Check ($edition -match 'enable_sluaghbinder=False\b') 'classoff: the new world has classes / enable_sluaghbinder False'
     Check ($edition -match 'game\.dll=classic\b') 'classoff: the client is the 0.37 game.dll (no Sluaghbinder patches)'
     Check ($edition -match 'CUSTOM-CLASS characters=0 gamebots=0') 'classoff: no Sluaghbinder character or gamebot in the new world'
+    # #848 (owner decision 2A): the release world check: exactly one enable_sluaghbinder row, False; no Sluaghbinder
+    # trainer or wisp; no class-63 character or gamebot rows.
+    $editionCheck = Run-Native 'python' @((Join-Path $PSScriptRoot '..\..\source\tools\check_release_edition.py'), '--game', $game)
+    $editionCode = $LASTEXITCODE
+    Write-Host "   $($editionCheck.Trim())"
+    Check ($editionCode -eq 0) "classoff: check_release_edition.py passes on the new world (exit $editionCode)"
     $world = Join-Path $Work 'classoff-world.db'
     $report = Join-Path $Work 'playtest-classoff'
     if (Test-Path $world) { Remove-Item -Force $world }

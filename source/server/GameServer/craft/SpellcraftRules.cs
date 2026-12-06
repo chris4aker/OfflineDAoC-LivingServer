@@ -35,8 +35,8 @@ namespace DOL.GS.Crafting
     /// use the player's rules. WP0 copied each body <b>verbatim</b> from <c>SpellCrafting</c> (the Luhz 1.87 rules);
     /// UT_CraftRulesParity checks them. WP1: SpellCrafting delegates every number here, and the combine check is here
     /// as <see cref="CheckImbue"/> with two upstream OpenDAoC fixes by Baptiste Marie (b62885a86: a fifth bonus was
-    /// accepted; aa8b5232b: focus gems were not limited to staves), via rambodolphin13's DividedRealms (a3f3e4b8,
-    /// 60d3a4fb), GPL-3.0. True165's BotEnchant165 (ported in WP4) uses these instead of its own copy.
+    /// accepted; aa8b5232b: focus gems were not limited to staves). The bot enchanter (BotEnchanting, WP4) uses these
+    /// instead of its own copy.
     /// </summary>
     public static class SpellcraftRules
     {

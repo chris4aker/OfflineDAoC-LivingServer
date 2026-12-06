@@ -13,7 +13,7 @@ using NUnit.Framework;
 namespace DOL.UnitTests
 {
     /// <summary>The launcher's Crafting skill rate option (owner 2026-11-12): a skill gain gives the rate in points.
-    /// Ported with CraftingRate165 from shadowofze's OfflineDAoC-True165 (00f9fbf), GPL-3.0, for Crafting 2.0 WP1; the
+    /// Crafting 2.0 WP1; the
     /// rate is read from CraftingEconomyProperties (same key, crafting_skill_rate).</summary>
     [TestFixture, NonParallelizable]
     public sealed class UT_CraftingRate165

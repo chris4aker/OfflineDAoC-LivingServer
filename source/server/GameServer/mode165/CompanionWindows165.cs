@@ -6,13 +6,13 @@ using DOL.Database;
 using DOL.GS.PacketHandler;
 using DOL.GS.Styles;
 
-// From shadowofze's True 1.65 v0.7 (f68cc75), via True165, GPL-3.0. Living Server changes: companions' repairs cost the
-// player the smith's price under player_upkeep (True 1.65: free) and are recorded in the economy ledger.
+// Companions' repairs cost the
+// player the smith's price under player_upkeep and are recorded in the economy ledger.
 
 namespace DOL.GS
 {
     /// <summary>
-    /// The companion windows (True 1.65), server side (owner 2026-10-30, plan 17h): gear, stats and XP, repairs. The new
+    /// The companion windows, server side (owner 2026-10-30, plan 17h): gear, stats and XP, repairs. The new
     /// client draws its own windows from these messages (DebugMode 0x21 'H', 128 bytes, Hire165.Send); the original client
     /// uses its native windows (trainer / vault), driven separately. "row" is the companion's roster row 0..6; the
     /// companion must be with the player (summoned).
@@ -626,11 +626,13 @@ namespace DOL.GS
                 want = eActiveWeaponSlot.Standard;
             else if (want == eActiveWeaponSlot.Standard && !oneHand && twoHand)
                 want = eActiveWeaponSlot.TwoHanded;
-            // (True 1.65 also kept a two-hander the companion is less trained in on its back and remembered the set for its
-            // BotWeaponSetPolicy; Living Server's bots choose their weapon set by their own rules in each fight, so only
-            // the switch is ported.)
+            // #569 step 7: the set the player readied is remembered, and the companion keeps fighting with it
+            // (BotWeaponSetPolicy, rule 2) instead of its build switching it back at the next fight.
             if (changed != eInventorySlot.DistanceWeapon)
+            {
                 bot.SwitchWeapon(want);
+                bot.PlayerReadiedSlot = want;
+            }
         }
 
         private static void Saved(GamePlayer player, GameBot bot, DbInventoryItem given, DbInventoryItem returned)
@@ -1063,7 +1065,7 @@ namespace DOL.GS
 
         /// <summary>
         /// The smith's offer (or the REPAIR button): one confirm, every worn piece of the companions with the player. Returns
-        /// a problem or null. True 1.65 repaired companions' gear free (owner 2026-10-31); Living Server charges the player
+        /// a problem or null. Living Server charges the player (owner 2026-10-31)
         /// the smith's price under player_upkeep (free when that is "free"), recorded in the economy ledger as a repair.
         /// </summary>
         public static string OfferRepair(GamePlayer player, List<GameBot> bots)
@@ -1101,7 +1103,7 @@ namespace DOL.GS
             return null;
         }
 
-        /// <summary>The REPAIR button and the smith's offer (kept under True 1.65's name).</summary>
+        /// <summary>The REPAIR button and the smith's offer (kept under its protocol name).</summary>
         public static string AskRepair(GamePlayer player, List<GameBot> bots) => OfferRepair(player, bots);
 
         private static void RepairNow(GamePlayer player, List<GameBot> bots, long paid)

@@ -94,7 +94,7 @@ namespace DOL.UnitTests
             Assert.That(Benefits(eSpellType.PowerRegenBuff, TargetKind.Pet), Is.False);
         }
 
-        // #567 A2 (port of True165 BotPetBuffBenefit): no fatigue buff on a pet (StyleProcessor charges style endurance only to
+        // #567 A2 (BotPetBuffBenefit): no fatigue buff on a pet (StyleProcessor charges style endurance only to
         // players and bots), and the caster's own pet follows the same rule as party pets.
         [Test]
         public void PetsGetNoFatigueBuffAndTheOwnPetFollowsTheSameRule()

@@ -6,7 +6,7 @@ namespace DOL.GS.CraftingEconomy
 {
     /// <summary>
     /// How many Realm Exchange posts an owner may hold. The default is today's rule: 3 for every gamebot item
-    /// (AutonomousBotEconomy.MaxBotRealmExchangeListings). WP5 replaces it with DividedRealms' rule (3 more for a crafter's
+    /// (AutonomousBotEconomy.MaxBotRealmExchangeListings). WP5 replaces it with the rule (3 more for a crafter's
     /// own work, ceac061a), sized by bot_crafter_exchange_listings.
     /// </summary>
     public interface IExchangeListingPolicy
@@ -21,27 +21,27 @@ namespace DOL.GS.CraftingEconomy
     /// A package's say over what a gamebot does with one of its items (WP4, WP5 and WP6 register these instead of editing
     /// AutonomousBotEconomy). Every member has a neutral default, so a policy implements only what it needs. Called from
     /// parallel brain turns: implementations must be thread-safe and must not take locks or touch the database.
-    /// The members map onto DividedRealms' edits of AutonomousBotEconomy (ceac061a, 702ef108) one for one.
+    /// The members map onto the edits of AutonomousBotEconomy (ceac061a, 702ef108) one for one.
     /// </summary>
     public interface IBotItemPolicy
     {
         string Name { get; }
-        /// <summary>Never worn, listed or sold (DR: IsHeldForOrder, a piece made for another bot; IsHeldForQuest).</summary>
+        /// <summary>Never worn, listed or sold (IsHeldForOrder, a piece made for another bot; IsHeldForQuest).</summary>
         bool IsReserved(GameBot bot, DbInventoryItem item) => false;
-        /// <summary>Kept from vendors (DR: the bot's own work while the bag has room).</summary>
+        /// <summary>Kept from vendors (the bot's own work while the bag has room).</summary>
         bool KeepFromVendor(GameBot bot, DbInventoryItem item) => false;
         /// <summary>
         /// Whether this stackable is crafting material the bot wants: true or false decide; null leaves it to the next
-        /// policy and finally to today's rule ("a bot with any SerializedCraftingSkills wants every stack"). DR: IsMaterialFor.
+        /// policy and finally to today's rule ("a bot with any SerializedCraftingSkills wants every stack"). IsMaterialFor.
         /// </summary>
         bool? IsMaterialFor(GameBot bot, DbInventoryItem item) => null;
-        /// <summary>Not posted now (DR: RealmExchangeSaturation, 25 bot posts of the kind already); a vendor may take it.</summary>
+        /// <summary>Not posted now (RealmExchangeSaturation, 25 bot posts of the kind already); a vendor may take it.</summary>
         bool BlocksListing(GameBot bot, DbInventoryItem item) => false;
-        /// <summary>Worth a post whatever it fetches (DR: a crafted, non-stackable piece).</summary>
+        /// <summary>Worth a post whatever it fetches (a crafted, non-stackable piece).</summary>
         bool AlwaysWorthListing(GameBot bot, DbInventoryItem item) => false;
-        /// <summary>Higher posts first (DR: a craft trip posts what it made before the dearest loot).</summary>
+        /// <summary>Higher posts first (a craft trip posts what it made before the dearest loot).</summary>
         int ListingPriority(GameBot bot, DbInventoryItem item) => 0;
-        /// <summary>After a successful post (DR: RealmExchangeSaturation.NoteListed).</summary>
+        /// <summary>After a successful post (RealmExchangeSaturation.NoteListed).</summary>
         void OnListed(GameBot bot, DbInventoryItem item) { }
     }
 
@@ -73,7 +73,7 @@ namespace DOL.GS.CraftingEconomy
 
         /// <summary>
         /// An expired gamebot listing, before it is deleted (the 24-hour sink). Return true when the seam took the item
-        /// back (WP5: unsold crafted stock returns to its crafter, DR/our plan; or True165's Exchange165 relist and payout
+        /// back (WP5: unsold crafted stock returns to its crafter, per our plan; or Exchange165 relist and payout
         /// cycle) so the sweep leaves it alone; return true only once the item is no longer an expired listing (moved to
         /// a bag, or relisted with a new time), or the sweep meets it again a minute later. Called under TransactionLock
         /// and DatabaseWriteLock; must not block.

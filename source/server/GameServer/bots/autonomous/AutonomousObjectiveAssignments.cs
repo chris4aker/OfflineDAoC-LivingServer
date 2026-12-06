@@ -65,13 +65,13 @@ public static class AutonomousObjectiveAssignments
 
     public static TimeSpan RollRvrTenure(Random random = null)
     {
-        random ??= Random.Shared;
+        random ??= BotRandom.Current;
         return TimeSpan.FromMinutes(random.Next((int)MinimumRvrTenure.TotalMinutes, (int)MaximumRvrTenure.TotalMinutes + 1));
     }
 
     public static TimeSpan RollPveTenure(Random random = null)
     {
-        random ??= Random.Shared;
+        random ??= BotRandom.Current;
         return TimeSpan.FromMinutes(random.Next((int)MinimumPveTenure.TotalMinutes, (int)MaximumPveTenure.TotalMinutes + 1));
     }
 
@@ -107,7 +107,7 @@ public static class AutonomousObjectiveAssignments
         // TargetName is the camp's monster while the bot works a camp (a kill elsewhere has no camp and no effect).
         if (!string.IsNullOrWhiteSpace(record.CurrentCampId))
             AutonomousCampDangerBench.RecordKill(AutonomousCampDangerBench.SpeciesKey(bot.CurrentRegionID, record.TargetName));
-        // True 1.65: kills offset empty hunts in the camp memory
+        // Kills offset empty hunts in the camp memory
         if (AutonomousCampCompetition.TryGetSpot(record.CurrentCampId, out AutonomousCampCompetition.CampSpot spot) && !spot.Dungeon)
             AutonomousCampEmptyMemory.RecordKill(AutonomousCampEmptyMemory.Key(spot.Region, spot.Name, spot.X, spot.Y),
                 GameLoop.GameLoopTime);
@@ -151,13 +151,14 @@ public static class AutonomousObjectiveAssignments
     // #669 (owner, 2026-11-26): the RvR share decides, with or without a file (then the defaults). The file-less
     // "one PvE task after an RvR tour" rule is gone, so a stale PveCompletionRequired or time in
     // ObjectiveRvrEligibleUtc is ignored here. utcNow is kept for the callers.
+    // #857: only at 45-50: at 15-35 the RvR share is played in the battleground, at 36-44 as PvE.
     public static bool IsRvrEligible(OfflineWorldBotRecord record, DateTime utcNow) =>
-        record == null || AutonomousBotGoalPolicy.Settings.ForLevel(record.Level).RvR > 0;
+        record == null || AutonomousBotGoalPolicy.AllowsFrontierRvr(record.Level);
 
     /// <summary>Selects only PvE work, retaining the current bucket's solo/group balance.</summary>
     public static eAutonomousObjectiveKind ChoosePveObjective(Allocation target, int assignedSolo, int assignedGroup, Random random = null)
     {
-        random ??= Random.Shared;
+        random ??= BotRandom.Current;
         int soloNeeded = Math.Max(0, target.SoloPve - assignedSolo);
         int groupNeeded = Math.Max(0, target.GroupPve - assignedGroup);
         if (soloNeeded + groupNeeded == 0)
@@ -180,7 +181,7 @@ public static class AutonomousObjectiveAssignments
     public static eAutonomousObjectiveKind RvrPoolGoal(Allocation target, Allocation assigned, Func<int, bool> takesBattleground,
         Func<eAutonomousObjectiveKind> overQuotaDraw, Random random = null)
     {
-        random ??= Random.Shared;
+        random ??= BotRandom.Current;
         int rvrNeeded = Math.Max(0, target.RvR - assigned.RvR);
         int soloNeeded = Math.Max(0, target.SoloPve - assigned.SoloPve);
         int groupNeeded = Math.Max(0, target.GroupPve - assigned.GroupPve);
@@ -229,8 +230,40 @@ public static class AutonomousObjectiveAssignments
             Battlegrounds = target.Battlegrounds - surplus };
     }
 
+    /// <summary>
+    /// #857 (owner decision 1B): of a band's <paramref name="count"/> bots, the <paramref name="bracketLevel"/> ones (a level
+    /// with a battleground bracket, 15-35) play their RvR share in their battleground, so that share of the band's RvR target
+    /// becomes battleground slots. Without it the band's whole RvR target would fall on its 45-49 bots. Pure.
+    /// </summary>
+    public static Allocation BracketRvrToBattlegrounds(Allocation target, int bracketLevel, int count) =>
+        LimitFrontierRvr(target, bracketLevel, 0, count);
+
+    /// <summary>
+    /// #857: the band's RvR target is for its frontier bots (45-49) only. The share of the <paramref name="bracketLevel"/>
+    /// bots (15-35) becomes battleground slots, and the share of the <paramref name="pveLevel"/> bots (36-44; owner,
+    /// 2026-12-01) becomes solo/group slots in the target's solo/group ratio (all solo when both are 0). Both shares are
+    /// taken from the same RvR target, so the order of the two groups doesn't matter. Pure.
+    /// </summary>
+    public static Allocation LimitFrontierRvr(Allocation target, int bracketLevel, int pveLevel, int count)
+    {
+        count = Math.Max(0, count);
+        bracketLevel = Math.Clamp(bracketLevel, 0, count);
+        pveLevel = Math.Clamp(pveLevel, 0, count - bracketLevel);
+        if (target.RvR <= 0 || bracketLevel + pveLevel == 0) return target;
+        int toBattlegrounds = Math.Clamp((int)Math.Round(target.RvR * (double)bracketLevel / count, MidpointRounding.AwayFromZero), 0, target.RvR);
+        int toPve = Math.Clamp((int)Math.Round(target.RvR * (double)pveLevel / count, MidpointRounding.AwayFromZero), 0,
+            target.RvR - toBattlegrounds);
+        int pve = target.SoloPve + target.GroupPve;
+        int toSolo = pve == 0 ? toPve : (int)Math.Round(toPve * (double)target.SoloPve / pve, MidpointRounding.AwayFromZero);
+        return target with { RvR = target.RvR - toBattlegrounds - toPve, Battlegrounds = target.Battlegrounds + toBattlegrounds,
+            SoloPve = target.SoloPve + toSolo, GroupPve = target.GroupPve + toPve - toSolo };
+    }
+
+    /// <summary>A battleground slot fits the bot's level, and the bot was not just forced out of a battleground (#572 step 4:
+    /// 30 minutes, so a stuck bot does not loop between the entry and the exit).</summary>
     public static bool CanTakeBattleground(GameBot bot) =>
-        bot != null && AutonomousBotGoalPolicy.Allows(bot.Level, eAutonomousObjectiveKind.Battleground);
+        bot != null && AutonomousBotGoalPolicy.Allows(bot.Level, eAutonomousObjectiveKind.Battleground) &&
+        !AutonomousBattlegroundExit.ReentryBlocked(bot.DatabaseID);
 
     private static Allocation Allocate(int count, double soloWeight, double groupWeight, double rvrWeight, double battlegroundWeight = 0)
     {
@@ -291,7 +324,11 @@ public static class AutonomousObjectiveAssignments
                                                        !string.IsNullOrWhiteSpace(bot.PersistentRecord.ObjectiveAssignmentId) &&
                                                        !groupOwned.Contains(bot) &&
                                                        !AutonomousRvrEventLayer.IsForceCommitted($"rvr-{bot.DatabaseID}", GameLoop.GameLoopTime) &&
-                                                       !HasActiveRvrTenure(bot.PersistentRecord, utcNow))
+                                                       // #603 (134A): a defence call nothing holds any more (a restart lost
+                                                       // it) ends now, not at its backstop expiry: the bot goes back to PvE.
+                                                       (!HasActiveRvrTenure(bot.PersistentRecord, utcNow) ||
+                                                        RvrPvePull.IsOrphanedCall(bot.PersistentRecord.ObjectiveAssignmentId,
+                                                            AutonomousRvrPvePull.IsPulled(bot))))
                 .ToArray();
             foreach (GameBot bot in expiredRvr)
             {
@@ -327,7 +364,7 @@ public static class AutonomousObjectiveAssignments
                 // realm/level bucket every bot has equal selection probability.
                 for (int index = members.Length - 1; index > 0; index--)
                 {
-                    int other = Random.Shared.Next(index + 1);
+                    int other = BotRandom.Current.Next(index + 1);
                     (members[index], members[other]) = (members[other], members[index]);
                 }
 
@@ -335,6 +372,8 @@ public static class AutonomousObjectiveAssignments
                     ? TargetForLowLevelPopulation(members.Length)
                     : TargetForPopulation(members.Length, bucket.Key.Band == 50);
                 target = LimitBattlegrounds(target, members.Count(CanTakeBattleground), members.Length);
+                target = LimitFrontierRvr(target, members.Count(bot => BattlegroundBrackets.LevelHasBracket(bot.Level)),
+                    members.Count(bot => AutonomousBotGoalPolicy.RvrShareIsPve(bot.Level)), members.Length);
                 int currentRvr = members.Count(bot => Is(bot, eAutonomousObjectiveKind.RvR));
                 foreach (GameBot bot in members.Where(bot => bot.Group == null &&
                              Is(bot, eAutonomousObjectiveKind.GroupPve) &&
@@ -345,7 +384,7 @@ public static class AutonomousObjectiveAssignments
                         ? eAutonomousObjectiveKind.RvR : eAutonomousObjectiveKind.SoloPve;
                     // #669: the shares govern with or without a file (the defaults allow both fallbacks, so a file-less
                     // world is unchanged here).
-                    if (!AutonomousBotGoalPolicy.Settings.ForLevel(bot.Level).Allows((int)fallback))
+                    if (!AutonomousBotGoalPolicy.Allows(bot.Level, fallback))
                         fallback = AutonomousBotGoalPolicy.Choose(bot.Level, excludeGroup: true);
                     if (useRvr) currentRvr++;
                     DOL.Logging.LoggerManager.Create(typeof(AutonomousObjectiveAssignments)).Warn(
@@ -377,7 +416,7 @@ public static class AutonomousObjectiveAssignments
                 bool TakesBattleground(GameBot bot, int otherNeeded)
                 {
                     int needed = Math.Max(0, target.Battlegrounds - assignedBattleground);
-                    return needed > 0 && CanTakeBattleground(bot) && Random.Shared.Next(needed + Math.Max(0, otherNeeded)) < needed;
+                    return needed > 0 && CanTakeBattleground(bot) && BotRandom.Current.Next(needed + Math.Max(0, otherNeeded)) < needed;
                 }
                 // With personalities on, a pool's open slots are planned together so the type decides WHO takes
                 // each goal (No-lifers and Daredevils to RvR, Socialites to groups...); the mix still decides how
@@ -386,7 +425,7 @@ public static class AutonomousObjectiveAssignments
                     AutonomousBotPersonality.Enabled
                         ? AutonomousBotPersonality.PlanGoals(pool.Select(AutonomousBotPersonality.PlannerType).ToArray(),
                             pool.Select(CanTakeBattleground).ToArray(), target.SoloPve - assignedSolo, target.GroupPve - assignedGroup,
-                            withRvr ? target.RvR - assignedRvr : 0, target.Battlegrounds - assignedBattleground, Random.Shared,
+                            withRvr ? target.RvR - assignedRvr : 0, target.Battlegrounds - assignedBattleground, BotRandom.Current,
                             withRvr ? pool.Select(BotMilestoneLife.RvrLean).ToArray() : null) // Bots as people WP6: realm rank 5 leans to RvR
                         : new eAutonomousObjectiveKind?[pool.Length];
 
@@ -527,6 +566,9 @@ public static class AutonomousObjectiveAssignments
 
     private static void BeginPveIntermission(GameBot bot)
     {
+        // #603 (134A): a PvE bot called to a defence whose call has lapsed goes back to its PvE task.
+        if (AutonomousRvrPvePull.TryReturn(bot, "The defence call lapsed"))
+            return;
         OfflineWorldBotRecord record = bot.PersistentRecord;
         record.ObjectiveExpiresUtc = string.Empty;
         record.ObjectivePveMode = string.Empty;
@@ -547,6 +589,9 @@ public static class AutonomousObjectiveAssignments
     public static void BeginSoloAfterGroupTask(GameBot bot, string reason)
     {
         if (bot?.IsAutonomousWorldBot != true || bot.IsTemporaryGroupHelper || bot.Group != null || bot.PersistentRecord == null)
+            return;
+        // #603 (132B, 134A): a PvE bot called to a keep defence goes back to the PvE task it left, not to a fresh one.
+        if (AutonomousRvrPvePull.TryReturn(bot, reason))
             return;
         // Do not acquire the allocation lock from the group coordinator: the
         // allocation pass itself can remove group members. A fresh independent
@@ -619,6 +664,18 @@ public static class AutonomousObjectiveAssignments
     public static bool IsAwaitingGroupMatchmaking(GameBot bot) =>
         bot?.IsAutonomousWorldBot == true && !bot.IsTemporaryGroupHelper && bot.Group == null &&
         bot.PersistentRecord != null && Is(bot, eAutonomousObjectiveKind.GroupPve);
+
+    /// <summary>
+    /// #603 (134A): a GroupPvE bot back from a keep defence it was called to waits for its party afresh, so the time it
+    /// spent defending does not count toward its 20-minute matchmaking limit.
+    /// </summary>
+    public static void ResumeGroupWait(GameBot bot)
+    {
+        if (bot?.PersistentRecord == null || !Is(bot, eAutonomousObjectiveKind.GroupPve))
+            return;
+        GroupWaits[bot.DatabaseID > 0 ? bot.DatabaseID : bot.ObjectID] =
+            (bot.PersistentRecord.ObjectiveAssignmentId ?? string.Empty, GameLoop.GameLoopTime);
+    }
 
     public static bool IsProtectedGroupMatchmakingState(eAutonomousObjectiveKind kind, bool hasGroup) =>
         kind == eAutonomousObjectiveKind.GroupPve && !hasGroup;
@@ -744,7 +801,7 @@ public static class AutonomousObjectiveAssignments
         bool trainingComplete = !WantsBetweenTaskTraining(bot) ||
             (!bot.HasSpendableAutonomousTrainingPoints && !bot.HasPendingAutonomousTraining);
         bool inventoryComplete = !WantsBetweenTaskInventory(bot) || AutonomousBotEconomy.GetNeededService(bot) == null;
-        // A seam (Crafting 2.0 WP0): every registered break activity flagged in this break (DividedRealms' craft trip,
+        // A seam (Crafting 2.0 WP0): every registered break activity flagged in this break (the craft trip,
         // 'C') must be over too. True with none registered.
         bool activitiesComplete = DOL.GS.CraftingEconomy.BotServiceSeams.BreakActivitiesDone(bot);
         if (!trainingComplete || !inventoryComplete || !activitiesComplete)
@@ -791,7 +848,7 @@ public static class AutonomousObjectiveAssignments
     {
         if (bot?.PersistentRecord == null)
             return false;
-        // A seam (Crafting 2.0 WP0): work done at every natural task break, grouped or not (DividedRealms: deliver
+        // A seam (Crafting 2.0 WP0): work done at every natural task break, grouped or not (for example: deliver
         // and commission craft orders). Nothing is registered by default.
         DOL.GS.CraftingEconomy.BotServiceSeams.AtTaskBreak(bot, DOL.GS.CraftingEconomy.TaskBreakPoint.Begin);
         if (bot.Group != null)
@@ -799,12 +856,12 @@ public static class AutonomousObjectiveAssignments
         // Unload at this task boundary when the bag is nearly full, not only
         // when completely full: otherwise the next task leaves loot on the ground.
         BetweenTaskPlan plan = RollBetweenTaskPlan(bot.HasSpendableAutonomousTrainingPoints,
-            AutonomousBotEconomy.IsBackpackNearlyFull(bot), Random.Shared.NextDouble(), Random.Shared.NextDouble());
-        bool downtime = AutonomousBotPersonality.RollTownBreak(bot, Random.Shared.NextDouble());
-        // Seams (Crafting 2.0 WP0): registered break activities add their letter (DR's craft trip: 'C'), and a
+            AutonomousBotEconomy.IsBackpackNearlyFull(bot), BotRandom.Current.NextDouble(), BotRandom.Current.NextDouble());
+        bool downtime = AutonomousBotPersonality.RollTownBreak(bot, BotRandom.Current.NextDouble());
+        // Seams (Crafting 2.0 WP0): registered break activities add their letter (the craft trip: 'C'), and a
         // registered town-visit need asks for the inventory stop. With none registered both are empty and draw no
         // random number, so the plan is exactly the old one.
-        string activities = DOL.GS.CraftingEconomy.BotServiceSeams.RollBreakActivities(bot, Random.Shared,
+        string activities = DOL.GS.CraftingEconomy.BotServiceSeams.RollBreakActivities(bot, BotRandom.Current,
             out bool activityInventoryStop, out string activityText);
         bool unload = plan.Unload || activityInventoryStop || DOL.GS.CraftingEconomy.BotServiceSeams.WantsVisit(bot);
         if (!plan.Train && !unload && !downtime && activities.Length == 0) return false;
@@ -837,7 +894,7 @@ public static class AutonomousObjectiveAssignments
     public static void CompleteBetweenTaskServices(GameBot bot)
     {
         if (!IsBetweenPveTasks(bot)) return;
-        // A seam (Crafting 2.0 WP0): the break is closing (DividedRealms: hand over what this break's craft trip made).
+        // A seam (Crafting 2.0 WP0): the break is closing (for example: hand over what this break's craft trip made).
         DOL.GS.CraftingEconomy.BotServiceSeams.AtTaskBreak(bot, DOL.GS.CraftingEconomy.TaskBreakPoint.End);
         if (BetweenTaskServiceExpired(bot))
             DOL.Logging.LoggerManager.Create(typeof(AutonomousObjectiveAssignments)).Warn(

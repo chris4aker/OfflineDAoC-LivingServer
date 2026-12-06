@@ -89,7 +89,7 @@ namespace DOL.GS
 		/// <summary>
 		/// Autonomous gamebots that are online and members of this guild (InternalID, GameBot).
 		/// Bots are not characters, so they are kept apart from the player list and never
-		/// receive packets. Adapted from stefanrows/OfflineDAoC (GPL-3), for realm-bound guilds.
+		/// receive packets. For realm-bound guilds.
 		/// </summary>
 		protected readonly Dictionary<string, GameBot> m_onlineGuildBots = new Dictionary<string, GameBot>();
 
@@ -216,7 +216,7 @@ namespace DOL.GS
 			m_DBguild.DuesPercent = IsGuildDuesOn() ? dues : 0;
 		}
 
-		public bool ValidateAddToBankAmount(long amount, out double newBank, out ChangeBankResult changeBankResult)
+		public bool ValidateBankChangeAmount(long amount, out double newBank, out ChangeBankResult changeBankResult)
 		{
 			newBank = GetGuildBank() + amount;
 
@@ -243,7 +243,7 @@ namespace DOL.GS
 
 			amount = Math.Abs(amount);
 
-			if (!ValidateAddToBankAmount(amount, out double newBank, out ChangeBankResult changeBankResult))
+			if (!ValidateBankChangeAmount(amount, out double newBank, out ChangeBankResult changeBankResult))
 			{
 				switch (changeBankResult)
 				{
@@ -280,26 +280,26 @@ namespace DOL.GS
 			return;
 		}
 
-		public void WithdrawFromBank(GamePlayer player, long amount)
+		public bool WithdrawFromBank(GamePlayer player, long amount)
 		{
 			if (player == null || player.Guild == null)
-				return;
+				return false;
 
 			amount = Math.Abs(amount);
 
-			if (!ValidateAddToBankAmount(-amount, out double newBank, out ChangeBankResult changeBankResult))
+			if (!ValidateBankChangeAmount(-amount, out double newBank, out ChangeBankResult changeBankResult))
 			{
 				switch (changeBankResult)
 				{
 					case ChangeBankResult.INVALID:
 					{
 						player.Out.SendMessage(LanguageMgr.GetTranslation(player.Client, "Scripts.Player.Guild.WithdrawInvalid"), eChatType.CT_System, eChatLoc.CL_SystemWindow);
-						return;
+						return false;
 					}
 					case ChangeBankResult.FULL:
 					{
 						player.Out.SendMessage(LanguageMgr.GetTranslation(player.Client, "Scripts.Player.Guild.WithdrawTooMuch"), eChatType.CT_System, eChatLoc.CL_SystemWindow);
-						return;
+						return false;
 					}
 				}
 			}
@@ -317,12 +317,22 @@ namespace DOL.GS
 			player.AddMoney(amount);
 			InventoryLogging.LogInventoryAction($"(GUILD;{Name})", player, eInventoryActionType.Other, amount);
 			player.SaveIntoDatabase();
-			return;
+			return true;
 		}
 
+		// Port of OpenDAoC-Core e4b9e02b1: AddToBank takes only a positive amount; RemoveFromBank takes the money out.
 		public bool AddToBank(long amount, bool save)
 		{
-			if (!ValidateAddToBankAmount(amount, out double newBank, out _))
+			if (amount <= 0 || !ValidateBankChangeAmount(amount, out double newBank, out _))
+				return false;
+
+			ChangeBank(newBank, save);
+			return true;
+		}
+
+		public bool RemoveFromBank(long amount, bool save)
+		{
+			if (amount <= 0 || !ValidateBankChangeAmount(-amount, out double newBank, out _))
 				return false;
 
 			ChangeBank(newBank, save);
@@ -331,18 +341,11 @@ namespace DOL.GS
 
 		private void ChangeBank(double newBank, bool save)
 		{
-			// `newBank` should have been validated by `ValidateChangeBankAmount`.
+			// `newBank` should have been validated by `ValidateBankChangeAmount`.
 			m_DBguild.Bank = newBank;
-		}
 
-		// Used by the hack to make pets untargetable with tab on a PvP server. Effectively creates a dummy guild to get a unique ID.
-		public static readonly Guild DummyGuild;
-
-		static Guild()
-		{
-			// Null-safe so the type can load without a running server (unit tests).
-			if (GameServer.Instance?.Configuration?.ServerType is EGameServerType.GST_PvP)
-				DummyGuild = GuildMgr.CreateGuild(0, "DummyGuildToMakePetsUntargetable") ?? GuildMgr.GetGuildByName("DummyGuildToMakePetsUntargetable");
+			if (save)
+				SaveIntoDatabase();
 		}
 
 		/// <summary>
@@ -646,13 +649,15 @@ namespace DOL.GS
 				if (!m_onlineGuildPlayers.Remove(player.InternalID))
 					return false;
 
-				// now update the all member list to display lastonline time instead of zone
-				Dictionary<string, GuildMgr.GuildMemberView> memberList = GuildMgr.GetGuildMemberViews(player.Guild);
+				// Update the all member list to display lastonline time instead of zone.
+				Dictionary<string, GuildMgr.GuildMemberView> memberList = GuildMgr.GetGuildMemberViews(this);
 
 				if (memberList != null && memberList.TryGetValue(player.InternalID, out GuildMgr.GuildMemberView guildMemberDisplay))
 					guildMemberDisplay.ZoneOrOnline = DateTime.Now.ToShortDateString();
 
-				GuildMgr.RefreshPersonalHouseEmblem(player, null);
+				// Port of OpenDAoC-Core 72245d297: going offline keeps the emblem on the member's personal house
+				// (it was cleared at every logout). Leaving the guild clears it in GamePlayer.Guild's setter.
+				GuildMgr.RefreshPersonalHouseEmblem(player);
 			}
 
 			return true;

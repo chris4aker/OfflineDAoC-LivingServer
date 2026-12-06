@@ -9,7 +9,7 @@ using NUnit.Framework;
 namespace DOL.UnitTests.Gameserver;
 
 /// <summary>Gear value by class and up to each bonus's cap (veteran-bots review M9 / economy G3, BotGearValue165).
-/// From shadowofze (1edbcf5), via True165, GPL-3.0; ported unchanged by Crafting 2.0 WP6 (our FitValue has no WeaponSpecBonus
+/// Crafting 2.0 WP6 (our FitValue has no WeaponSpecBonus
 /// or WastedFocus term, which these tests never exercise).</summary>
 [TestFixture, NonParallelizable]
 public class UT_BotGearValue165

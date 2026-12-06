@@ -31,6 +31,12 @@ namespace DOL.GS
         private readonly MovementRequest _movementRequest = new();
         private readonly Pathfinder _pathfinder;
         private ResetHeadingAction _resetHeadingAction;
+        // #842: TurnTo is called from other entities' timer ticks and packet handlers (an uncover roll, a merchant's
+        // interact) while this NPC's own reset action may be finishing on another timer thread. Every change to
+        // `_resetHeadingAction` is made under this lock, and each reader reads it once.
+        private readonly Lock _resetHeadingLock = new();
+        // #842 test seam: runs between extending the reset action and checking it is alive. Null outside tests.
+        private static Action<NpcMovementComponent> _afterResetHeadingExtendForTests = null;
         private Vector3 _destinationForClient;
         private long _positionForClientTick;
         private Vector3 _positionForClient;
@@ -150,7 +156,8 @@ namespace DOL.GS
             if (speed <= 0 || Owner is not GameBot bot || zone?.ID != AutonomousDarknessFallsPolicy.RegionId ||
                 !bot.IsAlive || bot.IsOnStableMasterRoute)
                 return false;
-            IReadOnlyList<AutonomousDarknessFallsNavigation.TraversalLink> links = bot.IsAutonomousWorldBot
+            // #571 step 3: a player-led gamebot (hired, in a player's group) climbs on the installed links, as companions do.
+            IReadOnlyList<AutonomousDarknessFallsNavigation.TraversalLink> links = CompanionDarknessFallsPaths.UsesGamebotRules(bot)
                 ? AutonomousDarknessFallsNavigation.CertifiedFallLinks
                 : AutonomousDarknessFallsNavigation.InstalledFallLinks;
             if (!AutonomousDarknessFallsNavigation.TryPlanStairClimb(_ownerPosition, destination, links,
@@ -185,7 +192,7 @@ namespace DOL.GS
             WalkToInternal(climb.Air, speed);
             if (Interlocked.Increment(ref _stairClimbLogs) <= 200)
                 BotPetStuckRecovery.Log.Info($"DF_STAIR_CLIMB bot=\"{bot.Name}\" " +
-                    $"kind={(bot.IsAutonomousWorldBot ? "gamebot" : "companion")} region={Owner.CurrentRegionID} " +
+                    $"kind={CompanionDarknessFallsPaths.KindOf(bot)} region={Owner.CurrentRegionID} " +
                     $"from={(int) _ownerPosition.X},{(int) _ownerPosition.Y},{(int) _ownerPosition.Z} " +
                     $"lip={(int) climb.Lip.X},{(int) climb.Lip.Y},{(int) climb.Lip.Z} steps={climb.Steps} " +
                     $"to={(int) destination.X},{(int) destination.Y},{(int) destination.Z}");
@@ -279,6 +286,15 @@ namespace DOL.GS
             ? AutonomousGroupPace.Apply(bot, CompanionFollowPolicy.SpeedLimit(bot, base.MaxSpeed)) : base.MaxSpeed;
         public bool IsMovingOnPath => IsFlagSet(MovementState.OnPath);
         public bool IsNearSpawn => Owner.IsWithinRadius(Owner.SpawnPoint, 25);
+
+        /// <summary>
+        /// #1043: whether an NPC with no path to its destination is put back at its spawn point: one returning there, not a bot
+        /// (gamebots and companions keep their own handling), and not charmed in the last minute (a released charm pet is not
+        /// sent home out of its fight). Pure.
+        /// </summary>
+        public static bool PutBackAtSpawnWithoutPath(bool isBot, bool returningToSpawn, bool recentlyCharmed) =>
+            !isBot && returningToSpawn && !recentlyCharmed;
+
         public bool IsDestinationValid { get; private set; }
         public bool IsAtDestination => !IsDestinationValid || (_destination - _ownerPosition).LengthSquared() < 1.0f;
         public bool CanRoam => Properties.ALLOW_ROAM && RoamingRange > 0 && !CanMoveOnPath;
@@ -292,7 +308,7 @@ namespace DOL.GS
             CurrentPathPoint = first;
         }
         public double HorizontalVelocityForClient { get; private set; }
-        public bool HasActiveResetHeadingAction => _resetHeadingAction != null && _resetHeadingAction.IsAlive;
+        public bool HasActiveResetHeadingAction => _resetHeadingAction is { IsAlive: true };
         public ref Vector3 DestinationForClient => ref _destinationForClient;
         public ref Vector3 PositionForClient => ref _positionForClientTick == GameLoop.GameLoopTime ? ref _positionForClient : ref _ownerPosition;
 
@@ -320,8 +336,7 @@ namespace DOL.GS
                 }
 
                 UnsetFlag(MovementState.TurnTo);
-                _resetHeadingAction.Stop();
-                _resetHeadingAction = null;
+                StopResetHeadingAction();
             }
 
             if (IsFlagSet(MovementState.Request))
@@ -418,14 +433,16 @@ namespace DOL.GS
                 Owner is GameBot fallingBot &&
                 Owner.CurrentRegionID == fall.Region)
             {
-                if (fallingBot.IsAutonomousWorldBot && Vector3.DistanceSquared(destination, fall.Final) <= 64 * 64)
+                // #571 step 3: the gamebot rule is for gamebots no player leads; a player-led one keeps the companion rule.
+                bool gamebotRules = CompanionDarknessFallsPaths.UsesGamebotRules(fallingBot);
+                if (gamebotRules && Vector3.DistanceSquared(destination, fall.Final) <= 64 * 64)
                     return;
                 // #438: a companion re-orders its formation slot every think while its player walks on. Restarting
                 // the path between the lip and the landing replotted from inside the drop, where the navmesh has no
                 // polygon in the pick box, and the companion stood there for good ("stuck on one of the steps").
                 // It finishes the fall and then walks to the newest slot. Only while the fall is under way: a fall
                 // whose walk was stopped is dropped, so it can never swallow a companion's orders.
-                if (!fallingBot.IsAutonomousWorldBot && IsFlagSet(MovementState.WalkTo))
+                if (!gamebotRules && IsFlagSet(MovementState.WalkTo))
                 {
                     _fallContinuation = fall with { Final = destination, Speed = speed > 0 ? speed : fall.Speed };
                     return;
@@ -509,6 +526,13 @@ namespace DOL.GS
 
         /// <summary>The pathfinder's last result (diagnostics).</summary>
         public PathfindingStatus LastPathfindingStatus => _pathfinder.PathfindingStatus;
+
+        /// <summary>#766: whether an autonomous path failure is pending, and its order's destination, without consuming it.</summary>
+        public bool PeekAutonomousPathFailure(out Vector3 destination)
+        {
+            destination = _autonomousPathFailureDestination;
+            return _autonomousPathFailurePending;
+        }
 
         public bool TryConsumeAutonomousPathFailure(out PathfindingStatus status, out Vector3 destination)
         {
@@ -710,23 +734,7 @@ namespace DOL.GS
             if (duration > 0)
             {
                 SetFlag(MovementState.TurnTo);
-
-                if (_resetHeadingAction == null)
-                {
-                    _resetHeadingAction = CreateResetHeadingAction();
-                    _resetHeadingAction.Start(duration);
-                }
-                else
-                {
-                    // Attempt to extend the duration of our existing `ResetHeadingAction`.
-                    _resetHeadingAction.Start(duration);
-
-                    if (!_resetHeadingAction.IsAlive)
-                    {
-                        _resetHeadingAction = CreateResetHeadingAction();
-                        _resetHeadingAction.Start(duration);
-                    }
-                }
+                StartResetHeadingAction(duration);
             }
 
             _needsBroadcastUpdate = true;
@@ -951,9 +959,10 @@ namespace DOL.GS
                 // then down), not only autonomous gamebots. A companion used to slide diagonally from the lip into the
                 // lower landing and could be left inside the drop (see the DF_STAIR_LANDING case below).
                 Vector3 air = default, landing = default;
+                // #571 step 3: a player-led gamebot (hired, in a player's group) takes the companions' stair falls.
                 if (Owner is GameBot bot &&
                     zone.ID == AutonomousDarknessFallsPolicy.RegionId &&
-                    (bot.IsAutonomousWorldBot
+                    (CompanionDarknessFallsPaths.UsesGamebotRules(bot)
                         ? _pathfinder.PathfindingStatus == PathfindingStatus.PathFound &&
                           AutonomousDarknessFallsNavigation.TryGetCertifiedFall(_ownerPosition, _nextNode.Value, out air, out landing)
                         : _pathfinder.PathfindingStatus is PathfindingStatus.PathFound or PathfindingStatus.PartialPathFound &&
@@ -1083,6 +1092,18 @@ namespace DOL.GS
                     {
                         if (JumpToClosestReachableNode(this, destination))
                             break;
+
+                        // #1043: a monster on its way home with no path there is put back at its spawn (it walked in place
+                        // before), unless it was charmed in the last minute. Bots never are.
+                        if (PutBackAtSpawnWithoutPath(Owner is GameBot,
+                                Owner.Brain?.FSM?.GetCurrentState()?.StateType == eFSMStateType.RETURN_TO_SPAWN,
+                                Owner.WasRecentlyCharmed) &&
+                            Owner.MoveInRegion(Owner.CurrentRegionID, Owner.SpawnPoint.X, Owner.SpawnPoint.Y, Owner.SpawnPoint.Z,
+                                Owner.SpawnHeading, false))
+                        {
+                            Owner.Brain.FSM?.SetCurrentState(eFSMStateType.WAKING_UP);
+                            break;
+                        }
                     }
                     else if (!Owner.InCombat && !petBrain.Owner.InCombat && FollowTarget != null && petBrain.Owner == FollowTarget)
                     {
@@ -1607,13 +1628,50 @@ namespace DOL.GS
             _pathfinder.ForceReplot = true;
         }
 
-        private ResetHeadingAction CreateResetHeadingAction()
+        private void StartResetHeadingAction(int duration)
         {
-            return new(Owner, this, () =>
+            lock (_resetHeadingLock)
             {
+                // Read once (#842): the field may be cleared while this runs, so only the local is used.
+                ResetHeadingAction action = _resetHeadingAction;
+
+                if (action != null)
+                {
+                    // Attempt to extend the duration of our existing `ResetHeadingAction`.
+                    action.Start(duration);
+                    _afterResetHeadingExtendForTests?.Invoke(this);
+
+                    if (action.IsAlive)
+                        return;
+                }
+
+                action = new(Owner, this, OnResetHeadingActionFinished);
+                _resetHeadingAction = action;
+                action.Start(duration);
+            }
+        }
+
+        private void StopResetHeadingAction()
+        {
+            lock (_resetHeadingLock)
+            {
+                ResetHeadingAction action = _resetHeadingAction;
+                _resetHeadingAction = null;
+                action?.Stop();
+            }
+        }
+
+        private void OnResetHeadingActionFinished(ResetHeadingAction finished)
+        {
+            lock (_resetHeadingLock)
+            {
+                // An older action finishing never clears a newer one; the newer one holds the TurnTo flag.
+                if (_resetHeadingAction != finished)
+                    return;
+
                 UnsetFlag(MovementState.TurnTo);
                 _resetHeadingAction = null;
-            });
+            }
         }
 
         private bool IsFlagSet(MovementState flag)
@@ -1658,9 +1716,9 @@ namespace DOL.GS
             private NpcMovementComponent _movementComponent;
             private ushort _oldHeading;
             private long _oldMovementStartTick;
-            private Action _onCompletion;
+            private Action<ResetHeadingAction> _onCompletion;
 
-            public ResetHeadingAction(GameObject actionSource, NpcMovementComponent movementComponent, Action onCompletion) : base(actionSource)
+            public ResetHeadingAction(GameObject actionSource, NpcMovementComponent movementComponent, Action<ResetHeadingAction> onCompletion) : base(actionSource)
             {
                 _movementComponent = movementComponent;
                 _oldHeading = actionSource.Heading;
@@ -1681,7 +1739,7 @@ namespace DOL.GS
                     _movementComponent.TurnTo(_oldHeading);
                 }
 
-                _onCompletion();
+                _onCompletion(this);
                 return 0;
             }
         }

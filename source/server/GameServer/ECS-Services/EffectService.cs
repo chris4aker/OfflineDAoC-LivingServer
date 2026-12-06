@@ -85,7 +85,7 @@ namespace DOL.GS
         private static void TickEffect(ECSGameEffect effect)
         {
             // Last line of defence against any other path that re-adds an ended effect: it can't be ended again, so it would
-            // pulse forever (from rambodolphin13/OfflineDAoC 7a8ae69).
+            // pulse forever.
             if (IsStaleEndedEffect(effect.IsEnded, effect.IsStarting, effect.IsEnabling))
             {
                 ServiceObjectStore.Remove(effect);

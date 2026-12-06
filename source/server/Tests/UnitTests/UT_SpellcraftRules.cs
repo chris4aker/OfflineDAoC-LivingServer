@@ -9,8 +9,7 @@ namespace DOL.UnitTests
     /// <summary>
     /// Crafting 2.0 WP1: SpellcraftRules.CheckImbue is SpellCrafting.IsAllowedToCombine's gem branch as a pure function
     /// (players and bot spellcrafters are checked alike), with Baptiste Marie's two upstream OpenDAoC fixes (b62885a86:
-    /// a fifth bonus was accepted; aa8b5232b: focus gems were not limited to staves), via DividedRealms (a3f3e4b8,
-    /// 60d3a4fb). The numbers themselves are WP0's parity-tested copies (UT_CraftRulesParity).
+    /// a fifth bonus was accepted; aa8b5232b: focus gems were not limited to staves). The numbers themselves are WP0's parity-tested copies (UT_CraftRulesParity).
     /// </summary>
     [TestFixture]
     public class UT_SpellcraftRules

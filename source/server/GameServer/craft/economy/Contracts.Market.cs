@@ -4,19 +4,19 @@ using System.Collections.Generic;
 
 namespace DOL.GS.CraftingEconomy
 {
-    /// <summary>Who placed a craft order: a gamebot (DividedRealms' commissions, True165's milestone sets), the realm's
+    /// <summary>Who placed a craft order: a gamebot (its own orders, the milestone sets), the realm's
     /// quartermaster, or the player.</summary>
     public enum CraftOrderSource { Bot, Quartermaster, Player }
 
     /// <summary>
-    /// An order's state. "open" and "made" are DividedRealms' two states (AutonomousBotCraftOrders.OpenState/MadeState);
+    /// An order's state. "open" and "made" are the two states (AutonomousBotCraftOrders.OpenState/MadeState);
     /// the rest are ours. The stored text is <see cref="CraftOrders.StateText"/>.
     /// </summary>
     public enum CraftOrderState { Open, Made, Delivered, Expired, Cancelled }
 
     /// <summary>
-    /// One craft order, the record form of <see cref="OfflineBotCraftOrderRecord"/>. The first fields are DividedRealms'
-    /// (ceac061a): the buyer and crafter, the product, the escrowed coin, the item made and the deadline; the rest let the
+    /// One craft order, the record form of <see cref="OfflineBotCraftOrderRecord"/>. The first fields are
+    /// the bot order's: the buyer and crafter, the product, the escrowed coin, the item made and the deadline; the rest let the
     /// same board carry the player's and the quartermaster's orders. A bot buyer has <c>BuyerId = "offlinebot:{id}"</c>.
     /// </summary>
     public sealed record CraftOrder(string OrderId, eRealm Realm, CraftOrderSource Source, long BuyerBotId, string BuyerId,
@@ -24,7 +24,7 @@ namespace DOL.GS.CraftingEconomy
         int MinQuality, int Count, long EscrowCopper, bool PayUpFront, CraftOrderState State, string ItemObjectId,
         DateTime CreatedUtc, DateTime ExpiresUtc);
 
-    /// <summary>The order board (WP5 implements it by porting DividedRealms' AutonomousBotCraftOrders).</summary>
+    /// <summary>The order board (WP5 implements it as AutonomousBotCraftOrders).</summary>
     public interface ICraftOrderBoard
     {
         /// <summary>Posts an order; false when refused (no crafter, no coin, a duplicate id).</summary>
@@ -50,7 +50,7 @@ namespace DOL.GS.CraftingEconomy
             set => _board = value ?? NullBoard.Instance;
         }
 
-        /// <summary>The stored text of a state ("open", "made" as in DividedRealms; then "delivered", "expired", "cancelled").</summary>
+        /// <summary>The stored text of a state ("open", "made"; then "delivered", "expired", "cancelled").</summary>
         public static string StateText(CraftOrderState state) => state.ToString().ToLowerInvariant();
 
         public static CraftOrderState ParseState(string text) =>
@@ -71,7 +71,7 @@ namespace DOL.GS.CraftingEconomy
     }
 
     /// <summary>
-    /// A price band: realm, object type and slot, a five-level band (DividedRealms' RealmExchangeSaturation.Kind uses the
+    /// A price band: realm, object type and slot, a five-level band (RealmExchangeSaturation.Kind uses the
     /// same band) and a quality tier (0 = 98% or less, 1 = 99%, 2 = 100%).
     /// </summary>
     public readonly record struct MarketBand(eRealm Realm, int ObjectType, int ItemType, int LevelBand, int QualityTier)
@@ -91,8 +91,8 @@ namespace DOL.GS.CraftingEconomy
     }
 
     /// <summary>
-    /// What an item is worth to bots (WP5/WP6). Its first form is True165's ItemValue165 (floor, shelf, fair; 32a88e0),
-    /// ported by WP6; WP5 adds demand per band. Ask is never below Bid plus the vendor spread, so no buy-and-sell loop
+    /// What an item is worth to bots (WP5/WP6). Its first form is ItemValue165 (floor, shelf, fair),
+    /// from WP6; WP5 adds demand per band. Ask is never below Bid plus the vendor spread, so no buy-and-sell loop
     /// makes coin.
     /// </summary>
     public interface IPriceIndex
@@ -101,7 +101,7 @@ namespace DOL.GS.CraftingEconomy
         long Floor(DbInventoryItem item);
         /// <summary>The fair Exchange price of the item, before a seller's mood.</summary>
         long Fair(DbInventoryItem item, long materialCostCopper = 0);
-        /// <summary>The seller's ask with its disposition (-0.35..+0.50 today; True165 narrows it to -0.05..+0.15).</summary>
+        /// <summary>The seller's ask with its disposition (-0.35..+0.50 today; ItemValuePriceIndex narrows it to -0.05..+0.15).</summary>
         long Ask(DbInventoryItem item, double disposition, long materialCostCopper = 0);
         /// <summary>The most a bot pays for it.</summary>
         long Bid(DbInventoryItem item, double disposition);

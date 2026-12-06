@@ -158,7 +158,7 @@ namespace DOL.GS
         Ichor,
         // Generic parry chance buff (e.g. the Sluaghbinder's Barrow Deflection).
         ParryBuff,
-        // Water breathing and swim speed (Nereid potions, the fork's Nereid's Blessing).
+        // Water breathing and swim speed (Nereid potions, Nereid's Blessing).
         WaterBreathing
     }
 }

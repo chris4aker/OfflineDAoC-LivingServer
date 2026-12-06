@@ -289,7 +289,7 @@ namespace DOL.GS.Scripts
                 Health += ad.Damage / 4;
             base.DealDamage(ad);
         }
-        // Raid-boss traits for the bots (bots/RaidBossTraits.cs, from True 1.65): the 1,400 of TakeDamage above.
+        // Raid-boss traits for the bots (bots/RaidBossTraits.cs): the 1,400 of TakeDamage above.
         public int RaidMaxDamageRange => 1400;
     }
 }

@@ -32,7 +32,7 @@ namespace DOL.UnitTests
             return File.ReadAllText(Path.Combine(new[] { dir, "source", "server", "GameServer" }.Concat(parts).ToArray()));
         }
 
-        // F2, DividedRealms 8fda4493 / cfad6c50: a heal finds and casts its own sub-spell.
+        // F2: a heal finds and casts its own sub-spell.
         [Test]
         public void AHealResolvesItsOwnSubSpell()
         {
@@ -56,7 +56,7 @@ namespace DOL.UnitTests
             Assert.That(Source("spells", "HealSpellHandler.cs"), Does.Contain("CastOwnSubSpell(target ?? Caster);"));
         }
 
-        // F3, DividedRealms bebdbb71: a class proc row replaces the shared ClassID 0 row for a bot too.
+        // F3: a class proc row replaces the shared ClassID 0 row for a bot too.
         [Test]
         public void AClassProcReplacesTheSharedProc()
         {
@@ -79,7 +79,7 @@ namespace DOL.UnitTests
             Assert.That(Source("gameutils", "Specialization.cs"), Does.Contain("internal static int ResolveClassId"));
         }
 
-        // F7, True165 bc2440ca: /gc edit dues and withdraw set their own permission, not Release.
+        // F7: /gc edit dues and withdraw set their own permission, not Release.
         [Test]
         public void GuildRankDuesAndWithdrawSetTheirOwnPermission()
         {
@@ -101,7 +101,7 @@ namespace DOL.UnitTests
             });
         }
 
-        // F8, DividedRealms 1d18f864: a ranged pull the monster ignored counts toward the #539 bench.
+        // F8: a ranged pull the monster ignored counts toward the #539 bench.
         [Test]
         public void AnIgnoredRangedPullBenchesTheTargetOnTheSecondTry()
         {
@@ -123,7 +123,7 @@ namespace DOL.UnitTests
             Assert.That(Source("bots", "autonomous", "AutonomousDefensivePull.cs"), Does.Contain("if (!broken) RecordIgnoredPull(state);"));
         }
 
-        // P1, True165 e4d2498ca / 927018e: one side per monster; a raid is one side.
+        // P1: one side per monster; a raid is one side.
         [Test]
         public void MonsterClaimSidesAreGroupsOrRaids()
         {

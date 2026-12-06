@@ -38,6 +38,7 @@ CHECKS: list[tuple[str, str]] = [
     ("versions", "-m unittest discover -s tools/installer/tests"),
     ("encounter-catalog", "source/tools/epic_encounter_catalog.py --check"),
     ("encounter-catalog", "source/tools/assemble_changelog.py --check"),
+    ("encounter-catalog", "tools/grafana/generated_guard.py --base origin/main"),
     ("encounter-catalog", "tools/grafana/kit.py --check"),
     ("encounter-catalog", "-m unittest discover -s tools/grafana/tests"),
     ("encounter-catalog", "-m unittest discover -s source/tools/tests"),
@@ -59,6 +60,8 @@ CHECKS: list[tuple[str, str]] = [
     # Not a workflow line of its own (source/tools/tests/test_command_reference.py runs it in CI); kept as its own line
     # so a stale ALL SERVER COMMANDS.txt says what to run.
     ("encounter-catalog", "source/tools/make_command_reference.py --check"),
+    # #1030: an edited base-docs replacement keeps its old hash in Replaces (CI: against the pull request's base).
+    ("encounter-catalog", "tools/fork-build/base_docs_patches.py --base origin/main"),
     # navmesh.yml (issue #684): the navmesh set tool's tests, and the manifest, test list and installer patches agree.
     ("navmesh", "-m unittest discover -s tools/navmesh/tests"),
     ("navmesh", "tools/navmesh/navmesh_set.py check"),
@@ -67,6 +70,11 @@ CHECKS: list[tuple[str, str]] = [
 
 # Workflow Python commands that do not run here, by script, with the reason.
 NOT_LOCAL: dict[str, str] = {
+    # Its local line (CHECKS, --base origin/main) runs here; CI's reads the pull request's merge commit.
+    "tools/grafana/generated_guard.py --base": "CI compares the pull request's merge commit with HEAD^1 (#817)",
+    # Its local line (CHECKS, --base origin/main) runs here; CI's reads the pull request's or merge group's base (#1030).
+    "tools/fork-build/base_docs_patches.py --base": "CI compares with the pull request's, merge group's or push run's base, --strict",
+    "tools/grafana/generated_guard.py --merge-group": "CI checks each pull request of a merge-queue commit (#969; its tests run here)",
     "tools/newclient-compat/installed_check.py": "needs Godot and the 0.37 release commit (new-client job)",
     "source/tools/chat_audit.py": "reads the transcripts the server tests write (dotnet; the report: chat audit job)",
     # Its own tests (source/tools/tests/test_ci_test_results.py) run here; the CI lines read what dotnet test wrote.

@@ -5,8 +5,8 @@ namespace DAoCLivingServer.Launcher;
 
 /// <summary>
 /// Client-only mode: start this game's client against a friend's server, from their invite code or address.
-/// It never starts the local server or opens the local save. Ported from stefanrows/OfflineDAoC (Join Friend); hand port
-/// from rambodolphin13/DividedRealms af1fcf8 (before the Character passport), Living Server 1.2. Original client only.
+/// It never starts the local server or opens the local save.
+/// Living Server 1.2. Original client only.
 /// Two password boxes (owner, 2026-11-08): the host password, needed the first time only, and the friend's own
 /// password, the only one their account keeps (JoinFriend.TryLoginPassword, HostPassword.Combine).
 /// </summary>
@@ -64,7 +64,9 @@ internal sealed class JoinFriendForm : Form
         BackColor = DaocTheme.Void;
         ForeColor = DaocTheme.Text;
         Font = new Font("Georgia", 8.5f);
-        AutoScaleMode = AutoScaleMode.Dpi;
+        // Built in 96-DPI pixels and scaled once by UiScale (display scaling and text size; #1126: a Dpi auto-scale without
+        // AutoScaleDimensions scaled nothing, so the text clipped at 150% and more).
+        AutoScaleMode = AutoScaleMode.None;
 
         var frame = new StoneSurface { Dock = DockStyle.Fill, Padding = new Padding(14) };
         Controls.Add(frame);
@@ -153,6 +155,7 @@ internal sealed class JoinFriendForm : Form
         LoadSavedProfile();
         if (_guestAccount.Text.Length == 0)
             _guestAccount.Text = JoinFriend.SuggestAccountName(Environment.UserName, Random.Shared);
+        UiScale.Apply(this);
     }
 
     /// <summary>For tests: the two password boxes.</summary>

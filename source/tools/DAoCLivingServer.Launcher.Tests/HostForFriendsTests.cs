@@ -6,8 +6,7 @@ using NUnit.Framework;
 
 namespace DAoCLivingServer.Launcher.Tests;
 
-// Hand port from rambodolphin13/DividedRealms (HostForFriendsTests at 3c6cc9d, 6f22a7a, af1fcf8, b0744a2), Living Server
-// 1.2: no Passport Desk port, a host password is always needed, and internet mode is chosen at START HOSTING.
+// Living Server 1.2: no Passport Desk here, a host password is always needed, and internet mode is chosen at START HOSTING.
 public sealed class HostForFriendsTests
 {
     private string _runtime = string.Empty;
@@ -248,7 +247,7 @@ public sealed class HostForFriendsTests
         Assert.That(File.ReadAllText(Config), Does.Not.Contain("swordfish"));
     }
 
-    // The server's HostPassword.Hash has this same value in UT_HostPassword (and the fork's, so hashes carry over).
+    // The server's HostPassword.Hash has this same value in UT_HostPassword, so hashes carry over.
     [Test]
     public void HostPasswordHashMatchesTheServer()
     {

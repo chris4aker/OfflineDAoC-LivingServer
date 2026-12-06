@@ -81,6 +81,9 @@ public static partial class AutonomousRvrEventLayer
         /// <summary>The losing realm's one counterattack after a player took its keep (StartRetake).</summary>
         public bool Retake;
         public int RetakeCap;
+        /// <summary>#530 step 5c: a small strike (keep-strike) of up to three eights on a thinly held keep: a short muster, no
+        /// reinforcement draw once the battle is on (RealmEventPolicy.StrikeAttackers, StrikeMusterMilliseconds).</summary>
+        public bool Strike;
         public bool DefenseMusterExtended;
         public readonly Dictionary<long, (string Force, long Tick, GameBot Bot)> DefenseMustered = new();
         public long BattleStartedTick;
@@ -93,8 +96,13 @@ public static partial class AutonomousRvrEventLayer
         public int PeakPresentAttackers, PeakPresentDefenders;
         public bool DefenseReaction;
         public DefenseScale DefenseScale;
+        /// <summary>#603 (134A): the player's attacking force last seen at the keep (SeenForceSize), for the PvE call.</summary>
+        public int SeenAttackers;
         public long LastPressureTick;
         public string PlayerAccount;
+        /// <summary>The player whose attack raised this defense (DefenseReaction); while they or their group are at the
+        /// keep, the attackers have not left (PlayerAttackLastSeen).</summary>
+        public GamePlayer AttackingPlayer;
         // Staged assault, first stage: the attacking warbands gather at their own border keep and
         // march together once enough are there (or at the muster deadline).
         public bool Marching = true;
@@ -111,6 +119,8 @@ public static partial class AutonomousRvrEventLayer
         public readonly Dictionary<long, long> StaleLeaders = new();
         // Last tick each marcher actually took a march turn (its group's own rendezvous can hold it instead).
         public readonly Dictionary<long, long> MarchTurns = new();
+        // #766: each marcher's own keep route failing as of its last march turn; a new leader is taken from the others.
+        public readonly Dictionary<long, bool> MarchRouteFailing = new();
         public readonly Dictionary<long, (string Force, eRealm Realm, long Tick, GameBot Bot, Vector3 Position, ushort Region)> Present = new();
         public readonly Dictionary<string, int[]> Slots = new(StringComparer.Ordinal);
         public readonly Dictionary<long, (string Force, long ProgressTick, double BestDistance, Vector3 Position, ushort Region)> Travel = new();
@@ -140,8 +150,8 @@ public static partial class AutonomousRvrEventLayer
     public const long CampaignRetryMaximumMilliseconds = 30 * 60_000;
     /// <summary>
     /// A campaign ends after this long without progress (a sentinel keep taken), not six hours after it began (relic
-    /// audit 2026-10-31, L1: every step is a full muster, march and siege, 1-2 hours in True 1.65, and at least four of
-    /// the six sentinel keeps must fall). Scaled with the True 1.65 travel time.
+    /// audit 2026-10-31, L1: every step is a full muster, march and siege, 1-2 hours, and at least four of
+    /// the six sentinel keeps must fall). Scaled with the travel time.
     /// </summary>
     public static long CampaignIdleMilliseconds => 6 * 60 * 60_000L;
     /// <summary>A campaign whose last three steps took no sentinel keep (or lost them again) gives up.</summary>
@@ -326,7 +336,11 @@ public static partial class AutonomousRvrEventLayer
             SupersedeAutomaticSieges(Events[target.Id], now);
             // News topics by stage (chat audit 2026-11-18: "outer door at ailinne is down" was said while the army mustered):
             // siege_muster and siege_warning before the battle, siege_attack and siege_defend once it has begun.
-            RealmEventNotices.Queue(target.Id, attacker, $"Warbands are marching on {Place(target.Name)}. Join the assault as you arrive!",
+            // #523 (i): a staged siege names where its army musters.
+            string musterPlace = StagedAssault ? MusterPlace(attacker, target.RegionId) : null;
+            RealmEventNotices.Queue(target.Id, attacker, musterPlace != null
+                    ? $"Warbands are gathering at {musterPlace} to assault {Place(target.Name)}. Join them there!"
+                    : $"Warbands are marching on {Place(target.Name)}. Join the assault as you arrive!",
                 "siege_muster", RealmEventNotices.KeepSlots(target.Name, target.OwningRealm));
             RealmEventRecords.Begin(target.Id, target.Name, target.IsRelicKeep ? "Relic keep" : "Keep", GlobalConstants.RealmToName(attacker), "Forced continuous siege; defender: " + GlobalConstants.RealmToName(target.OwningRealm));
             // Staged assault: the attackers gather at their physical siege camp and the battle opens
@@ -502,6 +516,7 @@ public static partial class AutonomousRvrEventLayer
                 }
                 foreach (var entry in CarrierEvents.Where(entry => entry.Key != plan?.TargetId || plan?.IsSharedEvent != true))
                     foreach (var realm in entry.Value.Participants.Values) realm.Remove(force.GroupId);
+                LeaveClaimHold(force.GroupId, plan?.IsSharedEvent == true ? plan.TargetId : null, nowTick);
             }
             return plan;
         }
@@ -534,7 +549,9 @@ public static partial class AutonomousRvrEventLayer
                         force.Realm == carrier.OwningRealm
                             ? "Escorting the live allied relic carrier with capped support."
                             : "Contesting the live enemy relic carrier with capped three-realm participation.");
-                return ReservePlan(force, objectives.Where(objective => objective.Id != carrier.Id).ToArray());
+                // #523 (f): a force that stays out of the relic chase is not held in reserve for it. It may join a running
+                // siege, or open one outside the carrier's frontier (CarrierBlocksSiege below).
+                objectives = objectives.Where(objective => objective.Id != carrier.Id).ToArray();
             }
 
             // Prefer completing the best-attended compatible rally instead of
@@ -563,8 +580,9 @@ public static partial class AutonomousRvrEventLayer
                     continue;
                 if (force.Realm == active.AttackerRealm)
                 {
+                    // #530 step 5c: a strike draws no reinforcements once its battle is on.
                     if (force.AverageLevel >= ForceStrength.SiegeMinimumLevel && (!active.BattleStarted || active.Attackers.ContainsKey(force.GroupId) ||
-                        ShouldJoinActiveEvent(force, active.Attackers.Values.Sum(), AttackerCapFor(active), active.RelicKeep, false, roll)) &&
+                        !active.Strike && ShouldJoinActiveEvent(force, active.Attackers.Values.Sum(), AttackerCapFor(active), active.RelicKeep, false, roll)) &&
                         TryJoin(active.Attackers, force, AttackerCapFor(active)))
                         return ToPlan(Intent: active.RelicKeep ? Intent.AssaultRelicKeep : Intent.AssaultKeep, target, true,
                             $"Choosing to rally to the active {(active.RelicKeep ? "relic-keep" : "keep")} assault; participation is capped.");
@@ -597,19 +615,27 @@ public static partial class AutonomousRvrEventLayer
             // Several sieges can run at once, one attack per realm (Midgard on Albion while Hibernia hits
             // Midgard). A new one starts on a once-a-minute roll: likely within minutes when none is
             // running, occasional with one, rare with two (owner, 2026-10-07).
-            if (CarrierEvents.Count != 0 || Events.Values.Any(active => !active.DefenseReaction &&
+            if (Events.Values.Any(active => !active.DefenseReaction &&
                     (!SiegeScheduling || active.AttackerRealm == force.Realm)))
+                return ReservePlan(force, objectives);
+            // #523 (f): a relic in motion holds only its own frontier (the period: the relic run drew the zerg, the other
+            // fronts still fought). It used to send every force on the server to the reserve for the two hours or more a
+            // carrier event lives.
+            IReadOnlyCollection<ushort> carrierFrontiers = CarrierFrontiers(objectives);
+            if (carrierFrontiers == null)
                 return ReservePlan(force, objectives);
 
             bool hasEnemy = objectives.Any(objective => objective.Kind == Intent.HuntEnemy && objective.EnemyCount > 0);
             LiveObjective[] relicCandidates = objectives.Where(objective => objective.Kind == Intent.AssaultRelicKeep && objective.IsRelicKeep &&
-                                                               objective.OwningRealm != force.Realm && !Events.ContainsKey(objective.Id) && !OnCooldown(objective.Id, nowTick))
+                                                               objective.OwningRealm != force.Realm && !Events.ContainsKey(objective.Id) && !OnCooldown(objective.Id, nowTick) &&
+                                                               !CarrierBlocksSiege(objective.RegionId, carrierFrontiers))
                 .ToArray();
             // Relic audit 2026-10-31 (M5): a realm whose own relic sits in an enemy relic keep goes for that keep first.
             LiveObjective[] retakes = relicCandidates.Where(candidate => HoldsRelicOf(candidate, force.Realm)).ToArray();
             LiveObjective relic = ChooseVariedTarget(retakes.Length > 0 ? retakes : relicCandidates, SelectedRelics);
             LiveObjective keep = ChooseVariedTarget(objectives.Where(objective => objective.Kind == Intent.AssaultKeep && !objective.IsRelicKeep &&
-                                                              objective.OwningRealm != force.Realm && !Events.ContainsKey(objective.Id) && !OnCooldown(objective.Id, nowTick))
+                                                              objective.OwningRealm != force.Realm && !Events.ContainsKey(objective.Id) && !OnCooldown(objective.Id, nowTick) &&
+                                                              !CarrierBlocksSiege(objective.RegionId, carrierFrontiers))
                 , SelectedKeeps);
             if (relic != null && HeldSentinelKeeps(relic) is { Length: > MaxSentinelsForRelicAssault } held)
             {
@@ -618,6 +644,7 @@ public static partial class AutonomousRvrEventLayer
                 LiveObjective feeder = objectives
                     .Where(o => o.Kind == Intent.AssaultKeep && !o.IsRelicKeep && o.OwningRealm == relic.OwningRealm &&
                                 !Events.ContainsKey(o.Id) && !OnCooldown(o.Id, nowTick) &&
+                                !CarrierBlocksSiege(o.RegionId, carrierFrontiers) &&
                                 held.Any(id => o.Id == $"rvr-keep-{id}"))
                     .OrderBy(o => (long)(o.X - relic.X) * (o.X - relic.X) + (long)(o.Y - relic.Y) * (o.Y - relic.Y))
                     .FirstOrDefault();
@@ -647,6 +674,10 @@ public static partial class AutonomousRvrEventLayer
 
             if (intent is Intent.AssaultKeep or Intent.AssaultRelicKeep)
             {
+                // #530 step 5c: a thinly held keep may draw a small strike instead of a full siege. The count is read only when
+                // a strike can open (the share is 0 until the owner answers question 138).
+                int defendersNear = intent == Intent.AssaultKeep && !selected.IsRelicKeep && StrikeShareNow > 0 ? DefendersNearKeep(selected) : -1;
+                bool strike = defendersNear >= 0 && RealmEventPolicy.OpensStrike(selected.IsRelicKeep, defendersNear, StrikeRoll(), StrikeShareNow);
                 ActiveEvent active = new()
                 {
                     TargetId = selected.Id,
@@ -656,22 +687,30 @@ public static partial class AutonomousRvrEventLayer
                     RelicKeep = selected.IsRelicKeep,
                     ExpiresTick = nowTick + RealmEventPolicy.RecruitmentMilliseconds(Random.Shared.NextDouble()),
                     CreatedTick = nowTick,
+                    Strike = strike,
                 };
                 active.Attackers[force.GroupId] = force.MemberCount;
                 Events[selected.Id] = active;
                 RealmSiegeReady.Remove(force.Realm);
                 RealmLastAttackTick[force.Realm] = nowTick;
                 if (Log.IsInfoEnabled) Log.Info($"RVR_EVENT_OPENED target={selected.Id} name=\"{selected.Name}\" relic={selected.IsRelicKeep} " +
-                         $"attacker={GlobalConstants.RealmToName(force.Realm)} defender={GlobalConstants.RealmToName(selected.OwningRealm)} warband={force.GroupId} size={force.MemberCount}");
-                RealmEventRecords.Begin(selected.Id, selected.Name, selected.IsRelicKeep ? "Relic keep" : "Keep", GlobalConstants.RealmToName(force.Realm), "Automatic continuous siege; defender: " + GlobalConstants.RealmToName(selected.OwningRealm));
+                         $"attacker={GlobalConstants.RealmToName(force.Realm)} defender={GlobalConstants.RealmToName(selected.OwningRealm)} warband={force.GroupId} size={force.MemberCount} kind={SiegeKind(active)} defendersNear={defendersNear}");
+                // A strike is its own ledger kind, so the siege balance's replay (Keep and Relic keep rows) leaves it out.
+                RealmEventRecords.Begin(selected.Id, selected.Name, LedgerKind(strike, selected.IsRelicKeep), GlobalConstants.RealmToName(force.Realm), "Automatic continuous siege; defender: " + GlobalConstants.RealmToName(selected.OwningRealm));
                 if (!StagedAssault)
                     StartBattle(active, nowTick, "automatic assault opened; each assigned bot converges without formation staging");
                 else
                 {
-                    BeginMuster(active, nowTick);
-                    RealmEventRecords.Progress(selected.Id, "Rally", "Automatic siege: attackers muster at their border keep, then march to the siege camp", force.MemberCount, 0);
+                    BeginMuster(active, nowTick, strike ? RealmEventPolicy.StrikeMusterMilliseconds : HomeMusterMilliseconds);
+                    RealmEventRecords.Progress(selected.Id, "Rally", strike
+                        ? "Small strike: up to three warbands muster at their border keep for a few minutes, then march"
+                        : "Automatic siege: attackers muster at their border keep, then march to the siege camp", force.MemberCount, 0);
                 }
-                RealmEventNotices.Queue(active.TargetId, force.Realm, StagedAssault
+                // #523 (i): the notice names the muster place (the portal outpost in the target frontier, else the border keep).
+                string musterPlace = StagedAssault ? MusterPlace(force.Realm, selected.RegionId) : null;
+                RealmEventNotices.Queue(active.TargetId, force.Realm, musterPlace != null
+                    ? $"Warbands are gathering at {musterPlace} to assault {Place(selected.Name)}. Join them there!"
+                    : StagedAssault
                     ? $"Warbands are gathering to assault {Place(selected.Name)}. Join them at the siege camp!"
                     : $"Warbands are marching on {Place(selected.Name)}. Reinforcements join the battle on arrival.",
                     StagedAssault ? "siege_muster" : "siege_attack", RealmEventNotices.KeepSlots(selected.Name, selected.OwningRealm));
@@ -685,6 +724,16 @@ public static partial class AutonomousRvrEventLayer
                 "No major assault selected; roaming a live frontier objective.");
         }
     }
+
+    /// <summary>The ledger kind of a small strike (#530 step 5c): not "Keep", so the siege balance's replay leaves it out.</summary>
+    public const string StrikeLedgerKind = "Keep strike";
+
+    /// <summary>
+    /// The ledger kind an automatic keep siege is recorded under (#530 owner 139A): a strike as <see cref="StrikeLedgerKind"/>,
+    /// never "Keep" or "Relic keep", the two kinds the siege balance's start-up replay reads
+    /// (RealmEventRecordStore.SiegeResultsWithDetails). Pure.
+    /// </summary>
+    public static string LedgerKind(bool strike, bool relic) => strike ? StrikeLedgerKind : relic ? "Relic keep" : "Keep";
 
     private static Plan ToPlan(Intent Intent, LiveObjective target, bool shared, string reason) =>
         new(Intent, target.Id, target.Name, target.RegionId, target.X, target.Y, target.Z, shared, reason);
@@ -712,26 +761,34 @@ public static partial class AutonomousRvrEventLayer
     private static int DefenderCapFor(ActiveEvent active)
     {
         if (!SiegeScheduling) return Capacity(active);
-        int cap = RealmEventPolicy.DefenderCap(active.RelicKeep);
+        int cap = RealmEventPolicy.DefenderCap(active.RelicKeep, active.DefenderRealm);
         return active.MarchedAttackers <= 0 ? cap
-            : RealmEventPolicy.DefendersFor(active.MarchedAttackers, active.Attackers.Values.Sum(), RealmEventPolicy.EffectiveDefenseRatio, cap);
+            : RealmEventPolicy.DefendersFor(active.MarchedAttackers, active.Attackers.Values.Sum(),
+                RealmEventPolicy.EffectiveDefenseRatioFor(active.DefenderRealm), cap);
     }
 
     /// <summary>
     /// The attackers a bot siege may draw. 2026-11-06: once the defenders' share is at its limit and attackers still take
-    /// most keeps, the siege balance trims this cap (SiegeDefenseBalance.MaximumAttackerTrim). A forced siege, a retake and a
+    /// most keeps, the siege balance trims this cap (SiegeDefenseBalance.MaximumAttackerTrim). 2026-11-27 (#523, question 52): the
+    /// defending realm's own record sets the trim from its third siege (the server-wide record before that), so one realm's lost keeps never shrink the armies attacking another. A forced siege, a retake and a
     /// player-attack defense keep their own caps. Posts and slots stay sized by <see cref="Capacity"/>.
     /// </summary>
     private static int AttackerCapFor(ActiveEvent active) =>
+        active.Strike ? RealmEventPolicy.StrikeAttackers :
         SiegeScheduling && !active.Forced && !active.Retake && !active.DefenseReaction
-            ? RealmEventPolicy.EffectiveAttackerCap(active.RelicKeep) : Capacity(active);
+            ? RealmEventPolicy.EffectiveAttackerCap(active.RelicKeep, active.DefenderRealm) : Capacity(active);
 
     private static int Capacity(ActiveEvent active) => active.DefenseReaction ? 240 : active.Retake ? active.RetakeCap :
         SiegeScheduling ? RealmEventPolicy.AttackerCap(active.RelicKeep) : active.RelicKeep ? RelicAssaultCap : OrdinaryAssaultCap;
 
     // Battle start: the dynamic sieges use 85% of their attacker cap at the posts (half on a strike or at the
     // deadline); the legacy tests keep the 108/170 and 32/48 rules.
-    private static bool Ready(ActiveEvent active, bool deadline, long nowTick) => SiegeScheduling
+    private static bool Ready(ActiveEvent active, bool deadline, long nowTick) =>
+        // #530 step 5c: a strike starts once most of what marched stands at the keep, at least one eight. A strike still
+        // mustering has marched nothing (MarchedAttackers 0, so a quorum of 8): it does not start at the keep before its march
+        // order, however many of its warbands already stand there (review of #989).
+        active.Strike ? active.Marching && Attendance(active, active.AttackerRealm, nowTick) >= ArrivalQuorum(active.MarchedAttackers)
+        : SiegeScheduling
         ? Attendance(active, active.AttackerRealm, nowTick) >= RealmEventPolicy.DynamicStartThreshold(active.RelicKeep, deadline)
         : RealmEventPolicy.SiegeReady(active.RelicKeep, deadline, Attendance(active, active.AttackerRealm, nowTick),
             Attendance(active, active.DefenderRealm, nowTick));
@@ -779,7 +836,8 @@ public static partial class AutonomousRvrEventLayer
                     ? "This force remains committed to the relic escort through defeat and regrouping."
                     : "This force remains committed to intercepting the relic through defeat and regrouping.");
         }
-        return null;
+        // #523 (h): a force that took a keep holds it for the claim; any event it joined comes first.
+        return ClaimHoldPlan(force.GroupId, objectives, nowTick);
     }
 
     public sealed record BattleNotice(string TargetId, string Kind, eRealm Attacker, eRealm Defender,
@@ -842,10 +900,45 @@ public static partial class AutonomousRvrEventLayer
     private static bool MarchedArmy(ActiveEvent active) =>
         active.Marching && active.MusterDeadlineTick != 0 && !active.DefenseReaction;
 
+    /// <summary>The retake roll after a player capture (<see cref="RealmEventPolicy.RetakeFollowsPlayerCapture"/>). A field so
+    /// a test can fix it.</summary>
+    private static Func<double> RetakeRoll = () => Random.Shared.NextDouble();
+
+    /// <summary>#530 step 5c: the strike roll, the share it must beat (<see cref="RealmEventPolicy.StrikeShare"/>, 0 until the
+    /// owner answers question 138) and the count of the keep realm's gamebots near a keep. Fields so a test can fix them.</summary>
+    private static Func<double> StrikeRoll = () => BotRandom.NextDouble();
+    private static double StrikeShareNow = RealmEventPolicy.StrikeShare;
+    private static Func<LiveObjective, int> DefendersNearKeep = CountDefendersNearKeep;
+
+    /// <summary>
+    /// The keep realm's live autonomous gamebots inside the keep's fighting ring (<see cref="AttackerAtKeep"/>: same region,
+    /// within 9,500, Z within 2,000): what a small force would meet there. Read only when a strike can open.
+    /// </summary>
+    private static int CountDefendersNearKeep(LiveObjective keep)
+    {
+        if (keep == null) return 0;
+        int near = 0;
+        foreach (GameBot bot in AutonomousBotRegistry.Snapshot())
+            if (bot != null && CountsAsDefender(bot.IsAutonomousWorldBot, bot.Realm, keep.OwningRealm,
+                    AttackerAtKeep(bot.IsAlive, bot.ObjectState == GameObject.eObjectState.Active, bot.CurrentRegionID, keep.RegionId,
+                        bot.X - keep.X, bot.Y - keep.Y, bot.Z - keep.Z)))
+                near++;
+        return near;
+    }
+
+    /// <summary>
+    /// #530 (the #989 re-review's second pin): a bot counts toward a keep's defenders near it only when it is an autonomous
+    /// gamebot of the keep's own realm inside the keep's fighting ring. An attacker's bots at the keep, a third realm's, and
+    /// companions never make a keep look defended. Pure.
+    /// </summary>
+    public static bool CountsAsDefender(bool autonomousGamebot, eRealm botRealm, eRealm keepRealm, bool insideRing) =>
+        autonomousGamebot && botRealm == keepRealm && insideRing;
+
     /// <summary>
     /// The realm that lost a keep to a player's attack makes one organised attempt to take it back: a short muster at
     /// its outpost, a march, then the strike on arrival, sized like the defense that failed. It ends when the keep is
-    /// retaken or after 30 minutes of battle; it never repeats (a retake is not a player defense).
+    /// retaken or after 30 minutes of battle; it never repeats (a retake is not a player defense). It comes only when the
+    /// retake roll does (#523 (d), RealmEventPolicy.RetakeFollowsPlayerCapture).
     /// </summary>
     private static void StartRetake(ActiveEvent lost, eRealm newOwner, long nowTick)
     {
@@ -863,7 +956,8 @@ public static partial class AutonomousRvrEventLayer
         Events[target.Id] = retake;
         BeginMuster(retake, nowTick, RetakeMusterMilliseconds);
         string loser = GlobalConstants.RealmToName(retaker);
-        RealmEventNotices.Queue(target.Id, retaker, $"{Place(target.Name)} has fallen! Rally at the outpost: we take it back.",
+        string musterPlace = MusterPlace(retaker, target.RegionId) ?? "the outpost";
+        RealmEventNotices.Queue(target.Id, retaker, $"{Place(target.Name)} has fallen! Rally at {musterPlace}: we take it back.",
             "keep_lost", new Dictionary<string, string>(RealmEventNotices.KeepSlots(target.Name, newOwner)) { ["winner"] = GlobalConstants.RealmToName(newOwner) });
         RealmEventNotices.QueueScreen(target.Id, retaker, $"{loser} rallies to retake {Place(target.Name)}!", AnnouncementKind.RvrBattleground);
         RealmEventNotices.QueueScreen(target.Id, newOwner, $"{loser} is rallying to take back {Place(target.Name)}!", AnnouncementKind.RvrBattleground);
@@ -941,9 +1035,61 @@ public static partial class AutonomousRvrEventLayer
         {
             if (string.IsNullOrEmpty(groupId)) return false;
             ActiveEvent attack = Events.Values.FirstOrDefault(active => active.Attackers.ContainsKey(groupId));
-            return attack != null && HomeDefenseTarget(attack, realm, memberCount) != null;
+            if (attack != null) return HomeDefenseTarget(attack, realm, memberCount) != null;
+            ActiveEvent defense = Events.Values.FirstOrDefault(active => active.Defenders.ContainsKey(groupId));
+            if (defense == null) return false;
+            if (OtherDefenseTarget(defense, realm, memberCount) != null) return true;
+            LogDefenseBreakOffDeclined(groupId, defense, realm, memberCount, null);
+            return false;
         }
     }
+
+    /// <summary>
+    /// #854 (rc.5: 60 moments when a realm had two keeps under siege, no <c>defenseLeft=</c> breakoff): one budgeted
+    /// <c>RVR_DEFENSE_BREAKOFF_DECLINED</c> row when a warband defending one keep stays although its realm defends another.
+    /// It names the realm's other defence nearest to drawing it (started, not a player-attack reaction, fewest defenders
+    /// first; the target when <paramref name="joinRefused"/>) and the first condition that refused
+    /// (<see cref="RealmEventPolicy.DefenderBreakOffRefusal"/>, or <c>join-refused</c> when the target was found but its
+    /// cap refused the warband), with the numbers. Nothing when the realm has no other defence. Under the lock.
+    /// </summary>
+    private static void LogDefenseBreakOffDeclined(string groupId, ActiveEvent defense, eRealm realm, int memberCount,
+        ActiveEvent joinRefused)
+    {
+        if (!SiegeScheduling || defense == null || defense.DefenderRealm != realm || !Log.IsInfoEnabled) return;
+        ActiveEvent other = joinRefused ?? Events.Values
+            .Where(active => active != defense && active.DefenderRealm == realm)
+            .OrderBy(active => active.DefenseReaction ? 1 : 0)
+            .ThenBy(active => active.BattleStarted ? 0 : 1)
+            .ThenBy(active => active.Defenders.Values.Sum())
+            .FirstOrDefault();
+        if (other == null || !RvrLogBudget.Take("RVR_DEFENSE_BREAKOFF_DECLINED", GameLoop.GameLoopTime, 6)) return;
+        int homeDefenders = other.Defenders.Values.Sum(), homeCap = DefenderCapFor(other);
+        int sourceDefenders = defense.Defenders.Values.Sum(), sourceCap = DefenderCapFor(defense);
+        int relics = MountedRelicsAt(defense.Target);
+        string reason = joinRefused != null ? "join-refused" : RealmEventPolicy.DefenderBreakOffRefusal(defense.DefenseReaction,
+            relics, other.DefenseReaction, other.BattleStarted, homeDefenders, homeCap, sourceDefenders, sourceCap, memberCount);
+        Log.Info($"RVR_DEFENSE_BREAKOFF_DECLINED force={groupId} realm={GlobalConstants.RealmToName(realm)} from={defense.TargetId} " +
+                 $"to={other.TargetId} reason={reason} size={memberCount} targetStarted={(other.BattleStarted ? "yes" : "no")} " +
+                 $"targetDefenders={homeDefenders}/{homeCap} sourceDefenders={sourceDefenders}/{sourceCap} " +
+                 $"sourceNeeds={RealmEventPolicy.SourceKeepsAtLeast(sourceDefenders, sourceCap)} sourceRelics={relics} " +
+                 $"otherDefenses={Events.Values.Count(active => active != defense && active.DefenderRealm == realm)}");
+    }
+
+    /// <summary>
+    /// #854: a warband defending one keep of its realm answers another of its realm's keeps whose siege has begun and whose
+    /// defense is under half its cap, while the defense it leaves keeps at least half its own (RealmEventPolicy.
+    /// DefenderBreaksOffToDefend, the thresholds of the owner's home-defense-first rule of 2026-10-20). A player-attack
+    /// defense keeps its own redirect rule (CanRedirectDefense) and is neither a source nor a target here. A keep that holds
+    /// a relic right now never sends help (owner, 2026-12-01, 89A: RealmEventPolicy.DefenseSendsHelp), read live on every
+    /// call so it follows relics as they move; any keep, one holding a relic included, can still receive help.
+    /// </summary>
+    private static ActiveEvent OtherDefenseTarget(ActiveEvent defense, eRealm realm, int memberCount) =>
+        !SiegeScheduling || defense.DefenseReaction || defense.DefenderRealm != realm ||
+        !RealmEventPolicy.DefenseSendsHelp(MountedRelicsAt(defense.Target)) ? null : Events.Values
+            .Where(active => active != defense && active.DefenderRealm == realm && !active.DefenseReaction && active.BattleStarted)
+            .OrderBy(active => active.Defenders.Values.Sum())
+            .FirstOrDefault(active => RealmEventPolicy.DefenderBreaksOffToDefend(active.Defenders.Values.Sum(), DefenderCapFor(active),
+                defense.Defenders.Values.Sum(), DefenderCapFor(defense), memberCount));
 
     private static ActiveEvent HomeDefenseTarget(ActiveEvent attack, eRealm realm, int memberCount) =>
         !SiegeScheduling || attack.Forced ? null : Events.Values
@@ -956,19 +1102,32 @@ public static partial class AutonomousRvrEventLayer
     {
         if (!SiegeScheduling || force.AverageLevel < ForceStrength.SiegeMinimumLevel) return null;
         ActiveEvent attack = Events.Values.FirstOrDefault(active => active.Attackers.ContainsKey(force.GroupId));
-        if (attack == null) return null;
-        ActiveEvent home = HomeDefenseTarget(attack, force.Realm, force.MemberCount);
-        if (home == null || !TryJoin(home.Defenders, force, DefenderCapFor(home))) return null;
-        attack.Attackers.Remove(force.GroupId);
-        attack.Slots.Remove(force.GroupId);
+        // #854: a defending warband answers its realm's other, emptier defense the same way.
+        ActiveEvent defense = attack == null ? Events.Values.FirstOrDefault(active => active.Defenders.ContainsKey(force.GroupId)) : null;
+        if (attack == null && defense == null) return null;
+        ActiveEvent home = attack != null ? HomeDefenseTarget(attack, force.Realm, force.MemberCount)
+            : OtherDefenseTarget(defense, force.Realm, force.MemberCount);
+        if (home == null) return null;
+        if (!TryJoin(home.Defenders, force, DefenderCapFor(home)))
+        {
+            if (defense != null) LogDefenseBreakOffDeclined(force.GroupId, defense, force.Realm, force.MemberCount, home);
+            return null;
+        }
+        ActiveEvent source = attack ?? defense;
+        (attack != null ? attack.Attackers : defense.Defenders).Remove(force.GroupId);
+        source.Slots.Remove(force.GroupId);
+        if (defense != null)
+            foreach (long id in force.MemberIds ?? []) defense.Present.Remove(id);
         if (!home.DefenseMustering) BeginDefenseMuster(home, nowTick);
         GoStraightInWhenUnderFire(home, nowTick);
         var log = DOL.Logging.LoggerManager.Create(typeof(AutonomousRvrEventLayer));
         if (log.IsInfoEnabled) log.Info($"RVR_HOME_DEFENSE_BREAKOFF force={force.GroupId} realm={GlobalConstants.RealmToName(force.Realm)} " +
-            $"from={attack.TargetId} to={home.TargetId} size={force.MemberCount} defenders={home.Defenders.Values.Sum()}/{DefenderCapFor(home)} " +
-            $"attackLeft={attack.Attackers.Values.Sum()}");
+            $"from={source.TargetId} to={home.TargetId} size={force.MemberCount} defenders={home.Defenders.Values.Sum()}/{DefenderCapFor(home)} " +
+            (attack != null ? $"attackLeft={attack.Attackers.Values.Sum()}" : $"defenseLeft={defense.Defenders.Values.Sum()}/{DefenderCapFor(defense)}"));
         LiveObjective target = objectives.FirstOrDefault(objective => objective.Id == home.TargetId) ?? home.Target;
-        return ToPlan(Intent.DefendEvent, target, true, "Breaking off the attack to defend our own keep under siege.");
+        return ToPlan(Intent.DefendEvent, target, true, attack != null
+            ? "Breaking off the attack to defend our own keep under siege."
+            : "Leaving a well-held defense to defend another of our keeps under siege.");
     }
 
     private static int DefenseMusterAttendance(ActiveEvent active, long nowTick) => active.DefenseMustered.Values
@@ -1026,8 +1185,8 @@ public static partial class AutonomousRvrEventLayer
             int elsewhere = Events.Values.Where(other => other != active && other.AttackerRealm == active.AttackerRealm)
                 .Sum(other => other.Attackers.Values.Sum());
             log.Info($"RVR_SIEGE_MARCH target={active.TargetId} mustered={active.MarchedAttackers} " +
-                     SiegeArmyFields(SiegeKind(active), active.MarchedAttackers, MusterNeeded(active.RelicKeep),
-                         active.Attackers.Values.Sum(), pool.Level50, pool.Rvr, elsewhere, RealmEventPolicy.EffectiveDefenseRatio) +
+                     SiegeArmyFields(SiegeKind(active), active.MarchedAttackers, MusterNeeded(active),
+                         active.Attackers.Values.Sum(), pool.Level50, pool.Rvr, elsewhere, RealmEventPolicy.EffectiveDefenseRatioFor(active.DefenderRealm)) +
                      $" reason=\"{reason}\"");
         }
     }
@@ -1076,15 +1235,18 @@ public static partial class AutonomousRvrEventLayer
     }
 
     /// <summary>
-    /// What kind of attack this is, for the logs. Today every bot attack is a full siege that musters for
-    /// <see cref="MusterNeeded"/>; a deliberate small strike (owner, 2026-11-05: "small raiding parties or attacks are still
-    /// realistic from time to time", towers and lightly held keeps, docs/NIGHT-SIEGES-AND-MARFACH.md) would log its own
-    /// kind, so its results can be told from a siege that marched thin by accident.
+    /// What kind of attack this is, for the logs. A full siege musters for <see cref="MusterNeeded(bool)"/>; a deliberate small
+    /// strike (#530 step 5c; owner, 2026-11-05: "small raiding parties or attacks are still realistic from time to time",
+    /// lightly held keeps, docs/NIGHT-SIEGES-AND-MARFACH.md) logs its own kind, keep-strike, so its results are told apart
+    /// from a siege that marched thin by accident (<see cref="MarchedThin"/> is never true for it).
     /// </summary>
-    public static string SiegeKind(bool relic, bool retake = false, bool defenseReaction = false) =>
-        defenseReaction ? "player-attack-defense" : retake ? "retake" : relic ? "relic-siege" : "keep-siege";
+    public static string SiegeKind(bool relic, bool retake = false, bool defenseReaction = false, bool strike = false) =>
+        defenseReaction ? "player-attack-defense" : retake ? "retake" : relic ? "relic-siege" : strike ? "keep-strike" : "keep-siege";
 
-    private static string SiegeKind(ActiveEvent active) => SiegeKind(active.RelicKeep, active.Retake, active.DefenseReaction);
+    private static string SiegeKind(ActiveEvent active) => SiegeKind(active.RelicKeep, active.Retake, active.DefenseReaction, active.Strike);
+
+    /// <summary>What the muster of this attack waited for, for the logs' needed=: a strike's three eights, else <see cref="MusterNeeded(bool)"/>.</summary>
+    private static int MusterNeeded(ActiveEvent active) => active.Strike ? RealmEventPolicy.StrikeAttackers : MusterNeeded(active.RelicKeep);
 
     /// <summary>The army a siege muster waits for (64 for a keep, 120 for a relic keep).</summary>
     public static int MusterNeeded(bool relic) => RealmEventPolicy.DynamicStartThreshold(relic, true);
@@ -1147,6 +1309,14 @@ public static partial class AutonomousRvrEventLayer
         return (null, slots);
     }
 
+    /// <summary>
+    /// #523 (i): where a realm's siege army musters for a target in this region, as a notice names it ("the portal outpost
+    /// in Hadrian's Wall", "Castle Sauvage"), or null. The same point the army gathers at (AutonomousRvrStaging.TryGetSiegeMuster).
+    /// </summary>
+    public static string MusterPlace(eRealm realm, ushort targetRegion) =>
+        AutonomousRvrStaging.TryGetSiegeMuster(realm, targetRegion, out AutonomousRvrStaging.BorderKeep muster) &&
+        !string.IsNullOrWhiteSpace(muster.Name) ? muster.Name : null;
+
     public static string Place(string objectiveName)
     {
         if (string.IsNullOrEmpty(objectiveName)) return objectiveName;
@@ -1186,6 +1356,11 @@ public static partial class AutonomousRvrEventLayer
             // units behind the head of Dun Dagda's column became leader, the front walked back to it, and the siege opened
             // with 62 of 170 at the keep. The leader is now the marcher with most of the army around it (the main body),
             // then the one nearest the target.
+            // #766: a marcher whose own keep route is failing leads only when every candidate's is (review of #970: a route
+            // that failed for the leader often failed for the marcher next to him too).
+            GameBot[] routed = candidates.Where(bot => !RouteFailing(active, bot)).ToArray();
+            if (routed.Length > 0)
+                candidates = routed;
             GameBot[] turning = candidates
                 .Where(bot => active.MarchTurns.TryGetValue(bot.DatabaseID, out long turn) && now - turn < MarchLeaderSilenceMilliseconds)
                 .ToArray();
@@ -1224,13 +1399,50 @@ public static partial class AutonomousRvrEventLayer
     public const long MarchLeaderSilenceMilliseconds = 30_000;
     public const long MarchLeaderStaleMilliseconds = 10 * 60_000;
 
+    /// <summary>
+    /// #766: the march leader can't lead: its own keep route just failed where it stands. It steps down at once (into
+    /// <c>StaleLeaders</c> for <see cref="MarchLeaderStaleMilliseconds"/>), and the next <see cref="MarchLeader"/> call picks
+    /// another marcher. A leader reports a leading turn every turn, so only silence replaced one before: rc.3 (1226c04e6f56),
+    /// rvr-keep-56, Captainsnore's route failed at 600379,350293 ("No connected exterior route") and the column of 23
+    /// kept pathing to him: 860 route recoveries in 14 minutes, all aimed at his spot. True when it stepped down.
+    /// </summary>
+    public static bool StepDownMarchLeader(string targetId, GameBot bot, string reason)
+    {
+        using (AiProfile.Lock(Sync, AiSystem.LockRvrEvents))
+        {
+            if (bot == null || !Events.TryGetValue(targetId, out var active) || active.MarchLeader != bot)
+                return false;
+            // Only for a marcher who can walk on: when every other marcher's route fails too, stepping down would only run
+            // through the whole column one leader at a time (review of #970).
+            long now = GameLoop.GameLoopTime;
+            if (!active.Mustered.Values.Any(entry => entry.Bot != bot && IsLiveArmyMember(active, entry.Bot) &&
+                    !(active.StaleLeaders.TryGetValue(entry.Bot.DatabaseID, out long until) && until > now) &&
+                    !RouteFailing(active, entry.Bot)))
+                return false;
+            active.StaleLeaders[bot.DatabaseID] = GameLoop.GameLoopTime + MarchLeaderStaleMilliseconds;
+            active.MarchLeader = null;
+            var log = DOL.Logging.LoggerManager.Create(typeof(AutonomousRvrEventLayer));
+            if (log.IsInfoEnabled) log.Info($"RVR_MARCH_LEADER_REPLACED target={targetId} leader={bot.Name} " +
+                $"reason=\"{reason}\" at={bot.X},{bot.Y},{bot.Z}");
+            return true;
+        }
+    }
+
+    private static bool RouteFailing(ActiveEvent active, GameBot bot) =>
+        bot != null && active.MarchRouteFailing.TryGetValue(bot.DatabaseID, out bool failing) && failing;
+
+    /// <summary>#766: whether a march leader steps down: its keep route has no plan and its last plan failed. Pure.</summary>
+    public static bool LeaderStepsDown(bool hasRoute, int failedPlans) => !hasRoute && failedPlans > 0;
+
     /// <summary>A marcher took a march turn; for the leader that is a leading turn (walking, regrouping or holding).</summary>
-    public static void ReportMarchLeading(string targetId, GameBot bot)
+    public static void ReportMarchLeading(string targetId, GameBot bot, bool? routeFailing = null)
     {
         using (AiProfile.Lock(Sync, AiSystem.LockRvrEvents))
             if (Events.TryGetValue(targetId, out var active) && bot != null)
             {
                 active.MarchTurns[bot.DatabaseID] = GameLoop.GameLoopTime;
+                if (routeFailing is bool failing)
+                    active.MarchRouteFailing[bot.DatabaseID] = failing;
                 if (active.MarchLeader == bot) active.MarchLeaderHeartbeatTick = GameLoop.GameLoopTime;
             }
     }
@@ -1351,7 +1563,8 @@ public static partial class AutonomousRvrEventLayer
         using (AiProfile.Lock(Sync, AiSystem.LockRvrEvents))
             return Events.Values.Any(entry => entry.ExpiresTick > nowTick &&
                 (entry.Attackers.ContainsKey(forceId) || entry.Defenders.ContainsKey(forceId) || entry.ThirdRealm.ContainsKey(forceId))) ||
-                CarrierEvents.Values.Any(entry => entry.ExpiresTick > nowTick && entry.Participants.Values.Any(realm => realm.ContainsKey(forceId)));
+                CarrierEvents.Values.Any(entry => entry.ExpiresTick > nowTick && entry.Participants.Values.Any(realm => realm.ContainsKey(forceId))) ||
+                IsClaimHoldForce(forceId, nowTick);
     }
 
     public static bool IsBattleForce(string forceId, long nowTick)
@@ -1367,6 +1580,8 @@ public static partial class AutonomousRvrEventLayer
         using (AiProfile.Lock(Sync, AiSystem.LockRvrEvents))
         {
             var active = Events.Values.FirstOrDefault(entry => entry.ExpiresTick > nowTick && Participants(entry, realm).ContainsKey(forceId));
+            if (active == null && ClaimHolds.TryGetValue(forceId, out var hold) && hold.Target.OwningRealm == realm)
+                return ClaimHoldPlan(forceId, null, nowTick);
             return active == null ? null : ToPlan(realm == active.DefenderRealm ? Intent.DefendEvent :
                 active.RelicKeep ? Intent.AssaultRelicKeep : Intent.AssaultKeep, active.Target, true,
                 active.BattleStarted ? "Return to the ongoing siege" : "Assemble at the physical siege rally");
@@ -1432,6 +1647,7 @@ public static partial class AutonomousRvrEventLayer
                         AutonomousRvrRally.ArrivalRadius * AutonomousRvrRally.ArrivalRadius)
                     return true;
             }
+            if (HoldsClaimPost(bot, force, nowTick)) return true;
             return IsParticipatingInBattleCombat(bot) && CarrierEvents.Values.Any(entry =>
                 entry.ExpiresTick > nowTick && entry.Participants.TryGetValue(bot.Realm, out var forces) && forces.ContainsKey(force));
         }
@@ -1479,7 +1695,7 @@ public static partial class AutonomousRvrEventLayer
         // release there is nothing Expire could end or release, so answer
         // without the layer-wide lock. (Unsynchronized Count reads: a stale
         // zero only defers a brand-new release to the next check.)
-        if (Events.Count == 0 && CarrierEvents.Count == 0 && ReleasedForces.Count == 0)
+        if (Events.Count == 0 && CarrierEvents.Count == 0 && ReleasedForces.Count == 0 && ClaimHolds.Count == 0)
         {
             reason = null;
             return false;
@@ -1651,8 +1867,7 @@ public static partial class AutonomousRvrEventLayer
     /// <summary>
     /// True while the last live-clock pass is under <see cref="ExpireIntervalMilliseconds"/> old. Before the first pass
     /// (<c>long.MinValue</c>) <c>now - last</c> overflowed to a negative number, so every live call returned early and
-    /// muster deadlines, the march after them, repels and the four-hour cap never ran on the live clock (found by
-    /// stefanrows/OfflineDAoC 0.345.0).
+    /// muster deadlines, the march after them, repels and the four-hour cap never ran on the live clock.
     /// </summary>
     public static bool ExpireThrottled(long nowTick, long lastTick) =>
         lastTick != long.MinValue && nowTick >= lastTick && nowTick - lastTick < ExpireIntervalMilliseconds;
@@ -1669,6 +1884,7 @@ public static partial class AutonomousRvrEventLayer
                 return;
         }
         ContinueRelicCampaigns(nowTick);
+        ExpireClaimHolds(nowTick);
         RefreshCarrierEvents(nowTick);
         foreach (var active in Events.Values)
         {
@@ -1688,7 +1904,7 @@ public static partial class AutonomousRvrEventLayer
             // once more, ten minutes, for the army that is genuinely on its way.
             int gathered = active.Mustered.Count;
             bool mayExtend = active.RelicKeep ? active.MusterExtensions < RelicMusterExtensions : !active.MusterExtended;
-            if (!active.Retake && mayExtend && gathered < RealmEventPolicy.DynamicStartThreshold(active.RelicKeep, true))
+            if (!active.Retake && !active.Strike && mayExtend && gathered < RealmEventPolicy.DynamicStartThreshold(active.RelicKeep, true))
             {
                 active.MusterExtended = true;
                 active.MusterExtensions++;
@@ -1744,6 +1960,14 @@ public static partial class AutonomousRvrEventLayer
             if (Attendance(active, active.AttackerRealm, nowTick) > 0) { active.AttackersLastSeenTick = nowTick; continue; }
             if (active.AttackersLastSeenTick > 0 && nowTick - active.AttackersLastSeenTick >= RepelMilliseconds)
                 EndEvent(active, nowTick, $"Siege defended: no attacker reached the keep for {RepelMilliseconds / 60_000} minutes", active.DefenderRealm);
+        }
+        // #523 step 1 (a), owner 2026-11-24: a defense against a player's attack ends about ten minutes after the
+        // attackers leave, like a bot siege. Before, it held the realm's defenders at the keep for four hours.
+        foreach (var active in Events.Values.Where(entry => entry.DefenseReaction).ToArray())
+        {
+            long seen = PlayerAttackLastSeen(active, nowTick);
+            if (PlayerAttackRepelled(nowTick, seen))
+                EndEvent(active, nowTick, $"Siege defended: the attackers left the keep {RepelMilliseconds / 60_000} minutes ago", active.DefenderRealm);
         }
         foreach (var active in Events.Values.Where(entry => entry.ExpiresTick <= nowTick).ToArray())
         {
@@ -1804,10 +2028,25 @@ public static partial class AutonomousRvrEventLayer
         reason?.Contains("four-hour") == true || reason?.Contains("timer") == true ? "Timed out" :
         string.IsNullOrWhiteSpace(reason) ? "Ended" : "Ended: " + reason.Split(':', '.')[0].Trim();
 
+    /// <summary>
+    /// The details a finished keep event leaves in the ledger: the end reason, then "; defender: Realm" (#523 step 2). Progress
+    /// and Finish replace a row's details, so the "defender:" of Begin was gone by the end and every finished siege read back
+    /// with no defending realm after a restart; the siege balance rebuilds each realm's record from this part
+    /// (<see cref="SiegeDefenseBalance.DefenderOf"/>). A player's attack keeps <see cref="RealmEventRecordStore.PlayerAttackPrefix"/>
+    /// at the front, so the balance still leaves it out. Pure.
+    /// </summary>
+    public static string FinishedSiegeDetails(bool playerAttack, string reason, eRealm defender)
+    {
+        string details = (playerAttack ? RealmEventRecordStore.PlayerAttackPrefix : "") + reason;
+        return SiegeDefenseBalance.HasRealmRecord(defender) ? $"{details}; defender: {GlobalConstants.RealmToName(defender)}" : details;
+    }
+
     private static void EndEvent(ActiveEvent active, long nowTick, string reason, eRealm winner = eRealm.None)
     {
-        if (!active.DefenseReaction && (reason.StartsWith("Keep captured") || reason.StartsWith("Siege defended")))
-            SiegeDefenseBalance.Record(reason.StartsWith("Keep captured") && (winner == eRealm.None || winner == active.AttackerRealm));
+        // #530 step 5c: a strike leaves the siege balance alone (owner 139A: full sieges stay its measure).
+        if (!active.DefenseReaction && !active.Strike && (reason.StartsWith("Keep captured") || reason.StartsWith("Siege defended")))
+            SiegeDefenseBalance.Record(reason.StartsWith("Keep captured") && (winner == eRealm.None || winner == active.AttackerRealm),
+                active.DefenderRealm);
         foreach (eRealm realm in new[] { active.AttackerRealm, active.DefenderRealm, OtherRealm(active) })
         {
             (string topic, Dictionary<string, string> slots) = SiegeOutcomeNews(active.Target.Name, active.AttackerRealm, active.DefenderRealm,
@@ -1819,9 +2058,12 @@ public static partial class AutonomousRvrEventLayer
         RealmEventRecords.Finish(active.TargetId, reason.StartsWith("Rally failed") ? "Failed rally" : reason.StartsWith("Keep captured") ? "Captured" :
             reason.StartsWith("Siege defended") ? reason.Contains("expired") ? "Defended (timeout)" : "Defended" : SiegeEndOutcome(reason),
             // A player's attack is marked so the siege balance, rebuilt from this ledger after a restart, leaves it out.
-            active.DefenseReaction ? RealmEventRecordStore.PlayerAttackPrefix + reason : reason,
+            FinishedSiegeDetails(active.DefenseReaction, reason, active.DefenderRealm),
             active.Attackers.Values.Sum() + active.Defenders.Values.Sum() + active.ThirdRealm.Values.Sum());
-        foreach (string force in active.Attackers.Keys.Concat(active.Defenders.Keys).Concat(active.ThirdRealm.Keys))
+        // #523 (h): the army that took the keep holds it for the claim; the defenders and the third realm go at once.
+        bool hold = HoldsForClaim(active.DefenseReaction, active.RelicKeep, reason.StartsWith("Keep captured"), active.AttackerRealm, winner);
+        if (hold) BeginClaimHold(active, nowTick, reason);
+        foreach (string force in (hold ? Enumerable.Empty<string>() : active.Attackers.Keys).Concat(active.Defenders.Keys).Concat(active.ThirdRealm.Keys))
         {
             ReleasedForces[force] = reason;
             BotDutyLeases.ReleaseOwner(eDutyLeaseKind.RvrEvent, force);
@@ -1836,9 +2078,11 @@ public static partial class AutonomousRvrEventLayer
         }
         var log = DOL.Logging.LoggerManager.Create(typeof(AutonomousRvrEventLayer));
         if (log.IsInfoEnabled) log.Info($"RVR_EVENT_ENDED target={active.TargetId} kind={SiegeKind(active)} " +
-            $"thin={(MarchedThin(SiegeKind(active), active.MarchedAttackers, MusterNeeded(active.RelicKeep)) ? "true" : "false")} " +
+            $"thin={(MarchedThin(SiegeKind(active), active.MarchedAttackers, MusterNeeded(active)) ? "true" : "false")} " +
             $"marched={active.MarchedAttackers} " +
             $"attackers={active.Attackers.Values.Sum()} defenders={active.Defenders.Values.Sum()} thirdRealm={active.ThirdRealm.Values.Sum()} " +
+            // #603 (134A): the PvE gamebots called to this defence; each goes back to its PvE task now.
+            $"pveCalled={AutonomousRvrPvePull.CalledTo(active.TargetId)} " +
             BattleEndFields(active.BattleStarted ? nowTick - active.BattleStartedTick : -1,
                 Attendance(active, active.AttackerRealm, nowTick), Attendance(active, active.DefenderRealm, nowTick),
                 Attendance(active, OtherRealm(active), nowTick), active.PeakPresentAttackers, active.PeakPresentDefenders,
@@ -1928,6 +2172,10 @@ public static partial class AutonomousRvrEventLayer
 
     private static double JoinPriority(ActiveEvent active, Force force)
     {
+        // #854: a free defender answers its realm's emptiest defense first. "The best-attended rally first" sent free defenders
+        // to the fuller of two defenses (rc.3: Dun Bolg held by 89-121 Hibernians while Dun Crauchon fell with 2 of 96).
+        if (SiegeScheduling && force.Realm == active.DefenderRealm && !active.DefenseReaction)
+            return 1d - RealmEventPolicy.DefenseFill(active.Defenders.Values.Sum(), DefenderCapFor(active));
         Dictionary<string, int> compatible = force.Realm == active.AttackerRealm ? active.Attackers :
             force.Realm == active.DefenderRealm ? active.Defenders : active.ThirdRealm;
         double compatibleFill = compatible.Values.Sum() / (double)Capacity(active);
@@ -1939,6 +2187,24 @@ public static partial class AutonomousRvrEventLayer
     private static bool OnCooldown(string targetId, long nowTick) => Cooldowns.TryGetValue(targetId, out long until) && until > nowTick;
 
     /// <summary>Whether the relic keep holds a relic that belongs to this realm (a retake target).</summary>
+    /// <summary>
+    /// The relics mounted at <paramref name="keep"/> right now, of any realm (HoldsRelicOf without its realm filter): in the
+    /// keep's region and within AutonomousRelicShrine.PadKeepRadius of it. #854, 89A. A field so a test can fix it.
+    /// </summary>
+    private static Func<LiveObjective, int> MountedRelicsAt = CountMountedRelicsAt;
+
+    private static int CountMountedRelicsAt(LiveObjective keep)
+    {
+        if (keep == null) return 0;
+        int count = 0;
+        foreach (GameRelic relic in RelicMgr.GetRelics() ?? [])
+            if (relic != null && relic.IsMounted && relic.CurrentRegionID == keep.RegionId &&
+                Math.Abs(relic.X - keep.X) <= AutonomousRelicShrine.PadKeepRadius &&
+                Math.Abs(relic.Y - keep.Y) <= AutonomousRelicShrine.PadKeepRadius)
+                count++;
+        return count;
+    }
+
     private static bool HoldsRelicOf(LiveObjective relicKeep, eRealm realm)
     {
         foreach (GameRelic relic in RelicMgr.GetRelics())
@@ -2037,7 +2303,8 @@ public static partial class AutonomousRvrEventLayer
                        (active.Attackers.ContainsKey(forceId) || active.Defenders.ContainsKey(forceId) ||
                         active.ThirdRealm.ContainsKey(forceId))) ||
                    CarrierEvents.Values.Any(active => active.ExpiresTick > nowTick &&
-                       active.Participants.Values.Any(realm => realm.ContainsKey(forceId)));
+                       active.Participants.Values.Any(realm => realm.ContainsKey(forceId))) ||
+                   IsClaimHoldForce(forceId, nowTick);
     }
 
     public static bool IsPlayerDefenseResponse(string targetId, long nowTick)
@@ -2051,7 +2318,11 @@ public static partial class AutonomousRvrEventLayer
     /// <summary>A siege as chat may describe it (the talking update): which keep, who attacks, who defends, and whether the
     /// fighting at the walls has begun. A snapshot; it never changes the event.</summary>
     public sealed record SiegeView(string TargetId, string KeepName, eRealm Attacker, eRealm Defender, ushort RegionId, int X, int Y,
-        bool BattleStarted, bool Marching, bool RelicKeep, bool AttackObserved = false);
+        bool BattleStarted, bool Marching, bool RelicKeep, bool AttackObserved = false)
+    {
+        /// <summary>#528: the attackers present at the keep now (the event's fresh attendance), for a true inc count; 0 when none counted.</summary>
+        public int AttackersPresent { get; init; }
+    }
 
     /// <summary>The sieges going on now, for chat (AutonomousChatNews): only keep sieges that have not expired.</summary>
     public static SiegeView[] ActiveSieges(long nowTick)
@@ -2059,7 +2330,8 @@ public static partial class AutonomousRvrEventLayer
         using (AiProfile.Lock(Sync, AiSystem.LockRvrEvents))
             return Events.Values.Where(e => e.ExpiresTick > nowTick && e.Target != null && !e.Target.IsRelicCarrier)
                 .Select(e => new SiegeView(e.TargetId, e.Target.Name, e.AttackerRealm, e.DefenderRealm, e.Target.RegionId, e.Target.X,
-                    e.Target.Y, e.BattleStarted, e.Marching, e.RelicKeep, e.AttackObserved || e.DefenseReaction))
+                    e.Target.Y, e.BattleStarted, e.Marching, e.RelicKeep, e.AttackObserved || e.DefenseReaction)
+                    { AttackersPresent = Attendance(e, e.AttackerRealm, nowTick) })
                 .ToArray();
     }
 
@@ -2069,7 +2341,8 @@ public static partial class AutonomousRvrEventLayer
             return false;
         using (AiProfile.Lock(Sync, AiSystem.LockRvrEvents))
             return (Events.TryGetValue(targetId, out ActiveEvent active) && active.ExpiresTick > nowTick) ||
-                   (CarrierEvents.TryGetValue(targetId, out var carrier) && carrier.ExpiresTick > nowTick);
+                   (CarrierEvents.TryGetValue(targetId, out var carrier) && carrier.ExpiresTick > nowTick) ||
+                   IsClaimHoldTarget(targetId, nowTick);
     }
 
     public static void EndTarget(string targetId, long nowTick, eRealm winner = eRealm.None) =>
@@ -2086,8 +2359,10 @@ public static partial class AutonomousRvrEventLayer
             if (Events.TryGetValue(targetId, out var active))
             {
                 EndEvent(active, nowTick, "Keep captured: siege ended", winner);
-                // Owner 2026-10-07: when a player takes the keep, the realm that lost it comes back once to retake it.
-                if (active.DefenseReaction && winner != eRealm.None && winner == active.AttackerRealm)
+                // Owner 2026-10-07: when a player takes the keep, the realm that lost it comes back once to retake it;
+                // #523 (d), owner 2026-11-27 (47A): on a roll, not every time.
+                if (active.DefenseReaction && winner != eRealm.None && winner == active.AttackerRealm &&
+                    RealmEventPolicy.RetakeFollowsPlayerCapture(RetakeRoll()))
                     StartRetake(active, winner, nowTick);
             }
             if (CarrierEvents.TryGetValue(targetId, out var escort))

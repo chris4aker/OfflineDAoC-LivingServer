@@ -52,24 +52,36 @@ namespace DOL.UnitTests
             Assert.That(Arrival(m),Is.Null);
         }
 
-        [TestCase("companion")]
+        // #1046: a group helper, a bot in a player-led group and a follower keep their ground speed, as a player does.
         [TestCase("temporary")]
         [TestCase("player-led")]
+        [TestCase("follow")]
+        public void FollowersAndPlayerLedBotsUseGroundSpeedThenClearItForCombat(string kind)
+        {
+            var b=Actor();Vector3 d=new(100,0,200);var m=Movement(b,d);
+            if(kind=="temporary")typeof(GameBot).GetProperty(nameof(GameBot.IsTemporaryGroupHelper)).SetValue(b,true);
+            if(kind=="player-led")typeof(GameBot).GetProperty(nameof(GameBot.PlayerGroupLeader)).SetValue(b,RuntimeHelpers.GetUninitializedObject(typeof(GamePlayer)));
+            if(kind=="follow")typeof(NpcMovementComponent).GetProperty(nameof(NpcMovementComponent.FollowTarget)).SetValue(m,Actor());
+            Recalculate(m,d);
+            Assert.That(m.HorizontalVelocityForClient,Is.EqualTo(191));
+            Assert.That(Arrival(m),Is.EqualTo(524));
+            b.Attacking=true;Recalculate(m,d);
+            Assert.That(m.HorizontalVelocityForClient,Is.EqualTo(191/Math.Sqrt(5)).Within(0.001));
+            Assert.That(Arrival(m),Is.Null);
+        }
+
+        [TestCase("companion")]
         [TestCase("stable")]
         [TestCase("fixed")]
         [TestCase("flying")]
         [TestCase("swimming")]
-        [TestCase("follow")]
         public void UnrelatedMovementRetainsOriginalKinematics(string kind)
         {
             var b=Actor(kind!="companion");Vector3 d=new(100,0,200);var m=Movement(b,d);
-            if(kind=="temporary")typeof(GameBot).GetProperty(nameof(GameBot.IsTemporaryGroupHelper)).SetValue(b,true);
-            if(kind=="player-led")typeof(GameBot).GetProperty(nameof(GameBot.PlayerGroupLeader)).SetValue(b,RuntimeHelpers.GetUninitializedObject(typeof(GamePlayer)));
             if(kind=="stable")typeof(GameBot).GetProperty(nameof(GameBot.IsOnStableMasterRoute)).SetValue(b,true);
             if(kind=="fixed")m.FixedSpeed=true;
             if(kind=="flying")b.Flags=GameNPC.eFlags.FLYING;
             if(kind=="swimming")b.Flags=GameNPC.eFlags.SWIMMING;
-            if(kind=="follow")typeof(NpcMovementComponent).GetProperty(nameof(NpcMovementComponent.FollowTarget)).SetValue(m,Actor());
             Recalculate(m,d);
             Assert.That(m.HorizontalVelocityForClient,Is.EqualTo(191/Math.Sqrt(5)).Within(0.001));
             Assert.That(Arrival(m),Is.Null);

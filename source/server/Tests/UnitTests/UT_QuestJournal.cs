@@ -6,7 +6,7 @@ using NUnit.Framework;
 namespace DOL.GS.Tests;
 
 // GamePlayer.AddQuest's journal rules: 25 quests, and a quest the player is on isn't added twice (data quests by ID,
-// scripted quests by class). From lometur/HearthDAoC.
+// scripted quests by class).
 [TestFixture]
 public sealed class UT_QuestJournal
 {

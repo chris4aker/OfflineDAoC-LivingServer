@@ -114,6 +114,8 @@ namespace DOL.GS
             /// <summary>The return wave walking in together now (RealmRaidReturnWave.WalkTogether), or null; how many have
             /// formed; its last headway (the stall clock's, RealmRaidReturnWave.Stalled); and the returners waiting outside.</summary>
             public ReturnWalk Walk;
+            /// <summary>The view of returners held at the muster (#850; ReturnHoldView).</summary>
+            public View ReturnHold;
             public int WalksFormed;
             public long LastHeadwayTick;
             public int ReturnWaitingNow;
@@ -139,11 +141,11 @@ namespace DOL.GS
             public int ProgressRetries;
             public bool ProgressLowRearmed;
             public bool Forced;
-            /// <summary>A play test's raid (/epictest): forced recruiting, but the automatic raid's clocks (late and short
-            /// starts at the staging deadline, the stall rule in battle), so it ends the way a real raid does.</summary>
+            /// <summary>A play test's raid (/epictest): forced recruiting and gathering (#412 A), the automatic raid's battle clock.</summary>
             public bool Playtest;
-            /// <summary>The raid's staging and battle run on the automatic raid's clocks.</summary>
-            public bool Clocked => !Forced || Playtest;
+            /// <summary>The raid's battle (Clocked) and its hub and staging gathering (StagingClocked) run on the automatic clocks.</summary>
+            public bool Clocked => RealmRaidRecruitmentPolicy.BattleClocked(Forced, Playtest);
+            public bool StagingClocked => RealmRaidRecruitmentPolicy.StagingClocked(Forced, Playtest);
             public long Created;
             public RealmRaidMuster.Hub Hub;
             public bool HubDeparted;
@@ -595,7 +597,7 @@ namespace DOL.GS
 
         /// <summary>
         /// Every raid encounter. The last number is the raid's full size (an automatic raid's Required before win-rate
-        /// sizing moves it 70-200%): the comfortable size of a 2002-2004 raid there, from period forum threads
+        /// sizing moves it 100-200%, #858): the comfortable size of a 2002-2004 raid there, from period forum threads
         /// (docs/RAID-SIZES.md, owner 2026-11-04). It was 200 for every dragon, epic and neutral raid. Forced raids
         /// from the launcher still need 200. A size may be raised only by the rule in docs/RAID-SIZES.md
         /// (RaidPeriodSizes; owner 2026-11-22, tightened 2026-11-23); 1.2.2's raises were withdrawn, so none is raised.
@@ -672,7 +674,7 @@ namespace DOL.GS
                     ObserveFunnelLives(raid);
                     int presentAtHub = raid.Parties.Values.Sum(p => PresentAtHub(raid, p));
                     bool departing = !raid.HubDeparted && RealmRaidRecruitmentPolicy.DepartHub(false, presentAtHub,
-                        GameLoop.GameLoopTime - raid.Created, raid.Required, !raid.Clocked);
+                        GameLoop.GameLoopTime - raid.Created, raid.Required, !raid.StagingClocked);
                     raid.Funnel.Observe(raid.Parties.Count, presentAtHub, !raid.HubDeparted);
                     raid.HubDeparted |= departing;
                     if (departing) raid.HubDepartedTick = GameLoop.GameLoopTime;
@@ -728,15 +730,15 @@ namespace DOL.GS
                             raid.StagingArrivalTick = now;
                         }
                         // A forced raid's staging patience counts from when it left the hub (it has no staging before that).
-                        long waited = !raid.Clocked ? raid.HubDeparted ? now - raid.HubDepartedTick : 0 : now - raid.Created;
-                        bool ready = RealmRaidRecruitmentPolicy.Ready(!raid.Clocked, waited, present, DragonLanded(raid), raid.Required);
-                        if (ready && !raid.Clocked && present < raid.Required)
+                        long waited = !raid.StagingClocked ? raid.HubDeparted ? now - raid.HubDepartedTick : 0 : now - raid.Created;
+                        bool ready = RealmRaidRecruitmentPolicy.Ready(!raid.StagingClocked, waited, present, DragonLanded(raid), raid.Required);
+                        if (ready && !raid.StagingClocked && present < raid.Required)
                             Log.Info($"REALM_RAID_FORCED_PATIENCE event={raid.Definition.Id} step=staging present={present} required={raid.Required} " +
                                      $"recruited={raid.Support.Length} minutes={waited / 60_000} reason=\"the rest follow as late members\"");
-                        bool expired = !ready && RealmRaidRecruitmentPolicy.StagingExpired(!raid.Clocked, now, raid.Created, raid.HubDepartedTick,
+                        bool expired = !ready && RealmRaidRecruitmentPolicy.StagingExpired(!raid.StagingClocked, now, raid.Created, raid.HubDepartedTick,
                             present, DragonLanded(raid), raid.Required, raid.StagingArrivalTick);
                         // Out of time with at least half the raid there: it goes in short, and the rest follow it in.
-                        if (expired && DragonLanded(raid) && RealmRaidRecruitmentPolicy.GoesInShortAtDeadline(!raid.Clocked, present, raid.Required))
+                        if (expired && DragonLanded(raid) && RealmRaidRecruitmentPolicy.GoesInShortAtDeadline(!raid.StagingClocked, present, raid.Required))
                         {
                             ready = true;
                             Log.Info($"REALM_RAID_SHORT_START event={raid.Definition.Id} present={present} required={raid.Required} " +
@@ -953,7 +955,7 @@ namespace DOL.GS
                 RealmRaidRecruitmentPolicy.RaidSizing sizing = forced ? null : RealmRaidRecruitmentPolicy.Size(
                     RealmRaidRecruitmentPolicy.RequiredBots(OnlineLevelFifty(realm), definition.SuggestedBots, RealmRaidRecruitmentPolicy.MinimumBotsSetting),
                     RealmRaidRecord.GetResults(id), RealmRaidRecruitmentPolicy.RulesFromSettings(), RealmRaidRecord.Loaded,
-                    RealmRaidRecruitmentPolicy.MinimumBotsSetting > 0);
+                    RealmRaidRecruitmentPolicy.MinimumBotsSetting > 0, definition.SuggestedBots);
                 // An event may list several muster hubs; the first with a complete, connected
                 // hub-to-encounter route is used (far frontier entrances, e.g. Summoner's Hall).
                 Raid raid = null;
@@ -1027,7 +1029,7 @@ namespace DOL.GS
                 raid.ForcedParties.AddRange(recruits);
                 foreach (GameBot bot in recruits.SelectMany(p => p)) Reserve(bot, raid);
                 string startCondition = playtestSize > 0
-                    ? $"At least {raid.Required} must arrive{(definition.IsDungeon ? " before the dungeon assault" : " and the dragon must land")}."
+                    ? $"At least {raid.Required} must arrive{(definition.IsDungeon ? " before the dungeon assault" : " and the dragon must land")} ({RealmRaidRecruitmentPolicy.ForcedGatherRule})."
                     : ForcedStartCondition(definition.IsDungeon);
                 // One quiet top-of-screen line for the realm's players (automatic and launcher-forced alike),
                 // so a player can join the bots at the rally point.
@@ -1392,6 +1394,10 @@ namespace DOL.GS
                         raid.DragonFight != null ? raid.DragonFight.EngagedIds.Count(diedIds.Contains) : -1, -1,
                         dead ? 0 : raid.Boss?.HealthPercent ?? -1, -1, now);
                 }
+                // #644 RAID_RECOVERY: no next pull comes, so the last failed attempt's dead are no longer watched.
+                raid.Transit?.Attempts?.ForgetRecovery();
+                raid.DungeonRoute?.Attempts?.ForgetRecovery();
+                raid.DragonAttempts?.ForgetRecovery();
             }
             catch (Exception exception)
             {
@@ -1607,6 +1613,39 @@ namespace DOL.GS
                     !raid.HubDeparted || bot.CurrentRegionID != raid.Definition.Region) return false;
                 var point=LairHome(raid);
                 home=new(point.X,point.Y,point.Z);
+                return true;
+            }
+        }
+
+        /// <summary>A rally member the watchdog may still catch (issue #767): an open-world or dragon raid (not a dungeon
+        /// expedition, whose walk has boats, portals and door waits) that has left its hub and has not begun its battle. A member standing at the staging ring is protected before this (Protects); one at the hub, or waiting for
+        /// the departure, is not asked. The event id is for the log row.</summary>
+        public static bool IsTravellingInRally(GameBot bot, out string eventId)
+        {
+            eventId = null;
+            Group group = bot?.Group;
+            if (group == null) return false;
+            using (AiProfile.Lock(Sync, AiSystem.LockRaid))
+            {
+                if (!Membership.TryGetValue(group, out Raid raid) || raid.Definition.IsDungeon || raid.Started || !raid.HubDeparted ||
+                    !raid.Parties.ContainsKey(group))
+                    return false;
+                eventId = raid.Definition.Id;
+                return true;
+            }
+        }
+
+        /// <summary>The raid's staging posts and whether its boss leaves a raider who walks past alone (DragonRallyFallback,
+        /// issue #767). False when the bot is in no open-world rally.</summary>
+        public static bool TryDragonRallyFallback(GameBot bot, out Vector3[] posts, out bool neutralBoss)
+        {
+            posts = []; neutralBoss = false;
+            if (bot?.Group == null) return false;
+            using (AiProfile.Lock(Sync, AiSystem.LockRaid))
+            {
+                if (!Membership.TryGetValue(bot.Group, out var raid) || raid.Definition.IsDungeon) return false;
+                posts = raid.StagingPosts.Values.ToArray();
+                neutralBoss = raid.Boss?.Brain is IOldAggressiveBrain brain && DragonRallyFallback.IsNeutral(brain.AggroLevel, brain.AggroRange);
                 return true;
             }
         }
@@ -1888,12 +1927,11 @@ namespace DOL.GS
         private static bool Up(GameNPC npc) => npc != null && npc.IsAlive && !npc.IsRespawning && npc.ObjectState == GameObject.eObjectState.Active;
 
         /// <summary>The finals in the world from the start (Tuscaran's King and Queen; Caer Sidi's Apocalypse and Galladoria's
-        /// Olcasgean appear or wake only during the fight, so only the event's boss object is watched there).
-        /// From Offline DAoC True 1.65 (shadowofze).</summary>
+        /// Olcasgean appear or wake only during the fight, so only the event's boss object is watched there).</summary>
         public static string[] StandingFinals(Definition definition) => definition.Region == 160 ? definition.FinalTypes : [definition.BossType];
 
         // Tuscaran opened when the King was up although the Queen was respawning; the raid then killed him and waited for
-        // her (True 1.65 epic-bosses T5). Every standing final must be up.
+        // her (epic-bosses T5). Every standing final must be up.
         private static bool StandingFinalsUp(string id)
         {
             Definition definition = Definitions.FirstOrDefault(d => d.Id == id);
@@ -1904,7 +1942,7 @@ namespace DOL.GS
         }
 
         /// <summary>
-        /// Caer Sidi (True 1.65 epic-bosses B2): the event was refused while the encounter had picked its challenger, which
+        /// Caer Sidi (epic-bosses B2): the event was refused while the encounter had picked its challenger, which
         /// stays set until 60 minutes after Apocalypse dies, so a raid that failed after waking the horsemen locked the event
         /// until a restart. A waiting or wounded horseman, or Apocalypse, is an ordinary target for the next raid; only the
         /// encounter's own respawn after Apocalypse died keeps it closed.
@@ -2029,7 +2067,9 @@ namespace DOL.GS
                 // While the raid holds, no post stands where the muster could not (RealmRaidDungeonRoute.PostDangers; owner's PC,
                 // build 453e01a, 2026-11-17: a post 546 from Icelord Agmundr's spawn pulled him onto a muster 907 from it).
                 IReadOnlyList<RealmRaidDungeonRoute.BossDanger> postDangers = raid.Started && route.Hold ? route.PostDangers() : null;
-                if (raid.Started && !TryBattlePost(raid, party, destination, region, out destination, postDangers))
+                // While the raid regroups, posts stay inside where a from-spawn attack rule lets the raid hurt the boss (#852, 87A).
+                IReadOnlyList<RealmRaidDungeonRoute.BossDanger> postBounds = raid.Started && route.Hold ? route.PostBounds() : null;
+                if (raid.Started && !TryBattlePost(raid, party, destination, region, out destination, postDangers, postBounds))
                 {
                     queued = true;
                     region = party.Anchor.HasValue ? party.AnchorRegion : route.Entrance.SourceRegion;
@@ -2040,12 +2080,12 @@ namespace DOL.GS
                     // Nor does it wait at an old post in a resting boss's aggro, nor outside because every post was in one: it stands
                     // at the hold point itself, which the muster guard keeps clear.
                     if (postDangers != null && (party.FailedPostByDanger ||
-                                                party.Anchor.HasValue && RealmRaidDungeonRoute.InBossDangerStrict(party.Anchor.Value, postDangers)))
+                                                party.Anchor.HasValue && RealmRaidDungeonRoute.PostRefused(party.Anchor.Value, postDangers, postBounds)))
                     {
                         region = route.Region;
                         destination = front;
                     }
-                    else if (region == route.Region && Vector3.DistanceSquared(destination, front) > QueuedApproachDistance * QueuedApproachDistance)
+                    else if (region == route.Region && QueuedWalksToFront(Vector3.Distance(destination, front), route.Hold))
                         destination = front;
                 }
                 party.DestinationView = new(raid.Definition.Id, queued ? "RAID — waiting for a clear formation post" : raid.Started ? "RAID — " + route.Status : "Raid rally",
@@ -2083,12 +2123,27 @@ namespace DOL.GS
         public const long FailedPostRetryMilliseconds = 30_000;
         public const float QueuedApproachDistance = 2_500f;
 
+        /// <summary>
+        /// While the raid holds at a muster, a queued party (no free post) whose old post is farther than this from the hold
+        /// point walks to the hold point instead of waiting at that post: inside the muster's count radius
+        /// (<see cref="RealmRaidDungeonRoute.FinalMusterRadius"/>, 1,500) with room to spare. #843, rc.3 PC log (build
+        /// 1226c04e6f56, Krondon): a party held at its old post at Orshom Brong while the muster for the next named sat at
+        /// 47-49 of 50; an old post 1,500-2,500 from the muster was neither counted nor walked in from.
+        /// </summary>
+        public const float QueuedHoldApproachDistance = 1_200f;
+
+        /// <summary>A queued party walks to the front (the hold point while the raid holds) rather than wait at its old post
+        /// (pure): farther than <see cref="QueuedHoldApproachDistance"/> from it while the raid holds, else farther than
+        /// <see cref="QueuedApproachDistance"/> as before.</summary>
+        public static bool QueuedWalksToFront(float oldPostFromFront, bool holding) =>
+            oldPostFromFront > (holding ? QueuedHoldApproachDistance : QueuedApproachDistance);
+
         private static bool TryBattlePost(Raid raid, Party party, Vector3 center, ushort region, out Vector3 point,
-            IReadOnlyList<RealmRaidDungeonRoute.BossDanger> dangers = null)
+            IReadOnlyList<RealmRaidDungeonRoute.BossDanger> dangers = null, IReadOnlyList<RealmRaidDungeonRoute.BossDanger> bounds = null)
         {
             if (party.Anchor.HasValue && party.AnchorRegion == region &&
                 Vector3.DistanceSquared(center, party.AnchorCenter) < 128 * 128 &&
-                (dangers == null || !RealmRaidDungeonRoute.InBossDangerStrict(party.Anchor.Value, dangers)))
+                !RealmRaidDungeonRoute.PostRefused(party.Anchor.Value, dangers, bounds))
             { point = party.Anchor.Value; return true; }
             // Run 4 (2026-10-14): around Prince Abdin no post was free, and every party re-ran the full post search
             // (about 300 path queries, 1-3 s) on every AI turn; 414 such turns averaged 1,026 ms.
@@ -2100,7 +2155,7 @@ namespace DOL.GS
             Vector3[] occupied = raid.Parties.Values.Where(p => p != party && p.Anchor.HasValue && p.AnchorRegion == region)
                 .Select(p => p.Anchor.Value).ToArray();
             if (!RealmRaidFormation.TryResolve(PathfindingProvider.Instance, zone, center, party.FormationSlot, occupied, out point,
-                    out bool dangerOnly, dangers))
+                    out bool dangerOnly, dangers, bounds))
             {
                 // A post was there but for the dangers (told by the same search): the party stands at the hold point itself
                 // (UpdateDestinationView).
@@ -2145,9 +2200,26 @@ namespace DOL.GS
                         ? !InRaidDungeon(raid, bot.CurrentRegionID) && raid.BeenInside.Contains(bot.DatabaseID)
                         : raid.ReturningToDragon.Contains(bot.DatabaseID)))
                     return party.RallyView;
+                // Back inside while the attempt's boss stands outside its tether (#850): it waits at the muster for the
+                // regroup, never walks to the fight alone. A gate fought on the way (Aidon, #852) holds its own returners.
+                if (raid.Definition.IsDungeon && raid.Started && raid.DungeonRoute != null && ActiveRoute(raid) is { } route &&
+                    bot.CurrentRegionID == route.Region && route.HoldsReturner(bot))
+                    return ReturnHoldView(raid, route);
                 return raid.HubDeparted && party.CatchingUp.Contains(bot.DatabaseID)
                     ? party.DestinationView ?? party.View : party.View;
             }
+        }
+
+        /// <summary>Under the raid lock: the view of a returner held at the muster (#850), made again when the muster moved.</summary>
+        private static View ReturnHoldView(Raid raid, RealmRaidDungeonRoute route)
+        {
+            Vector3 at = route.ReturnHoldPoint;
+            if (raid.ReturnHold is { } cached && cached.Camp.RegionId == route.Region &&
+                cached.Camp.X == (int)at.X && cached.Camp.Y == (int)at.Y && cached.Camp.Z == (int)at.Z)
+                return cached;
+            return raid.ReturnHold = new(raid.Definition.Id, "RAID — waiting at the muster for the regroup",
+                new($"realm-event-{raid.Definition.Id}", route.TargetName, raid.Definition.Name, route.Region,
+                    (int)at.X, (int)at.Y, (int)at.Z, true, false, 50), true);
         }
 
         /// <summary>
@@ -2197,11 +2269,18 @@ namespace DOL.GS
             RealmRaidReturnWave.Step step = walks
                 ? RealmRaidReturnWave.NextWalking(outside, fallen, waiting, waited, now < raid.ReturnOpenUntil)
                 : RealmRaidReturnWave.Next(outside, fallen, waiting, waited, now < raid.ReturnOpenUntil);
+            // #850: no wave goes in to an attempt whose boss stands outside its tether; they gather at the way in.
+            // While a gate on the way is the raid's fight, the gate's attempt decides (#852, Aidon: 526 deaths in one attempt).
+            bool held = RealmRaidGateReturners.HeldBy(raid.Transit != null, raid.Transit?.ReturnersHeld == true, route.ReturnersHeld);
+            step = RealmRaidReturnWave.WhileReturnersHeld(step, outside, fallen, held);
+            // The wave already walking in is returners too: it waits at the muster when its walk ends there (#850).
+            if (held && raid.Transit == null && raid.Walk is { } walking)
+                route.NoteReturning(raid.Support.OfType<GameBot>().Where(b => walking.Members.Contains(b.DatabaseID)));
             switch (step)
             {
                 case RealmRaidReturnWave.Step.Gather:
                     if (!raid.ReturnGathering)
-                        Log.Info($"REALM_RAID_RETURN_GATHER event={name} outside={outside} fallen={fallen} waiting={waiting}");
+                        Log.Info($"REALM_RAID_RETURN_GATHER event={name} outside={outside} fallen={fallen} waiting={waiting} held={held}");
                     raid.ReturnGathering = true;
                     break;
                 case RealmRaidReturnWave.Step.Go:
@@ -2215,7 +2294,7 @@ namespace DOL.GS
                     break;
             }
             // The ones going in walk with the wave: a new one, or the one already walking (they follow it on the walk it cleared).
-            if (walks && waitingBots.Count > 0 && now < raid.ReturnOpenUntil) JoinWalk(raid, waitingBots, now);
+            if (walks && waitingBots.Count > 0 && now < raid.ReturnOpenUntil && !held) JoinWalk(raid, waitingBots, now);
             // While raiders stand at the way in waiting for their wave, or a wave walks in making headway, the muster inside is
             // not "unreachable".
             route.ReturnGathering = raid.ReturnGathering && waiting > 0 ||
@@ -2261,8 +2340,8 @@ namespace DOL.GS
         }
 
         /// <summary>
-        /// Under the raid lock, each pulse of a started dragon raid: the return wave of RealmRaidReturnWave for a dragon (from
-        /// zomboden/OfflineDAoC-True165's AutonomousRealmRaid.Reinforcements.cs, adapted). A dragon raider who falls releases to
+        /// Under the raid lock, each pulse of a started dragon raid: the return wave of RealmRaidReturnWave for a dragon.
+        /// A dragon raider who falls releases to
         /// a bind in the dragon's region and walked back alone into the fight; now, like a dungeon raider, it waits at its
         /// party's staging post on the ring and goes back in with a wave. Never while the raid regroups after a wipe (the
         /// regroup gathers everyone at the ring already).
@@ -2358,6 +2437,7 @@ namespace DOL.GS
                 raid.GateNamed += gate.NamedDefeatedCount;
                 raid.GateWipes += gate.WipesSoFar;
                 gate.CloseOpenAttempt("stopped", now);
+                gate.Attempts?.ForgetRecovery();
                 raid.Transit = null;
                 raid.NextGateCheck = now + (gate.Complete ? 0 : RealmRaidRouteGate.SetAsideMilliseconds);
                 main.Resumed(now);
@@ -2373,7 +2453,8 @@ namespace DOL.GS
                 !RealmRaidDungeonRoute.TryCreateGate(main, out RealmRaidDungeonRoute created, out string detail))
                 return main;
             raid.Transit = created;
-            created.Attempts = AttemptTracker(raid, "dungeon", 0);
+            // #852 follow-up (#644): a gate's attempts carry the period of the dungeon its boss stands in (Aidon: 48). Logging only.
+            created.Attempts = AttemptTracker(raid, "dungeon", RaidAttemptRows.GatePeriod(created.Region));
             Log.Warn($"REALM_EXPEDITION_ROUTE_GATE event={raid.Definition.Id} region={created.Region} into={main.Region} living={living} " +
                      $"past={past} {detail} reason=\"a living boss covers the walk to the way in and there is no way round; the raid " +
                      $"musters for it and fights it there before it goes on\"");
@@ -3010,6 +3091,10 @@ namespace DOL.GS
         /// every ending but a player stop, a supersede or a sweep cap.</summary>
         public static bool SetsCooldown(string reason) => StopOutcome(reason) == null;
 
+        /// <summary>A scored wipe calls the Epic Special Forces while the raid has a try left (pure): the first of its
+        /// <see cref="RealmRaidDungeonRoute.MaximumFailedAttempts"/> tries; the last one ends the raid instead.</summary>
+        public static bool WipeCallsSpecialForces(int failures) => failures < RealmRaidDungeonRoute.MaximumFailedAttempts;
+
         /// <summary>A named encounter (or the dragon, since 2026-10-30) wiped the raid: the realm hears it, the raid regroups
         /// for one more attempt, and the Epic Special Forces are asked for, sized by this raid's own record.</summary>
         private static void OnWipe(Raid raid, string boss, int failures, long now, int engaged = -1, int fallen = -1)
@@ -3017,7 +3102,7 @@ namespace DOL.GS
             raid.Wipes++;
             Log.Info(WipeLine(raid.Definition.Id, boss, failures, raid.Support.Length, raid.Support.Count(b => b.IsAlive), engaged, fallen,
                 (now - raid.Created) / 60_000));
-            if (failures >= RealmRaidDungeonRoute.MaximumFailedAttempts) return;
+            if (!WipeCallsSpecialForces(failures)) return;
             AutonomousChatNews.RaidOutcome(raid.Definition.Realm, raid.Definition.Name, boss, false);
             RealmEventNotices.Queue(raid.Definition.Id, raid.Definition.Realm, RealmEventBanter.RaidWipe(raid.Definition.Name, boss),
                 "raid_wiped", RaidSlots(raid.Definition.Name, boss));
@@ -3086,6 +3171,12 @@ namespace DOL.GS
             using (AiProfile.Lock(Sync, AiSystem.LockRaid)) { if (Raids.ContainsKey(id)) return false; Cooldowns.Remove(id); return true; }
         }
 
+        /// <summary>The staging time left that <see cref="Snapshot"/> publishes (#1114): -1 ("No time limit" in the launcher)
+        /// for a forced expedition and for a raid with no deadline (a started raid's <c>Deadline</c> is <c>long.MaxValue</c>),
+        /// otherwise the milliseconds left, never below zero.</summary>
+        public static long PublishedRemaining(bool forced, long deadline, long now)
+            => forced || deadline == long.MaxValue ? -1 : Math.Max(0, deadline - now);
+
         public static Summary[] Snapshot()
         {
             using (AiProfile.Lock(Sync, AiSystem.LockRaid)) return Definitions.Select(d =>
@@ -3093,15 +3184,15 @@ namespace DOL.GS
                 if (Raids.TryGetValue(d.Id, out var r)) return new Summary(d.Id, d.Name, GlobalConstants.RealmToName(d.Realm),
                     r.Started ? "RAID — " + ((r.Transit ?? r.DungeonRoute)?.Status ?? r.DragonFight?.Status ?? (DragonLanded(r) ? "underway" : "waiting for dragon landing")) :
                     $"Raid rally — {(r.Forced ? "forced" : "automatic")} — {(r.HubDeparted ? "travel/final staging" : r.Hub.Name)}" +
-                        (r.Forced ? $" — starts when {r.Required} are staged (fewer after {RealmRaidRecruitmentPolicy.ForcedPatienceMilliseconds / 60_000} minutes)" + (!DragonLanded(r) ? " and the dragon lands" : "") :
+                        (r.Forced ? $" — starts when {r.Required} are staged ({RealmRaidRecruitmentPolicy.ForcedGatherRule})" + (!DragonLanded(r) ? " and the dragon lands" : "") :
                         GameLoop.GameLoopTime >= r.Deadline ? !DragonLanded(r) ? " — waiting for dragon landing" : " — waiting for arrivals" : ""),
                     r.Support.Length + r.ForcedParties.Sum(p => p.Count(IsEligible)),
                     !r.HubDeparted ? r.Parties.Values.Sum(p => PresentAtHub(r,p)) : !r.Started ? PresentAtStaging(r) :
                     r.Parties.Values.Sum(p => p.Members.Count(b => b.IsAlive && b.CurrentRegionID == p.View.Camp.RegionId &&
                         b.IsWithinRadius(new Point3D(p.View.Camp.X, p.View.Camp.Y, p.View.Camp.Z), 1500))),
                     r.Required,
-                    // Forced expeditions have no clock: -1 tells the launcher to show "No time limit".
-                    r.Forced ? -1 : Math.Max(0, r.Deadline - GameLoop.GameLoopTime), r.Started ? "Battle" :
+                    // Forced expeditions and started raids have no clock: -1 tells the launcher to show "No time limit".
+                    PublishedRemaining(r.Forced, r.Deadline, GameLoop.GameLoopTime), r.Started ? "Battle" :
                         r.Forced ? !r.HubDeparted ? "Muster" : "Staging" :
                         GameLoop.GameLoopTime >= r.Deadline ? "Waiting" : !r.HubDeparted ? "Muster" : "Staging");
                 GameNPC boss = Bosses.GetValueOrDefault(d.Id);

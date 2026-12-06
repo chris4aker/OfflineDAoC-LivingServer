@@ -13,7 +13,9 @@ namespace DOL.GS;
 /// and only at their class trainer like their spec training. The build is deterministic and only
 /// grows with points, so only the points spent are saved; the abilities are rebuilt from them on load. Passive abilities apply
 /// through the normal ability bonuses; the few actives bots can use (Purge, Ignore Pain, Second
-/// Wind, First Aid) are fired from the brain by <see cref="UseActives"/>.
+/// Wind, First Aid, and for the open-field fight plan Speed of Sound, Mastery of Concentration, Bunker of Faith, Perfect
+/// Recovery, Vanish and True Sight, #531)
+/// are fired from the brain by <see cref="UseActives"/>.
 /// </summary>
 public static class AutonomousBotRealmAbilities
 {
@@ -26,7 +28,15 @@ public static class AutonomousBotRealmAbilities
     public const string AugStr = "AtlasOF_AugStr", AugCon = "AtlasOF_AugCon", AugDex = "AtlasOF_AugDex",
         AugQui = "AtlasOF_AugQui", AugAcuity = "AtlasOF_AugAcuity", FirstAid = "AtlasOF_FirstAid",
         IgnorePain = "AtlasOF_IgnorePain", IgnorePainTank = "AtlasOF_IgnorePainTank", SecondWind = "AtlasOF_SecondWind",
-        Purge = "AtlasOF_Purge", PurgeReduced = "AtlasOF_PurgeReduced";
+        Purge = "AtlasOF_Purge", PurgeReduced = "AtlasOF_PurgeReduced", AvoidanceOfMagic = "AtlasOF_AvoidanceOfMagic";
+
+    /// <summary>
+    /// Abilities 1.65 removed (Avoidance of Magic, Brilliant Aura of Deflection, Volcanic Pillar; #531 step 2b). A gamebot
+    /// never buys one, neither in its build nor with its leftover points; what the class tables offer players is left
+    /// as it is (an open owner question on #531).
+    /// </summary>
+    public static readonly HashSet<string> RemovedAt165 = new(StringComparer.OrdinalIgnoreCase)
+        { AvoidanceOfMagic, "AtlasOF_BrilliantAura", "AtlasOF_VolcanicPillar" };
 
     /// <summary>Prerequisites, as the Atlas handlers' CheckRequirement (written for GamePlayer only).</summary>
     public static (string Key, int Level)? Requirement(string key, int classId) => key switch
@@ -45,7 +55,9 @@ public static class AutonomousBotRealmAbilities
     };
 
     /// <summary>The actives a bot knows how to use; every other active is never bought.</summary>
-    public static readonly string[] UsableActives = { Purge, PurgeReduced, IgnorePainTank, IgnorePain, SecondWind, FirstAid };
+    public static readonly string[] UsableActives = { Purge, PurgeReduced, IgnorePainTank, IgnorePain, SecondWind, FirstAid,
+        RvrRealmActives.SpeedOfSound, RvrRealmActives.MasteryOfConcentration, RvrRealmActives.BunkerOfFaith,
+        RvrRealmActives.PerfectRecovery, RvrRealmActives.Vanish, RvrRealmActives.TrueSight };
 
     // Passives with little use to a bot; bought only after everything else.
     private static readonly HashSet<string> LowValue = new(StringComparer.OrdinalIgnoreCase)
@@ -56,27 +68,29 @@ public static class AutonomousBotRealmAbilities
 
     private static readonly Step[] MeleeBuild = Build(("AugCon", 1), ("AugDex", 2), ("MasteryOfPain", 1), ("AugStr", 1),
         ("MasteryOfBlocking", 1), ("MasteryOfParrying", 1), ("Toughness", 1), ("AugCon", 2), (PurgeReduced, 1), (Purge, 1),
-        ("AugStr", 3), ("MasteryOfArms", 1), ("AugCon", 3), (SecondWind, 1), ("MasteryOfPain", 2), ("Determination", 1),
+        (RvrRealmActives.SpeedOfSound, 1), (RvrRealmActives.Vanish, 1), ("AugStr", 3), ("MasteryOfArms", 1), ("AugCon", 3), (SecondWind, 1), ("MasteryOfPain", 2), ("Determination", 1),
         ("DeterminationHybrid", 1), ("AugDex", 3), (FirstAid, 2), (IgnorePainTank, 1), (IgnorePain, 1),
         ("Toughness", 2), ("MasteryOfBlocking", 2), ("MasteryOfParrying", 2), ("MasteryOfArms", 2), ("MasteryOfPain", 3),
-        ("AvoidanceOfMagic", 1), ("AugQui", 2), ("Dodger", 1), ("DualistsReflexes", 1));
+        ("AugQui", 2), ("Dodger", 1), ("DualistsReflexes", 1));
 
     private static readonly Step[] CasterBuild = Build(("AugAcuity", 2), ("MasteryOfMagery", 1), ("AugCon", 1),
         ("WildPower", 1), ("Serenity", 1), ("AugDex", 1), ("MasteryOfTheArcane", 1), (PurgeReduced, 1), (Purge, 1),
-        ("AugAcuity", 3), ("MasteryOfMagery", 2), ("Toughness", 1), ("EtherealBond", 1), ("WildMinion", 1),
-        ("AvoidanceOfMagic", 1), (FirstAid, 1), ("Determination", 1), ("AugCon", 2), ("MasteryOfMagery", 3),
+        ("AugAcuity", 3), (RvrRealmActives.MasteryOfConcentration, 1), ("MasteryOfMagery", 2), ("Toughness", 1),
+        ("EtherealBond", 1), ("WildMinion", 1),
+        (FirstAid, 1), ("Determination", 1), ("AugCon", 2), ("MasteryOfMagery", 3),
         ("WildPower", 2), ("AugAcuity", 4), ("MasteryOfTheArcane", 2), ("WildArcana", 1));
 
     private static readonly Step[] HealerBuild = Build(("AugAcuity", 2), ("MasteryOfHealing", 1), ("WildHealing", 1),
-        ("AugCon", 1), ("Serenity", 1), (PurgeReduced, 1), (Purge, 1), ("AugDex", 1), ("AugAcuity", 3),
-        ("MasteryOfHealing", 2), ("Toughness", 1), ("EtherealBond", 1), ("WildHealing", 2), ("AvoidanceOfMagic", 1),
+        ("AugCon", 1), ("Serenity", 1), (PurgeReduced, 1), (Purge, 1), (RvrRealmActives.BunkerOfFaith, 1),
+        (RvrRealmActives.PerfectRecovery, 1), ("AugDex", 1),
+        ("AugAcuity", 3), (RvrRealmActives.MasteryOfConcentration, 1), ("MasteryOfHealing", 2), ("Toughness", 1), ("EtherealBond", 1), ("WildHealing", 2),
         ("AugCon", 2), (FirstAid, 1), ("Determination", 1), ("DeterminationHybrid", 1), ("MasteryOfHealing", 3),
         ("AugAcuity", 4), ("WildPower", 1), ("MasteryOfMagery", 1));
 
     private static readonly Step[] ArcherBuild = Build(("AugDex", 3), ("MasteryOfArchery", 1), ("FalconsEye", 1),
-        ("AugQui", 2), ("Dodger", 1), ("AugCon", 1), (PurgeReduced, 1), (Purge, 1), ("AugStr", 1),
+        ("AugQui", 2), ("Dodger", 1), ("AugCon", 1), (PurgeReduced, 1), (Purge, 1), (RvrRealmActives.TrueSight, 1), ("AugStr", 1),
         ("MasteryOfArchery", 2), ("Toughness", 1), ("FalconsEye", 2), ("AugCon", 3), (SecondWind, 1),
-        ("MasteryOfPain", 1), ("MasteryOfArchery", 3), ("AvoidanceOfMagic", 1), ("Determination", 1));
+        ("MasteryOfPain", 1), ("MasteryOfArchery", 3), ("Determination", 1));
 
     public static Archetype ArchetypeOf(ICollection<string> available)
     {
@@ -123,7 +137,7 @@ public static class AutonomousBotRealmAbilities
         };
         foreach (Step step in build)
         {
-            if (!available.TryGetValue(step.Key, out int max) || Redundant(step.Key) || !Meets(step.Key)) continue;
+            if (!available.TryGetValue(step.Key, out int max) || RemovedAt165.Contains(step.Key) || Redundant(step.Key) || !Meets(step.Key)) continue;
             if (!Raise(step.Key, Math.Min(step.Level, max))) return owned;
         }
         // The rest, cheapest next level first (ties by name), low-value passives last.
@@ -132,7 +146,7 @@ public static class AutonomousBotRealmAbilities
             string next = null; int nextPrice = int.MaxValue; bool nextLow = true;
             foreach (var (key, max) in available.OrderBy(pair => pair.Key, StringComparer.Ordinal))
             {
-                if (Owned(key) >= max || Redundant(key) || !Meets(key)) continue;
+                if (Owned(key) >= max || RemovedAt165.Contains(key) || Redundant(key) || !Meets(key)) continue;
                 int price = cost(key, Owned(key));
                 if (price <= 0 || price >= 1000) continue;
                 bool low = LowValue.Contains(key);
@@ -153,6 +167,8 @@ public static class AutonomousBotRealmAbilities
         public bool HasPurchase;
         public TimedRealmAbility[] Actives = Array.Empty<TimedRealmAbility>();
         public long NextUse;
+        /// <summary>A Perfect Recovery cast started at the last look: logged once its timer runs (the rez landed).</summary>
+        public TimedRealmAbility PendingLog;
     }
 
     private sealed record Catalog(Dictionary<string, RealmAbility> ByKey, Dictionary<string, int> Available, Archetype Archetype);
@@ -266,7 +282,7 @@ public static class AutonomousBotRealmAbilities
         return gained;
     }
 
-    /// <summary>Hired companions (True 1.65): the actives its player bought are used, not only granted.</summary>
+    /// <summary>Hired companions: the actives its player bought are used, not only granted.</summary>
     public static void RefreshActives(GameBot bot)
     {
         if (bot == null) return;
@@ -280,17 +296,38 @@ public static class AutonomousBotRealmAbilities
         long now = GameLoop.GameLoopTime;
         if (now < state.NextUse) return;
         state.NextUse = now + 1_000;
+        // #531 step 2c-2: Perfect Recovery's timer starts when its rez lands (the spell code), so its use is logged at the next
+        // look, and only if the timer runs: a cast that failed at cast time (sight, range) is not logged, nor repeated in the log
+        if (state.PendingLog is { } pending)
+        {
+            state.PendingLog = null;
+            if (bot.GetSkillDisabledDuration(pending) > 1_000)
+                LogUse(bot, pending);
+        }
+        RvrRealmActives.ObserveInterrupts(bot, now);
         foreach (TimedRealmAbility ability in state.Actives)
         {
             if (bot.GetSkillDisabledDuration(ability) > 0 || !Wanted(bot, ability.KeyName)) continue;
-            ability.Execute(bot);
+            // #531 step 2c-1: the fight plan's actives go through the bot-side executor (their handlers are player-only)
+            if (RvrRealmActives.Handles(ability.KeyName))
+            {
+                if (!RvrRealmActives.Execute(bot, ability)) continue;
+            }
+            else
+                ability.Execute(bot);
             // A purge that removed nothing only blocks itself for 5 ms; log real uses (long reuse timers).
-            if (bot.GetSkillDisabledDuration(ability) > 1_000 && ability.KeyName != FirstAid)
-                Log.Info($"BOT_REALM_ABILITY_USED bot={bot.Name} ability={ability.KeyName.Replace("AtlasOF_", "")} " +
-                    $"health={bot.HealthPercent} endurance={bot.EndurancePercent} region={bot.CurrentRegionID}");
+            if (ability.KeyName == RvrRealmActives.PerfectRecovery)
+                state.PendingLog = ability;
+            else if (bot.GetSkillDisabledDuration(ability) > 1_000 && ability.KeyName != FirstAid)
+                LogUse(bot, ability);
             return;
         }
     }
+
+    /// <summary>The <c>BOT_REALM_ABILITY_USED</c> row for one use of a long-timer active.</summary>
+    internal static void LogUse(GameBot bot, TimedRealmAbility ability) =>
+        Log.Info($"BOT_REALM_ABILITY_USED bot={bot.Name} ability={ability.KeyName.Replace("AtlasOF_", "")} " +
+            $"health={bot.HealthPercent} endurance={bot.EndurancePercent} region={bot.CurrentRegionID}");
 
     /// <summary>A crowd control lasting at least this long more is worth a healer's Purge in a PvE fight.</summary>
     public const long HealerPurgeControlMilliseconds = 10_000;
@@ -322,6 +359,9 @@ public static class AutonomousBotRealmAbilities
         IgnorePain or IgnorePainTank => bot.InCombat && bot.HealthPercent < 30 && !bot.IsMezzed && !bot.IsStunned,
         SecondWind => bot.InCombat && bot.EndurancePercent < 10 && !bot.IsMezzed && !bot.IsStunned,
         FirstAid => !bot.InCombat && bot.HealthPercent < 50 && !bot.IsSitting,
+        // #531 steps 2c-1 and 2c-2: open-field autonomous gamebots only (RvrRealmActives.Wanted asks BotBrain.RvrTacticsApplyTo;
+        // Vanish is never wanted here: it fires when a retreat begins)
+        _ when RvrRealmActives.Handles(key) => RvrRealmActives.Wanted(bot, key),
         _ => false,
     };
 }

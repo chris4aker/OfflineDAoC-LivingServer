@@ -3,7 +3,7 @@ using NUnit.Framework;
 
 namespace DOL.GS.Tests
 {
-    /// <summary>A gamebot party moves on when its camp bonus runs dry (from Offline DAoC True 1.65, shadowofze).</summary>
+    /// <summary>A gamebot party moves on when its camp bonus runs dry.</summary>
     [TestFixture]
     public class UT_GroupDryCampBonus
     {

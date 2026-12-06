@@ -21,7 +21,22 @@ public enum RvrStance : byte
 }
 
 /// <summary>One job in the plan: <paramref name="Member"/> works on <paramref name="Subject"/> since tick <paramref name="Since"/>.</summary>
-public readonly record struct RvrAssignment(GameLiving Member, GameLiving Subject, long Since);
+public readonly record struct RvrAssignment(GameLiving Member, GameLiving Subject, long Since)
+{
+    /// <summary>
+    /// #861: a crowd-control job's kind, as the planner chose it (RvrCrowdControlPlan.BestKind); None for the other job
+    /// lists. The RVR_CC_ASSIGN assign row logs it, so the row says what the controller was given to cast.
+    /// </summary>
+    public RvrControlKind Kind { get; init; }
+    /// <summary>
+    /// #603 step 2: the kind whose hold ended before this job took the subject on (a chain: mez, then stun, then root);
+    /// None for a first job. Kept while the job stands, so a chained root is handed back to a mezzer once the subject's
+    /// mez immunity has run out (RvrCrowdControlPlan).
+    /// </summary>
+    public RvrControlKind ChainFrom { get; init; }
+    /// <summary>#603 step 2: the subject is the centre of a broken area mez: an area stun is cast first.</summary>
+    public bool Pile { get; init; }
+}
 
 /// <summary>
 /// One bot group's open-field fight plan (docs/RVR-FIELD-1.2.md layer 2): who is the main assist and what he called,
@@ -39,6 +54,11 @@ public sealed record RvrFightPlan
     public GameLiving CalledTarget { get; init; }
     /// <summary>When <see cref="CalledTarget"/> was called (game-loop tick).</summary>
     public long CalledAt { get; init; }
+    /// <summary>
+    /// #599 step 2: <see cref="CalledTarget"/> is the battlegroup lead group's call, taken by this follower group's main
+    /// assist (RvrAssist.Plan); false for the group's own call.
+    /// </summary>
+    public bool CallFromBattlegroup { get; init; }
     /// <summary>Member: the crowd controller; Subject: the enemy it holds.</summary>
     public ImmutableArray<RvrAssignment> CrowdControl { get; init; } = ImmutableArray<RvrAssignment>.Empty;
     /// <summary>Member: the interrupter; Subject: the enemy caster or healer it keeps from casting.</summary>
@@ -55,13 +75,33 @@ public sealed record RvrFightPlan
     public Vector3? RallyPoint { get; init; }
     public ushort RallyRegion { get; init; }
     public RvrSkillTier SkillTier { get; init; } = RvrSkillTier.Average;
+    /// <summary>#531 step 2a: when the group's present fight began (its first board in contact after a 20 s gap); 0: none yet.</summary>
+    public long FightSince { get; init; }
+    /// <summary>#531 step 2a: the last board in contact (game-loop tick); 0: none yet.</summary>
+    public long LastContactAt { get; init; }
+    /// <summary>#531 step 2a: when the opener window opened (the fight's first board the plan ran on); 0: not yet.</summary>
+    public long OpenerSince { get; init; }
+    /// <summary>#531 step 2a: the opener of this fight is spent (an area mez landed, or the window ran out).</summary>
+    public bool OpenerDone { get; init; }
+    /// <summary>#531 step 2a: the area mezzer who opens the fight (<see cref="RvrOpener"/>); null: no opener job.</summary>
+    public GameLiving OpenerMember { get; init; }
+    /// <summary>#531 step 2a: the enemy the opener's area mez is cast on.</summary>
+    public GameLiving OpenerCentre { get; init; }
+    /// <summary>
+    /// #533 step 1: where the group's centre stood on the fight's first board in contact (<see cref="RvrChaseLeash.PlanContact"/>);
+    /// the chase leash's anchor when the group has no living healer. Null: no fight yet.
+    /// </summary>
+    public Vector3? ContactPoint { get; init; }
+    /// <summary>#533 step 1: the last board in contact that <see cref="ContactPoint"/> saw (game-loop tick); 0: none yet.</summary>
+    public long ContactSeenAt { get; init; }
 
     /// <summary>No plan at all: what a board has before its first plan.</summary>
     public static RvrFightPlan None { get; } = new();
 
     /// <summary>The plan holds no decision: no assist, no call, no assignment, stance Engage. Bots under it fight as before.</summary>
     public bool IsNeutral => MainAssist == null && CalledTarget == null && CrowdControl.IsEmpty && Interrupts.IsEmpty &&
-                             Protect.IsEmpty && Stance == RvrStance.Engage;
+                             Protect.IsEmpty && Stance == RvrStance.Engage &&
+                             OpenerMember == null;
 
     /// <summary>The neutral plan for a group with these stored facts. Pure.</summary>
     public static RvrFightPlan Neutral(long now, RvrGroupState state) => new()
@@ -82,6 +122,16 @@ public sealed record RvrFightPlan
                     return job.Subject;
         return null;
     }
+
+    /// <summary>The job <paramref name="member"/> holds in <paramref name="jobs"/>, or null. Pure.</summary>
+    public static RvrAssignment? JobFor(ImmutableArray<RvrAssignment> jobs, GameLiving member)
+    {
+        if (member != null)
+            foreach (RvrAssignment job in jobs)
+                if (ReferenceEquals(job.Member, member))
+                    return job;
+        return null;
+    }
 }
 
 /// <summary>
@@ -89,11 +139,13 @@ public sealed record RvrFightPlan
 /// clock, no random number, no game access (the board is a snapshot). Each part of the plan has its own step, owned by
 /// one work package, so the packages do not edit each other's code:
 /// <list type="bullet">
+/// <item><see cref="PlanChaseAnchor"/>: #533 step 1, the fight's contact point for the chase leash</item>
 /// <item><see cref="PlanStance"/>: work package 4 (rvr_bot_size_up, rvr_bot_disengage, rvr_bot_regroup)</item>
 /// <item><see cref="PlanAssist"/>, <see cref="PlanCrowdControl"/>, <see cref="PlanInterrupts"/>: work package 2
 /// (rvr_bot_assist, rvr_bot_cc_plan, rvr_bot_interrupts). Their rules are pure; the steps hand them the board's
 /// <see cref="RvrFieldFacts"/>, which <see cref="RvrFieldReader"/> reads once per board from its live objects
 /// (reachability reports, Mastery of Concentration, resurrection, crowd-control immunity, members' spells).</item>
+/// <item><see cref="PlanOpener"/>: #531 step 2a, the AE mez opener (rvr_bot_cc_plan)</item>
 /// <item><see cref="PlanProtect"/>: work package 3 (rvr_bot_peel)</item>
 /// </list>
 /// In work package 0 every step returns the plan unchanged, so the result is the neutral plan.
@@ -107,8 +159,10 @@ public static class RvrFightPlanner
         if (!switches.FieldTactics || board == null)
             return RvrFightPlan.Neutral(now, state);
         RvrFightPlan plan = Carry(previous, state, now);
+        plan = PlanChaseAnchor(plan, board, state, switches, now);
         plan = PlanStance(plan, board, state, switches, now);
         plan = PlanAssist(plan, board, state, switches, now);
+        plan = PlanOpener(plan, board, state, switches, now);
         plan = PlanCrowdControl(plan, board, state, switches, now);
         plan = PlanInterrupts(plan, board, state, switches, now);
         plan = PlanProtect(plan, board, state, switches, now);
@@ -137,9 +191,17 @@ public static class RvrFightPlanner
     public static RvrFightPlan PlanStance(RvrFightPlan plan, RvrFightBoard board, RvrGroupState state,
         RvrTacticsSwitches switches, long now) => RvrEngagement.PlanStance(plan, board, state, switches, now);
 
+    /// <summary>#533 step 1: the fight's contact point, the chase leash's anchor without a healer (<see cref="RvrChaseLeash.PlanContact"/>).</summary>
+    public static RvrFightPlan PlanChaseAnchor(RvrFightPlan plan, RvrFightBoard board, RvrGroupState state,
+        RvrTacticsSwitches switches, long now) => RvrChaseLeash.PlanContact(plan, board, now);
+
     /// <summary>Work package 2: the main assist and the called target (<see cref="RvrAssist.Plan"/>, on the board's facts).</summary>
     public static RvrFightPlan PlanAssist(RvrFightPlan plan, RvrFightBoard board, RvrGroupState state,
         RvrTacticsSwitches switches, long now) => RvrAssist.Plan(plan, board, switches, now, RvrFieldReader.Of(board, plan?.CalledTarget));
+
+    /// <summary>#531 step 2a: the area mez that opens the fight (<see cref="RvrOpener.Plan"/>).</summary>
+    public static RvrFightPlan PlanOpener(RvrFightPlan plan, RvrFightBoard board, RvrGroupState state,
+        RvrTacticsSwitches switches, long now) => RvrOpener.Plan(plan, board, switches, now, RvrFieldReader.Of(board));
 
     /// <summary>Work package 2: who holds which enemy (<see cref="RvrCrowdControlPlan.Plan"/>).</summary>
     public static RvrFightPlan PlanCrowdControl(RvrFightPlan plan, RvrFightBoard board, RvrGroupState state,

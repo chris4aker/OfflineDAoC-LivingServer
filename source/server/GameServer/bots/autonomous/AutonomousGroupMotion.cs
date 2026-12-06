@@ -5,12 +5,11 @@ using System.Runtime.CompilerServices;
 namespace DOL.GS
 {
     /// <summary>
-    /// Smooth group travel, ported from the stefanrows/OfflineDAoC fork (0.102.0, "smooth group
-    /// travel"). Followers used to walk to a copy of their slot taken when the order was issued,
+    /// Smooth group travel. Followers used to walk to a copy of their slot taken when the order was issued,
     /// stop there, and think again seconds later: a stop-go line along the leader's old route.
     /// Now a follower steers toward a slot around where the leader is about to be (0.8 s ahead),
     /// keeps walking while the leader walks, and re-steers only when the slot has really moved (48
-    /// units). The fork's speed matching (the leader's current speed with a +/-4% stride) is not
+    /// units). Speed matching (the leader's current speed with a +/-4% stride) is not
     /// used: it ordered followers down to a walk whenever the leader was momentarily slow (starting,
     /// turning, arriving). Followers always walk at their own full speed; only the game slows them,
     /// and AutonomousGroupPace still lets them run up to 25% faster while behind.

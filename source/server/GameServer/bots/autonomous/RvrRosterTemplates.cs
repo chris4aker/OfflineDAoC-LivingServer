@@ -16,6 +16,22 @@ public enum RvrPartyKind : byte
     Small,
 }
 
+/// <summary>
+/// #603, owner's answer 133A (2026-12-01): what the realm is calling its RvR gamebots to while an eight forms
+/// (AutonomousRvrEventLayer.CallToArms). The ice-bomb roll's rate and its owed count follow it.
+/// </summary>
+public enum RvrEightScope : byte
+{
+    /// <summary>No keep event of the realm's: the eight roams the open field.</summary>
+    OpenField,
+    /// <summary>The realm is defending one of its keeps.</summary>
+    KeepDefence,
+    /// <summary>The realm is defending one of its relic keeps.</summary>
+    RelicDefence,
+    /// <summary>The realm is besieging an enemy keep.</summary>
+    Siege,
+}
+
 /// <summary>The population split in percent (owner decision 2, 2026-11-16: 55/30/15), from rvr_roam_population_split.</summary>
 public readonly record struct RvrRoamShares(int Warband, int Eight, int Small)
 {
@@ -165,11 +181,25 @@ public enum RvrRosterRole : byte
     RealmExtra,
     CureMez,
     Damage,
+    /// <summary>A point-blank bomber of the Albion ice-bomb eight (#603, 95A): an Ice Wizard, or for the third a Fire Wizard
+    /// when no third Ice Wizard is free (97B).</summary>
+    Bomber,
 }
 
-/// <summary>A bot the roster may take: its index in the pool, class, level, whether it knows a cure for mez, and its era
-/// build's role (BotSpec.EraRole: healer-cc, cc-mezzer, cc-root...; null or empty for a bot without an era build).</summary>
-public readonly record struct RvrRosterCandidate(int Index, eCharacterClass Class, int Level, bool CanCureMez, string EraRole = null);
+/// <summary>A bot the roster may take: its index in the pool, class, level, whether it knows a cure for mez, its era
+/// build's role (BotSpec.EraRole: healer-cc, cc-mezzer, cc-root...; null or empty for a bot without an era build) and its
+/// era build's id (BotSpec.EraBuildId, e.g. wizard-fire-earth; null or empty without one).</summary>
+public readonly record struct RvrRosterCandidate(int Index, eCharacterClass Class, int Level, bool CanCureMez, string EraRole = null,
+    string EraBuildId = null);
+
+/// <summary>
+/// #603, 100A: what the ice-bomb eight's realm-wide draw needs to know about one gamebot elsewhere in the realm, as plain
+/// values (RvrRosterTemplates.MayDrawFromRealm). <see cref="Scope"/> is <see cref="RvrTacticsScope.FactsOf"/>; a siege
+/// recruit is a bot committed to a keep event's force (AutonomousRvrEventLayer.IsForceCommitted); travel is the estimate to
+/// the leader's border keep, in minutes.
+/// </summary>
+public readonly record struct RvrRealmDrawFacts(eCharacterClass Class, bool SameRealm, bool Grouped, bool Claimed, bool SiegeRecruit,
+    bool InCombat, bool LevelsCompatible, double TravelMinutes, RvrScopeFacts Scope);
 
 /// <summary>A built roster: the pool indices taken (in the order taken), each skeleton role filled, short or covered by
 /// a next best fit.</summary>
@@ -240,11 +270,13 @@ public static class RvrRosterTemplates
     };
 
     /// <summary>The realm's 2003 damage classes, best first (playbooks: two Mercenaries; Savage, Berserker, Runemaster;
-    /// two point-blank casters and two tanks).</summary>
+    /// two point-blank casters and two tanks). Albion's Wizard is 5th, behind the Paladin (#603, owner's answer 96A,
+    /// 2026-12-01: the posted Albion eights of 2002-2003 fill their damage slots with Mercenaries, Armsmen and a second
+    /// Paladin, and Wizards almost never appear; the 79A scrape on #603).</summary>
     private static readonly Dictionary<eRealm, eCharacterClass[]> DamageOrder = new()
     {
-        [eRealm.Albion] = [eCharacterClass.Mercenary, eCharacterClass.Armsman, eCharacterClass.Reaver, eCharacterClass.Wizard,
-            eCharacterClass.Paladin, eCharacterClass.Cabalist, eCharacterClass.Scout, eCharacterClass.Necromancer, eCharacterClass.Heretic, eCharacterClass.Friar],
+        [eRealm.Albion] = [eCharacterClass.Mercenary, eCharacterClass.Armsman, eCharacterClass.Reaver, eCharacterClass.Paladin,
+            eCharacterClass.Wizard, eCharacterClass.Cabalist, eCharacterClass.Scout, eCharacterClass.Necromancer, eCharacterClass.Heretic, eCharacterClass.Friar],
         [eRealm.Midgard] = [eCharacterClass.Savage, eCharacterClass.Berserker, eCharacterClass.Runemaster, eCharacterClass.Warrior,
             eCharacterClass.Thane, eCharacterClass.Spiritmaster, eCharacterClass.Hunter, eCharacterClass.Bonedancer, eCharacterClass.Warlock],
         [eRealm.Hibernia] = [eCharacterClass.Eldritch, eCharacterClass.Hero, eCharacterClass.Blademaster, eCharacterClass.Champion,
@@ -259,9 +291,280 @@ public static class RvrRosterTemplates
     /// </summary>
     public static bool IsCrowdControlRole(string eraRole) => eraRole is "healer-cc" or "cc-mezzer";
 
+    /// <summary>A realm's damage classes, best first (the order an eight fills its damage slots in).</summary>
+    public static IReadOnlyList<eCharacterClass> DamageOrderOf(eRealm realm) =>
+        DamageOrder.TryGetValue(realm, out eCharacterClass[] order) ? order : [];
+
     public const int CureMezWanted = 2;
     /// <summary>An eight that finds fewer members than this (leader included) forms as an ordinary warband instead.</summary>
     public const int MinimumEight = 4;
+
+    /// <summary>
+    /// #603, owner's answer 95A (2026-12-01): about 1 Albion eight in 10 rolls for the ice-bomb make-up. The owner raised it
+    /// from the proposed 1 in 20. Period: a dedicated Albion RvR bomb eight of 2 Clerics, 3 Ice Wizards, a Body/Mind Sorcerer
+    /// (AE mez, then AE root), a Paladin and a Minstrel (FreddysHouse "Pbaeo dedicated RvR group", 2004-01-19; "grouped with
+    /// 2 other ice wizards", FreddysHouse "Lvl 50 ice wizards", 2003-11-11). Rare in the period, which the share keeps.
+    /// </summary>
+    public const double IceBombShare = 0.10;
+    public const string IceBombTemplate = "ice-bomb-albion";
+    /// <summary>The bombers of the ice-bomb eight: Ice Wizards, the third a Fire Wizard when no third Ice Wizard is free.</summary>
+    public const int IceBombBombers = 3;
+    /// <summary>
+    /// #603, owner's answer 97B (2026-12-01): the fewest Ice Wizards the ice-bomb eight forms with. With only this many free,
+    /// the last bomber slot takes a Fire Wizard from the same pool. A Fire Wizard at 50 casts the Cold Magic point-blank
+    /// spell too (Liquifaction, Steaming Wind (Minor) at level 32: an autonomous gamebot's spec lines reach 75% of its
+    /// level), so it counts as a bomber for RvrBombPlan (BotBrain.IsRvrBomber: it has a point-blank damage spell).
+    /// </summary>
+    public const int IceBombMinimumIce = 2;
+
+    /// <summary>
+    /// Whether an eight of <paramref name="realm"/> forming for a keep defence, a relic defence or a siege tries the ice-bomb
+    /// make-up on this roll (<see cref="IceBombShare"/>): Albion only. Pure.
+    /// </summary>
+    public static bool RollsIceBomb(eRealm realm, double roll) => realm == eRealm.Albion && roll < IceBombShare;
+
+    /// <summary>
+    /// #603, owner's answer 133A (2026-12-01): the open-field chance of the ice-bomb make-up. The 10% roll
+    /// (<see cref="IceBombShare"/>) is for Albion eights forming for a keep defence, a relic defence or a siege, where the
+    /// period put Ice Wizards ("Ice wizard is best at keep defend", Allakhazam, 2002; weekly PBAoE keep-defence chances,
+    /// FreddysHouse "Lvl 50 ice wizards", 2003-02-18); in the open field they were "rearly seen" (same thread, 2003-11-11),
+    /// so an open-field eight is the ice-bomb make-up only occasionally. One constant, so it can be tuned.
+    /// </summary>
+    public const double IceBombOpenFieldShare = 0.02;
+
+    /// <summary>The ice-bomb roll's chance for an eight forming in <paramref name="scope"/> (133A). Pure.</summary>
+    public static double IceBombShareFor(RvrEightScope scope) =>
+        scope == RvrEightScope.OpenField ? IceBombOpenFieldShare : IceBombShare;
+
+    /// <summary>Whether an eight of <paramref name="realm"/> forming in <paramref name="scope"/> tries the ice-bomb make-up
+    /// on this roll: Albion only, at <see cref="IceBombShareFor"/>. Pure.</summary>
+    public static bool RollsIceBomb(eRealm realm, RvrEightScope scope, double roll) =>
+        realm == eRealm.Albion && roll < IceBombShareFor(scope);
+
+    /// <summary>
+    /// 133A: each scope keeps its own owed count (131A). Keep defence, relic defence and siege share one count, the open
+    /// field has the other, so a hit owed in a defence is never paid by an open-field eight, nor the other way. Pure.
+    /// </summary>
+    public static bool IsKeepEventScope(RvrEightScope scope) => scope != RvrEightScope.OpenField;
+
+    /// <summary>Whether the leader can take a slot of the ice-bomb eight. Checked before the realm-wide scan (the #926
+    /// review): about two Albion leaders in three fit none, and the scan would be wasted. Pure.</summary>
+    public static bool LeaderFitsIceBomb(RvrRosterCandidate leader) =>
+        Array.Exists(IceBombSlots, slot => FitsIceBombSlot(leader, slot.Class));
+
+    /// <summary>
+    /// #603, owner's answer 100A (2026-12-01): the most ice-bomb rolls a realm keeps owed. A roll that hits on a leader who
+    /// fits none of the eight's slots, or while the realm can't fill it, is owed to the realm's next eight, so about 1
+    /// formed Albion eight in 10 is the ice-bomb make-up (only about a third of Albion leaders fit a slot).
+    /// </summary>
+    public const int IceBombOwedCap = 3;
+
+    /// <summary>Whether this Albion eight tries the ice-bomb make-up: its own roll hit, or the realm owes one. Pure.</summary>
+    public static bool TriesIceBomb(eRealm realm, int owed, double roll) =>
+        realm == eRealm.Albion && (owed > 0 || RollsIceBomb(realm, roll));
+
+    /// <summary>
+    /// The realm's owed ice-bomb rolls once an eight has formed: its own roll adds one when it hit, an ice-bomb eight settles
+    /// one, and the count stays between 0 and <see cref="IceBombOwedCap"/>. Midgard and Hibernia never owe one. Pure.
+    /// </summary>
+    public static int IceBombOwedAfter(eRealm realm, int owed, bool rollHit, bool formedIceBomb) =>
+        realm != eRealm.Albion ? 0 : Math.Clamp(owed + (rollHit ? 1 : 0) - (formedIceBomb ? 1 : 0), 0, IceBombOwedCap);
+
+    /// <summary>
+    /// #603, 100A: how far away a realm-wide member of the ice-bomb eight may be, as estimated travel to the leader's border
+    /// keep (where an RvR party meets). The group-forming budget PvE already recruits from the whole realm with
+    /// (<see cref="AutonomousBotGroupCoordinator.MaximumPveRecruitmentMinutes"/>, referred to so the two can't drift): the
+    /// meetup brings members from afar within the 20-minute staging, on foot or by stablemaster route, never by teleport.
+    /// </summary>
+    public const double IceBombRealmTravelMinutes = AutonomousBotGroupCoordinator.MaximumPveRecruitmentMinutes;
+
+    /// <summary>Whether a class has a slot in the ice-bomb eight.</summary>
+    public static bool IsIceBombClass(eCharacterClass characterClass) =>
+        Array.Exists(IceBombSlots, slot => slot.Class == characterClass);
+
+    /// <summary>
+    /// #603, 100A: whether the ice-bomb eight may draw this gamebot from elsewhere in the realm. Only a free bot: the
+    /// leader's realm, an autonomous gamebot in the open-field profile (<see cref="RvrTacticsScope.AllowsField(in RvrScopeFacts)"/>: not on a
+    /// realm raid or a battleground assault, not a keep defender or siege fighter at its keep, not a siege engine operator,
+    /// not carrying a relic, not leased to a player or any other duty), in no group, not taken by another party this pass,
+    /// not a siege recruit, not in combat, level-compatible, of one of the eight's classes and within
+    /// <see cref="IceBombRealmTravelMinutes"/> of the meetup. Bots never play class 63, and none of the eight's classes is it. Pure.
+    /// </summary>
+    public static bool MayDrawFromRealm(in RvrRealmDrawFacts facts) =>
+        facts.SameRealm && !facts.Grouped && !facts.Claimed && !facts.SiegeRecruit && !facts.InCombat && facts.LevelsCompatible &&
+        facts.Class != eCharacterClass.Sluaghbinder && IsIceBombClass(facts.Class) &&
+        facts.TravelMinutes <= IceBombRealmTravelMinutes && RvrTacticsScope.AllowsField(facts.Scope);
+
+    /// <summary>
+    /// #603, 100A: the ice-bomb eight for <paramref name="leader"/> from the leader's own pool and, after it, the realm's free
+    /// gamebots (<paramref name="realmWide"/>, nearest first, already passed by <see cref="MayDrawFromRealm"/> and holding
+    /// none of the leader's pool). The picked indices count into the two lists joined, the leader's pool first (a realm-wide
+    /// bot's index is the pool's length plus its place in <paramref name="realmWide"/>). Null when even the realm can't fill
+    /// it (the caller then builds the standard eight from the leader's pool alone). Pure.
+    /// </summary>
+    public static RvrRoster BuildIceBombFromRealm(RvrRosterCandidate leader, IReadOnlyList<RvrRosterCandidate> pool,
+        IReadOnlyList<RvrRosterCandidate> realmWide, int take)
+    {
+        pool ??= [];
+        realmWide ??= [];
+        var joined = new List<RvrRosterCandidate>(pool.Count + realmWide.Count);
+        for (int i = 0; i < pool.Count; i++)
+            joined.Add(pool[i] with { Index = i });
+        for (int i = 0; i < realmWide.Count; i++)
+            joined.Add(realmWide[i] with { Index = pool.Count + i });
+        return BuildIceBomb(leader, joined, take);
+    }
+
+    /// <summary>
+    /// #603 (rc.5 diagnostic): what a pool holds for the ice-bomb eight, for <c>RVR_ICE_BOMB_TRY</c>. Ice and Fire Wizards as
+    /// the build counts them (<see cref="RvrKeepFightWizards"/>: the era build's role or id), Wizards with no era build at all
+    /// (never counted as either), and the support classes. Pure.
+    /// </summary>
+    public readonly record struct IceBombSupply(int Ice, int Fire, int WizardsNoBuild, int Clerics, int Sorcerers, int Minstrels,
+        int Paladins);
+
+    /// <summary>Counts <paramref name="pool"/> for <see cref="IceBombSupply"/>. Pure.</summary>
+    public static IceBombSupply IceBombSupplyOf(IEnumerable<RvrRosterCandidate> pool)
+    {
+        int ice = 0, fire = 0, noBuild = 0, clerics = 0, sorcerers = 0, minstrels = 0, paladins = 0;
+        foreach (RvrRosterCandidate c in pool ?? [])
+        {
+            switch (c.Class)
+            {
+                case eCharacterClass.Wizard when RvrKeepFightWizards.IsIceWizard(c.Class, c.EraRole):
+                    ice++;
+                    break;
+                case eCharacterClass.Wizard when RvrKeepFightWizards.IsFireWizard(c.Class, c.EraBuildId):
+                    fire++;
+                    break;
+                case eCharacterClass.Wizard when string.IsNullOrEmpty(c.EraRole) && string.IsNullOrEmpty(c.EraBuildId):
+                    noBuild++;
+                    break;
+                case eCharacterClass.Cleric:
+                    clerics++;
+                    break;
+                case eCharacterClass.Sorcerer:
+                    sorcerers++;
+                    break;
+                case eCharacterClass.Minstrel:
+                    minstrels++;
+                    break;
+                case eCharacterClass.Paladin:
+                    paladins++;
+                    break;
+            }
+        }
+        return new IceBombSupply(ice, fire, noBuild, clerics, sorcerers, minstrels, paladins);
+    }
+
+    /// <summary>
+    /// #603 (rc.5 diagnostic): why <see cref="BuildIceBombFromRealm"/> gave no eight, for <c>RVR_ICE_BOMB_TRY missing=</c>:
+    /// <c>none</c> (it fills), <c>size</c> (fewer than 7 places besides the leader), <c>leader</c> (the leader fits no slot),
+    /// or the first slot it could not fill, as <c>Role:Class</c> (the bombers as <c>Bomber:IceWizard</c>, the last one
+    /// <c>Bomber:IceOrFireWizard</c>). Fills the slots in the build's own order, so it names the slot the build stopped at. Pure.
+    /// </summary>
+    public static string IceBombMissing(RvrRosterCandidate leader, IReadOnlyList<RvrRosterCandidate> pool,
+        IReadOnlyList<RvrRosterCandidate> realmWide, int take)
+    {
+        if (take < IceBombSlots.Length - 1)
+            return "size";
+        int leaderSlot = Array.FindIndex(IceBombSlots, slot => FitsIceBombSlot(leader, slot.Class));
+        if (leaderSlot < 0)
+            return "leader";
+        var joined = new List<RvrRosterCandidate>();
+        foreach (RvrRosterCandidate c in pool ?? [])
+            joined.Add(c with { Index = joined.Count });
+        foreach (RvrRosterCandidate c in realmWide ?? [])
+            joined.Add(c with { Index = joined.Count });
+        var used = new HashSet<int>();
+        for (int i = 0; i < IceBombSlots.Length; i++)
+        {
+            if (i == leaderSlot)
+                continue;
+            (RvrRosterRole role, eCharacterClass cls) = IceBombSlots[i];
+            bool last = i == IceBombSlots.Length - 1 && role == RvrRosterRole.Bomber;
+            int found = joined.FindIndex(c => !used.Contains(c.Index) &&
+                (FitsIceBombSlot(c, cls) || last && RvrKeepFightWizards.IsFireWizard(c.Class, c.EraBuildId)));
+            if (found < 0)
+                return role == RvrRosterRole.Bomber ? (last ? "Bomber:IceOrFireWizard" : "Bomber:IceWizard") : $"{role}:{cls}";
+            used.Add(joined[found].Index);
+        }
+        return "none";
+    }
+
+    /// <summary>The ice-bomb eight's slots, in fill order: 2 Clerics, a Sorcerer, a Minstrel, a Paladin and 3 Ice Wizards
+    /// (the last of them a Fire Wizard when no third Ice Wizard is free, 97B).</summary>
+    private static readonly (RvrRosterRole Role, eCharacterClass Class)[] IceBombSlots =
+    [
+        (RvrRosterRole.MainHealer, eCharacterClass.Cleric),
+        (RvrRosterRole.MainHealer, eCharacterClass.Cleric),
+        (RvrRosterRole.CrowdControl, eCharacterClass.Sorcerer),
+        (RvrRosterRole.Speed, eCharacterClass.Minstrel),
+        (RvrRosterRole.ShieldTank, eCharacterClass.Paladin),
+        (RvrRosterRole.Bomber, eCharacterClass.Wizard),
+        (RvrRosterRole.Bomber, eCharacterClass.Wizard),
+        (RvrRosterRole.Bomber, eCharacterClass.Wizard),
+    ];
+
+    /// <summary>The ice-bomb eight's roles, in fill order.</summary>
+    public static ImmutableArray<RvrRosterRole> IceBombSkeleton() => IceBombSlots.Select(slot => slot.Role).ToImmutableArray();
+
+    private static bool FitsIceBombSlot(RvrRosterCandidate candidate, eCharacterClass slotClass) =>
+        candidate.Class == slotClass &&
+        (slotClass != eCharacterClass.Wizard || RvrKeepFightWizards.IsIceWizard(candidate.Class, candidate.EraRole));
+
+    /// <summary>
+    /// The Albion ice-bomb eight for <paramref name="leader"/> from <paramref name="pool"/>, or null when it cannot be filled
+    /// whole: the leader must fit one of its slots, and the pool must fill the other seven (the Wizards on the Ice PBAE build,
+    /// the Sorcerer on a crowd-control build first). The last bomber slot takes a Fire Wizard from the pool when no Ice Wizard
+    /// is left for it (97B), so the eight forms with <see cref="IceBombMinimumIce"/> Ice Wizards and 1 Fire Wizard; a Fire
+    /// Wizard leader still fits no slot (the Fire Wizard is taken only where a third Ice Wizard isn't free). Null sends the
+    /// eight back to the standard template. None of its classes is a pet class, so the pet cap never binds. Pure.
+    /// </summary>
+    public static RvrRoster BuildIceBomb(RvrRosterCandidate leader, IReadOnlyList<RvrRosterCandidate> pool, int take)
+    {
+        if (pool == null || take < IceBombSlots.Length - 1)
+            return null;
+        int leaderSlot = Array.FindIndex(IceBombSlots, slot => FitsIceBombSlot(leader, slot.Class));
+        if (leaderSlot < 0)
+            return null;
+        var used = new HashSet<int>();
+        var picked = new List<int>();
+        var filled = ImmutableArray.CreateBuilder<(RvrRosterRole, eCharacterClass)>();
+        string crowdControlRole = string.Empty;
+        for (int i = 0; i < IceBombSlots.Length; i++)
+        {
+            (RvrRosterRole role, eCharacterClass cls) = IceBombSlots[i];
+            if (i == leaderSlot)
+            {
+                filled.Add((role, leader.Class));
+                if (role == RvrRosterRole.CrowdControl)
+                    crowdControlRole = leader.EraRole ?? string.Empty;
+                continue;
+            }
+            RvrRosterCandidate? choice = pool.Where(c => !used.Contains(c.Index) && FitsIceBombSlot(c, cls))
+                .OrderBy(c => role == RvrRosterRole.CrowdControl && IsCrowdControlRole(c.EraRole) ? 0 : 1)
+                .Cast<RvrRosterCandidate?>().FirstOrDefault();
+            // 97B: the last bomber slot (the third Wizard) takes a Fire Wizard when no Ice Wizard is free for it.
+            if (choice == null && i == IceBombSlots.Length - 1 && role == RvrRosterRole.Bomber)
+                choice = pool.Where(c => !used.Contains(c.Index) && RvrKeepFightWizards.IsFireWizard(c.Class, c.EraBuildId))
+                    .Cast<RvrRosterCandidate?>().FirstOrDefault();
+            if (choice == null)
+                return null;
+            used.Add(choice.Value.Index);
+            picked.Add(choice.Value.Index);
+            filled.Add((role, cls));
+            if (role == RvrRosterRole.CrowdControl)
+                crowdControlRole = choice.Value.EraRole ?? string.Empty;
+        }
+        return new RvrRoster
+        {
+            Template = IceBombTemplate,
+            Picked = picked.ToImmutableArray(),
+            Filled = filled.ToImmutable(),
+            CrowdControlRole = crowdControlRole,
+        };
+    }
 
     public static string TemplateName(eRealm realm) => realm switch
     {
@@ -285,9 +588,14 @@ public static class RvrRosterTemplates
     /// candidate of the slot's classes whose era build is a crowd-control build first (<see cref="IsCrowdControlRole"/>),
     /// then today's order; a leader of the slot's class without one leaves the slot to such a candidate and takes its
     /// next slot. Without any crowd-control build about, the roster is today's, member for member.</para>
+    /// <para>#603 (95A, 97B): with <paramref name="iceBombRoll"/> under <see cref="IceBombShare"/> an Albion eight is the
+    /// ice-bomb make-up when the pool can fill it whole, with 3 Ice Wizards or 2 and a Fire Wizard (<see cref="BuildIceBomb"/>);
+    /// otherwise, and by default, the standard eight.</para>
     public static RvrRoster Build(eRealm realm, RvrRosterCandidate leader, IReadOnlyList<RvrRosterCandidate> pool, int take, int petCap,
-        bool buildRoles = true)
+        bool buildRoles = true, double iceBombRoll = 1d)
     {
+        if (RollsIceBomb(realm, iceBombRoll) && BuildIceBomb(leader, pool, take) is { } iceBomb)
+            return iceBomb;
         Slot[] slots = Skeletons.TryGetValue(realm, out Slot[] found) ? found : Skeletons[eRealm.Albion];
         eCharacterClass[] damage = DamageOrder.TryGetValue(realm, out eCharacterClass[] order) ? order : [];
         var members = new List<RvrRosterCandidate> { leader };
@@ -422,14 +730,16 @@ public static class RvrRosterTemplates
             filled.Add((RvrRosterRole.CureMez, curer.Value.Class));
         }
 
-        // The rest damage: the realm's 2003 damage classes first, then anyone (stealthers last: they camp alone).
+        // The rest damage: the realm's 2003 damage classes first, then anyone (stealthers last: they camp alone). Among
+        // Wizards, a Fire Wizard before an Ice one: the open field stays mostly fire (#603, 94A).
         int DamageRank(RvrRosterCandidate candidate)
         {
             int at = Array.IndexOf(damage, candidate.Class);
             if (at >= 0) return at;
             return RvrRoles.For(candidate.Class) == RvrRole.Stealther ? 200 : 100;
         }
-        foreach (RvrRosterCandidate candidate in pool.Where(c => !used.Contains(c.Index)).OrderBy(DamageRank).ToArray())
+        foreach (RvrRosterCandidate candidate in pool.Where(c => !used.Contains(c.Index)).OrderBy(DamageRank)
+                     .ThenBy(c => RvrKeepFightWizards.OpenFieldRank(c.Class, c.EraRole)).ToArray())
         {
             if (picked.Count >= take)
                 break;

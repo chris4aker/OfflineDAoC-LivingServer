@@ -48,6 +48,9 @@ namespace DOL.GS
         public byte RaceId { get; set; }
         public byte GenderId { get; set; }
         public long DatabaseID { get; set; }
+        /// <summary>The melee set a hired companion's player readied last in the companion window (BotWeaponSetPolicy,
+        /// #569 step 7). Not saved: after a relog the companion's trained set decides again.</summary>
+        public eActiveWeaponSlot? PlayerReadiedSlot { get; set; }
         public bool IsAutonomousWorldBot { get; private set; }
         /// <summary>
         /// The NPC Size that draws like a player of that height (1 Short, 2 Average, 3 Tall): 48 / 50 / 52, the new client's
@@ -78,8 +81,8 @@ namespace DOL.GS
 
         /// <summary>
         /// A player's own companion (a /spawn helper, or a hired companion; never a world bot with goals): the companion
-        /// follow, buff, song, stealth and PvP rules apply to it. Hired companions (from True 1.65, HiredCompanions165)
-        /// are persistent bots, but their player's (owner 2026-10-31 in True 1.65: hired Shamans and Bards buffed instead of
+        /// follow, buff, song, stealth and PvP rules apply to it. Hired companions (HiredCompanions165)
+        /// are persistent bots, but their player's (hired Shamans and Bards buffed instead of
         /// following a walking player).
         /// </summary>
         public bool IsPlayerCompanion => IsTemporaryGroupHelper && !IsAutonomousWorldBot || IsHiredCompanion;
@@ -93,6 +96,8 @@ namespace DOL.GS
         public GamePlayer CompanionPlayer => IsTemporaryGroupHelper ? Owner :
             IsHiredCompanion ? PlayerGroupLeader ?? HiredCompanions165.OwnerOf(this) : null;
         private bool _endgameCompanionEquipped;
+        /// <summary>The level of the kit EquipBot last generated; a level sync never rolls a lower one (#571).</summary>
+        private int _generatedGearLevel;
         public bool SuppressLootAndProgress => IsTemporaryGroupHelper;
         internal int EquipmentLevelFloor { get; private set; }
         internal int EquipmentLevelCap { get; private set; }
@@ -474,7 +479,7 @@ namespace DOL.GS
                 return 0;
             }
             if (_standSpreadAtTick == 0)
-                _standSpreadAtTick = now + BotIdleLife.StandSpreadMs(Random.Shared.NextDouble());
+                _standSpreadAtTick = now + BotIdleLife.StandSpreadMs(BotRandom.NextDouble());
             return _standSpreadAtTick > now ? (int)(_standSpreadAtTick - now) : 0;
         }
 
@@ -812,7 +817,7 @@ namespace DOL.GS
 
         public ushort CreationModel => _creationModel == 0 ? Model : _creationModel;
 
-        /// <summary>A hired companion wears the classic look its player chose in the hire window (from True 1.65).</summary>
+        /// <summary>A hired companion wears the classic look its player chose in the hire window.</summary>
         public void SetLookModel(ushort model)
         {
             if (model == 0)
@@ -1027,10 +1032,42 @@ namespace DOL.GS
                         (int)Math.Round(floor.Z), Heading, true))
                     log.Info($"AUTONOMOUS_STABLE_LANDING_CORRECTION bot=\"{Name}\" id={DatabaseID} " +
                              $"region={CurrentRegionID} from={arrival} to={floor}");
+                // #569 step 4: every rider of a route landed on its last point, next to a busy
+                // stable master. A gamebot steps once to its own spot 60-140 units off, away from the master (one
+                // radius query, one floor projection, one corridor check per arrival). Hired companions stay put.
+                if (IsAlive && !IsHiredCompanion && TryStepOffStableLanding(out Vector3 stepFrom, out Vector3 stepTo) &&
+                    log.IsDebugEnabled)
+                    log.Debug($"AUTONOMOUS_STABLE_LANDING_STEP bot=\"{Name}\" id={DatabaseID} " +
+                              $"region={CurrentRegionID} from={stepFrom} to={stepTo}");
                 AutonomousStuckWatchdog.MarkProgress(this, eAutonomousProgressKind.StableTravel);
                 log.Info($"AUTONOMOUS_STABLE_ROUTE_ARRIVE bot=\"{Name}\" id={DatabaseID} level={Level} " +
                          $"realm={GlobalConstants.RealmToName(Realm)} destination=\"{completedDestination}\" position={X},{Y},{Z}");
+                // #570 step 2: the landing death watch (AutonomousStableLandingWatch)
+                if (IsAlive && !IsHiredCompanion)
+                    AutonomousStableLandingWatch.Arrived(DatabaseID, CurrentRegionID, completedDestination, GameLoop.GameLoopTime);
             }
+        }
+
+        private bool TryStepOffStableLanding(out Vector3 from, out Vector3 to)
+        {
+            from = new(X, Y, Z);
+            to = from;
+            GameStableMaster master = null;
+            long best = long.MaxValue;
+            foreach (GameNPC npc in GetNPCsInRadius(600))
+            {
+                if (npc is not GameStableMaster stable || npc.ObjectState != eObjectState.Active) continue;
+                long distance = (long)(npc.X - X) * (npc.X - X) + (long)(npc.Y - Y) * (npc.Y - Y);
+                if (distance >= best) continue;
+                best = distance;
+                master = stable;
+            }
+            Vector3? masterAt = master == null ? null : new Vector3(master.X, master.Y, master.Z);
+            if (!AutonomousServiceNpcClearance.TryResolveLandingStepOff(PathfindingProvider.Instance, CurrentZone, from,
+                    masterAt, DatabaseID, out to))
+                return false;
+            return MoveInRegion(CurrentRegionID, (int)Math.Round(to.X), (int)Math.Round(to.Y), (int)Math.Round(to.Z),
+                Heading, true);
         }
 
         /// <summary>
@@ -1218,6 +1255,10 @@ namespace DOL.GS
 
         public override void ProcessDeath(GameObject killer)
         {
+            // #862 F3: a relic carrier drops the relic where it falls, before the rest of the death runs. The corpse keeps
+            // its bag and temp properties (RetainCorpseForResurrection), and a gamebot's release is an intentional move, so
+            // without this a dead carrier released with the relic and could still capture it.
+            GameRelic.DropOnCarrierDeath(this);
             // #644: RAID_DEATH when this bot is a raider in a live raid attempt (logging only; read before the death clears anything).
             RaidAttemptRows.NoteDeath(this, killer);
             SetSeatedForClients(false);
@@ -1241,6 +1282,13 @@ namespace DOL.GS
             else if (IsAutonomousWorldBot && PersistentRecord != null)
             {
                 AutonomousDeathDiagnostics.Record(this, killer, PersistentRecord.Activity);
+                // #570 step 2: a death to a monster soon after a horse landing counts for that landing
+                if (string.Equals(AutonomousDeathDiagnostics.KillerKind(killer), "monster", StringComparison.Ordinal) &&
+                    AutonomousStableLandingWatch.Died(DatabaseID, Level, GameLoop.GameLoopTime) is { } deadlyLanding)
+                    log.Info($"AUTONOMOUS_STABLE_LANDING_DEADLY region={CurrentRegionID} destination=\"{deadlyLanding}\" " +
+                             $"band={AutonomousStableLandingWatch.LevelBand(Level) * 5}-{AutonomousStableLandingWatch.LevelBand(Level) * 5 + 4} " +
+                             $"bots={AutonomousStableLandingWatch.DeadlyLandingBots} minutes={AutonomousStableLandingWatch.DeadlyLandingWindowMilliseconds / 60_000} " +
+                             $"killer=\"{killer?.Name}\" killerLevel={(killer as GameLiving)?.Level ?? 0}");
                 PersistentRecord.DeathCount++;
                 GoalDiagnosticAttempt?.Died();
                 PersistentRecord.TargetName = (TargetObject as GameLiving)?.Name ?? killer?.Name ?? string.Empty;
@@ -1266,7 +1314,7 @@ namespace DOL.GS
                 AutonomousLivingServer.OnBotDied(this, killer);
             }
             StartDeathRecoveryTimer();
-            // a hired companion's player sees it DEAD in the roster at once (True 1.65, 2026-11-01)
+            // a hired companion's player sees it DEAD in the roster at once
             if (IsHiredCompanion && HiredCompanions165.OwnerOf(this) is { } hirer)
                 Hire165.SendRosterNumbers(hirer);
         }
@@ -1520,7 +1568,7 @@ namespace DOL.GS
             Brain?.Start();
             if (IsAutonomousWorldBot && AutonomousLivingServer.OnBotResurrected(this, caster))
                 return;
-            Say(Random.Shared.Next(3) switch
+            Say(BotRandom.Next(3) switch
             {
                 0 => $"My thanks, {caster?.Name ?? "friend"}. I am ready to continue.",
                 1 => "That was too close. Give me a moment, then I will fall back into formation.",
@@ -1541,6 +1589,9 @@ namespace DOL.GS
             if (!afterRevival && GameLoop.GameLoopTime < _nextCompanionRecallTick)
                 return false;
             _nextCompanionRecallTick = GameLoop.GameLoopTime + TemporaryCompanionRecovery.CheckIntervalMilliseconds;
+            // #846: a camped helper stays at the camp however far the player walks off to pull (a release still returns).
+            if (!afterRevival && !IsReturningAfterRelease && PartyCamp.Holds(this))
+                return false;
             bool sameGroup = Group != null && Group == Owner.Group && Group.IsInTheGroup(this) && Group.IsInTheGroup(Owner);
             if (!TemporaryCompanionRecovery.ShouldRecall(true, IsAlive, ObjectState == eObjectState.Active,
                 sameGroup, PlayerGroupLeader == Owner, IsOnStableMasterRoute, Owner.IsOnHorse,
@@ -1758,9 +1809,9 @@ namespace DOL.GS
         // Play test 2026-10-27: an autonomous gamebot in the player's group said "I have caught up. Returning to formation." —
         // the companion bots' formal voice. A gamebot talks like a player.
         // A hired companion talks as any gamebot (owner 2026-11-18 09:14); with its Speech option on Formal it keeps the
-        // True 1.65 companion's return lines.
+        // companion's return lines.
         private string ReturnDialogue(string stage) => IsAutonomousWorldBot && !(IsHiredCompanion && CompanionChat165.IsFormal(this))
-            ? GamebotReturnLine(stage, Random.Shared, StableRouteDestination, CurrentZone?.Description)
+            ? GamebotReturnLine(stage, BotRandom.Current, StableRouteDestination, CurrentZone?.Description)
             : CompanionReturnDialogue(stage);
 
         /// <summary>What an autonomous gamebot says on its way back to the player's group. Pure.</summary>
@@ -1797,7 +1848,7 @@ namespace DOL.GS
 
         private string CompanionReturnDialogue(string stage) => stage switch
         {
-            "release" => Random.Shared.Next(3) switch
+            "release" => BotRandom.Next(3) switch
             {
                 0 => "No resurrection is coming. I have released, and I am making my way back.",   // promise: none (a companion says no rez is coming)
                 1 => "I woke at the bindstone. Hold the road; I will return on foot.",
@@ -1807,7 +1858,7 @@ namespace DOL.GS
             "mount" => $"I found a faster horse route toward {StableRouteDestination}. I am taking it now.",
             "dismount" => "Off the horse. I will cover the rest of the road on foot.",
             "arrive" => "I have caught up. Returning to formation.",
-            _ => Random.Shared.Next(4) switch
+            _ => BotRandom.Next(4) switch
             {
                 0 => "Still on the road. I am avoiding the stronger creatures along the way.",
                 1 => "I know the direction now. Keep going; I will catch up.",
@@ -2161,7 +2212,7 @@ namespace DOL.GS
 
             long experienceGained = arguments.ExpTotal;
             long baseExperience = arguments.ExpBase;
-            // A hired companion earns at its player's XP rate, other bots at the gamebot rate (True 1.65, owner 2026-11-10).
+            // A hired companion earns at its player's XP rate, other bots at the gamebot rate.
             bool hiredCompanion = IsHiredCompanion;
             if (arguments.AllowMultiply)
             {
@@ -2184,7 +2235,7 @@ namespace DOL.GS
                 experienceGained += baseExperience;
             }
 
-            // A hired companion never passes its player's level (True 1.65, owner 2026-10-31): at the player's level it fills
+            // A hired companion never passes its player's level: at the player's level it fills
             // its bar and waits; once the player levels, its next experience levels it too.
             byte? hiredCap = hiredCompanion ? HiredCompanionLevelCap() : null;
             experienceGained = HiredCompanions165.CappedExperience(experienceGained, Experience, Level, hiredCap);
@@ -2220,7 +2271,7 @@ namespace DOL.GS
                 LogCompanionSkills($"level {Level}");
                 if (hiredCompanion)
                 {
-                    // the group window and the roster show the new level (True 1.65, GitHub issue #7)
+                    // the group window and the roster show the new level
                     Group?.UpdateGroupWindow();
                     if (HiredCompanions165.OwnerOf(this) is { } hirer)
                         Hire165.Refresh(hirer);
@@ -2259,7 +2310,7 @@ namespace DOL.GS
         private static long ScaleExperienceFor(long experience, bool isRvR, int level, bool hiredCompanion) =>
             hiredCompanion ? ScaleHiredCompanionExperience(experience, isRvR, level) : ScaleAutonomousExperience(experience, isRvR, level);
 
-        /// <summary>A hired companion earns at the player rate (xp_rate, or xp_rate_by_level), as its player does (True 1.65).</summary>
+        /// <summary>A hired companion earns at the player rate (xp_rate, or xp_rate_by_level), as its player does.</summary>
         private static long ScaleHiredCompanionExperience(long experience, bool isRvR, int level)
         {
             double rate = LevelRangeXpRates.PlayerRate(level);
@@ -2318,6 +2369,39 @@ namespace DOL.GS
             Flags &= ~eFlags.STEALTH;
             OnMaxSpeedChange();
             StopStealthUncoverAction();
+            // Unhiding ends Vanish, as a player's unhide does (StealthECSEffect; #531 step 2c-2).
+            EffectListService.GetEffectOnTarget(this, eEffect.Vanish)?.End();
+        }
+
+        /// <summary>
+        /// #531 step 2c-2: Vanish hides the bot at once, "regardless of action state or in-combat timer" (AtlasOF_Vanish),
+        /// so even beside an enemy, which <see cref="Stealth"/> refuses. A relic carrier still cannot hide, and a running
+        /// song still prevents it. After the hide the ordinary stealth rules apply (#840): hits don't uncover it while Vanish
+        /// runs (GameLiving.OnAttackedByEnemy), but an enemy close enough, on True Sight, or a monster's uncover can find it.
+        /// True when the bot is hidden.
+        /// </summary>
+        public bool VanishHide()
+        {
+            if (IsStealthed)
+                return true;
+            if (GameRelic.IsPlayerCarryingRelic(this) || effectListComponent.ContainsEffectForEffectType(eEffect.Pulse))
+                return false;
+            if (attackComponent.AttackState)
+                attackComponent.StopAttack();
+            if (IsCasting)
+                StopCurrentSpellcast();
+            if (IsOnHorse)
+                IsOnHorse = false;
+            Flags |= eFlags.STEALTH;
+            OnMaxSpeedChange();
+            // Gone from every enemy player who cannot detect it, as a stealthing player is (GamePlayer.CanDetect): Vanish is
+            // the instant hide, and after it the ordinary stealth rules apply, True Sight included (#840, owner answer 74A).
+            // A player close enough to see it by those rules keeps seeing it.
+            foreach (GamePlayer viewer in GetPlayersInRadius(WorldMgr.VISIBILITY_DISTANCE))
+                if (!viewer.CanDetect(this))
+                    viewer.Out.SendObjectRemove(this);
+            StartStealthUncoverAction();
+            return true;
         }
 
         private ECSGameTimer _stealthUncoverTimer;
@@ -2399,6 +2483,7 @@ namespace DOL.GS
 
             AutonomousPetSupport.CancelPendingCharm(this);
             bool necromancerPetDied = false;
+            Vector3? petDeathSpot = null;
             if (ControlledBrain != null)
             {
                 var brain = ControlledBrain;
@@ -2407,6 +2492,8 @@ namespace DOL.GS
                     servant.BotReleaseReason = !servant.IsAlive ? "death" : reason.ToString();
                 necromancerPetDied = CharacterClass?.ID == (int)eCharacterClass.Necromancer &&
                                       petBody != null && !petBody.IsAlive;
+                if (necromancerPetDied)
+                    petDeathSpot = PositionOf(petBody);
                 bool syntheticCharm = petBody?.TempProperties.GetProperty<bool>(AutonomousPetSupport.SyntheticCharmPetProperty) == true;
                 // Let the summon effect perform its normal release cleanup.
                 // This removes caster/pet effects and, for a Bonedancer
@@ -2431,6 +2518,25 @@ namespace DOL.GS
                 if (necromancerPetDied && IsAlive)
                     Health = 1;
             }
+            if (necromancerPetDied)
+                NotePetlessNecromancer(petDeathSpot);
+        }
+
+        /// <summary>#868: when and where this Necromancer bot's pet last died (the brain runs from there; NecromancerPetlessFlee).</summary>
+        public long NecromancerPetLostAt { get; private set; } = long.MinValue / 2;
+        public Vector3 NecromancerPetLostSpot { get; private set; }
+        public ushort NecromancerPetLostRegion { get; private set; }
+
+        /// <summary>Where an NPC stands, read without its movement component when it has none (a body not in the world).</summary>
+        private static Vector3 PositionOf(GameNPC npc) => npc.movementComponent != null
+            ? new Vector3(npc.X, npc.Y, npc.Z)
+            : new Vector3(npc.RealX, npc.RealY, npc.RealZ);
+
+        private void NotePetlessNecromancer(Vector3? spot)
+        {
+            NecromancerPetLostAt = GameLoop.GameLoopTime;
+            NecromancerPetLostSpot = spot ?? PositionOf(this);
+            NecromancerPetLostRegion = CurrentRegionID;
         }
 
         public override bool RemoveControlledBrain(IControlledBrain controlledBrain)
@@ -2450,6 +2556,8 @@ namespace DOL.GS
                 Shade(false);
             if (deadNecromancerPet && IsAlive)
                 Health = 1;
+            if (deadNecromancerPet)
+                NotePetlessNecromancer(PositionOf(controlledBrain.Body));
             return true;
         }
 
@@ -2601,7 +2709,7 @@ namespace DOL.GS
 
             foreach (Spell spell in Spells)
             {
-                if (spell == null || AutonomousPetSupport.IsDisabledBotDamageShield(this, spell) ||
+                if (spell == null || AutonomousPetSupport.RequiresManagedPetFocusShield(this, spell) ||
                     !AnimistSingleTargetPolicy.AllowsAutomatedSpell(this, spell))
                     continue;
 
@@ -3412,14 +3520,18 @@ namespace DOL.GS
 
         public void WakeTemporaryCompanionRest()
         {
-            // hired companions too (True 1.65 audit 2026-11-03): /pull or an attack order left them seated and frozen
+            // hired companions too: /pull or an attack order left them seated and frozen
             if (IsTemporaryGroupHelper || IsHiredCompanion)
                 WakeRecoveryRest();
         }
 
-        /// <summary>Right-clicking your own hired companion opens the hire window on its roster row (from True 1.65).</summary>
+        /// <summary>Right-clicking your own hired companion opens the hire window on its roster row.</summary>
         public override bool Interact(GamePlayer player)
         {
+            // #862 2A: a bot that carries a relic is asked for it first, before any hire window or chat menu: a player of
+            // its realm beside it takes the relic, anyone else is told why not (RelicCourtesy).
+            if (RelicCourtesy.TryHandOver(this, player))
+                return true;
             if (player != null && IsHiredCompanion &&
                 HiredCompanions165.RosterOf(player).FirstOrDefault(h => h.BotId == DatabaseID) is { } hired)
             {
@@ -3429,12 +3541,16 @@ namespace DOL.GS
                 HireDialog165.ShowCompanion(player, this);   // the original client's own dialog, with links
                 return true;
             }
+            // #667 step 4 (124A): a bot of the player's group that takes his orders opens the order menu.
+            if (PlayerGroupOrders.ShowMenu(this, player))
+                return true;
             return base.Interact(player);
         }
 
-        /// <summary>A link clicked in one's own hired companion's dialog (HireDialog165).</summary>
+        /// <summary>A link clicked in one's own hired companion's dialog (HireDialog165), or in the order menu (#667 step 4).</summary>
         public override bool WhisperReceive(GameLiving source, string text) =>
-            source is GamePlayer player && HireDialog165.CompanionWhisper(this, player, text) || base.WhisperReceive(source, text);
+            source is GamePlayer player && (HireDialog165.CompanionWhisper(this, player, text) || PlayerGroupOrders.FromMenu(this, player, text)) ||
+            base.WhisperReceive(source, text);
 
         public void WakeRecoveryRest()
         {
@@ -3482,11 +3598,11 @@ namespace DOL.GS
             // A cast reveals the caster: a companion hidden with its player casts only heals until a fight starts.
             if (spell?.IsHealing != true && CompanionStealth.SuppressesCasting(this)) return false;
             if (AutonomousGroupFormationFollow.DeferBuff(this, spell)) return false;
-            // Final boundary as well as selection filtering: no rank of the
-            // disabled shield can keep a Cabalist/Enchanter bot channeling.
+            // Final boundary as well as selection filtering: only the managed
+            // decision starts a pet focus channel (timed damage shields are ordinary buffs, #879).
             // The pet focus shield is cast only by its own decision (BotBrain.TryStartPetFocusShield), never by upkeep.
             bool approvedPetShield = PetFocusShieldApproved && BotPetFocusShieldPolicy.IsPetFocusShield(spell);
-            if (AutonomousPetSupport.IsDisabledBotDamageShield(this, spell) && !approvedPetShield ||
+            if (AutonomousPetSupport.RequiresManagedPetFocusShield(this, spell) && !approvedPetShield ||
                 BotSpellPower.BlocksAttackerRotation(this, spell) ||
                 !AnimistSingleTargetPolicy.AllowsAutomatedSpell(this, spell) ||
                 !BotAnimistPolicy.MayPlant(this, spell))
@@ -3517,9 +3633,10 @@ namespace DOL.GS
             else if (IsTemporaryGroupHelper && !BotSongTwistPolicy.IsMobileSong(this, spell))
                 (Brain as BotBrain)?.MarkTemporaryCompanionRestActivity();
 
-            // Quickcast is explicitly disabled for all bot kinds. Clear a
-            // lingering externally applied effect without changing human casts.
-            EffectListService.GetAbilityEffectOnTarget(this, eEffect.QuickCast)?.End();
+            // Quickcast stays off for every bot cast except an open-field gamebot's key cast under interrupt, which
+            // BotQuickCast arms (#531 step 2d). Any other Quickcast effect is cleared, without changing human casts.
+            if (!BotQuickCast.TryArm(this, spell))
+                EffectListService.GetAbilityEffectOnTarget(this, eEffect.QuickCast)?.End();
 
             if (IsRecoveryResting && !IsTemporaryGroupHelper &&
                 !BotSongTwistPolicy.IsMobileSong(this, spell))
@@ -3773,6 +3890,11 @@ namespace DOL.GS
                     GameEventMgr.RemoveHandler(Owner, GamePlayerEvent.RegionChanged, new DOLEventHandler(OnOwnerRegionChanged));
             }
             base.Delete();
+            // #865: a deleted bot (a brb or scheduled logout, a dismissed helper) is never used again, and the departed
+            // sweep can't reach its brain (it's in no region). Its brain lets go of the bots and pets it remembers, so a
+            // copy something still holds can't keep them alive in turn.
+            if (ObjectState is eObjectState.Deleted)
+                (Brain as BotBrain)?.ReleaseAfterDelete();
         }
 
         public override bool RemoveFromWorld()
@@ -3828,6 +3950,7 @@ namespace DOL.GS
 
         public override void OnAttackedByEnemy(AttackData ad)
         {
+            CompanionRvrEngage.NoteHit(this, ad); // #664: /hold's self-defence sees the attacker before the brain decides
             // Notify BotBrain of the attack so it can add aggro and transition to combat state
             if (Brain is BotBrain botBrain)
                 botBrain.OnAttackedByEnemy(ad);
@@ -4085,7 +4208,7 @@ namespace DOL.GS
             return 0;
         }
 
-        // ---- hired companions: their player trains their specs (from True 1.65, owner 2026-10-30)
+        // ---- hired companions: their player trains their specs
 
         /// <summary>
         /// Spec points the companion can spend now, counted as a player's are (GamePlayer.VerifySpecPoints): every point a
@@ -4267,8 +4390,7 @@ namespace DOL.GS
             LogCompanionSkills("trained");
         }
 
-        /// <summary>COMPANION_SKILLS_165: what a hired companion can use after training or a level (True 1.65, owner
-        /// 2026-10-30: a level 5 Hunter trained Beastcraft 5 and seemed to use none of it).</summary>
+        /// <summary>COMPANION_SKILLS_165: what a hired companion can use after training or a level (a level 5 Hunter trained Beastcraft 5 and seemed to use none of it).</summary>
         internal void LogCompanionSkills(string why)
         {
             if (!IsHiredCompanion || !log.IsInfoEnabled)
@@ -4413,6 +4535,7 @@ namespace DOL.GS
             record.SerializedAbilities = $"trained-level|{_lastAutonomousTrainedLevel}|realm-points|{AutonomousBotRealmAbilities.TrainedPoints(this)}" +
                                          AutonomousStarterGear.MarkerSuffix(_starterGearGiven);
             record.UnspentSpecPoints = m_leftOverSpecPoints;
+            BotRosterProfile.Write(this); // #1084: personality and skill tier into offline_bot_roster_profile, for the launcher's roster
             record.LastSavedUtc = DateTime.UtcNow.ToString("O");
             record.LastUpdateUtc = record.LastSavedUtc;
             record.PersistedStateVersion = 1;
@@ -4424,7 +4547,7 @@ namespace DOL.GS
         /// Pure: the alive flag a status save writes. GameLiving.IsAlive is false for anything out of the world, and the
         /// status queue can save a bot after it left the world (a hired companion parked by /hire dismiss or its player's
         /// logout, owner's PC 2026-11-17 on 5ddd003: IsAlive=0 with Health=116, so summon and login said "dead"). Out of
-        /// the world, health decides. True 1.65 (f68cc75) has the same rule; the port in #287 missed it.
+        /// the world, health decides; #287 missed this rule.
         /// </summary>
         public static bool SavedAlive(bool inWorld, bool aliveInWorld, int health) => inWorld ? aliveInWorld : health > 0;
 
@@ -5252,8 +5375,7 @@ namespace DOL.GS
         private bool AreSpellsEqual(Spell spellOne, Spell spellTwo)
         {
             // Ranks of one proc line may differ in proc chance (Valewalker
-            // Witherstrike 20 vs 15); they still replace one another
-            // (stefanrows/OfflineDAoC fork, 0.185.0).
+            // Witherstrike 20 vs 15); they still replace one another.
             bool sameProcLine = spellOne.SpellType is eSpellType.OffensiveProc or eSpellType.DefensiveProc &&
                                 spellOne.Group != 0;
             return spellOne.DamageType == spellTwo.DamageType &&
@@ -5290,6 +5412,7 @@ namespace DOL.GS
 
             EquipmentLevelFloor = IsEndgameCompanion ? 50 : Math.Max(1, characterLevel - 10);
             EquipmentLevelCap = characterLevel;
+            _generatedGearLevel = equipmentLevel;
             Inventory = new BotInventory();
 
             try
@@ -5308,7 +5431,7 @@ namespace DOL.GS
                 bool mayUseOffhand = !sluaghbinderScythePlan &&
                     (BotSpec?.SpecType is eSpecType.DualWield or eSpecType.DualWieldAndShield or eSpecType.LeftAxe ||
                      BestShieldLevel > 0);
-                bool includeOffhand = TemporaryCompanionBalance.EquipOffhand(UsesCompanionKit, characterLevel, mayUseOffhand, Random.Shared.NextDouble());
+                bool includeOffhand = TemporaryCompanionBalance.EquipOffhand(UsesCompanionKit, characterLevel, mayUseOffhand, BotRandom.NextDouble());
                 SetWeapons(includeOffhand);
                 if (includeOffhand)
                     SetShield();
@@ -5334,19 +5457,31 @@ namespace DOL.GS
             }
         }
 
-        // One-time promotion for helpers already present when their owner
-        // reaches 50. Run on the bot's normal turn, never in a player event or
-        // during combat/casting/horse travel. Preserve the existing build/group.
-        internal bool TryApplyEndgameCompanionUpgrade()
+        // Level sync for /spawn helpers (#571 step 6): when the
+        // owner out-levels a helper in his group, the helper catches up to his
+        // level, with its stats, specs, spells, styles, generated kit and pet
+        // brought up to date. Upward only. It also keeps the one-time endgame kit
+        // for a helper already at 50 when its owner reaches 50. Run on the bot's
+        // normal turn, never in a player event or during combat/casting/horse
+        // travel. Preserve the existing build/group. Hired and /bot companions,
+        // autonomous gamebots and the Epic Special Forces never enter it.
+        internal bool TryMatchOwnerLevel()
         {
-            if (!IsTemporaryGroupHelper || _endgameCompanionEquipped || Owner?.Level != 50 ||
+            if (!CompanionLevelSync.Applies(IsTemporaryGroupHelper, IsAutonomousWorldBot, IsEpicSpecialForce) ||
+                Owner == null)
+                return false;
+            byte targetLevel = CompanionLevelSync.TargetLevel(Owner.Level, Level, MaxLevel);
+            bool levelBehind = targetLevel > Level && CompanionLevelSync.InOwnersGroup(Group, Owner.Group);
+            // As before #571: the one-time endgame promotion when the owner reaches 50, in his group or not.
+            bool endgamePending = !_endgameCompanionEquipped && Owner.Level == 50;
+            if ((!levelBehind && !endgamePending) ||
                 !IsAlive || IsCasting || InCombat || IsAttacking || IsOnStableMasterRoute ||
                 Brain is BotBrain { HasAggro: true } || ControlledBrain?.Body is { InCombat: true })
                 return false;
 
             byte previousLevel = Level;
             int healthPercent = HealthPercent, manaPercent = ManaPercent, endurancePercent = EndurancePercent;
-            Level = 50;
+            Level = Math.Max(Level, targetLevel);
             for (int level = Math.Max(6, previousLevel + 1); level <= Level; level++)
                 ApplyLevelStatGrowth(level);
             if (previousLevel < Level)
@@ -5357,9 +5492,10 @@ namespace DOL.GS
             SetBotSpells();
             SortStyles();
             SortSpells();
-            EquipBot(50);
-            // Replace a pre-50 summon through its normal release lifecycle.
-            // In particular this preserves Necromancer shade cleanup.
+            EquipBot((byte)CompanionLevelSync.GearLevel(Level, _generatedGearLevel, BotRandom.NextDouble()));
+            // Replace a lower-level summon through its normal release lifecycle so
+            // the brain resummons it at the new level. In particular this
+            // preserves Necromancer shade cleanup.
             AutonomousPetSupport.CancelPendingCharm(this);
             AutonomousPetSupport.ReleaseFieldTurrets(this);
             CommandNpcRelease();
@@ -5367,6 +5503,16 @@ namespace DOL.GS
             Mana = MaxMana * manaPercent / 100;
             Endurance = MaxEndurance * endurancePercent / 100;
             UpdateNPCEquipmentAppearance();
+            Group?.UpdateMember(this, false, false);
+
+            if (previousLevel < Level)
+            {
+                Owner.Out?.SendMessage($"{Name} is now level {Level}, matching you.",
+                    eChatType.CT_System, eChatLoc.CL_SystemWindow);
+                // A /spawn helper caught up to its owner's level (#571 step 6).
+                log.Info($"COMPANION_LEVEL_SYNC bot=\"{Name}\" class=\"{ClassName}\" owner=\"{Owner.Name}\" " +
+                         $"from={previousLevel} to={Level}");
+            }
             return true;
         }
 
@@ -5590,6 +5736,8 @@ namespace DOL.GS
 
         private bool EnsureConfiguredMeleeOffhand()
         {
+            if (StowStrayOffhandWeapon())
+                return true;
             if (!RequiresMeleeOffhand || PreferredOffhandWeaponType == 0)
                 return false;
 
@@ -5609,6 +5757,24 @@ namespace DOL.GS
 
             return TryCreateConfiguredStarterWeapon(
                 eInventorySlot.LeftHandWeapon, PreferredOffhandWeaponType);
+        }
+
+        /// <summary>
+        /// #997: an autonomous gamebot (not a hired companion, not a /spawn or /bot companion; BotWeaponStats.StowsStrayOffhand)
+        /// whose class has no left-hand weapon line and that holds a melee weapon in its left hand (a sword
+        /// a Hero took as loot before the slot rule, BotWeaponStats.OffhandWeaponUnusable) puts it in its backpack, so the
+        /// hand is free for its shield. A hired companion's hands are its player's choice (AutonomousBotEconomy
+        /// .MoveStrayOffhandWeapon moves such a weapon to its empty main hand instead).
+        /// </summary>
+        private bool StowStrayOffhandWeapon()
+        {
+            if (!BotWeaponStats.StowsStrayOffhand(IsAutonomousWorldBot, IsHiredCompanion, IsTemporaryGroupHelper) || CharacterClass == null)
+                return false;
+            DbInventoryItem left = Inventory?.GetItem(eInventorySlot.LeftHandWeapon);
+            if (left == null || !BotWeaponStats.IsMeleeWeapon((eObjectType)left.Object_Type) ||
+                !BotWeaponStats.OffhandWeaponUnusable(CharacterClass.CanUseLefthandedWeapon, eInventorySlot.LeftHandWeapon))
+                return false;
+            return TryMoveEquippedItemToBackpack(eInventorySlot.LeftHandWeapon);
         }
 
         private bool StowInvalidInactiveWeaponSlots(eInventorySlot primarySlot)

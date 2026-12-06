@@ -361,10 +361,11 @@ in once more together when 70% of its roster is back (40% after 20 minutes). On 
 Special Forces** answer: 24 geared level 50s at first; a win they took part in sends one party (8) fewer next time at
 that encounter, down to 8 (they always answer a wipe), a win without them changes nothing, and every defeat or
 time-out sends a party more, up to 24. Each raid's own
-size follows the same record: it starts at the period's raid size there and shrinks after wins and grows after losses,
-70-150% of it, aiming at two wins in three ([RAID-SIZES.md](RAID-SIZES.md)). They arrive at the raid's muster hub, walk in
+size follows the same record (#858): it starts at 125% of the period's raid size there, a win trims 5 points, a loss adds
+10 and a win that needed the Special Forces adds 5, never under 100% or over 200% of it or 300 bots, which settles at
+about two wins in three ([RAID-SIZES.md](RAID-SIZES.md)). They arrive at the raid's muster hub, walk in
 like a late party, take no loot and leave when the raid ends. Two failed attempts and the raid is **Defeated** and goes
-home. Dungeon raids have done this since 0.37-se.2; dragon raids do it since 2026-10-30 (Beta 1.1.1): an attempt at the
+home. Dungeon raids have done this since the Social Expansion; dragon raids do it since 2026-10-30 (Beta 1.1.1): an attempt at the
 dragon ends when it is out of combat after the approach or has taken no damage for five minutes while a trickle keeps
 it busy, and it was a wipe by the same half-the-raid-fallen or healed-back-to-95% rule (a raider who died and released
 counts as fallen even though it is back on its feet, since dragon raiders release to a bind in the dragon's own
@@ -512,12 +513,13 @@ did in 2003. The observer cap, the calibration, duty and the pet caps follow the
   every member looking under the cap took about a quarter (normal: 0.8 s at 1,500, 2.9 s at 2,500 and 10.3 s at 3,400,
   against 0.2, 1.4 and 5.5 s).
 - **How far (1.2):** away from keeps a bot looks only as far as it could notice anyone: 3,500 units on normal (easy
-  2,600, veteran 4,500), not 5,000. That is about half the area. Bots at a keep, raids and battleground assaults still
-  look 5,000.
+  2,600, veteran 4,500), not 5,000. That is about half the area. Bots at a keep and raids still look 5,000; battleground
+  assaults look as in the open field since 1.2.3 (`rvr_bot_battleground_tactics`, #600).
 - **Stealth (1.2, part of `rvr_bot_perception_bots`):** until 1.2 a bot never saw a stealthed enemy until it struck.
   Now a bot may notice one, player or bot, by chance on each scan, never better than a player in its place: only
   within the range the server gives a player to see that stealther ((level - stealth spec) x 20 + 125, wider with
-  Detect Hidden or See Hidden, never through Vanish), and never beyond 350 units. Within 125 units the chance rises to
+  Detect Hidden or See Hidden, the same against a stealther who used Vanish), and never beyond 350 units. A bot on
+  True Sight sees every stealther in its line of sight, a vanished one included. Within 125 units the chance rises to
   about 50% a second at point blank (veteran 60%, easy 35%); from 125 it falls to nothing at 350 or at the player's
   range, whichever is nearer. A bot fighting someone else never notices, line of sight is needed, and its mates are
   not told (they cannot see it). These numbers are a first cut, not from a source.
@@ -534,6 +536,12 @@ did in 2003. The observer cap, the calibration, duty and the pet caps follow the
 - **Difficulty (`rvr_bot_awareness`):** `easy` (always within 700, never beyond 2,500, the easy column, 30% slower
   reactions, calls heard within 2,000), `normal` or `veteran` (always within 1,300, never beyond 4,500, the veteran
   column, 30% faster reactions, calls heard within 3,000).
+- **What a group fights (`rvr_board_from_contacts`, on; #529):** a gamebot group's fight board, which its called
+  target, crowd control, size-up and retreat read, lists only the enemies one of its members noticed, was told of or
+  was hit by in the last 15 seconds, not everyone within 3,500 units. A gamebot in a fight looks around every 2 seconds
+  (enemies within 2,500, at most four line-of-sight checks, the same notice rule; it never changes its target), so an
+  enemy joining the fight is seen without hitting first. Groups with you in them keep the area search. Off: the board
+  searches the area as before 1.2.3 and fighting bots don't look around.
 - **Pet caps (`rvr_group_pet_cap`, 2):** when gamebots form an RvR group (a roaming warband of 2-8 or a siege party),
   at most 2 pet classes (Cabalist, Theurgist, Necromancer, Spiritmaster, Bonedancer, Enchanter, Animist,
   Sluaghbinder) join a group of five or more and 1 a group of four or fewer; the others wait for the next group.
@@ -542,7 +550,8 @@ did in 2003. The observer cap, the calibration, duty and the pet caps follow the
 - **Settings:** `rvr_bot_perception` on, `rvr_bot_awareness` normal, `rvr_bot_spotters` on and `rvr_group_pet_cap` 2 by
   default. With `rvr_bot_perception` off bots see as before. `rvr_bot_perception_bots` and `rvr_bot_group_lookers`
   are on by default and need `rvr_bot_perception` and the master switch `rvr_bot_field_tactics`; they apply only to
-  gamebots away from keeps and not on a raid, in a battleground assault or in a group with a player. With
+  gamebots away from keeps and not on a raid or in a group with a player (and, since 1.2.3, in a battleground assault
+  only while `rvr_bot_battleground_tactics` is on, as it is by default). With
   `rvr_bot_perception_bots` off enemy gamebots are acquired at once again, up to 5,000 units, and stealthers are never
   seen; with `rvr_bot_group_lookers` off every bot looks.
 - **Log:** `RVR_NOTICE` for each sighting (bot, target, `kind` = Player, PlayerCompanion, PlayerPet, EnemyBot or

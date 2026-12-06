@@ -129,6 +129,9 @@ namespace DOL.UnitTests
             Assert.That(roles.Select(r => V(r, "role")), Is.EqualTo(RaidAttemptRows.Roles), what + ": four role totals");
             Assert.That(roles.Sum(r => N(r, "raiders")), Is.EqualTo(n));
             Assert.That(roles.Sum(r => N(r, "deaths")), Is.EqualTo(deaths.Length));
+            // #828 step 1: the boss's time on each role's raiders adds up to no more than the fight (time with no target is in none).
+            long held = roles.Sum(r => long.Parse(V(r, "heldMs")));
+            Assert.That(held, Is.InRange(0L, N(end, "secs") * 1000L + 999), what + ": the held time fits in the fight");
             Assert.That(rows.SkipWhile(r => Tag(r) != RaidAttemptRows.EndMarker).Skip(1).Select(Tag), Is.All.EqualTo(RaidAttemptRows.RoleTotalsMarker),
                 what + ": nothing but the role totals after the end, as the server writes them");
             Assert.That(rows.Count(r => Tag(r) == RaidAttemptRows.ThreatMarker), Is.GreaterThanOrEqualTo(1), what + ": the first target");

@@ -1,15 +1,15 @@
 namespace DOL.GS.CraftingEconomy
 {
     /// <summary>
-    /// What a gamebot coin move was for. The union of our plan's kinds and True165's BotMoneyLedger165.Kind (a8c793e,
-    /// df86f9f), so WP2's port keeps True165's names in its lines: LootCoin, VendorSale, VendorGear, ExchangeSale,
+    /// What a gamebot coin move was for. The union of our plan's kinds and BotMoneyLedger165.Kind, so
+    /// WP2 keeps those names in its lines: LootCoin, VendorSale, VendorGear, ExchangeSale,
     /// Repair, Healer, CraftMaterials, CraftSale, CraftOrder, Enchant, Dye, Ammo, Poison, Potion, Travel, Siege, Guild,
     /// KillTask. A caller may name its kind; otherwise WP2's classifier names it from the caller's file and member.
     /// </summary>
     public enum EconomyFlowKind
     {
         Unattributed = 0,
-        // True165's kinds, in its order
+        // BotMoneyLedger165's kinds, in its order
         LootCoin,
         VendorSale,
         VendorGear,
@@ -43,7 +43,7 @@ namespace DOL.GS.CraftingEconomy
         // WP8: coin between a real player and a gamebot (a sale in a trade window, a commission paid on delivery, change
         // given back). Both sides are in the money supply, so it is a transfer (EconomyFlowClassifier.IsTransfer).
         PlayerTrade,
-        // Hired companions (from True 1.65): the coin a player pays to hire a companion leaves the money supply (a sink).
+        // Hired companions: the coin a player pays to hire a companion leaves the money supply (a sink).
         // A player-side move (EconomyFlows.RecordPlayer); no bot purse moves.
         CompanionHire,
     }

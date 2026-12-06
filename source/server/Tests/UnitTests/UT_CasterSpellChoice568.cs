@@ -16,7 +16,7 @@ namespace DOL.UnitTests
     [TestFixture]
     public class UT_CasterSpellChoice568
     {
-        // ---- C1: the mezzed add (DividedRealms 9e18aa53 spec) -------------------------------------------------------
+        // ---- C1: the mezzed add ------------------------------------------------------------------------------------
 
         [Test]
         public void C1_AGroupmatesFightCountsAsTheFight() => Assert.Multiple(() =>
@@ -37,7 +37,7 @@ namespace DOL.UnitTests
             new(new DbSpell { SpellID = id, Name = type, Type = type, Target = "Enemy", Value = value, Damage = damage,
                 RecastDelay = recast, SubSpellID = subSpell, Radius = radius, Range = 1500, CastTime = castTime / 1000.0 }, 10);
 
-        // ---- C2: control on the bot's own target (True165 a95ef07c4) ------------------------------------------------
+        // ---- C2: control on the bot's own target ------------------------------------------------
 
         [Test]
         public void C2_ControlSpellsAreClassifiedByType() => Assert.Multiple(() =>
@@ -147,7 +147,7 @@ namespace DOL.UnitTests
             });
         }
 
-        // ---- C4: utility spells (True165 edcfb0f4d) -----------------------------------------------------------------
+        // ---- C4: utility spells -----------------------------------------------------------------
 
         [Test]
         public void C4_ShedAggroOnlyWithALivingTankToTakeItBack() => Assert.Multiple(() =>
@@ -262,7 +262,7 @@ namespace DOL.UnitTests
             });
         }
 
-        // ---- C5: casters wait for the tank or pet (True165 b3498be, 5a96d4b) ----------------------------------------
+        // ---- C5: casters wait for the tank or pet ----------------------------------------
 
         [Test]
         public void C5_PetHoldsDamageAbovePercent() => Assert.Multiple(() =>
@@ -349,7 +349,7 @@ namespace DOL.UnitTests
             Assert.That(BotCasterPriority.BoltWorthwhile(1), Is.False, "the tank is on it");
         });
 
-        // ---- C7: PvP crowd control cleanup (DetShaft abd63c964 spec) ------------------------------------------------
+        // ---- C7: PvP crowd control cleanup -----------------------------------------------------------------------
 
         [Test]
         public void C7_NoAreaMezOnAPackAlreadyMezzedOrImmune() => Assert.Multiple(() =>

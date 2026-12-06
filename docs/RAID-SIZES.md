@@ -12,20 +12,33 @@ Trollheim and Tur Suil 160; the others 96-120) and recruited up to 300, and the 
 - **Starting size: 125% of the period size** (`realm_raid_start_size_percent`, owner 2026-11-05). The first night on
   the period sizes won 1 raid in 7 on the owner's test copy (five defeats after two wipes each, with the Special Forces,
   and one time-out): bots play well below 2003 players. The period size stays the measure; the start sits mid-range.
-- **Win-rate sizing** (`RealmRaidRecruitmentPolicy.Size`): each win at that encounter trims 10 points of the period
-  size; each defeat or time-out adds 20.3 (doubled on 2026-11-05 so a raid finds its size in a few attempts: four losses
-  take it from the start to the ceiling). The size settles where the encounter is won about two times in three. Each
-  raid's Herald record notes the size it ran at ("Raid size: 145.3%."), and the next raid there carries on from it.
-  - **A time-out counts only after a wipe** (owner, 2026-11-05). A raid that runs out its four hours after one or more
+- **The auto-size** (`RealmRaidRecruitmentPolicy.Size`; #858, owner 2026-11-29 and decisions 2A/3A of 2026-12-01):
+  each raid row's size steers toward about two wins in three. It is the auto-size around the period size, not the period
+  size: `SuggestedBots` changes only by the raise rule below.
+  - **One percent per raid row**, starting at 125%, carried on in the world's raid ledger (the Herald's records): each
+    record notes the size its raid ran at ("Raid size: 145.3%."), and the next raid there carries on from it, so the
+    size survives a restart. A world that ran an older build carries on from its last stored size (kept within today's
+    limits); a row with no stored size starts at 125%.
+  - **A win without the Special Forces: -5 points.** **A loss** (a defeat, or a time-out after a wipe): **+10 points.**
+    With -5 and +10 the size stops moving where p x 5 = (1 - p) x 10: a win rate of p = 2/3.
+  - **A win that needed the Special Forces: +5 points** (owner decision 3A: a win, but only just).
+  - Until 1.2.3 a win trimmed 10 points and a loss added 20.3 (2026-11-05), down to 70%. Settings:
+    `realm_raid_win_trim_percent` (5), `realm_raid_loss_add_percent` (10), `realm_raid_special_forces_win_add_percent`
+    (5); worlds whose rows still hold the old defaults move once (`LivingServerSettingsUpgrade`, 1.2.3.1).
+  - **A time-out counts only after a wipe** (owner, 2026-11-05). A raid that runs out its time after one or more
     wipes is a loss; one that never wiped is neither a win nor a loss and leaves the size where it was. Marfach
     Caverns timed out after 91 pulls on an encounter it never reached: a routing fault, not a lost fight
     ([NIGHT-SIEGES-AND-MARFACH.md](NIGHT-SIEGES-AND-MARFACH.md)). The Herald still says "Timed out" and now ends with
-    the raid's wipes ("Wipes: 0."); an older record without that note counts its time-out as a loss, as before.
-  - **Floor 70%:** about the period's "possible, but tough". Apocalypse was "possible with good groups, but tough"
-    at 80-90 against a comfortable 90-100.
-  - **Ceiling 200%** (owner, 2026-11-05; it was 150%): room for bots that play worse than 2003 players. The raids
-    defeated on the first night already had up to 180% of their period size with the Special Forces. Never past the
-    realm's 300.
+    the raid's wipes ("Wipes: 0."); an older record without that note counts its time-out as a loss, as before. A
+    failed rally (a muster or route fault), a raid stopped or interrupted by a restart, and a loss under strength
+    (below) don't move it either.
+  - **Floor 100%** (owner decision 2A, 2026-12-01; it was 70%): never below the period size. Bots can't win below the
+    size the period raids used, and the 2/3 target still works above it.
+  - **Ceiling 200%** (owner, 2026-11-05; it was 150%): twice the period size, room for bots that play worse than 2003
+    players. Never past the realm's 300.
+  - **`REALM_RAID_AUTOSIZE`**, one row per automatic raid's end: `event`, `old`, `new`, `moved`, `reason` (`win`,
+    `win-special-forces`, `loss`, `no-result`), `bound` (`floor`, `cap`, `none`), `outcome`, and the rolling win rate over
+    the row's last six attempts (`winRate6`, `won6`, `attempts6`).
 - **Recruit cap:** a quarter above what the raid must stage, in whole parties (RecruitCap of the full size, scaled by
   the same percentage).
 - **Short start and hub departure** (owner, 2026-11-11: "go with who came"): after the hub's 30 minutes the raid leaves
@@ -65,8 +78,8 @@ stays, with stricter evidence (below). The withdrawn raises and the audit's reas
    tactic that failure is gone. A sim whose tactic still fails at every size is no reason to raise it: the tactic is
    fixed first.
 2. **It still loses at its period size and wins with more bots.** With the current tactic the sim misses the target
-   at the period size and reaches it at a larger one. The target is the win balance's (`realm_raid_target_win_percent`,
-   67%: about two wins in three). A sim of one mechanism rather than a whole fight (a spawn timer, a damage race) is
+   at the period size and reaches it at a larger one. The target is the win balance's (`RaidPeriodSizes.TargetWinShare`,
+   67%: about two wins in three; `realm_raid_target_win_percent` only switches the auto-size on or off). A sim of one mechanism rather than a whole fight (a spawn timer, a damage race) is
    not enough on its own: see the evidence rules.
 3. **It is not a zerg.** See below.
 4. **The evidence meets every one of these** (owner, 2026-11-23, after the audit):
@@ -106,7 +119,7 @@ encounter with a sim is raised: "keep" means no sim gave grounds to change it.
 - **The bosses are never touched.** A flood guard keeps the cap it had (`EncounterFloodGuard`): the Green Knight's trees
   stay capped at the Albion dragon raid's 70, and no guard reads a raised raid's size.
 
-After a raise, win-rate sizing works from the new period size exactly as for every raid: a 125% start, 70-200%, the
+After a raise, win-rate sizing works from the new period size exactly as for every raid: a 125% start, 100-200%, the
 Special Forces after a wipe.
 
 **Records carry over in bots, not percentages.** Since 1.2.2 a raid's Herald record says what its size is a percentage
@@ -199,14 +212,14 @@ possible within the raid rules; his exception (signed off 2026-11-15) stands.
 
 ### Starting sizes
 
-| Raid | Period size | Starts at (125%) | Recruits up to | Can range (70-200%) | Recruits up to at 200% |
+| Raid | Period size | Starts at (125%) | Recruits up to | Can range (100-200%) | Recruits up to at 200% |
 |---|---|---|---|---|---|
-| Caer Sidi, Galladoria, Tuscaran Glacier | 100 | 125 | 160 | 70-200 | 256 |
-| Crystal Cave | 120 | 150 | 192 | 84-240 | 300 |
-| Golestandt, Gjalpinulva, Cuuldurach | 70 | 88 | 112 | 49-140 | 176 |
-| Summoner's Hall, Darkness Falls, Krondon, Avalon City, Trollheim, Iarnvidiur's Lair, Marfach Caverns | 64 | 80 | 104 | 45-128 | 160 |
-| Hall of the Corrupt | 48 | 60 | 80 | 34-96 | 128 |
-| Dodens Gruva, Tur Suil | 40 | 50 | 72 | 28-80 | 112 |
+| Caer Sidi, Galladoria, Tuscaran Glacier | 100 | 125 | 160 | 100-200 | 256 |
+| Crystal Cave | 120 | 150 | 192 | 120-240 | 300 |
+| Golestandt, Gjalpinulva, Cuuldurach | 70 | 88 | 112 | 70-140 | 176 |
+| Summoner's Hall, Darkness Falls, Krondon, Avalon City, Trollheim, Iarnvidiur's Lair, Marfach Caverns | 64 | 80 | 104 | 64-128 | 160 |
+| Hall of the Corrupt | 48 | 60 | 80 | 48-96 | 128 |
+| Dodens Gruva, Tur Suil | 40 | 50 | 72 | 40-80 | 112 |
 
 ## Sizes and sources
 
@@ -241,18 +254,18 @@ dragon-fight engine with the boss's spawn in place of a lair: a hub of the boss'
 around the spawn, the regroup after a wipe, the Special Forces and win-rate sizing as for every raid. Most of them were one-
 to three-group fights by 2003, so most sit at the realm raid's smallest full size (40).
 
-| Raid | Period size | Starts at (125%) | Can range (70-200%) | Period evidence | Source |
+| Raid | Period size | Starts at (125%) | Can range (100-200%) | Period evidence | Source |
 |---|---|---|---|---|---|
-| Coliath (Albion Shrouded Isles) | 64 | 80 | 45-128 | "about Legion difficulty": sized as Legion | [Albion epic raid guide, Feb 2003](https://forums.freddyshouse.com/threads/to-anyone-planning-epic-raids-in-albion-spoilers.115688/) |
-| Glacier Giant (Odin's Gate) | 48 | 60 | 34-96 | Dec 2003: two guild groups wiped in seven minutes; "done with 5-6 fgs"; earlier kills with 2 groups (2002-2003) | [FreddysHouse, "Glacier Giant", Dec 2003](https://forums.freddyshouse.com/threads/glacier-giant.604/) |
-| Green Knight (Forest Sauvage) | 40 | 50 | 28-80 | Feb 2003: about Grand Summoner difficulty, 4-5 groups. Oct 2002: three groups tried and failed; Jun 2005: nine players with pets (three Theurgists, a Necromancer) took 40 minutes, "mostly because he runs around". 1.2.2 raised him to 80 for a while; withdrawn by the owner (2026-11-22), and his tactic reworked | [Albion epic raid guide, Feb 2003](https://forums.freddyshouse.com/threads/to-anyone-planning-epic-raids-in-albion-spoilers.115688/), [Allakhazam bestiary comments, 2002-2005](https://camelot.allakhazam.com/db/search.html?cmob=3753) |
-| Evern (Breifine) | 40 | 50 | 28-80 | 2003: a full group was beaten, eight killed him in 20 minutes; the Green Knight's equal | Allakhazam (2003); the Albion guide above |
-| Mortufoghus (Modernagrav) | 40 | 50 | 28-80 | Oct 2003: three groups couldn't get it under 50%; Apr 2003: 1.5-3 groups | Allakhazam; JeuxOnline 288849 |
-| Spirit of Lord Emthoro (Inishail Island) | 40 | 50 | 28-80 | 2004: more than one full group | Allakhazam (Mar 2004) |
-| The five Wretches of Winter (Raumarik) | 40 each | 50 | 28-80 | 2002-2003: groups of about 10; May 2002: "The human form wretch wiped out everyone 3 times" | Allakhazam; [FreddysHouse, May 2002](https://forums.freddyshouse.com/threads/glacier-giant-0-midgard-1.86858/) |
-| Raumarik Revenant | 40 | 50 | 28-80 | May 2002: killed with the Wretch of Winter; no count | [FreddysHouse, May 2002](https://forums.freddyshouse.com/threads/glacier-giant-0-midgard-1.86858/) |
-| Juggernaut (Cursed Forest) | 40 | 50 | 28-80 | 2002: a full group with bladeturn took it to 25% | Allakhazam |
-| Curengkur, Marfoirwort, Mollunero (Hibernia Shrouded Isles) | 40 each | 50 | 28-80 | Unverified: no count found | - |
+| Coliath (Albion Shrouded Isles) | 64 | 80 | 64-128 | "about Legion difficulty": sized as Legion | [Albion epic raid guide, Feb 2003](https://forums.freddyshouse.com/threads/to-anyone-planning-epic-raids-in-albion-spoilers.115688/) |
+| Glacier Giant (Odin's Gate) | 48 | 60 | 48-96 | Dec 2003: two guild groups wiped in seven minutes; "done with 5-6 fgs"; earlier kills with 2 groups (2002-2003) | [FreddysHouse, "Glacier Giant", Dec 2003](https://forums.freddyshouse.com/threads/glacier-giant.604/) |
+| Green Knight (Forest Sauvage) | 40 | 50 | 40-80 | Feb 2003: about Grand Summoner difficulty, 4-5 groups. Oct 2002: three groups tried and failed; Jun 2005: nine players with pets (three Theurgists, a Necromancer) took 40 minutes, "mostly because he runs around". 1.2.2 raised him to 80 for a while; withdrawn by the owner (2026-11-22), and his tactic reworked | [Albion epic raid guide, Feb 2003](https://forums.freddyshouse.com/threads/to-anyone-planning-epic-raids-in-albion-spoilers.115688/), [Allakhazam bestiary comments, 2002-2005](https://camelot.allakhazam.com/db/search.html?cmob=3753) |
+| Evern (Breifine) | 40 | 50 | 40-80 | 2003: a full group was beaten, eight killed him in 20 minutes; the Green Knight's equal | Allakhazam (2003); the Albion guide above |
+| Mortufoghus (Modernagrav) | 40 | 50 | 40-80 | Oct 2003: three groups couldn't get it under 50%; Apr 2003: 1.5-3 groups | Allakhazam; JeuxOnline 288849 |
+| Spirit of Lord Emthoro (Inishail Island) | 40 | 50 | 40-80 | 2004: more than one full group | Allakhazam (Mar 2004) |
+| The five Wretches of Winter (Raumarik) | 40 each | 50 | 40-80 | 2002-2003: groups of about 10; May 2002: "The human form wretch wiped out everyone 3 times" | Allakhazam; [FreddysHouse, May 2002](https://forums.freddyshouse.com/threads/glacier-giant-0-midgard-1.86858/) |
+| Raumarik Revenant | 40 | 50 | 40-80 | May 2002: killed with the Wretch of Winter; no count | [FreddysHouse, May 2002](https://forums.freddyshouse.com/threads/glacier-giant-0-midgard-1.86858/) |
+| Juggernaut (Cursed Forest) | 40 | 50 | 40-80 | 2002: a full group with bladeturn took it to 25% | Allakhazam |
+| Curengkur, Marfoirwort, Mollunero (Hibernia Shrouded Isles) | 40 each | 50 | 40-80 | Unverified: no count found | - |
 
 - **The schedule:** a realm's scheduled roll goes to one of these at `realm_raid_open_world_percent` percent (25 as
   shipped; 0 = never on the schedule, the GM sweep and the launcher still start them), so the dragon, epic dungeon,

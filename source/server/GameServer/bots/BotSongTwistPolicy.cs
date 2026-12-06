@@ -90,10 +90,37 @@ namespace DOL.GS
 
         // ---- Holding one song like a player (owner 2026-10-30: "the twisting ... is too much sound diarrhea")
         // Performers no longer twist a second song in and out; each situation has one song, held until the situation
-        // changes, and never changed sooner than HoldMilliseconds after the last change. Normal and True 1.65 Mode.
+        // changes, and never changed sooner than HoldMilliseconds after the last change.
         public const int HoldMilliseconds = 10_000;
         public const int TravelAfterMovingMilliseconds = 3_000;  // short steps (a pull, a reposition) are not travel
         public const int StayTravelingMilliseconds = 5_000;      // short stops keep the speed song
+
+        /// <summary>#1045: an autonomous Warden counts as travelling this long after the first turn it stood idle.</summary>
+        public const int WardenTravelIdleMilliseconds = 12_000;
+
+        /// <summary>
+        /// #1045: whether an autonomous Warden still counts as travelling, so it keeps its travel chant through a cast, a turn
+        /// or a short route stop. <paramref name="routeIntent"/>: moving, or a destination not reached yet. A Warden that
+        /// wasn't travelling doesn't start from an idle turn. The stop is timed from the first idle turn
+        /// (<paramref name="idleSince"/>, 0 for none), so a slow AI turn between route steps doesn't count as a whole stop.
+        /// A fight still wins at once (<see cref="WardenAnchor"/>). Pure but for <paramref name="idleSince"/>.
+        /// </summary>
+        public static bool KeepWardenTravelAnchor(bool routeIntent, long now, bool wasTraveling, ref long idleSince)
+        {
+            if (routeIntent)
+            {
+                idleSince = 0;
+                return true;
+            }
+
+            if (!wasTraveling)
+                return false;
+
+            if (idleSince == 0)
+                idleSince = now;
+
+            return now - idleSince < WardenTravelIdleMilliseconds;
+        }
 
         /// <summary>
         /// The one song a Bard, Minstrel or Skald holds: speed while travelling; in a fight endurance (then power, then
