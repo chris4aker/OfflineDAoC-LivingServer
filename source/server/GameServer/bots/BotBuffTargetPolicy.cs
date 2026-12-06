@@ -184,7 +184,7 @@ namespace DOL.GS
         {
             if (!Benefits(target, spell))
                 return false;
-            if (spell != null && KeptOffCharacters(spell.SpellType) && KindOf(target, out _) == TargetKind.Character)
+            if (spell != null && KeptOffCharacters(spell.SpellType) && target is GamePlayer or GameBot)
                 return false;
             if (!UsesPlayerGroupRules(caster))
                 return true;
