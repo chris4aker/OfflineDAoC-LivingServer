@@ -73,7 +73,7 @@ public class SocialExpansionSettingsTests
         Assert.That(problems, Is.Empty);
         // Since Living Server 1.2 (owner 2026-11-16: "all our living server features should be in by default if someone
         // downloads our installer") every feature is on with no row: guilds, personalities, every Server life part and the bot
-        // crafters with their orders. The XP ranges are rates, not switches: empty (Setup sets them). The bot schedule is off
+        // crafters with their orders. The XP ranges default to the suggested ranges (#1144, owner 2026-12-05). The bot schedule is off
         // since 1.2.1 (owner 2026-11-21: "set the server settings so the 'bot schedule' based on time or sessions is off by
         // default"): the whole roster online.
         var d = SocialExpansionSettings.Defaults;
@@ -83,7 +83,8 @@ public class SocialExpansionSettingsTests
         Assert.That(d.ScheduleMode, Is.EqualTo("off"));
         Assert.That(d.ManaHalvedBelowHalf || d.CraftingSecondaryCaps || d.CraftingClassicQuality || d.CraftingClassicLosses, Is.False,
             "the classic rules stay off");
-        Assert.That(d.PlayerXpByLevel + d.BotXpByLevel, Is.Empty);
+        Assert.That((d.PlayerXpByLevel, d.BotXpByLevel), Is.EqualTo((SocialExpansionSettings.SuggestedPlayerXp, SocialExpansionSettings.SuggestedBotXp)));
+        Assert.That(SocialExpansionSettings.Recommended, Is.EqualTo(d), "#1144: Recommended is the defaults");
     }
 
     [Test] public void RecommendedTurnsEveryFeatureOnAndSavesAsIs()
@@ -948,7 +949,7 @@ public class SocialExpansionSettingsTests
         // features are written on by every save.
         Assert.That(rows.ContainsKey("bot_guilds_enabled") || rows.ContainsKey("bot_living_holidays"), Is.False);
         Assert.That((rows["bot_voices_enabled"], rows["bot_personalities_enabled"]), Is.EqualTo(("True", "True")));
-        Assert.That(rows["xp_rate_by_level"], Is.EqualTo(SocialExpansionSettings.SuggestedPlayerXp));
+        Assert.That(rows.ContainsKey("xp_rate_by_level"), Is.False, "#1144: Suggested is the default, so nothing is written");
         Assert.That(panel.HasUnsavedChanges, Is.False);
 
         panel.ClickAction("action.all_off").GetAwaiter().GetResult();

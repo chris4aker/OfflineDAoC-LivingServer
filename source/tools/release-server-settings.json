@@ -93,7 +93,7 @@
   "bot_voices_tells": "True",
   "bot_weapon_set_rules": "True",
   "bot_wrong_roads": "True",
-  "bot_xp_rate_by_level": "",
+  "bot_xp_rate_by_level": "1-19:1.5;20-34:2.5;35-50:6",
   "craft_made_lines": "False",
   "crafting_classic_losses": "False",
   "crafting_classic_quality": "False",
@@ -181,7 +181,7 @@
   "rvr_roam_population_split": "55/30/15",
   "rvr_roaming_parties": "True",
   "rvr_roster_build_roles": "True",
-  "xp_rate_by_level": ""
+  "xp_rate_by_level": "1-19:3;20-34:5;35-50:12"
  },
  "KeptOff": {
   "bot_show_as_bots": "owner decision 2026-11-24 (#485): bots look like players; the [Playerbot] tag in /who and the words gamebot/buffbot in refused invites only when the player switches it on",

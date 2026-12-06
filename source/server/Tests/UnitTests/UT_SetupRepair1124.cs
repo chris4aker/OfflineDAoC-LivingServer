@@ -36,8 +36,9 @@ namespace DOL.UnitTests
             foreach (var (key, _, current) in EarlierDefaults) defaults[key] = current;
             foreach (string key in Upgrade.LockedOn) defaults[key] = key == "realm_commissions" ? "doubled" : "True";
             defaults["bot_guild_share"] = "0.7";
-            defaults["xp_rate_by_level"] = "";
-            defaults["bot_xp_rate_by_level"] = "";
+            // #1144: the code default of both ranges is now Setup's own suggested ranges.
+            defaults["xp_rate_by_level"] = Upgrade.SetupPlayerXp;
+            defaults["bot_xp_rate_by_level"] = Upgrade.SetupBotXp;
             defaults["living_server_settings_version"] = "";
             defaults["motd"] = "Welcome";
             return defaults;
@@ -197,7 +198,7 @@ namespace DOL.UnitTests
             Assert.That(Upgrade.PlanSetupRepair("", rows, Defaults(), out _), Is.Not.Empty, "a world that never recorded a build");
             Assert.That(Upgrade.PlanSetupRepair(Upgrade.SetupRepairSince, rows, Defaults(), out string verdict), Is.Empty);
             Assert.That(verdict, Is.EqualTo("already ran"));
-            Assert.That(Upgrade.Version, Is.EqualTo(Upgrade.SetupRepairSince));
+            Assert.That(System.Version.Parse(Upgrade.Version), Is.GreaterThanOrEqualTo(System.Version.Parse(Upgrade.SetupRepairSince)));
         }
 
         [Test]
