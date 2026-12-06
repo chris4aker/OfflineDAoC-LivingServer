@@ -338,7 +338,8 @@ namespace DOL.GS
 
 				// -----------------------------------------------------------
 				// Init Metrics
-				if (!InitComponent(InitMetrics(), "Setup Metric Server"))
+				// #873: the line names the outcome (on, off, or failed and off), since a failure no longer stops the start.
+				if (!InitComponent(InitMetrics(out string metricsState), $"Setup Metric Server ({metricsState})"))
 					return false;
 
 				// -----------------------------------------------------------
@@ -622,26 +623,10 @@ namespace DOL.GS
 		/// Setup Metrics, this includes running a dedicated Kestrel Server for prometheus endpoints
 		/// and also starting the MetricsCollector
 		/// </summary>
-		private static bool InitMetrics()
+		private static bool InitMetrics(out string state)
 		{
-			try
-			{
-				if (!Instance.Configuration.MetricsEnabled)
-					return true;
-
-				MeterRegistry.RegisterMeterProviders();
-				return true;
-			}
-			catch (Exception e)
-			{
-				// Metrics are diagnostics: a failure here (#873, a missing or older OpenTelemetry assembly) turns them off
-				// for this run instead of stopping the whole server.
-				if (log.IsErrorEnabled)
-					log.Error("Metrics could not start and are off for this run; the server keeps running. " +
-						"Check that runtime/server has the OpenTelemetry assemblies GameServer.dll was built with (#873).", e);
-
-				return true;
-			}
+			// A lambda, so a missing OpenTelemetry assembly fails when RegisterMeterProviders is compiled, inside MetricsStart's catch.
+			return MetricsStart.Start(Instance.Configuration.MetricsEnabled, () => MeterRegistry.RegisterMeterProviders(), out state);
 		}
 
 		private static bool InitDiscordClientManager()
