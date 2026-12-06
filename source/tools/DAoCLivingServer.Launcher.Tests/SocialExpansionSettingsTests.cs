@@ -949,7 +949,7 @@ public class SocialExpansionSettingsTests
         // features are written on by every save.
         Assert.That(rows.ContainsKey("bot_guilds_enabled") || rows.ContainsKey("bot_living_holidays"), Is.False);
         Assert.That((rows["bot_voices_enabled"], rows["bot_personalities_enabled"]), Is.EqualTo(("True", "True")));
-        Assert.That(rows["xp_rate_by_level"], Is.EqualTo(SocialExpansionSettings.SuggestedPlayerXp));
+        Assert.That(rows.ContainsKey("xp_rate_by_level"), Is.False, "#1144: Suggested is the default, so nothing is written");
         Assert.That(panel.HasUnsavedChanges, Is.False);
 
         panel.ClickAction("action.all_off").GetAwaiter().GetResult();
