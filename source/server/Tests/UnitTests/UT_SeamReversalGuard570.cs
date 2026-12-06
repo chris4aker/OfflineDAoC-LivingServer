@@ -14,7 +14,7 @@ using NUnit.Framework;
 namespace DOL.UnitTests
 {
     /// <summary>
-    /// #570 step 1: the seam reversal guard (port of True165 d1320e6, last 2f0f143) on our reversal test. Checked against
+    /// #570 step 1: the seam reversal guard on our reversal test. Checked against
     /// #555: on 11/23 (build 1.2.2 868a82d) Hobnobber and Roiselna, level 7-8 Hibernian gamebots in Cruachan Gorge (211),
     /// stepped 334880,417728 &gt; 334880,417856 into Connacht (207) and back on the way to the orchard nipper camp at
     /// 355817,484592 (Lough Derg, 200) until AUTONOMOUS_ZONE_SEAM_CYCLE at the third reversal.

@@ -6,8 +6,8 @@ using DOL.Database;
 namespace DOL.GS
 {
     /// <summary>
-    /// The names a hired companion may take (written for Living Server; True 1.65 used its offline_bot_names table,
-    /// BotNameService, which Living Server does not have). A name is free when no player character, no gamebot row and
+    /// The names a hired companion may take (Living Server has no offline_bot_names table or
+    /// BotNameService). A name is free when no player character, no gamebot row and
     /// no hire in progress wears it, ignoring case. A claim lasts from the check until the companion's own row is
     /// written, so two hires at once can't take one name.
     /// </summary>

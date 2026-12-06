@@ -6,6 +6,9 @@ internal sealed partial class MainForm
 {
     private PassportForm? _passportForm;
 
+    /// <summary>#1126: a passport transfer is running, so START SERVER waits (the server and a transfer must not write one database).</summary>
+    private bool PassportJobRunning => _passportForm is { IsDisposed: false, JobRunning: true };
+
     private Button PassportButton()
     {
         Button button = ActionButton("CHARACTER PASSPORT…", DaocTheme.Gold);
@@ -17,7 +20,7 @@ internal sealed partial class MainForm
             if (_passportForm == null || _passportForm.IsDisposed)
             {
                 _passportForm = new PassportForm(_root, PortableCredentials.ReadOrCreate(_root).Account,
-                    () => IsServerRunning() || FindExactServerProcess() is not null);
+                    () => IsServerRunning() || ServerProcessPresent());
                 _passportForm.Show(this);
             }
             else

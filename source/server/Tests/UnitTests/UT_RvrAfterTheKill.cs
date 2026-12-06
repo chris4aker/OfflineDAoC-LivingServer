@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
+using DOL.Database;
 using DOL.GS;
 using DOL.GS.PacketHandler;
 using DOL.GS.ServerProperties;
@@ -23,6 +24,28 @@ namespace DOL.UnitTests
     public class UT_RvrAfterTheKill
     {
         private const long Minute = 60_000;
+
+        private sealed class InertServer : GameServer
+        {
+            protected override IObjectDatabase DataBaseImpl => EmptyDatabase;
+        }
+
+        private static readonly IObjectDatabase EmptyDatabase =
+            DispatchProxy.Create<IObjectDatabase, UT_UnobservedConcentration.EmptyReads>();
+
+        private GameServer _previousServer;
+
+        // #985: Bot() builds a GameBot, whose GameObject static constructor needs GameServer.Database. Run alone (dotnet
+        // test --filter) a failed type initializer would stay failed for every later fixture in the run.
+        [OneTimeSetUp]
+        public void LoadServer()
+        {
+            _previousServer = GameServer.Instance;
+            GameServer.LoadTestDouble((InertServer) RuntimeHelpers.GetUninitializedObject(typeof(InertServer)));
+        }
+
+        [OneTimeTearDown]
+        public void RestoreServer() => GameServer.LoadTestDouble(_previousServer);
 
         private static RvrCheckSpotCatalog Catalog()
         {
@@ -365,8 +388,11 @@ namespace DOL.UnitTests
                 Assert.That(tactics, Does.Contain("walk = TakeRoamKills(box, walk, spot, now);"), "the look takes the kills");
                 Assert.That(Regex.Matches(tactics, @"ForgetSpotKills\(box\);").Count, Is.GreaterThanOrEqualTo(3),
                     "a new walk, an advance past an unusable spot and a step on forget the old spot's kills");
-                Assert.That(field, Does.Contain("SawAttacks = SeenAttacks(World(bot.Realm).Attacks, bot.CurrentRegionID, bot.X, bot.Y, " +
-                    "AutonomousWorldBotController.RvrContactTable.Of(bot.DatabaseID, GameLoop.GameLoopTime)),"), "the live speaker's sight");
+                // #604 step 3 reads the contacts once for both the keep and the field incs.
+                Assert.That(field, Does.Contain("List<RvrContact> contacts = AutonomousWorldBotController.RvrContactTable.Of(bot.DatabaseID, GameLoop.GameLoopTime);"),
+                    "the live speaker's sight");
+                Assert.That(field, Does.Contain("SawAttacks = SeenAttacks(World(bot.Realm).Attacks, bot.CurrentRegionID, bot.X, bot.Y, contacts),"),
+                    "the live speaker's sight");
                 Assert.That(events, Does.Contain("{ AttackersPresent = Attendance(e, e.AttackerRealm, nowTick) }"), "the siege's attendance");
             });
         }

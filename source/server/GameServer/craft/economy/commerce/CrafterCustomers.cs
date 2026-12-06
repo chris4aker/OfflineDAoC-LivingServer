@@ -9,7 +9,7 @@ namespace DOL.GS.CraftingEconomy
     /// <summary>
     /// What a crafter gamebot remembers of a real player who bought from it (Crafting 2.0 WP8): WP0's table
     /// offline_crafter_customers, one row per crafter and player (deals, pieces not paid for, coin spent, a refund still
-    /// owed). It decides the per-pair discount (an idea from mod-playerbots, no code taken), whether the crafter wants the
+    /// owed). It decides the per-pair discount, whether the crafter wants the
     /// coin up front, and whether it deals at all. Saved progress that stays in its world; release builds empty it.
     /// </summary>
     public static class CrafterCustomers
@@ -115,6 +115,12 @@ namespace DOL.GS.CraftingEconomy
             Standing.Friend => spentCopper >= 100_000 ? 15 : 10,
             _ => 0,
         };
+
+        /// <summary>
+        /// #1088: the personality trait Patience (0-9, BotPersonalityTraits) as the 0-100 the crafter's rules read
+        /// (<see cref="WantsUpFront"/>, CrafterHaggle.Answer): 0 is 0, 9 is 100, rounded to the nearest. Pure.
+        /// </summary>
+        public static int PatiencePercent(int trait) => (int)Math.Round(Math.Clamp(trait, 0, 9) * 100 / 9.0);
 
         /// <summary>
         /// Whether the crafter wants the coin up front (into the order's escrow) or on delivery (in the trade window when it

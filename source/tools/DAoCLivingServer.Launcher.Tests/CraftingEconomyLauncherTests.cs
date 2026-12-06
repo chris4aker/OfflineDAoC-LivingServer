@@ -109,7 +109,7 @@ public class CraftingEconomyLauncherTests
         string path = EconomyPage.Write(_database, Path.Combine(_folder, "herald"), DateTime.Now);
         string html = File.ReadAllText(path);
         Assert.That(Path.GetFileName(path), Is.EqualTo("economy.html"));
-        Assert.That(html, Does.Contain("Economy ledger: off").And.Contain("has no economy ledger yet").And.Contain("No price index yet"));
+        Assert.That(html, Does.Contain("Economy ledger: off").And.Not.Contain("Living Server tab").And.Not.Contain("switched on").And.Contain("has no economy ledger yet").And.Contain("No price index yet"));
     }
 
     [Test] public void CoinReadsAsGold()
@@ -232,7 +232,7 @@ public class CraftingEconomyLauncherTests
         Assert.That(BotPurge.AllBotsStatements(tables).Last(), Is.EqualTo("DELETE FROM offline_world_bots"));
     }
 
-    // ---- hired companions (from True 1.65): a player's companions are never deleted with the gamebots ----
+    // ---- hired companions: a player's companions are never deleted with the gamebots ----
 
     private const string HiredSchema = """
         CREATE TABLE DOLCharacters (DOLCharacters_ID TEXT, Name TEXT);

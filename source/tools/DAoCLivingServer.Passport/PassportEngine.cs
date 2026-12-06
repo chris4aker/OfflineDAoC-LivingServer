@@ -5,8 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 
-// Character passport. From rambodolphin13/DividedRealms (da78651, da92848; credit: rambodolphin13), with Living Server's
-// changes (1.2): every progress-policy table has a passport decision (PassportTables.Decisions, checked by the tests
+// Character passport (Living Server 1.2): every progress-policy table has a passport decision (PassportTables.Decisions, checked by the tests
 // against progress-policy.json), every step that writes takes a checked backup first (the live Desk too), the passport
 // carries no home account name or slot, a visiting name follows the game's name rule, and the Sluaghbinder may visit only
 // a host that has the class on.
@@ -123,7 +122,7 @@ public static class PassportTables
         ["offline_exchange_index"] = new(PassportDecision.StaysInWorld, "That world's Realm Exchange prices."),
         ["offline_economy_ledger"] = new(PassportDecision.StaysInWorld, "That world's hourly money supply."),
         ["offline_crafter_customers"] = new(PassportDecision.StaysInWorld, "What that world's crafter gamebots remember of their customers, by name.", true),
-        // Hired companions (from True 1.65): a character's companions are bot rows of that world (offline_world_bots), so
+        // Hired companions: a character's companions are bot rows of that world (offline_world_bots), so
         // they wait for the character there, as its /bot companions do.
         ["offline_hired_companions"] = new(PassportDecision.StaysInWorld, "The companions a character hired in that world; they are that world's bots and wait for the character at home.", true),
         // Bots as people (docs/BOTS-AS-PEOPLE-1.2.md): what that world's gamebots have learned; no player is named.
@@ -131,6 +130,8 @@ public static class PassportTables
         ["offline_bot_places"] = new(PassportDecision.StaysInWorld, "The places that world's gamebots know."),
         ["offline_bot_milestones"] = new(PassportDecision.StaysInWorld, "That world's gamebots' personal milestones (the Herald's Milestones of the Realm)."),
         ["offline_bot_mechanics_seen"] = new(PassportDecision.StaysInWorld, "The raid mechanics that world's gamebots have seen."),
+        // #1084: the launcher's roster columns for that world's gamebots (personality and skill tier); no player is named.
+        ["offline_bot_roster_profile"] = new(PassportDecision.StaysInWorld, "That world's gamebots' personality and skill tier, for its launcher's roster."),
     };
 
     /// <summary>

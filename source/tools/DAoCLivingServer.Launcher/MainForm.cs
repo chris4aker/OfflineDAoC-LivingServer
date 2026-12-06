@@ -76,7 +76,7 @@ internal sealed partial class MainForm : Form
         TextAlign = ContentAlignment.MiddleCenter,
     };
     private readonly ComboBox _realmFilter = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 130 };
-    private readonly TextBox _search = new() { PlaceholderText = "Search name, class, zone or activity", Width = 280 };
+    private readonly TextBox _search = new() { PlaceholderText = "Search name, class, zone, activity, personality or guild", Width = 330 };
     private readonly CheckBox _onlineOnly = new()
     {
         Text = "ONLINE ONLY",
@@ -95,19 +95,6 @@ internal sealed partial class MainForm : Form
     private readonly TextBox _auctionSearch = new() { PlaceholderText = "Search item, seller or state", Width = 300 };
     private readonly TabControl _auctionRealmTabs = new() { Width = 280, Height = 29, SizeMode = TabSizeMode.Fixed, ItemSize = new Size(87, 22) };
     private readonly TextBox _groupSearch = new() { PlaceholderText = "Search bot, zone or faction", Width = 340 };
-    private readonly ComboBox _playerXpRate = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 108 };
-    private readonly ComboBox _botXpRate = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 108 };
-    private readonly CheckBox _makeMeGm = new() { Text = "Make Me a GM", AutoSize = true, ForeColor = DaocTheme.Parchment, Font = new Font("Georgia", 9f, FontStyle.Bold) };
-    private readonly CheckBox _rvrAnnouncements = new() { Text = "RvR and battleground announcements", AutoSize = true, Checked = true, ForeColor = DaocTheme.Parchment, Font = new Font("Georgia", 9f, FontStyle.Bold) };
-    private readonly CheckBox _leanMemory = new() { Text = "Lean server memory", AutoSize = true, ForeColor = DaocTheme.Parchment, Font = new Font("Georgia", 9f, FontStyle.Bold) };
-    private readonly CheckBox _pveAnnouncements = new() { Text = "PvE realm event announcements", AutoSize = true, Checked = true, ForeColor = DaocTheme.Parchment, Font = new Font("Georgia", 9f, FontStyle.Bold) };
-    private readonly Label _xpSettingsStatus = new()
-    {
-        AutoSize = true,
-        ForeColor = DaocTheme.Muted,
-        Font = new Font("Georgia", 8.5f, FontStyle.Italic),
-        Text = "Rates are loaded from the saved server settings.",
-    };
     private readonly Label _groupSearchStatus = new() { AutoSize = true, ForeColor = DaocTheme.Muted, Margin = new Padding(10, 7, 0, 0) };
     private readonly List<Label> _groupMemberLabels = [];
     private readonly List<(Label Label, BotRow Bot)> _memberCountdowns = [];
@@ -151,7 +138,7 @@ internal sealed partial class MainForm : Form
     private readonly Button _startButton;
     private readonly Button _stopButton;
     private readonly Button _playButton;
-    // Living Server 1.2, play with friends (from rambodolphin13/DividedRealms 3c6cc9d).
+    // Living Server 1.2, play with friends.
     private readonly Button _joinFriendButton;
     private readonly Button _hostFriendsButton;
     private readonly Button _aboutButton;
@@ -160,8 +147,6 @@ internal sealed partial class MainForm : Form
     private bool _stoppingServer;
     private bool _refreshing;
     private bool _refreshingExchange;
-    private bool _loadingXpRates;
-    private bool _savingXpRates;
     private bool _generatingBot;
     private DateTime _nextAutoRefreshUtc;
     private DateTime _nextRvrSnapshotRefreshUtc;
@@ -194,8 +179,8 @@ internal sealed partial class MainForm : Form
         _logsDirectory = Path.Combine(_root, "logs");
 
         Text = WindowTitle(_newClient);
-        MinimumSize = new Size(960, 620);
-        Size = new Size(1100, 700);
+        MinimumSize = MinimumWindowSize;
+        Size = DefaultWindowSize;
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = DaocTheme.Void;
         ForeColor = DaocTheme.Text;
@@ -214,7 +199,7 @@ internal sealed partial class MainForm : Form
             Padding = new Padding(5),
             BackColor = Color.Transparent,
         };
-        rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 132));
+        rootLayout.RowStyles.Add(_headerRow);
         rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 116));
         rootLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 31));
@@ -246,10 +231,6 @@ internal sealed partial class MainForm : Form
         _onlineOnly.CheckedChanged += (_, _) => ApplyFilter();
         _auctionSearch.TextChanged += (_, _) => ApplyAuctionFilter();
         _auctionRealmTabs.SelectedIndexChanged += (_, _) => ApplyAuctionFilter();
-        ConfigureXpRateSelector(_playerXpRate);
-        ConfigureXpRateSelector(_botXpRate);
-        _playerXpRate.SelectedIndexChanged += async (_, _) => await SaveXpRateAsync("xp_rate", _playerXpRate);
-        _botXpRate.SelectedIndexChanged += async (_, _) => await SaveXpRateAsync("bot_xp_rate", _botXpRate);
         _groupSearch.TextChanged += (_, _) => ApplyGroupSearch();
         _groupSearch.KeyDown += (_, e) =>
         {
@@ -290,8 +271,14 @@ internal sealed partial class MainForm : Form
             _toolTipWatch.Tick += (_, _) => WatchToolTips();
             _toolTipWatch.Start();
         }
-        FormClosing += (_, _) =>
+        FormClosing += (_, e) =>
         {
+            // #1122: a running server and unsaved Settings edits are asked about first (ConfirmClose).
+            if (!ConfirmClose(e.CloseReason))
+            {
+                e.Cancel = true;
+                return;
+            }
             if (LauncherToolTips.UnderWine)
             {
                 _toolTipWatch.Stop();
@@ -301,6 +288,11 @@ internal sealed partial class MainForm : Form
             _serverLog?.Dispose();
         };
         UiScale.Apply(this);
+        // #1119: the header and the Settings rows lay themselves out from scaled pixels and fonts, so they wait for
+        // UiScale.Apply (a pass before it would be scaled a second time) and are laid out once now.
+        _layoutScaled = true;
+        _titlePanel?.PerformLayout();
+        _settings?.ScaleApplied();
     }
 
     protected override void Dispose(bool disposing)
@@ -344,16 +336,42 @@ internal sealed partial class MainForm : Form
                 label.Text = bot.GroupTimerText;
     }
 
-    private void RefreshRvrSnapshotIfDue()
+    private bool _rvrReadPending;
+
+    /// <summary>Whether a tab that shows rvr-world.json is on screen: Active RvR, Realm Events or Battlegrounds.</summary>
+    private bool RvrTabsShown => _rvrGrid.Visible || _rvrObjectivesGrid.Visible || _battlegroundsPanel.Visible;
+
+    /// <summary>
+    /// The between-refresh read of rvr-world.json (up to 4 MB). #1117: it ran on the UI thread every 30 s whether or not a
+    /// tab showed it. It now runs only while Active RvR, Realm Events or Battlegrounds is shown, on a worker thread.
+    /// </summary>
+    private void RefreshRvrSnapshotIfDue() => _ = RefreshRvrSnapshotIfDueAsync();
+
+    internal async Task RefreshRvrSnapshotIfDueAsync()
     {
         DateTime nowUtc = DateTime.UtcNow;
-        if (_refreshing || nowUtc < _nextRvrSnapshotRefreshUtc)
+        if (_refreshing || _rvrReadPending || nowUtc < _nextRvrSnapshotRefreshUtc || !RvrTabsShown)
             return;
         _nextRvrSnapshotRefreshUtc = nowUtc.AddMilliseconds(RvrSnapshotRefreshMilliseconds);
-        RvrWorldSnapshot? latest = ReadRvrWorld();
-        if (latest == null || _rvrWorld != null && latest.UpdatedUtc <= _rvrWorld.UpdatedUtc)
+        _rvrReadPending = true;
+        RvrWorldSnapshot? latest;
+        DateTime? knownReset = _keepRelicResetUtc;
+        bool resettingAtStart = _resettingKeepsRelics;
+        try
+        {
+            (latest, DateTime? reset) = await Task.Run(() => ReadRvrWorld(knownReset));
+            // Stored here, on the UI thread, and only when no reset has set a newer one meanwhile.
+            if (_keepRelicResetUtc == null && !_resettingKeepsRelics) _keepRelicResetUtc = reset;
+        }
+        catch (Exception) { return; }
+        finally { _rvrReadPending = false; }
+        // #1120 review: a slow read that lands after Reset Keeps & Relics must not show the old ownership again.
+        if (IsDisposed || _refreshing || resettingAtStart || latest == null || RvrSnapshotFromBeforeReset(latest) ||
+            _keepRelicResetUtc != knownReset && knownReset != null ||
+            _rvrWorld != null && latest.UpdatedUtc <= _rvrWorld.UpdatedUtc)
             return;
         _rvrWorld = latest;
+        _battlegroundsPanel.Show(_rvrWorld.Battlegrounds, _rvrServerRunning);
         RenderActiveRvr();
     }
 
@@ -389,6 +407,105 @@ internal sealed partial class MainForm : Form
         return $"{member.NameWithMeetUpTimer}{role}   •   Level {member.Level} {member.ClassName}   •   {member.ZoneName}";
     }
 
+    /// <summary>
+    /// #1119 (owner, 2026-12-05, A: about 820): at the smallest window every tab body still shows about ten grid rows (the
+    /// roster, Active RvR, the Exchange, Realm Events' events list and its bots view, which opens in the list's place) and at
+    /// least four settings. Was 960x620 (tab bodies of about 150 px). 910 is the measured least that gives those at 960 wide
+    /// (LauncherMinimumSizeTests: at 900 the events list showed 9 rows): the owner's "about 820" was an estimate. UiScale.Apply
+    /// still caps it to the screen's working area.
+    /// </summary>
+    internal static readonly Size MinimumWindowSize = new(960, 910);
+    internal static readonly Size DefaultWindowSize = new(1100, Math.Max(700, MinimumWindowSize.Height));
+
+    // The header's title, subtitle and version (#1119: laid out by LayoutTitle so nothing is cut off in a narrow window).
+    private const int HeaderRowHeight = 132;
+    private readonly RowStyle _headerRow = new(SizeType.Absolute, HeaderRowHeight);
+    private readonly Label _titleLabel = new()
+    {
+        AutoSize = false, // placed and sized by LayoutTitle (#1119)
+        Text = "DAoC - LIVING SERVER",
+        Font = new Font("Georgia", 28f, FontStyle.Bold),
+        ForeColor = DaocTheme.GoldLight,
+        Location = new Point(94, 5),
+    };
+    private readonly Label _subtitleLabel = new()
+    {
+        AutoSize = false, // placed and sized by LayoutTitle (#1119)
+        Text = "CLASSIC + SHROUDED ISLES  •  PLAY ALONE OR ADVENTURE WITH LIVING PLAYER BOTS",
+        Font = new Font("Georgia", 9f),
+        ForeColor = Color.FromArgb(196, 145, 70),
+        Location = new Point(97, 57),
+    };
+    private readonly Label _versionLabel = new()
+    {
+        AutoSize = false, // placed and sized by LayoutTitle (#1119)
+        Font = new Font("Georgia", 12f, FontStyle.Bold),
+        ForeColor = DaocTheme.GoldLight,
+        Location = new Point(97, 79),
+    };
+    private Font? _titleFittedFont;
+    private bool _layingOutTitle, _layoutScaled;
+    private Panel? _titlePanel;
+
+    private int TitleWidth(float size)
+    {
+        using var font = new Font("Georgia", size, FontStyle.Bold);
+        return TextRenderer.MeasureText(_titleLabel.Text, font).Width;
+    }
+
+    /// <summary>
+    /// #1119 (owner decision B, 2026-12-04: keep the header's look, fix only the clipping). Where the window is wide enough
+    /// the header is laid out as before: the title, the subtitle, then the version with the update strip and its status
+    /// beside it. Where it is not: the title's font steps down just enough to fit, the subtitle wraps, and the update strip's
+    /// parts ("Check for updates", the two check boxes, the status) continue on the next line under the version, the status
+    /// always with at least <see cref="UpdateStatusMinWidth"/> of room. The header row grows by what that needs, and is back
+    /// to its normal height in a wide window. Positions are 96-DPI pixels scaled by UiScale.
+    /// </summary>
+    private void LayoutTitle(Panel titlePanel)
+    {
+        if (_layingOutTitle || !_layoutScaled) return;
+        _layingOutTitle = true;
+        try
+        {
+            // Every size here comes from GetPreferredSize, not from a label's last size: the labels are placed explicitly.
+            int Px(int value) => UiScale.Px(titlePanel, value);
+            int right = Math.Max(_subtitleLabel.Left + Px(80), titlePanel.ClientSize.Width - Px(4));
+
+            // The title: its own size (28 pt, times UiScale's text size) where it fits, else the largest size, in steps of half
+            // a point, that does.
+            float fullSize = 28f * UiScale.TextFactor, size = fullSize;
+            while (size > 12f && _titleLabel.Left + TitleWidth(size) > right) size -= 0.5f;
+            if (Math.Abs(_titleLabel.Font.Size - size) > 0.01f)
+            {
+                Font? previous = _titleFittedFont;
+                _titleFittedFont = new Font("Georgia", size, FontStyle.Bold);
+                _titleLabel.Font = _titleFittedFont;
+                previous?.Dispose();
+            }
+            _titleLabel.Size = _titleLabel.GetPreferredSize(Size.Empty);
+
+            // The subtitle wraps inside the column; the version goes under it. As before where the lines fit (57 and 79);
+            // lower only so they never overlap.
+            int subtitleWidth = Math.Max(1, right - _subtitleLabel.Left);
+            Size subtitle = _subtitleLabel.GetPreferredSize(new Size(subtitleWidth, 0));
+            _subtitleLabel.SetBounds(_subtitleLabel.Left, Math.Max(Px(57), _titleLabel.Bottom + Px(1)), Math.Min(subtitle.Width, subtitleWidth), subtitle.Height);
+            Size version = _versionLabel.GetPreferredSize(Size.Empty);
+            // The version stays at 79 unless its full height would be cut at the header's normal height; then it moves up, at
+            // most to just under the subtitle.
+            int baseRow = Px(HeaderRowHeight);
+            int panelAtBase = titlePanel.ClientSize.Height - (int)Math.Round(_headerRow.Height - baseRow);
+            int versionTop = Math.Max(_subtitleLabel.Bottom, Math.Min(Px(79), panelAtBase - version.Height));
+            _versionLabel.SetBounds(_versionLabel.Left, versionTop, version.Width, version.Height);
+            int bottom = _versionLabel.Bottom;
+            if (_updateStrip.Parent == titlePanel) bottom = Math.Max(bottom, LayoutUpdateStrip(titlePanel, right));
+
+            // The header row grows by what the lines under the version need, and is back to its height when they fit.
+            float target = baseRow + Math.Max(0, bottom - panelAtBase);
+            if (Math.Abs(_headerRow.Height - target) >= 1f) _headerRow.Height = target;
+        }
+        finally { _layingOutTitle = false; }
+    }
+
     private Control BuildHeader()
     {
         var banner = new FantasyBanner { Dock = DockStyle.Fill, Margin = new Padding(2, 2, 2, 3) };
@@ -403,33 +520,15 @@ internal sealed partial class MainForm : Form
             Size = new Size(88, 88),
             Location = new Point(0, 6),
         });
-        titlePanel.Controls.Add(new Label
-        {
-            AutoSize = true,
-            Text = "DAoC - LIVING SERVER",
-            Font = new Font("Georgia", 28f, FontStyle.Bold),
-            ForeColor = DaocTheme.GoldLight,
-            Location = new Point(94, 5),
-        });
-        titlePanel.Controls.Add(new Label
-        {
-            AutoSize = true,
-            Text = "CLASSIC + SHROUDED ISLES  •  PLAY ALONE OR ADVENTURE WITH LIVING PLAYER BOTS",
-            Font = new Font("Georgia", 9f),
-            ForeColor = Color.FromArgb(196, 145, 70),
-            Location = new Point(97, 57),
-        });
-        var versionLabel = new Label
-        {
-            AutoSize = true,
-            Text = VersionLabel(),
-            Font = new Font("Georgia", 12f, FontStyle.Bold),
-            ForeColor = DaocTheme.GoldLight,
-            Location = new Point(97, 79),
-        };
-        titlePanel.Controls.Add(versionLabel);
+        titlePanel.Controls.Add(_titleLabel);
+        titlePanel.Controls.Add(_subtitleLabel);
+        _versionLabel.Text = VersionLabel();
+        titlePanel.Controls.Add(_versionLabel);
         // Living Server: its build, "Check for updates" and update news (MainForm.Updates.cs).
-        AddUpdateStrip(titlePanel, versionLabel);
+        AddUpdateStrip(titlePanel, _versionLabel);
+        // #1119 (owner decision B): the header keeps its look; nothing in it is cut off at a narrow window (LayoutTitle).
+        _titlePanel = titlePanel;
+        titlePanel.Layout += (_, _) => LayoutTitle(titlePanel);
         header.Controls.Add(titlePanel, 0, 0);
 
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = true, Padding = new Padding(3, 5, 0, 0), BackColor = Color.Transparent };
@@ -634,40 +733,44 @@ internal sealed partial class MainForm : Form
             button.Enabled = enabled;
     }
 
+    /// <summary>
+    /// The tabs (#1084, owner 2026-12-04): Active Population (the roster, the default), World (the dashboards that were tabs of
+    /// their own, unchanged, as sub-tabs), Exchange (the Realm Exchange, unchanged) and Settings (what the Options, Living
+    /// Server and Bot Goals Setting tabs held). The header, the cards and the footer stay on every tab.
+    /// </summary>
     private Control BuildTabs()
     {
         var tabs = new DaocTabControl { Dock = DockStyle.Fill };
         var population = new TabPage("Active Population") { BackColor = DaocTheme.Panel, ForeColor = DaocTheme.Text };
-        var populationLayout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1 };
+        var populationLayout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 2 };
         populationLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 43));
         populationLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        populationLayout.Controls.Add(BuildFilters(), 0, 0);
+        populationLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        // The selected bot's details (#1084), beside the roster.
+        populationLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 300));
+        Control filters = BuildFilters();
+        populationLayout.Controls.Add(filters, 0, 0);
+        populationLayout.SetColumnSpan(filters, 2);
         populationLayout.Controls.Add(BuildGrid(), 0, 1);
+        _botDetails.Margin = new Padding(6, 0, 0, 0);
+        populationLayout.Controls.Add(_botDetails, 1, 1);
         population.Controls.Add(populationLayout);
+        tabs.TabPages.Add(population);
 
-        var auction = new TabPage("Realm Exchange") { BackColor = Color.FromArgb(48, 38, 26), ForeColor = DaocTheme.Parchment };
-        auction.Controls.Add(BuildAuctionPanel());
+        var world = new TabPage("World") { BackColor = DaocTheme.Panel, ForeColor = DaocTheme.Text };
+        var worldTabs = new DaocTabControl { Dock = DockStyle.Fill, ItemSize = new Size(150, 29) };
         var groups = new TabPage("Active Groups") { BackColor = DaocTheme.Panel, ForeColor = DaocTheme.Text };
         groups.Controls.Add(BuildActiveGroupsPanel());
+        worldTabs.TabPages.Add(groups);
         var rvr = new TabPage("Active RvR") { BackColor = DaocTheme.Panel, ForeColor = DaocTheme.Text };
         rvr.Controls.Add(BuildActiveRvrPanel());
-        var xpSettings = new TabPage("Options") { BackColor = DaocTheme.Panel, ForeColor = DaocTheme.Text };
-        xpSettings.Controls.Add(BuildXpSettingsPanel());
-        tabs.TabPages.Add(population);
-        // Living Server fork (chris4aker/OfflineDAoC-SocialExpansion): its settings tab, second in the list (owner
-        // 2026-10-28: it was second to last, after the Bot Goals tab). SocialExpansionSettingsControl.cs.
-        var socialExpansion = new TabPage("Living Server") { BackColor = DaocTheme.Panel, ForeColor = DaocTheme.Text };
-        _socialExpansionSettings = new SocialExpansionSettingsControl(_database, BotGoalsServerStopped);
-        socialExpansion.Controls.Add(_socialExpansionSettings);
-        tabs.TabPages.Add(socialExpansion);
-        tabs.TabPages.Add(groups);
-        tabs.TabPages.Add(rvr);
+        worldTabs.TabPages.Add(rvr);
         var battlegrounds = new TabPage("Battlegrounds") { BackColor = DaocTheme.Panel, ForeColor = DaocTheme.Text };
         battlegrounds.Controls.Add(_battlegroundsPanel);
-        tabs.TabPages.Add(battlegrounds);
+        worldTabs.TabPages.Add(battlegrounds);
         var events = new TabPage("Realm Events") { BackColor = DaocTheme.Panel, ForeColor = DaocTheme.Text };
         events.Controls.Add(BuildRealmEventsPanel());
-        tabs.TabPages.Add(events);
+        worldTabs.TabPages.Add(events);
         var records = new TabPage("Realm Records") { BackColor = DaocTheme.Panel, ForeColor = DaocTheme.Text };
         var eventRecords = new RealmEventRecordsControl(() => RealmEventRecordStore.Locate(_root));
         // Living Server 1.2: the records and the Bestiary of the Realms (LoreBestiary), side by side.
@@ -682,119 +785,27 @@ internal sealed partial class MainForm : Form
         records.Controls.Add(recordTabs);
         records.Enter += async (_, _) => await eventRecords.RefreshAsync();
         bestiaryPage.Enter += async (_, _) => await bestiary.RefreshAsync();
-        tabs.TabPages.Add(records);
-        tabs.TabPages.Add(xpSettings);
-        var botGoals = new TabPage("Bot Goals Setting") { BackColor = DaocTheme.Panel, ForeColor = DaocTheme.Text };
-        _botGoalsSettings = new BotGoalsSettingsControl(
-            Path.Combine(_serverDirectory, DAoCLivingServer.Configuration.BotGoalSettings.FileName), BotGoalsServerStopped);
-        botGoals.Controls.Add(_botGoalsSettings);
-        tabs.TabPages.Add(botGoals);
+        worldTabs.TabPages.Add(records);
+        world.Controls.Add(worldTabs);
+        tabs.TabPages.Add(world);
+
+        var auction = new TabPage("Exchange") { BackColor = Color.FromArgb(48, 38, 26), ForeColor = DaocTheme.Parchment };
+        auction.Controls.Add(BuildAuctionPanel());
         tabs.TabPages.Add(auction);
+
+        // The Settings tab (SettingsControl.cs, from LauncherSettingsCatalog): every setting of the old Options, Living Server
+        // and Bot Goals Setting tabs, each saved to the same key, and the loot rates of #1083.
+        var settings = new TabPage("Settings") { BackColor = DaocTheme.Panel, ForeColor = DaocTheme.Text };
+        _settings = new SettingsControl(_database, BotGoalsServerStopped,
+            Path.Combine(_serverDirectory, DAoCLivingServer.Configuration.BotGoalSettings.FileName),
+            () => ReadCredentials().Account, ResetKeepsRelicsAsync,
+            // #1117: Settings asks this every 2 s to enable the reset button; it reads the shared probe's last answer instead
+            // of probing the port on the UI thread. The reset itself checks again (ResetKeepsRelicsAsync).
+            () => !_resettingKeepsRelics && LauncherSideStopped && _serverProbe.Cached(ServerProbeMaxAge) == true,
+            layoutAfterScale: true);
+        settings.Controls.Add(_settings);
+        tabs.TabPages.Add(settings);
         return tabs;
-    }
-
-    private Control BuildXpSettingsPanel()
-    {
-        var surface = new InsetPanel
-        {
-            Dock = DockStyle.Top,
-            Height = 354,
-            Margin = new Padding(18),
-            Padding = new Padding(20),
-            Accent = DaocTheme.Gold,
-        };
-        var layout = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 3,
-            RowCount = 8,
-            BackColor = Color.Transparent,
-        };
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 210));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 135));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-
-        var titlePanel = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
-        titlePanel.Controls.Add(new Label
-        {
-            AutoSize = true,
-            Text = "OPTIONS",
-            Font = new Font("Georgia", 13f, FontStyle.Bold),
-            ForeColor = DaocTheme.GoldLight,
-            Location = new Point(0, 12),
-        });
-        layout.Controls.Add(titlePanel, 0, 0);
-        layout.SetColumnSpan(titlePanel, 3);
-        layout.Controls.Add(XpRateLabel("YOUR PLAYER XP"), 0, 1);
-        layout.Controls.Add(_playerXpRate, 1, 1);
-        layout.Controls.Add(XpRateDescription("Applies to real player characters only."), 2, 1);
-        layout.Controls.Add(XpRateLabel("AUTONOMOUS BOT XP"), 0, 2);
-        layout.Controls.Add(_botXpRate, 1, 2);
-        layout.Controls.Add(XpRateDescription("Applies to persistent player bots only; companion helpers remain XP-neutral."), 2, 2);
-        _xpSettingsStatus.Dock = DockStyle.Fill;
-        _xpSettingsStatus.TextAlign = ContentAlignment.MiddleLeft;
-        _xpSettingsStatus.Font = new Font("Georgia", 9f, FontStyle.Bold | FontStyle.Italic);
-        layout.Controls.Add(_makeMeGm, 0, 3);
-        layout.SetColumnSpan(_makeMeGm, 2);
-        layout.Controls.Add(XpRateDescription("Applies to your account at the next server startup. (Mobs will not attack you with /gmstealth on.)"), 2, 3);
-        _makeMeGm.CheckedChanged += async (_, _) => await SaveGmSettingAsync();
-        layout.Controls.Add(_rvrAnnouncements, 0, 4);
-        layout.SetColumnSpan(_rvrAnnouncements, 2);
-        layout.Controls.Add(XpRateDescription("Screen and chat announcements to every realm when frontier or battleground keeps and relics fall, or sieges start."), 2, 4);
-        _rvrAnnouncements.CheckedChanged += async (_, _) => await SaveAnnouncementSettingAsync();
-        layout.Controls.Add(_pveAnnouncements, 0, 5);
-        layout.SetColumnSpan(_pveAnnouncements, 2);
-        layout.Controls.Add(XpRateDescription("Screen announcements when realm raids form, and to every realm when a final boss (epic dungeons, Summoner's Hall, Darkness Falls) is defeated."), 2, 5);
-        _pveAnnouncements.CheckedChanged += async (_, _) => await SaveAnnouncementSettingAsync();
-        layout.Controls.Add(_leanMemory, 0, 6);
-        layout.SetColumnSpan(_leanMemory, 2);
-        layout.Controls.Add(XpRateDescription("Test option, off by default: the server keeps less memory in reserve. Gameplay is the same; it takes effect at START SERVER."), 2, 6);
-        _leanMemory.CheckedChanged += async (_, _) => await SaveLeanMemorySettingAsync();
-        layout.Controls.Add(_xpSettingsStatus, 0, 7);
-        layout.SetColumnSpan(_xpSettingsStatus, 3);
-        surface.Controls.Add(layout);
-        return surface;
-    }
-
-    private static Label XpRateLabel(string text) => new()
-    {
-        Dock = DockStyle.Fill,
-        Text = text,
-        ForeColor = DaocTheme.Parchment,
-        Font = new Font("Georgia", 9f, FontStyle.Bold),
-        TextAlign = ContentAlignment.MiddleLeft,
-    };
-
-    private static Label XpRateDescription(string text) => new()
-    {
-        Dock = DockStyle.Fill,
-        Text = text,
-        ForeColor = DaocTheme.Parchment,
-        Font = new Font("Georgia", 9.25f, FontStyle.Bold),
-        TextAlign = ContentAlignment.MiddleLeft,
-    };
-
-    private static void ConfigureXpRateSelector(ComboBox selector)
-    {
-        StyleInput(selector);
-        selector.Anchor = AnchorStyles.Left;
-        selector.Margin = new Padding(0, 10, 0, 9);
-        selector.Items.AddRange(new object[]
-        {
-            new XpRateOption(1, "1×  Original"),
-            new XpRateOption(2, "2×"),
-            new XpRateOption(3, "3×"),
-            new XpRateOption(5, "5×"),
-            new XpRateOption(10, "10×"),
-        });
     }
 
     private Control BuildActiveGroupsPanel()
@@ -839,6 +850,11 @@ internal sealed partial class MainForm : Form
         _groupsPanel.Padding = new Padding(3, 6, 3, 6);
         _groupsPanel.BackColor = DaocTheme.Panel;
         _groupsPanel.SizeChanged += (_, _) => ResizeGroupCards();
+        // #1117: the cards are built when Active Groups is shown, not at every refresh while it is hidden.
+        _groupsPanel.VisibleChanged += (_, _) =>
+        {
+            if (_groupsPanel.Visible && _groupsStale) RenderActiveGroups();
+        };
         layout.Controls.Add(_groupsPanel, 0, 2);
         return layout;
     }
@@ -924,6 +940,13 @@ internal sealed partial class MainForm : Form
         };
         foreach (DataGridViewColumn column in _rvrGrid.Columns)
             column.SortMode = DataGridViewColumnSortMode.Programmatic;
+        // #1115: Zone, Formation, Phase and Task left were fixed at 85-100 px and cut off even maximized. Every column now
+        // shares the width, never narrower than its heading with the sort arrow; Class and Lvl step aside in a narrow window.
+        GridColumnFit.Attach(_rvrGrid, new Dictionary<string, int>
+        {
+            ["NameWithMeetUpTimer"] = 110, ["ZoneName"] = 90, ["RvrFormation"] = 80, ["ObjectivePhase"] = 70,
+            ["TaskRemaining"] = 70, ["Activity"] = 160,
+        }, ["Level", "ClassName"]);
         _rvrGrid.ColumnHeaderMouseClick += (_, e) =>
         {
             string property = _rvrGrid.Columns[e.ColumnIndex].DataPropertyName;
@@ -972,48 +995,118 @@ internal sealed partial class MainForm : Form
         return layout;
     }
 
+    /// <summary>One Active Groups card (#1117): its controls, kept and updated in place while its group's shape is unchanged.</summary>
+    private sealed class GroupCard
+    {
+        public required TableLayoutPanel Root { get; init; }
+        public required Label Heading { get; init; }
+        public required List<Label> Members { get; init; }
+        public required Label Details { get; init; }
+        public Label? Timer { get; init; }
+        public required string Shape { get; init; }
+    }
+
+    /// <summary>Fonts shared by every group card (#1117: each label made its own Font and none was freed).</summary>
+    private static class GroupCardFonts
+    {
+        public static readonly Font Heading = new("Georgia", 9f, FontStyle.Bold);
+        public static readonly Font Member = new("Georgia", 8.25f);
+        public static readonly Font Details = new("Georgia", 8.5f);
+        public static readonly Font Timer = new("Georgia", 8.5f, FontStyle.Bold);
+        public static readonly Font Empty = new("Georgia", 9f, FontStyle.Italic);
+    }
+
+    private readonly Dictionary<string, GroupCard> _groupCards = new(StringComparer.Ordinal);
+    private Label? _groupsEmpty;
+    private bool _groupsEmptyScaled;
+    private bool _groupsStale = true;
+
+    /// <summary>
+    /// #1117 (rc.6: the World tab took 3-5 s with 327 groups, ~4,000 window handles): the cards are built only while Active
+    /// Groups is shown (a refresh while it is hidden marks them stale, and showing the tab renders them), and a card is reused
+    /// by its group id, its texts updated in place, unless its member count or clock changed. #1115: the scroll position is
+    /// kept across a refresh.
+    /// </summary>
     private void RenderActiveGroups()
     {
+        if (!_groupsPanel.Visible)
+        {
+            _groupsStale = true;
+            return;
+        }
+        _groupsStale = false;
+        Point scroll = _groupsPanel.AutoScrollPosition;
         _groupsPanel.SuspendLayout();
         _groupMemberLabels.Clear();
         _memberCountdowns.Clear();
         _taskCountdowns.Clear();
-        // Refresh replaces cards; dispose them rather than leaking controls and fonts.
-        foreach (Control oldCard in _groupsPanel.Controls.Cast<Control>().ToArray()) oldCard.Dispose();
-        _groupsPanel.Controls.Clear();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         if (_groups.Count == 0)
         {
-            var empty = new Label
+            _groupsEmpty ??= new Label
             {
                 AutoSize = false,
-                Width = Math.Max(400, _groupsPanel.ClientSize.Width - 28),
                 Height = 72,
                 Text = "No active playerbot groups in the current snapshot.\nGroups appear here after matchmaking and disappear after disbanding.",
                 TextAlign = ContentAlignment.MiddleCenter,
                 ForeColor = DaocTheme.Muted,
                 BackColor = DaocTheme.StoneDark,
-                Font = new Font("Georgia", 9f, FontStyle.Italic),
+                Font = UiScale.TextScaled(GroupCardFonts.Empty),
                 BorderStyle = BorderStyle.Fixed3D,
             };
-            _groupsPanel.Controls.Add(empty);
-            UiScale.ApplyToNewControl(empty);
+            if (_groupsEmpty.Parent != _groupsPanel)
+            {
+                _groupsPanel.Controls.Add(_groupsEmpty);
+                // Scaled once, when first added: the label is reused, and scaling it again at each re-add grew it (#1120 review).
+                if (!_groupsEmptyScaled)
+                {
+                    UiScale.ApplyToNewControl(_groupsEmpty);
+                    _groupsEmptyScaled = true;
+                }
+            }
         }
         else
         {
+            if (_groupsEmpty?.Parent == _groupsPanel) _groupsPanel.Controls.Remove(_groupsEmpty);
             int number = 1;
             foreach (GroupRow group in _groups.OrderBy(row => row.Realm).ThenBy(row => row.GroupId, StringComparer.OrdinalIgnoreCase))
             {
-                Control card = BuildGroupCard(group, number++);
-                _groupsPanel.Controls.Add(card);
-                UiScale.ApplyToNewControl(card);
+                string key = group.GroupId.Length > 0 ? group.GroupId : $"{group.Realm}/{group.LeaderName}";
+                while (!seen.Add(key)) key += "+";
+                BotRow? timerOwner = GroupTimerOwner(group);
+                string shape = $"{group.Members.Count}|{timerOwner != null}";
+                if (!_groupCards.TryGetValue(key, out GroupCard? card) || card.Shape != shape)
+                {
+                    if (card != null)
+                    {
+                        _groupsPanel.Controls.Remove(card.Root);
+                        card.Root.Dispose();
+                    }
+                    card = BuildGroupCard(group, shape, timerOwner != null);
+                    _groupCards[key] = card;
+                    _groupsPanel.Controls.Add(card.Root);
+                    UiScale.ApplyToNewControl(card.Root);
+                }
+                UpdateGroupCard(card, group, number++, timerOwner);
+                _groupsPanel.Controls.SetChildIndex(card.Root, number - 2);
             }
         }
+        foreach (string gone in _groupCards.Keys.Where(key => !seen.Contains(key)).ToList())
+        {
+            _groupsPanel.Controls.Remove(_groupCards[gone].Root);
+            _groupCards[gone].Root.Dispose();
+            _groupCards.Remove(gone);
+        }
         ResizeGroupCards();
-        _groupsPanel.ResumeLayout();
-        ApplyGroupSearch();
+        _groupsPanel.ResumeLayout(true);
+        ApplyGroupSearch(scrollToMatch: false);
+        try { _groupsPanel.AutoScrollPosition = new Point(-scroll.X, -scroll.Y); }
+        catch (ArgumentOutOfRangeException) { /* fewer groups than before: the panel scrolls as far as it can */ }
     }
 
-    private void ApplyGroupSearch()
+    private void ApplyGroupSearch() => ApplyGroupSearch(scrollToMatch: true);
+
+    private void ApplyGroupSearch(bool scrollToMatch)
     {
         // Work entirely on the last dashboard snapshot. No DB query, HTTP call,
         // refresh, or new card construction is performed while typing.
@@ -1046,11 +1139,20 @@ internal sealed partial class MainForm : Form
             ? "No group matches that bot, zone or faction in the snapshot."
             : $"{matches} matching group{(matches == 1 ? string.Empty : "s")}";
         _groupsPanel.ResumeLayout(true);
-        if (query.Length > 0 && (exact ?? first) is Control target)
+        if (scrollToMatch && query.Length > 0 && (exact ?? first) is Control target)
             _groupsPanel.ScrollControlIntoView(target);
     }
 
-    private Control BuildGroupCard(GroupRow group, int number)
+    // Arrived meetup members intentionally have no personal deadline. Do
+    // not choose one of those rows as the card's clock owner or the group
+    // falsely displays 0:00 while other members still have time remaining.
+    private static BotRow? GroupTimerOwner(GroupRow group) => group.Phase == "Meeting up"
+        ? group.Members.Where(member => member.AssemblyRemainingMilliseconds.HasValue)
+            .OrderByDescending(member => member.AssemblyRemainingMilliseconds)
+            .FirstOrDefault()
+        : group.Members.FirstOrDefault();
+
+    private GroupCard BuildGroupCard(GroupRow group, string shape, bool hasTimer)
     {
         // Small parties still need room for phase, shared goal and route status.
         int memberRowsHeight = Math.Max(205, group.Members.Count * 27 + 9);
@@ -1070,76 +1172,93 @@ internal sealed partial class MainForm : Form
         card.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
         card.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
-        string levels = group.Members.Count == 0 ? "—" : group.Members.Min(member => member.Level) == group.Members.Max(member => member.Level)
-            ? group.Members[0].Level.ToString()
-            : $"{group.Members.Min(member => member.Level)}–{group.Members.Max(member => member.Level)}";
         var heading = new Label
         {
             Dock = DockStyle.Fill,
-            Text = $"GROUP {number}  •  {group.Realm.ToUpperInvariant()}  •  {group.Members.Count} PLAYERBOT{(group.Members.Count == 1 ? string.Empty : "S")}  •  LEVELS {levels}",
             TextAlign = ContentAlignment.MiddleLeft,
             Padding = new Padding(10, 0, 0, 0),
             BackColor = RealmGroupColor(group.Realm),
             ForeColor = DaocTheme.GoldLight,
-            Font = new Font("Georgia", 9f, FontStyle.Bold),
+            Font = UiScale.TextScaled(GroupCardFonts.Heading),
         };
         card.Controls.Add(heading, 0, 0);
         card.SetColumnSpan(heading, 2);
 
         var roster = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = group.Members.Count + 1, Padding = new Padding(5, 4, 5, 4), BackColor = Color.FromArgb(31, 29, 25) };
-        foreach (BotRow member in group.Members.OrderBy(member => member.Level).ThenBy(member => member.Name, StringComparer.OrdinalIgnoreCase))
+        var members = new List<Label>(group.Members.Count);
+        for (int i = 0; i < group.Members.Count; i++)
         {
             roster.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
             var memberLabel = new Label
             {
-                Tag = member.Name,
                 Dock = DockStyle.Fill,
-                Text = GroupMemberText(member),
                 TextAlign = ContentAlignment.MiddleLeft,
                 Padding = new Padding(6, 0, 0, 0),
                 ForeColor = DaocTheme.Text,
                 BackColor = Color.Transparent,
-                Font = new Font("Georgia", 8.25f),
+                Font = UiScale.TextScaled(GroupCardFonts.Member),
             };
             roster.Controls.Add(memberLabel);
-            _groupMemberLabels.Add(memberLabel);
-            _memberCountdowns.Add((memberLabel, member));
+            members.Add(memberLabel);
         }
         roster.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         card.Controls.Add(roster, 0, 1);
         var details = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(44, 38, 29) };
-        details.Controls.Add(new Label
+        var detailsLabel = new Label
         {
             Dock = DockStyle.Fill,
-            Text = $"LEADER: {group.LeaderName}\nTOWN: {group.RendezvousName}\nPULLER: {group.PullerName}\n\n" +
-                   $"{group.Phase.ToUpperInvariant()}\n\n{group.SharedGoal}\n\n{group.Status}",
             TextAlign = ContentAlignment.TopLeft,
             Padding = new Padding(13, 10, 10, 8),
             ForeColor = Color.FromArgb(214, 196, 151),
             BackColor = Color.FromArgb(44, 38, 29),
-            Font = new Font("Georgia", 8.5f),
-        });
-        // Arrived meetup members intentionally have no personal deadline. Do
-        // not choose one of those rows as the card's clock owner or the group
-        // falsely displays 0:00 while other members still have time remaining.
-        BotRow? timerOwner = group.Phase == "Meeting up"
-            ? group.Members.Where(member => member.AssemblyRemainingMilliseconds.HasValue)
-                .OrderByDescending(member => member.AssemblyRemainingMilliseconds)
-                .FirstOrDefault()
-            : group.Members.FirstOrDefault();
-        if (timerOwner != null)
+            Font = UiScale.TextScaled(GroupCardFonts.Details),
+        };
+        details.Controls.Add(detailsLabel);
+        Label? timerLabel = null;
+        if (hasTimer)
         {
-            var timerLabel = new Label
+            timerLabel = new Label
             {
                 Dock = DockStyle.Top, Height = 28, Padding = new Padding(13, 4, 0, 0),
-                Text = timerOwner.GroupTimerText, ForeColor = DaocTheme.GoldLight,
-                Font = new Font("Georgia", 8.5f, FontStyle.Bold)
+                ForeColor = DaocTheme.GoldLight,
+                Font = UiScale.TextScaled(GroupCardFonts.Timer),
             };
             details.Controls.Add(timerLabel);
-            _taskCountdowns.Add((timerLabel, timerOwner));
         }
         card.Controls.Add(details, 1, 1);
-        return card;
+        return new GroupCard { Root = card, Heading = heading, Members = members, Details = detailsLabel, Timer = timerLabel, Shape = shape };
+    }
+
+    /// <summary>Puts <paramref name="group"/>'s texts on its card (only what changed is set) and registers its clocks.</summary>
+    private void UpdateGroupCard(GroupCard card, GroupRow group, int number, BotRow? timerOwner)
+    {
+        static void Set(Label label, string text)
+        {
+            if (!string.Equals(label.Text, text, StringComparison.Ordinal)) label.Text = text;
+        }
+        card.Root.Tag = group;
+        string levels = group.Members.Count == 0 ? "—" : group.Members.Min(member => member.Level) == group.Members.Max(member => member.Level)
+            ? group.Members[0].Level.ToString()
+            : $"{group.Members.Min(member => member.Level)}–{group.Members.Max(member => member.Level)}";
+        Set(card.Heading, $"GROUP {number}  •  {group.Realm.ToUpperInvariant()}  •  {group.Members.Count} PLAYERBOT{(group.Members.Count == 1 ? string.Empty : "S")}  •  LEVELS {levels}");
+        Color realmColor = RealmGroupColor(group.Realm);
+        if (card.Heading.BackColor != realmColor) card.Heading.BackColor = realmColor;
+        int index = 0;
+        foreach (BotRow member in group.Members.OrderBy(member => member.Level).ThenBy(member => member.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            Label memberLabel = card.Members[index++];
+            memberLabel.Tag = member.Name;
+            Set(memberLabel, GroupMemberText(member));
+            _groupMemberLabels.Add(memberLabel);
+            _memberCountdowns.Add((memberLabel, member));
+        }
+        Set(card.Details, $"LEADER: {group.LeaderName}\nTOWN: {group.RendezvousName}\nPULLER: {group.PullerName}\n\n" +
+                          $"{group.Phase.ToUpperInvariant()}\n\n{group.SharedGoal}\n\n{group.Status}");
+        if (card.Timer != null && timerOwner != null)
+        {
+            Set(card.Timer, timerOwner.GroupTimerText);
+            _taskCountdowns.Add((card.Timer, timerOwner));
+        }
     }
 
     private void ResizeGroupCards()
@@ -1255,14 +1374,12 @@ internal sealed partial class MainForm : Form
             _auctionRealmTabs.TabPages.Add(realm);
         _auctionRealmTabs.SelectedIndex = 0;
         filters.Controls.Add(_auctionRealmTabs);
-        filters.Controls.Add(new Label
-        {
-            AutoSize = true,
-            Margin = new Padding(12, 6, 0, 0),
-            Text = "Listings expire after 24h • startup/manual refresh only",
-            ForeColor = Color.FromArgb(196, 174, 126),
-            Font = new Font("Georgia", 8f, FontStyle.Italic),
-        });
+        _auctionNote.AutoSize = true;
+        _auctionNote.Margin = new Padding(12, 6, 0, 0);
+        _auctionNote.Text = ExchangeNoteText(0);
+        _auctionNote.ForeColor = Color.FromArgb(196, 174, 126);
+        _auctionNote.Font = new Font("Georgia", 8f, FontStyle.Italic);
+        filters.Controls.Add(_auctionNote);
         layout.Controls.Add(filters, 0, 1);
 
         ConfigureAuctionGrid();
@@ -1309,6 +1426,12 @@ internal sealed partial class MainForm : Form
         _auctionGrid.Columns.Add(TextColumn("Realm", "State", 85));
         foreach (DataGridViewColumn column in _auctionGrid.Columns)
             column.SortMode = DataGridViewColumnSortMode.Programmatic;
+        // #1115: Item was squeezed to ~114 px in a window. Every column shares the width, never narrower than its heading with
+        // the sort arrow; Item keeps room for a name, and Realm (the realm tab above says it) and Sale type step aside first.
+        GridColumnFit.Attach(_auctionGrid, new Dictionary<string, int>
+        {
+            ["ItemName"] = 180, ["Seller"] = 100, ["Buyout"] = 90, ["Expires"] = 150,
+        }, ["State", "CurrentBid"]);
         _auctionGrid.ColumnHeaderMouseClick += (_, eventArgs) => SortAuctionsByColumn(eventArgs.ColumnIndex);
     }
 
@@ -1358,8 +1481,18 @@ internal sealed partial class MainForm : Form
         _grid.Columns.Add(TextColumn("Task left", "TaskRemaining", 95));
         _grid.Columns.Add(TextColumn("Activity", "Activity", 210, DataGridViewAutoSizeColumnMode.Fill));
         _grid.Columns.Add(TextColumn("State", "State", 65));
+        // #1084: the bot's personality, skill tier and guild ("—" when the world doesn't have them).
+        _grid.Columns.Add(TextColumn("Personality", "Personality", 90));
+        _grid.Columns.Add(TextColumn("Skill", "Skill", 70));
+        _grid.Columns.Add(TextColumn("Guild", "Guild", 130));
+        foreach (DataGridViewColumn column in _grid.Columns)
+            column.Name = column.DataPropertyName;
         foreach (DataGridViewColumn column in _grid.Columns)
             column.SortMode = DataGridViewColumnSortMode.Programmatic;
+        // #1111: the columns fit the grid's width (a windowed launcher hid Activity and scrolled Name off the left).
+        _grid.Columns[RosterColumnFit.Activity]!.MinimumWidth = RosterColumnFit.ActivityMinimum;
+        _grid.Resize += (_, _) => FitRosterColumns();
+        _grid.HandleCreated += (_, _) => FitRosterColumns();
         _grid.ColumnHeaderMouseClick += (_, eventArgs) => SortBotsByColumn(eventArgs.ColumnIndex);
         _grid.CellFormatting += (_, eventArgs) =>
         {
@@ -1387,7 +1520,11 @@ internal sealed partial class MainForm : Form
                 eventArgs.CellStyle.SelectionForeColor = Color.FromArgb(188, 178, 153);
             }
         };
-        _grid.SelectionChanged += (_, _) => UpdateDeleteButton();
+        _grid.SelectionChanged += (_, _) =>
+        {
+            UpdateDeleteButton();
+            ShowBotDetails();
+        };
         _grid.CellMouseDown += (_, eventArgs) =>
         {
             if (eventArgs.Button != MouseButtons.Right || eventArgs.RowIndex < 0)
@@ -1424,7 +1561,7 @@ internal sealed partial class MainForm : Form
     {
         if (_refreshing) return;
         _refreshing = true;
-        Dictionary<Button, bool> buttonStates = CaptureAndDisableButtonsForSnapshot();
+        ButtonSnapshot buttonStates = CaptureAndDisableButtonsForSnapshot();
         bool buttonsRestored = false;
         if (_refreshButton != null)
         {
@@ -1433,7 +1570,10 @@ internal sealed partial class MainForm : Form
         _footer.Text = "Reading current playerbot status…";
         try
         {
+            // #1117: the server-state probe runs beside the read, on a worker thread (it ran on the UI thread here).
+            Task<bool> probedStopped = _serverProbe.RefreshAsync();
             var snapshot = await ReadWithinAsync(Task.Run(ReadSnapshot), DashboardReadTimeoutMilliseconds);
+            bool serverFullyStopped = await probedStopped;
             // Restore the pre-refresh baseline while still on the UI thread,
             // then apply the authoritative states from the completed snapshot.
             // No click can be processed between these operations.
@@ -1443,7 +1583,7 @@ internal sealed partial class MainForm : Form
             _bots.AddRange(snapshot.Bots);
             _groups.Clear();
             _groups.AddRange(snapshot.Groups);
-            _rvrWorld = snapshot.RvrWorld;
+            _rvrWorld = snapshot.RvrWorld is { } world && RvrSnapshotFromBeforeReset(world) ? null : snapshot.RvrWorld;
             _rvrServerRunning = snapshot.ServerState.Equals("Running", StringComparison.OrdinalIgnoreCase);
             _battlegroundsPanel.Show(_rvrWorld?.Battlegrounds, _rvrServerRunning);
             bool snapshotStarting = snapshot.ServerState.Equals("Starting", StringComparison.OrdinalIgnoreCase);
@@ -1468,11 +1608,10 @@ internal sealed partial class MainForm : Form
             SetTip(_performanceValue, snapshot.BotAiDelay is { } aiPeak
                 ? $"{PerformanceHelp}{Environment.NewLine}Last minute: average {aiPeak.AverageMs:0.0} ms, slowest {aiPeak.PeakMs:N0} ms over {aiPeak.Samples:N0} ticks."
                 : $"{PerformanceHelp}{Environment.NewLine}Shown about a minute after the server starts.");
-            _startButton.Enabled = !_updating && !_resettingKeepsRelics && !_savingXpRates && !_stoppingServer && snapshot.ServerState == "Stopped" && File.Exists(_serverExecutable);
-            _resetKeepsRelics.Enabled = !_resettingKeepsRelics && !_savingXpRates && snapshot.ServerState == "Stopped" && BotGoalsServerStopped();
+            _startButton.Enabled = !_updating && !_resettingKeepsRelics && !_stoppingServer && snapshot.ServerState == "Stopped" && File.Exists(_serverExecutable);
+            _resetKeepsRelics.Enabled = !_resettingKeepsRelics && snapshot.ServerState == "Stopped" && LauncherSideStopped && serverFullyStopped;
             _stopButton.Enabled = !_stoppingServer && snapshot.ServerState is "Running" or "Starting";
             _playButton.Enabled = !_updating && !_stoppingServer && snapshot.ServerState == "Running" && File.Exists(_clientConnector);
-            UpdateXpRateControls(snapshot);
             ApplyFilter();
             UpdateDeleteButton();
             RenderActiveGroups();
@@ -1579,10 +1718,13 @@ internal sealed partial class MainForm : Form
               AND i.SellPrice > 0
             ORDER BY RealmName, ItemLevel DESC, ItemName
             """;
+        DateTime? exchangeClock = ReadExchangeClock(connection);
+        (DateTime exchangeNow, bool paused) = ExchangeClockNow(exchangeClock, DateTime.UtcNow);
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
             long buyoutCopper = reader.GetInt64(4);
+            bool expired = false;
             string expiry = "Never (player listing)";
             if (reader.GetString(6).StartsWith("offlinebot:", StringComparison.OrdinalIgnoreCase))
             {
@@ -1590,36 +1732,58 @@ internal sealed partial class MainForm : Form
                 if (DateTime.TryParse(reader.GetString(7), System.Globalization.CultureInfo.InvariantCulture,
                     System.Globalization.DateTimeStyles.RoundtripKind, out DateTime listedUtc))
                 {
-                    DateTime expiresUtc = listedUtc.ToUniversalTime().AddHours(24);
-                    TimeSpan remaining = expiresUtc - DateTime.UtcNow;
-                    expiry = remaining <= TimeSpan.Zero ? "Expired - removing" :
-                        $"{(int)remaining.TotalHours}h {remaining.Minutes:00}m • {expiresUtc.ToLocalTime():MMM d HH:mm}";
+                    (expiry, expired) = ExchangeExpiryText(listedUtc.ToUniversalTime(), exchangeNow, paused);
                 }
             }
             auctions.Add(new AuctionRow(reader.GetString(0), reader.GetString(1), reader.GetInt32(2), reader.GetInt32(3),
-                "Fixed price", FormatCopper(buyoutCopper), buyoutCopper, expiry, reader.GetString(5)));
+                "Fixed price", FormatCopper(buyoutCopper), buyoutCopper, expiry, reader.GetString(5), expired));
         }
         return auctions;
     }
 
-    private Dictionary<Button, bool> CaptureAndDisableButtonsForSnapshot()
+    /// <summary>The server's Realm Exchange clock (#1118; RealmExchangeExpiry.ClockKey): the last moment the world ran.</summary>
+    internal const string ExchangeClockKey = "realm_exchange_clock_utc";
+
+    /// <summary>The server writes its clock at least once a minute while it runs; older than this, the world is stopped.</summary>
+    internal static readonly TimeSpan ExchangeClockRunningWithin = TimeSpan.FromMinutes(2);
+
+    private static DateTime? ReadExchangeClock(SQLiteConnection connection)
     {
-        var states = DescendantControls(this)
-            .OfType<Button>()
-            .ToDictionary(button => button, button => button.Enabled);
-        foreach (Button button in states.Keys)
-            button.Enabled = false;
-        return states;
+        if (!TableExists(connection, "ServerProperty")) return null;
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT Value FROM ServerProperty WHERE `Key`=@key";
+        command.Parameters.AddWithValue("@key", ExchangeClockKey);
+        return command.ExecuteScalar() is string value && DateTime.TryParse(value, System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.RoundtripKind, out DateTime clock) ? clock.ToUniversalTime() : null;
     }
 
-    private static void RestoreButtonsAfterSnapshot(IReadOnlyDictionary<Button, bool> states)
+    /// <summary>
+    /// The Exchange's "now" (#1118, owner decision 1A: a listing's 24 h counts only while the server runs): the server's clock
+    /// while the world is stopped (time left stands still, as the server will count it), the real time while it runs or when
+    /// the world has no clock yet.
+    /// </summary>
+    internal static (DateTime Now, bool Paused) ExchangeClockNow(DateTime? clockUtc, DateTime utcNow) =>
+        clockUtc is DateTime clock && utcNow - clock > ExchangeClockRunningWithin ? (clock, true) : (utcNow, false);
+
+    /// <summary>A bot listing's "Expires / remaining" text and whether it has expired, at the Exchange's now.</summary>
+    internal static (string Text, bool Expired) ExchangeExpiryText(DateTime listedUtc, DateTime nowUtc, bool paused)
     {
-        foreach ((Button button, bool enabled) in states)
-        {
-            if (!button.IsDisposed)
-                button.Enabled = enabled;
-        }
+        DateTime expiresUtc = listedUtc.AddHours(24);
+        TimeSpan remaining = expiresUtc - nowUtc;
+        if (remaining <= TimeSpan.Zero) return ("Expired - removing", true);
+        string left = $"{(int)remaining.TotalHours}h {remaining.Minutes:00}m";
+        return (paused ? $"{left} • paused while the server is stopped" : $"{left} • {expiresUtc.ToLocalTime():MMM d HH:mm}", false);
     }
+
+    /// <summary>
+    /// #1125: only the dashboard's own buttons (REFRESH and the two delete buttons) are disabled during the read. STOP SERVER,
+    /// START, PLAY and REFRESH REALM EXCHANGE are never touched (they are derived from the snapshot afterwards, as before), and
+    /// a button changed during the read keeps its new state (<see cref="ButtonSnapshot"/>).
+    /// </summary>
+    private ButtonSnapshot CaptureAndDisableButtonsForSnapshot() =>
+        ButtonSnapshot.CaptureAndDisable(new[] { _refreshButton, _deleteBotButton, _deleteAllBotsButton });
+
+    private static void RestoreButtonsAfterSnapshot(ButtonSnapshot states) => states.Restore();
 
     private static IEnumerable<Control> DescendantControls(Control root)
     {
@@ -1631,244 +1795,23 @@ internal sealed partial class MainForm : Form
         }
     }
 
-    private void UpdateXpRateControls(DashboardSnapshot snapshot)
-    {
-        _loadingXpRates = true;
-        try
-        {
-            SelectXpRate(_playerXpRate, snapshot.PlayerXpRate);
-            SelectXpRate(_botXpRate, snapshot.BotXpRate);
-            bool editable = snapshot.ServerState == "Stopped" && !_savingXpRates;
-            _playerXpRate.Enabled = editable;
-            _botXpRate.Enabled = editable;
-            _makeMeGm.Checked = snapshot.MakeMeGm;
-            _makeMeGm.Enabled = editable;
-            _rvrAnnouncements.Checked = snapshot.RvrAnnouncements;
-            _rvrAnnouncements.Enabled = editable;
-            _pveAnnouncements.Checked = snapshot.PveAnnouncements;
-            _pveAnnouncements.Enabled = editable;
-            _leanMemory.Checked = snapshot.LeanMemory;
-            _leanMemory.Enabled = editable;
-            if (_savingXpRates)
-            {
-                _xpSettingsStatus.ForeColor = DaocTheme.Success;
-                return;
-            }
-            _xpSettingsStatus.Text = editable
-                ? "Server stopped — changes are saved for the next startup."
-                : "OPTIONS LOCKED — stop the server before changing these settings.";
-            _xpSettingsStatus.ForeColor = editable ? DaocTheme.Success : DaocTheme.Muted;
-        }
-        finally
-        {
-            _loadingXpRates = false;
-        }
-    }
-
-    private static void SelectXpRate(ComboBox selector, double rate)
-    {
-        XpRateOption? match = selector.Items.Cast<XpRateOption>()
-            .FirstOrDefault(option => Math.Abs(option.Multiplier - rate) < 0.001);
-        if (match == null)
-        {
-            match = new XpRateOption(rate, $"{rate:0.###}×  Custom");
-            selector.Items.Add(match);
-        }
-        selector.SelectedItem = match;
-    }
-
-    private async Task SaveXpRateAsync(string key, ComboBox selector)
-    {
-        if (_loadingXpRates || _savingXpRates || selector.SelectedItem is not XpRateOption option)
-            return;
-        if (IsServerRunning() || FindExactServerProcess() is not null)
-        {
-            MessageBox.Show(this, "Experience rates can only be changed while the server is fully stopped.",
-                "Server is running", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            await RefreshDashboardAsync();
-            return;
-        }
-
-        _savingXpRates = true;
-        ShowXpRateApplying(option.Label, key == "xp_rate");
-        try
-        {
-            await Task.Run(() => PersistXpRate(key, option.Multiplier));
-            _xpSettingsStatus.Text = $"APPLIED {option.Label}. It will be used on the next server startup.";
-        }
-        catch (Exception exception)
-        {
-            MessageBox.Show(this, exception.Message, "Unable to save XP rate", MessageBoxButtons.OK, MessageBoxIcon.Error);
-        }
-        finally
-        {
-            _savingXpRates = false;
-            await RefreshDashboardAsync();
-        }
-    }
-
-    private async Task SaveAnnouncementSettingAsync()
-    {
-        if (_loadingXpRates || _savingXpRates) return;
-        bool rvr = _rvrAnnouncements.Checked;
-        bool pve = _pveAnnouncements.Checked;
-        if (IsServerRunning() || FindExactServerProcess() is not null)
-        {
-            MessageBox.Show(this, "Stop the server before changing announcements.", "Server is running");
-            await RefreshDashboardAsync();
-            return;
-        }
-        _savingXpRates = true;
-        _rvrAnnouncements.Enabled = _pveAnnouncements.Enabled = _makeMeGm.Enabled = _playerXpRate.Enabled = _botXpRate.Enabled = _startButton.Enabled = false;
-        _xpSettingsStatus.Text = "APPLYING ANNOUNCEMENT SETTINGS…";
-        _xpSettingsStatus.ForeColor = DaocTheme.Success;
-        try { await Task.Run(() => PersistAnnouncementSettings(rvr, pve)); }
-        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Unable to save announcement setting"); }
-        finally { _savingXpRates = false; await RefreshDashboardAsync(); }
-    }
-
-    // Two switches (owner 2026-10-07): RvR and battleground, and PvE realm events, both default on. The single
-    // game_wide_announcements switch they replace is removed.
-    private void PersistAnnouncementSettings(bool rvr, bool pve)
-    {
-        if (IsServerRunning() || FindExactServerProcess() is not null)
-            throw new InvalidOperationException("The server must be fully stopped.");
-        if (!File.Exists(_database))
-            throw new InvalidOperationException("The prepared world database is missing.");
-        using var connection = new SQLiteConnection($"Data Source={_database};Version=3;Pooling=False;Default Timeout=10");
-        connection.Open();
-        using var transaction = connection.BeginTransaction();
-        using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = """
-            INSERT INTO ServerProperty (Category, `Key`, Description, DefaultValue, Value, LastTimeRowUpdated, ServerProperty_ID)
-            VALUES ('autonomous', @key, @description, 'True', @value, @updated, '')
-            ON CONFLICT(`Key`) DO UPDATE SET
-                Value=excluded.Value,
-                LastTimeRowUpdated=excluded.LastTimeRowUpdated
-            """;
-        var key = command.Parameters.AddWithValue("@key", "");
-        var description = command.Parameters.AddWithValue("@description", "");
-        var value = command.Parameters.AddWithValue("@value", "");
-        command.Parameters.AddWithValue("@updated", DateTime.UtcNow.ToString("O"));
-        foreach (var (name, text, on) in new[]
-        {
-            ("rvr_battleground_announcements", "RvR and battleground announcements (keeps, relics, sieges), set in the launcher.", rvr),
-            ("pve_realm_event_announcements", "PvE realm event announcements (raids forming, raid final bosses), set in the launcher.", pve),
-        })
-        {
-            key.Value = name;
-            description.Value = text;
-            value.Value = on ? "True" : "False";
-            command.ExecuteNonQuery();
-        }
-        using var retire = connection.CreateCommand();
-        retire.Transaction = transaction;
-        retire.CommandText = "DELETE FROM ServerProperty WHERE `Key`='game_wide_announcements'";
-        retire.ExecuteNonQuery();
-        transaction.Commit();
-    }
-
-    private async Task SaveLeanMemorySettingAsync()
-    {
-        if (_loadingXpRates || _savingXpRates) return;
-        bool enabled = _leanMemory.Checked;
-        if (IsServerRunning() || FindExactServerProcess() is not null)
-        {
-            MessageBox.Show(this, "Stop the server before changing this option.", "Server is running");
-            await RefreshDashboardAsync();
-            return;
-        }
-        _savingXpRates = true;
-        _leanMemory.Enabled = _startButton.Enabled = false;
-        try
-        {
-            await Task.Run(() =>
-            {
-                using var connection = new SQLiteConnection($"Data Source={_database};Version=3;Pooling=False;Default Timeout=10");
-                connection.Open();
-                LeanServerMemory.Persist(connection, enabled);
-            });
-            _xpSettingsStatus.Text = enabled ? "Lean server memory is on from the next START SERVER." : "Lean server memory is off from the next START SERVER.";
-        }
-        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Unable to save the memory option"); }
-        finally { _savingXpRates = false; await RefreshDashboardAsync(); }
-    }
-
-    private async Task SaveGmSettingAsync()
-    {
-        if (_loadingXpRates || _savingXpRates) return;
-        bool enabled = _makeMeGm.Checked;
-        if (IsServerRunning() || FindExactServerProcess() is not null)
-        {
-            MessageBox.Show(this, "Stop the server before changing GM access.", "Server is running");
-            await RefreshDashboardAsync();
-            return;
-        }
-        _savingXpRates = true;
-        _makeMeGm.Enabled = _playerXpRate.Enabled = _botXpRate.Enabled = _startButton.Enabled = false;
-        _xpSettingsStatus.Text = "APPLYING GM SETTING…";
-        _xpSettingsStatus.ForeColor = DaocTheme.Success;
-        try { await Task.Run(() => PersistGmSetting(enabled)); }
-        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Unable to save GM setting"); }
-        finally { _savingXpRates = false; await RefreshDashboardAsync(); }
-    }
-
-    private void PersistGmSetting(bool enabled)
-    {
-        if (IsServerRunning() || FindExactServerProcess() is not null)
-            throw new InvalidOperationException("The server must be fully stopped.");
-        string account = ReadCredentials().Account;
-        using var connection = new SQLiteConnection($"Data Source={_database};Version=3;Pooling=False;Default Timeout=10");
-        connection.Open();
-        PersistGmSetting(connection, account, enabled);
-    }
-
     // Only the account in account.txt (this PC's player) ever gets GM; friends' accounts never do (GmAccess, Living Server 1.2).
+    // The Settings tab saves Make Me a GM through LauncherOptions, which calls the same GmAccess.Persist.
     private static void PersistGmSetting(SQLiteConnection connection, string account, bool enabled) =>
         GmAccess.Persist(connection, account, enabled);
 
-    private void ShowXpRateApplying(string label, bool playerRate)
-    {
-        _playerXpRate.Enabled = false;
-        _botXpRate.Enabled = false;
-        _makeMeGm.Enabled = false;
-        _startButton.Enabled = false;
-        _xpSettingsStatus.ForeColor = DaocTheme.Success;
-        _xpSettingsStatus.Text = $"APPLYING {label} TO {(playerRate ? "YOUR PLAYER XP" : "AUTONOMOUS BOT XP")}…";
-    }
-
+    /// <summary>The XP rate write (the Settings tab saves it through LauncherOptions.WriteXpRate, the same statement).</summary>
     private void PersistXpRate(string key, double multiplier)
     {
         if (key is not ("xp_rate" or "bot_xp_rate") || multiplier is not (1 or 2 or 3 or 5 or 10))
             throw new InvalidOperationException("Unsupported experience-rate selection.");
-        if (IsServerRunning() || FindExactServerProcess() is not null)
+        if (IsServerRunning() || ServerProcessPresent())
             throw new InvalidOperationException("The server started before the rate could be saved. Stop it and try again.");
         if (!File.Exists(_database))
             throw new InvalidOperationException("The prepared world database is missing.");
-
-        string stored = multiplier.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
-        string description = key == "xp_rate"
-            ? "Real player character experience rate selected in the launcher."
-            : "Autonomous player-bot experience rate selected in the launcher.";
         using var connection = new SQLiteConnection($"Data Source={_database};Version=3;Pooling=False;Default Timeout=10");
         connection.Open();
-        using var transaction = connection.BeginTransaction();
-        using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = """
-            INSERT INTO ServerProperty (Category, `Key`, Description, DefaultValue, Value, LastTimeRowUpdated, ServerProperty_ID)
-            VALUES ('rates', @key, @description, '1', @value, @updated, '')
-            ON CONFLICT(`Key`) DO UPDATE SET
-                Value=excluded.Value,
-                LastTimeRowUpdated=excluded.LastTimeRowUpdated
-            """;
-        command.Parameters.AddWithValue("@key", key);
-        command.Parameters.AddWithValue("@description", description);
-        command.Parameters.AddWithValue("@value", stored);
-        command.Parameters.AddWithValue("@updated", DateTime.UtcNow.ToString("O"));
-        command.ExecuteNonQuery();
-        transaction.Commit();
+        LauncherOptions.WriteXpRate(connection, key, multiplier);
     }
 
     private LiveBotSnapshot? RequestLiveBotSnapshot()
@@ -1982,7 +1925,13 @@ internal sealed partial class MainForm : Form
                 : "'' AS ObjectiveKind, '' AS ObjectiveAssignmentId, '' AS ObjectiveAssignedUtc, '' AS ObjectivePhase";
             objectiveColumns += ColumnExists(connection, "offline_world_bots", "ObjectiveExpiresUtc")
                 ? ", COALESCE(ObjectiveExpiresUtc, '')" : ", '' AS ObjectiveExpiresUtc";
-            command.CommandText = $"SELECT BotId, Name, Realm, RaceName, Gender, ClassName, Level, COALESCE(ZoneName, '—'), Activity, CurrentGoal, TargetName, TravelDestination, ObjectiveProgress, IsOnline, IsRetired, COALESCE(ItineraryJson, ''), {objectiveColumns} FROM offline_world_bots ORDER BY Realm, Level DESC, Name";
+            // #1084: the standing columns (read only; a world without one reads NULL). The personality, traits and skill tier
+            // come from offline_bot_roster_profile (the #1087 server change), never from new columns on this table.
+            string Optional(string column) => ColumnExists(connection, "offline_world_bots", column) ? column : "NULL AS " + column;
+            string profileColumns = string.Join(", ", new[] { "MoneyCopper", "RealmPoints", "DeathCount" }.Select(Optional));
+            Dictionary<long, string> guilds = ReadBotGuildNames(connection);
+            Dictionary<long, (string? Type, string? Traits, string? Tier)> profiles = ReadBotRosterProfiles(connection);
+            command.CommandText = $"SELECT BotId, Name, Realm, RaceName, Gender, ClassName, Level, COALESCE(ZoneName, '—'), Activity, CurrentGoal, TargetName, TravelDestination, ObjectiveProgress, IsOnline, IsRetired, COALESCE(ItineraryJson, ''), {objectiveColumns}, {profileColumns} FROM offline_world_bots ORDER BY Realm, Level DESC, Name";
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
@@ -2023,7 +1972,14 @@ internal sealed partial class MainForm : Form
                     GroupLeaderName = group?.LeaderName ?? string.Empty,
                     GroupRendezvousName = group?.RendezvousName ?? string.Empty,
                     GroupPullerName = group?.PullerName ?? string.Empty
-                    ,GroupRole = group?.MemberRole ?? string.Empty
+                    ,GroupRole = group?.MemberRole ?? string.Empty,
+                    Personality = BotProfileText.Personality(profiles.GetValueOrDefault(botId).Type),
+                    PersonalityTraits = profiles.GetValueOrDefault(botId).Traits ?? "",
+                    Skill = BotProfileText.Skill(profiles.GetValueOrDefault(botId).Tier),
+                    MoneyCopper = reader.IsDBNull(21) ? 0 : Convert.ToInt64(reader.GetValue(21), System.Globalization.CultureInfo.InvariantCulture),
+                    RealmPoints = reader.IsDBNull(22) ? 0 : Convert.ToInt64(reader.GetValue(22), System.Globalization.CultureInfo.InvariantCulture),
+                    Deaths = reader.IsDBNull(23) ? 0 : Convert.ToInt32(reader.GetValue(23), System.Globalization.CultureInfo.InvariantCulture),
+                    Guild = guilds.TryGetValue(botId, out string? guild) && guild.Length > 0 ? guild : BotProfileText.Missing,
                 });
             }
         }
@@ -2076,6 +2032,40 @@ internal sealed partial class MainForm : Form
         bool pveAnnouncements = ReadSwitch(connection, "pve_realm_event_announcements");
         return new DashboardSnapshot(serverState, bots, groups, active, memoryMb, botAiDelay, playerXpRate, botXpRate, makeMeGm, ReadRvrWorld(),
             rvrAnnouncements, pveAnnouncements, LeanServerMemory.Read(connection));
+    }
+
+    /// <summary>
+    /// Each gamebot's personality type, traits ("c,r,s,p,ch") and skill tier from offline_bot_roster_profile (the #1087 server
+    /// change; one row per gamebot, keyed by BotId as offline_world_bots). No table, no row or a NULL: "—". Read only.
+    /// </summary>
+    private static Dictionary<long, (string? Type, string? Traits, string? Tier)> ReadBotRosterProfiles(SQLiteConnection connection)
+    {
+        var profiles = new Dictionary<long, (string?, string?, string?)>();
+        const string table = "offline_bot_roster_profile";
+        if (!TableExists(connection, table) || !ColumnExists(connection, table, "BotId"))
+            return profiles;
+        string Column(string name) => ColumnExists(connection, table, name) ? name : "NULL AS " + name;
+        using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT BotId, {Column("PersonalityType")}, {Column("PersonalityTraits")}, {Column("SkillTier")} FROM {table}";
+        using var reader = command.ExecuteReader();
+        string? Text(int index) => reader.IsDBNull(index) ? null : Convert.ToString(reader.GetValue(index), System.Globalization.CultureInfo.InvariantCulture);
+        while (reader.Read())
+            profiles[reader.GetInt64(0)] = (Text(1), Text(2), Text(3));
+        return profiles;
+    }
+
+    /// <summary>Each guilded gamebot's guild name (offline_world_bot_guild joined to Guild), read only.</summary>
+    private static Dictionary<long, string> ReadBotGuildNames(SQLiteConnection connection)
+    {
+        var names = new Dictionary<long, string>();
+        if (!TableExists(connection, "offline_world_bot_guild") || !TableExists(connection, "Guild"))
+            return names;
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT g.BotId, COALESCE(u.GuildName, '') FROM offline_world_bot_guild g LEFT JOIN Guild u ON u.GuildID = g.GuildID";
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+            names[reader.GetInt64(0)] = reader.IsDBNull(1) ? "" : reader.GetString(1);
+        return names;
     }
 
     // Anything but an explicit "false" (including a missing row) reads as on.
@@ -2154,8 +2144,8 @@ internal sealed partial class MainForm : Form
             _ => typeof(BotRow).GetProperty(_rvrSortProperty)?.GetValue(bot)?.ToString() ?? bot.Name
         };
         activeRvr = (_rvrSortAscending ? activeRvr.OrderBy(Key) : activeRvr.OrderByDescending(Key)).ThenBy(bot => bot.Name).ToList();
-        _rvrSource.DataSource = activeRvr;
-        _rvrSource.ResetBindings(false);
+        // #1115: a refresh keeps the selected bot and the scroll position (it jumped to the top every 30 s).
+        GridSelection.Rebind(_rvrGrid, _rvrSource, activeRvr, RosterQuery.SameBot, "NameWithMeetUpTimer");
         foreach (DataGridViewColumn column in _rvrGrid.Columns)
             column.HeaderCell.SortGlyphDirection = column.DataPropertyName == _rvrSortProperty
                 ? _rvrSortAscending ? SortOrder.Ascending : SortOrder.Descending : SortOrder.None;
@@ -2164,32 +2154,75 @@ internal sealed partial class MainForm : Form
             : $"REALM EVENTS  ·  {(_rvrServerRunning ? DateTime.UtcNow - _rvrWorld.UpdatedUtc > TimeSpan.FromMinutes(6) ? "Old snapshot" : "Snapshot" : "Server stopped — last known state")} {_rvrWorld.UpdatedUtc.ToLocalTime():g}  ·  Red: battle/drop  ·  Purple: relic carrier  ·  Gold: rally";
     }
 
-    private RvrWorldSnapshot? ReadRvrWorld()
+    /// <summary>The dashboard's read (a worker thread): it reads the last reset time but never writes it.</summary>
+    private RvrWorldSnapshot? ReadRvrWorld() => ReadRvrWorld(_keepRelicResetUtc).Snapshot;
+
+    /// <summary>
+    /// rvr-world.json, or null when it is missing, too large, unreadable or from before the last Reset Keeps &amp; Relics.
+    /// Safe on a worker thread (#1120 review): the reset time is passed in (or read from the database) and returned, and
+    /// only the UI thread stores it.
+    /// </summary>
+    private (RvrWorldSnapshot? Snapshot, DateTime? ResetUtc) ReadRvrWorld(DateTime? knownResetUtc)
     {
+        DateTime? reset = knownResetUtc;
         try
         {
             string path = Path.Combine(_serverDirectory, "rvr-world.json");
-            if (!File.Exists(path) || new FileInfo(path).Length > 4_000_000) return null;
+            if (!File.Exists(path) || new FileInfo(path).Length > 4_000_000) return (null, reset);
             var snapshot = System.Text.Json.JsonSerializer.Deserialize<RvrWorldSnapshot>(File.ReadAllText(path));
-            _keepRelicResetUtc ??= KeepRelicReset.ReadResetUtc(_database);
-            return snapshot?.UpdatedUtc.ToUniversalTime() < _keepRelicResetUtc.Value ? null : snapshot;
+            reset ??= KeepRelicReset.ReadResetUtc(_database);
+            return (snapshot?.UpdatedUtc.ToUniversalTime() < reset.Value ? null : snapshot, reset);
         }
-        catch (SQLiteException) { return null; }
-        catch (IOException) { return null; }
-        catch (System.Text.Json.JsonException) { return null; }
+        catch (SQLiteException) { return (null, reset); }
+        catch (IOException) { return (null, reset); }
+        catch (System.Text.Json.JsonException) { return (null, reset); }
     }
+
+    /// <summary>UI thread: whether a snapshot must not be shown because Reset Keeps &amp; Relics is running or ran after it.</summary>
+    private bool RvrSnapshotFromBeforeReset(RvrWorldSnapshot snapshot) =>
+        _resettingKeepsRelics || _keepRelicResetUtc is DateTime reset && snapshot.UpdatedUtc.ToUniversalTime() < reset;
 
     private void ApplyFilter()
     {
         var realm = _realmFilter.SelectedItem?.ToString() ?? "All realms";
-        var search = _search.Text.Trim();
-        IEnumerable<BotRow> filtered = _bots.Where(bot =>
-            (!_onlineOnly.Checked || bot.IsOnline) &&
-            (realm == "All realms" || bot.Realm == realm) &&
-            (search.Length == 0 || $"{bot.Name} {bot.Realm} {bot.RaceName} {bot.Gender} {bot.ClassName} {bot.ZoneName} {bot.Activity}".Contains(search, StringComparison.OrdinalIgnoreCase)));
-        _botSource.DataSource = SortBots(filtered).ToList();
-        _botSource.ResetBindings(false);
+        IEnumerable<BotRow> filtered = RosterQuery.Filter(_bots, realm, _search.Text, _onlineOnly.Checked);
+        // #1111: a refresh, a search or a sort keeps the selected bot and the scroll position (it jumped to the first row,
+        // so the details panel switched to another bot at every auto-refresh).
+        // #1115: the same keep-the-selection helper as Active RvR and the Exchange (GridSelection).
+        GridSelection.Rebind(_grid, _botSource, SortBots(filtered).ToList(), RosterQuery.SameBot, "Name");
         UpdateBotSortGlyph();
+    }
+
+    private bool _fittingRosterColumns;
+
+    /// <summary>#1111: hides and sizes the roster's columns for the grid's width (<see cref="RosterColumnFit"/>).</summary>
+    private void FitRosterColumns()
+    {
+        if (_fittingRosterColumns || _grid.Columns.Count == 0 || _grid.ClientSize.Width <= 0) return;
+        _fittingRosterColumns = true;
+        try
+        {
+            double scale = UiScale.Factor(_grid);
+            int available = GridColumnFit.Available(_grid);
+            // #1115: no column narrower than its heading with the sort arrow.
+            var headers = _grid.Columns.Cast<DataGridViewColumn>().ToDictionary(c => c.Name, c => GridHeaderWidth.Of(_grid, c), StringComparer.Ordinal);
+            (HashSet<string> hidden, Dictionary<string, int> widths) = RosterColumnFit.Fit(available, scale, headers);
+            foreach (DataGridViewColumn column in _grid.Columns)
+            {
+                if (column.Name == RosterColumnFit.Activity)
+                {
+                    column.MinimumWidth = Math.Max((int)Math.Round(RosterColumnFit.ActivityMinimum * scale), headers[column.Name]);
+                    continue;
+                }
+                column.Visible = !hidden.Contains(column.Name);
+                if (widths.TryGetValue(column.Name, out int width))
+                {
+                    if (column.MinimumWidth != Math.Min(width, headers[column.Name])) column.MinimumWidth = Math.Max(2, Math.Min(width, headers[column.Name]));
+                    if (column.Width != width) column.Width = width;
+                }
+            }
+        }
+        finally { _fittingRosterColumns = false; }
     }
 
     private void SortBotsByColumn(int columnIndex)
@@ -2212,39 +2245,7 @@ internal sealed partial class MainForm : Form
         ApplyFilter();
     }
 
-    private IEnumerable<BotRow> SortBots(IEnumerable<BotRow> bots)
-    {
-        static IOrderedEnumerable<BotRow> TextAscending(IEnumerable<BotRow> rows, Func<BotRow, string> selector) =>
-            rows.OrderBy(selector, StringComparer.OrdinalIgnoreCase).ThenBy(bot => bot.Name, StringComparer.OrdinalIgnoreCase);
-        static IOrderedEnumerable<BotRow> TextDescending(IEnumerable<BotRow> rows, Func<BotRow, string> selector) =>
-            rows.OrderByDescending(selector, StringComparer.OrdinalIgnoreCase).ThenBy(bot => bot.Name, StringComparer.OrdinalIgnoreCase);
-
-        return (_botSortProperty, _botSortAscending) switch
-        {
-            ("TaskRemaining", true) => bots.OrderBy(bot => bot.RemainingMilliseconds ?? long.MaxValue).ThenBy(bot => bot.Name, StringComparer.OrdinalIgnoreCase),
-            ("TaskRemaining", false) => bots.OrderByDescending(bot => bot.RemainingMilliseconds ?? -1).ThenBy(bot => bot.Name, StringComparer.OrdinalIgnoreCase),
-            ("Level", true) => bots.OrderBy(bot => bot.Level).ThenBy(bot => bot.Name, StringComparer.OrdinalIgnoreCase),
-            ("Level", false) => bots.OrderByDescending(bot => bot.Level).ThenBy(bot => bot.Name, StringComparer.OrdinalIgnoreCase),
-            ("BotId", true) => bots.OrderBy(bot => bot.BotId).ThenBy(bot => bot.Name, StringComparer.OrdinalIgnoreCase),
-            ("BotId", false) => bots.OrderByDescending(bot => bot.BotId).ThenBy(bot => bot.Name, StringComparer.OrdinalIgnoreCase),
-            ("State", true) => TextAscending(bots, bot => bot.State),
-            ("State", false) => TextDescending(bots, bot => bot.State),
-            ("Realm", true) => TextAscending(bots, bot => bot.Realm),
-            ("Realm", false) => TextDescending(bots, bot => bot.Realm),
-            ("RaceName", true) => TextAscending(bots, bot => bot.RaceName),
-            ("RaceName", false) => TextDescending(bots, bot => bot.RaceName),
-            ("Gender", true) => TextAscending(bots, bot => bot.Gender),
-            ("Gender", false) => TextDescending(bots, bot => bot.Gender),
-            ("ClassName", true) => TextAscending(bots, bot => bot.ClassName),
-            ("ClassName", false) => TextDescending(bots, bot => bot.ClassName),
-            ("ZoneName", true) => TextAscending(bots, bot => bot.ZoneName),
-            ("ZoneName", false) => TextDescending(bots, bot => bot.ZoneName),
-            ("Activity", true) => TextAscending(bots, bot => bot.Activity),
-            ("Activity", false) => TextDescending(bots, bot => bot.Activity),
-            (_, true) => TextAscending(bots, bot => bot.Name),
-            _ => TextDescending(bots, bot => bot.Name),
-        };
-    }
+    private IEnumerable<BotRow> SortBots(IEnumerable<BotRow> bots) => RosterQuery.Sort(bots, _botSortProperty, _botSortAscending);
 
     private void UpdateBotSortGlyph()
     {
@@ -2256,14 +2257,24 @@ internal sealed partial class MainForm : Form
         }
     }
 
+    private readonly Label _auctionNote = new();
+
+    /// <summary>The Exchange's note (#1118): how listings expire, and how many expired ones are hidden.</summary>
+    internal static string ExchangeNoteText(int expiredHidden) =>
+        "Bot listings expire after 24h of server time • startup/manual refresh only" + (expiredHidden <= 0 ? ""
+            : $" • {expiredHidden:N0} expired listing{(expiredHidden == 1 ? "" : "s")} hidden (the server removes them)");
+
     private void ApplyAuctionFilter()
     {
         var search = _auctionSearch.Text.Trim();
         string realm = _auctionRealmTabs.SelectedTab?.Text ?? "Albion";
         IEnumerable<AuctionRow> filtered = _auctions.Where(row => row.State.Equals(realm, StringComparison.OrdinalIgnoreCase) &&
             (search.Length == 0 || $"{row.ItemName} {row.Seller} {row.State}".Contains(search, StringComparison.OrdinalIgnoreCase)));
-        _auctionSource.DataSource = SortAuctions(filtered).ToList();
-        _auctionSource.ResetBindings(false);
+        // #1118: expired bot listings can't be bought and the server removes them, so they are hidden; the note says how many.
+        int expired = filtered.Count(row => row.Expired);
+        _auctionNote.Text = ExchangeNoteText(expired);
+        // #1115: a refresh, a search or a sort keeps the selected listing and the scroll position.
+        GridSelection.Rebind(_auctionGrid, _auctionSource, SortAuctions(filtered.Where(row => !row.Expired)).ToList(), AuctionRow.SameListing, "ItemName");
         UpdateAuctionSortGlyph();
     }
 
@@ -2569,9 +2580,12 @@ internal sealed partial class MainForm : Form
 
     private async Task DeleteSelectedBotAsync()
     {
+        if (_deleting) return;
         BotRow? bot = SelectedBot();
-        bool serverRunning = IsServerRunning() || FindExactServerProcess() is not null;
-        if (bot?.CanDelete != true || bot.BotId is null || bot.DeletionQueued && serverRunning)
+        if (bot?.CanDelete != true || bot.BotId is null)
+            return;
+        bool serverRunning = !await _serverProbe.RefreshAsync(); // #1125: off the UI thread
+        if (bot.DeletionQueued && serverRunning)
             return;
 
         string warning = $"Permanently delete {bot.Name}, the level {bot.Level} {bot.RaceName} {bot.ClassName}?\n\n" +
@@ -2579,9 +2593,10 @@ internal sealed partial class MainForm : Form
         if (MessageBox.Show(this, warning, "Delete bot character forever", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
             return;
 
+        long botId = bot.BotId.Value;
         try
         {
-            bool queued = QueueOrDeleteBot(bot.BotId.Value);
+            bool queued = await RunDeleteAsync(() => QueueOrDeleteBot(botId), $"Deleting {bot.Name}…");
             await RefreshDashboardAsync();
             MessageBox.Show(this,
                 queued ? $"{bot.Name} was marked for deletion. The server will boot the live bot first, then permanently remove its character data." : $"{bot.Name} and all owned character data were permanently deleted.",
@@ -2683,7 +2698,8 @@ internal sealed partial class MainForm : Form
 
     private async Task DeleteAllBotsAsync()
     {
-        bool serverRunning = IsServerRunning() || FindExactServerProcess() is not null;
+        if (_deleting) return;
+        bool serverRunning = !await _serverProbe.RefreshAsync(); // #1125: off the UI thread
         int count = _bots.Count(bot => bot.BotId.HasValue && (!bot.DeletionQueued || !serverRunning));
         if (count <= 0)
             return;
@@ -2697,7 +2713,8 @@ internal sealed partial class MainForm : Form
 
         try
         {
-            bool queued = QueueOrDeleteAllBots();
+            bool queued = await RunDeleteAsync(QueueOrDeleteAllBots,
+                $"Deleting {count:N0} bot characters… the launcher stays usable; this can take a little while.");
             await RefreshDashboardAsync();
             MessageBox.Show(this,
                 queued
@@ -2712,12 +2729,47 @@ internal sealed partial class MainForm : Form
         }
     }
 
+    /// <summary>#1125: a delete runs off the UI thread; both delete buttons stay disabled until it ends.</summary>
+    private bool _deleting;
+
+    private void BeginDeleting(string progress)
+    {
+        _deleting = true;
+        UpdateDeleteButton();
+        _footer.Text = progress;
+    }
+
+    private void EndDeleting()
+    {
+        _deleting = false;
+        UpdateDeleteButton();
+    }
+
+    /// <summary>
+    /// Runs a delete off the UI thread with the progress line and the delete guard (START SERVER, RESET KEEPS and closing
+    /// check <c>_deleting</c>). The guard is cleared, on success and on an error alike, before this returns, so the refresh
+    /// and the result dialog that follow see a free launcher.
+    /// </summary>
+    private async Task<bool> RunDeleteAsync(Func<bool> work, string progress)
+    {
+        BeginDeleting(progress);
+        try { return await OffUiThread.RunAsync(work); }
+        finally { EndDeleting(); }
+    }
+
+    private const string DeleteRunningText = "A bot delete is still running; wait for it to finish.";
+
+    /// <summary>What the close asks while a delete runs (a seam for tests).</summary>
+    private Func<bool> _askCloseDuringDelete = () =>
+        MessageBox.Show("A bot delete is still running. Closing now stops it part way (the database keeps its last complete state). Close anyway?",
+            "Delete in progress", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+
     private bool QueueOrDeleteBot(long botId)
     {
         using var connection = new SQLiteConnection($"Data Source={_database};Version=3;Pooling=False;Default Timeout=10");
         connection.Open();
         using var transaction = connection.BeginTransaction();
-        bool serverRunning = IsServerRunning() || FindExactServerProcess() is not null;
+        bool serverRunning = IsServerRunning() || ServerProcessPresent();
         // A player's hired companion is released in game, never deleted here (BotPurge.HiredRefusal).
         if (BotPurge.IsKeptHiredCompanion(connection, transaction, botId))
             throw new InvalidOperationException(BotPurge.HiredRefusal);
@@ -2753,7 +2805,7 @@ internal sealed partial class MainForm : Form
         using var connection = new SQLiteConnection($"Data Source={_database};Version=3;Pooling=False;Default Timeout=10");
         connection.Open();
         using var transaction = connection.BeginTransaction();
-        bool serverRunning = IsServerRunning() || FindExactServerProcess() is not null;
+        bool serverRunning = IsServerRunning() || ServerProcessPresent();
         string now = DateTime.UtcNow.ToString("O");
         if (serverRunning)
         {
@@ -2832,13 +2884,33 @@ internal sealed partial class MainForm : Form
 
     private void UpdateDeleteButton()
     {
-        bool serverRunning = IsServerRunning() || FindExactServerProcess() is not null;
+        // #1125: the shared probe's last answer (no port or process check on the UI thread). Until its first answer the
+        // server counts as running (a queued deletion stays disabled); the buttons are derived again when the probe finishes.
+        bool? stopped = _serverProbe.Cached(ServerProbeMaxAge);
+        bool serverRunning = ServerCountsAsRunning(stopped);
+        if (stopped == null) UpdateDeleteButtonWhenProbed();
         if (_deleteBotButton != null)
-            _deleteBotButton.Enabled = SelectedBot() is { CanDelete: true } selected &&
+            _deleteBotButton.Enabled = !_deleting && SelectedBot() is { CanDelete: true } selected &&
                                        (!selected.DeletionQueued || !serverRunning);
         if (_deleteAllBotsButton != null)
-            _deleteAllBotsButton.Enabled = _bots.Any(bot => bot.BotId.HasValue &&
+            _deleteAllBotsButton.Enabled = !_deleting && _bots.Any(bot => bot.BotId.HasValue &&
                                                             (!bot.DeletionQueued || !serverRunning));
+    }
+
+    /// <summary>Unknown (no probe answer yet) counts as running.</summary>
+    internal static bool ServerCountsAsRunning(bool? stopped) => stopped != true;
+
+    private void UpdateDeleteButtonWhenProbed()
+    {
+        _ = _serverProbe.RefreshAsync().ContinueWith(_ =>
+        {
+            try
+            {
+                if (IsHandleCreated && !IsDisposed)
+                    BeginInvoke(new Action(UpdateDeleteButton));
+            }
+            catch (InvalidOperationException) { /* the window closed meanwhile (ObjectDisposedException is one) */ }
+        }, TaskScheduler.Default);
     }
 
     private void SelectBot(string name)
@@ -2854,8 +2926,22 @@ internal sealed partial class MainForm : Form
         }
     }
 
-    private BotGoalsSettingsControl? _botGoalsSettings;
-    private SocialExpansionSettingsControl? _socialExpansionSettings;
+    private SettingsControl? _settings;
+
+    /// <summary>The shared server-state probe (#1117): the port and process checks of <see cref="BotGoalsServerStopped"/>, off the UI thread.</summary>
+    private ServerStateProbe? _serverProbeInstance;
+
+    private ServerStateProbe _serverProbe => _serverProbeInstance ??= ServerStateProbe.Shared = new ServerStateProbe(() =>
+    {
+        if (IsServerRunning()) return false;
+        using var process = FindExactServerProcess();
+        return process is null;
+    });
+
+    private static readonly TimeSpan ServerProbeMaxAge = TimeSpan.FromSeconds(2);
+
+    /// <summary>What the launcher itself knows without probing: not stopping a server and not running one of its own.</summary>
+    private bool LauncherSideStopped => !_stoppingServer && _serverProcess is not { HasExited: false };
 
     private bool BotGoalsServerStopped()
     {
@@ -2872,9 +2958,9 @@ internal sealed partial class MainForm : Form
         // world, and both processes then contend for the same SQLite database.
         // Each refusal says why in the footer: a silent START SERVER looked broken (playtest 2026-11-04).
         string? busy = _resettingKeepsRelics ? "keeps and relics are being reset"
-            : _savingXpRates ? "a setting is being saved"
+            : PassportJobRunning ? "a character passport transfer is still running (wait for it to finish)"
             : _serverProcess is { HasExited: false } ? "this launcher's server is still running"
-            : FindExactServerProcess() is not null ? "this game's server (CoreServer) is already running"
+            : ServerProcessPresent() ? "this game's server (CoreServer) is already running"
             : IsServerRunning() ? $"another program is using port {ServerPortProbe.GameServerPort} (another Living Server game?)"
             : null;
         if (busy != null)
@@ -2882,20 +2968,15 @@ internal sealed partial class MainForm : Form
             _footer.Text = "Not starting: " + busy + ".";
             return;
         }
-        if (_botGoalsSettings?.HasUnsavedChanges == true)
+        if (_settings?.HasUnsavedChanges == true)
         {
-            MessageBox.Show(this, "Save or undo your edits in Bot Goals Setting before starting the server.", "Unsaved bot goals");
-            return;
-        }
-        if (_socialExpansionSettings?.HasUnsavedChanges == true)
-        {
-            MessageBox.Show(this, "Save or undo your edits in Living Server before starting the server.", "Unsaved Living Server settings");
+            MessageBox.Show(this, "Save or undo your edits in Settings before starting the server.", "Unsaved settings");
             return;
         }
         try { DAoCLivingServer.Configuration.BotGoalSettings.Load(Path.Combine(_serverDirectory, DAoCLivingServer.Configuration.BotGoalSettings.FileName)); }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "Correct Bot Goals Setting before starting:\n" + ex.Message, "Invalid bot goals");
+            MessageBox.Show(this, "Correct the bot goals (Settings, Population) before starting:\n" + ex.Message, "Invalid bot goals");
             return;
         }
         if (!File.Exists(_serverExecutable))
@@ -2998,7 +3079,14 @@ internal sealed partial class MainForm : Form
         _footer.Text = "Server is starting — Enter Realm will unlock automatically when it is ready…";
     }
 
-    private async Task StopServerAsync()
+    private async Task StopServerAsync() => await TryStopServerAsync(ownedWaitMilliseconds: 10_000);
+
+    /// <summary>
+    /// Stops the server cleanly: this launcher's own server with "exit" on its console, a server it adopted (started by an
+    /// earlier launcher, #1122) with a shutdown request file naming its process (ServerShutdownRequest). Only if an adopted
+    /// server doesn't stop within a minute is the player asked whether to force-close it. True once it has stopped.
+    /// </summary>
+    private async Task<bool> TryStopServerAsync(int ownedWaitMilliseconds)
     {
         _serverReadinessPoll.Stop();
         Process? externalProcess = null;
@@ -3008,15 +3096,11 @@ internal sealed partial class MainForm : Form
             if (!ownsRunningProcess)
                 externalProcess = FindExactServerProcess();
 
-            if (!ownsRunningProcess && externalProcess is not null &&
-                MessageBox.Show(this, "Gracefully stopping is unavailable because this launcher did not start the process. Force-close this exact local CoreServer process?", "Stop server", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
-                return;
-
             if (!ownsRunningProcess && externalProcess is null)
             {
                 _stoppingServer = false;
                 TryUpdateRuntimeState("Stopped", null);
-                return;
+                return true;
             }
 
             ShowStoppingState();
@@ -3026,33 +3110,167 @@ internal sealed partial class MainForm : Form
             {
                 _serverProcess!.StandardInput.WriteLine("exit");
                 _serverProcess.StandardInput.Flush();
-                if (!await WaitForExitWithinAsync(_serverProcess, 10_000))
+                if (!await WaitForExitWithinAsync(_serverProcess, ownedWaitMilliseconds))
                 {
                     MessageBox.Show(this, "The server is still shutting down. It has not been force-closed.", "Shutdown pending", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    return;
+                    return false;
                 }
             }
             else
             {
-                externalProcess!.Kill(true);
-                if (!await WaitForExitWithinAsync(externalProcess, 5_000))
+                // #1122: no console to a server an earlier launcher started; the server stops itself cleanly on the request.
+                ServerShutdownRequest.Write(_serverDirectory, externalProcess!.Id);
+                _footer.Text = "Server is shutting down safely (asked through " + ServerShutdownRequest.FileName + ")…";
+                bool stopped = await WaitForExitWithinAsync(externalProcess, 60_000);
+                ServerShutdownRequest.Clear(_serverDirectory);
+                if (!stopped)
                 {
-                    MessageBox.Show(this, "The server process has not exited yet.", "Shutdown pending", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    return;
+                    if (MessageBox.Show(this, "The server did not stop by itself within a minute (a server from an older build can't be " +
+                                              "asked to stop from a reopened launcher). Force-close it? Anything since its last world save is lost.",
+                            "Stop server", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+                    {
+                        _stoppingServer = false;
+                        return false;
+                    }
+                    externalProcess.Kill(true);
+                    if (!await WaitForExitWithinAsync(externalProcess, 5_000))
+                    {
+                        MessageBox.Show(this, "The server process has not exited yet.", "Shutdown pending", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        return false;
+                    }
                 }
             }
             _stoppingServer = false;
             TryUpdateRuntimeState("Stopped", null);
+            return true;
         }
         catch (Exception exception)
         {
             _stoppingServer = false;
             MessageBox.Show(this, exception.Message, "Unable to stop server", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return false;
         }
         finally
         {
             externalProcess?.Dispose();
             await RefreshDashboardAsync();
+        }
+    }
+
+    // ---- Closing (#1122) ----------------------------------------------------------------------------------------------
+
+    /// <summary>Set once the close is decided (the questions answered, the server stopped, the settings saved) or for the update install.</summary>
+    private bool _closeConfirmed;
+    private bool _closeInProgress;
+
+    /// <summary>Whether a server of this game runs (this launcher's own, or one it adopted).</summary>
+    private bool ServerRunningForClose()
+    {
+        if (_serverProcess is { HasExited: false }) return true;
+        using Process? external = FindExactServerProcess();
+        return external is not null;
+    }
+
+    /// <summary>
+    /// From FormClosing: true to close now. Asks about a running server and unsaved Settings edits (LauncherClosing); when
+    /// the server must stop first, the close is cancelled here and done again once it has stopped (and the edits are saved).
+    /// </summary>
+    private bool ConfirmClose(CloseReason reason)
+    {
+        // The close reason first (#1122 review): Windows shutting down closes even while a stop-then-close is under way.
+        switch (LauncherClosing.Immediate(reason, _closeConfirmed, _closeInProgress))
+        {
+            case LauncherClosing.Immediately.Close:
+                return true;
+            case LauncherClosing.Immediately.CloseAskingServerToStop:
+                // No questions while Windows shuts down: ask the server to stop cleanly and close.
+                if (ServerRunningForClose()) RequestServerStopWithoutWaiting();
+                return true;
+            case LauncherClosing.Immediately.Stay:
+                return false;
+        }
+        if (_deleting && !_askCloseDuringDelete()) return false; // #1125
+        if (PassportJobRunning)
+        {
+            // #1126: closing the launcher destroys its owned passport window without asking it, mid-transfer.
+            MessageBox.Show(this, "A character passport transfer is still running. Wait for it to finish, then close the launcher.",
+                "Passport transfer in progress", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return false;
+        }
+        bool running = ServerRunningForClose();
+        bool unsaved = _settings?.HasUnsavedChanges == true;
+        LauncherClosing.Answer? server = null, settings = null;
+        while (LauncherClosing.Next(running, unsaved, server, settings) is { } question)
+        {
+            var (title, text, buttons) = LauncherClosing.Prompt(question);
+            var answer = LauncherClosing.FromDialog(MessageBox.Show(this, text, title, buttons, MessageBoxIcon.Warning));
+            if (question == LauncherClosing.Question.RunningServer) server = answer;
+            else settings = answer;
+        }
+        LauncherClosing.Plan plan = LauncherClosing.Decide(running, unsaved, server, settings);
+        if (!plan.Close) return false;
+        if (!plan.StopServer) return !plan.SaveSettings || SaveSettingsForClose();
+        _closeInProgress = true;
+        _ = StopServerThenCloseAsync(plan.SaveSettings);
+        return false;
+    }
+
+    private async Task StopServerThenCloseAsync(bool saveSettings)
+    {
+        try
+        {
+            if (!await TryStopServerAsync(ownedWaitMilliseconds: 60_000)) return;
+            if (saveSettings && !SaveSettingsForClose()) return;
+            _closeConfirmed = true;
+            Close();
+        }
+        finally
+        {
+            _closeInProgress = false;
+        }
+    }
+
+    /// <summary>Saves the Settings edits; false (and a message) when they couldn't be saved, so the launcher stays open.</summary>
+    private bool SaveSettingsForClose()
+    {
+        if (_settings is null || !_settings.HasUnsavedChanges) return true;
+        _settings.SaveSettings();
+        if (!_settings.HasUnsavedChanges) return true;
+        // The result names what saved and what didn't (a goals failure after the database parts saved, #1123).
+        SettingsSaveResult? result = _settings.LastSaveResult;
+        string what = result?.Message ?? _settings.StatusText;
+        MessageBox.Show(this, "Not everything in Settings was saved, so the launcher stays open. " + what,
+            result is { Saved: true } ? "Settings partly saved" : "Settings not saved", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        return false;
+    }
+
+    /// <summary>Windows is shutting down: "exit" to this launcher's server, or the request file to an adopted one, without waiting.</summary>
+    private void RequestServerStopWithoutWaiting()
+    {
+        try
+        {
+            if (_serverProcess is { HasExited: false })
+            {
+                _serverProcess.StandardInput.WriteLine("exit");
+                _serverProcess.StandardInput.Flush();
+                return;
+            }
+            using Process? external = FindExactServerProcess();
+            if (external is not null) ServerShutdownRequest.Write(_serverDirectory, external.Id);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>The update install closes the launcher (#1122): unsaved Settings edits are saved, discarded, or the install waits.</summary>
+    private bool ConfirmSettingsBeforeUpdateClose()
+    {
+        if (_settings?.HasUnsavedChanges != true) return true;
+        var (title, text) = LauncherClosing.UpdatePrompt;
+        switch (LauncherClosing.FromDialog(MessageBox.Show(this, text, title, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning)))
+        {
+            case LauncherClosing.Answer.Yes: return SaveSettingsForClose();
+            case LauncherClosing.Answer.No: return true;
+            default: return false;
         }
     }
 
@@ -3106,7 +3324,15 @@ internal sealed partial class MainForm : Form
         }
         if (_newClient)
         {
-            LaunchNewClient();
+            try
+            {
+                LaunchNewClient();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.ComponentModel.Win32Exception
+                                           or FormatException or InvalidOperationException or System.Security.SecurityException)
+            {
+                ReportClientStartFailure(ex);
+            }
             return;
         }
         if (!File.Exists(_clientConnector) || !File.Exists(Path.Combine(_clientDirectory, "game.dll")))
@@ -3115,17 +3341,46 @@ internal sealed partial class MainForm : Form
             return;
         }
 
-        var credentials = ReadCredentials();
-        EnsureBorderlessFullscreen();
-        ClientSessionDiagnostics.Prepare(_logsDirectory);
-        Process? client = Process.Start(new ProcessStartInfo(_clientConnector)
+        Process? client;
+        try
         {
-            WorkingDirectory = _clientDirectory,
-            UseShellExecute = false,
-            ArgumentList = { "game.dll", "127.0.0.1", credentials.Account, credentials.Password },
-        });
-        if (client != null)
+            var credentials = ReadCredentials();
+            EnsureBorderlessFullscreen();
+            ClientSessionDiagnostics.Prepare(_logsDirectory);
+            client = Process.Start(new ProcessStartInfo(_clientConnector)
+            {
+                WorkingDirectory = _clientDirectory,
+                UseShellExecute = false,
+                ArgumentList = { "game.dll", "127.0.0.1", credentials.Account, credentials.Password },
+            });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.ComponentModel.Win32Exception
+                                       or FormatException or InvalidOperationException or System.Security.SecurityException)
+        {
+            ReportClientStartFailure(ex);
+            return;
+        }
+        if (client == null) return;
+        try
+        {
             ClientSessionDiagnostics.Start(client, _clientDirectory, _logsDirectory);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            // The client is running; only its session log could not start (it is not "not started").
+            _footer.Text = "The game client started, but its session log could not: " + ex.Message;
+        }
+    }
+
+    /// <summary>#1126: a plain message for a client that could not be started (account.txt unreadable, user.dat not writable, ...).</summary>
+    internal static string ClientStartFailureText(Exception ex) =>
+        "The game client could not be started: " + ex.Message + "\n\nCheck that account.txt and the game folder can be read and " +
+        "written by this Windows user (not read-only, not blocked by another program), then press ENTER REALM again.";
+
+    private void ReportClientStartFailure(Exception ex)
+    {
+        _footer.Text = "The game client did not start.";
+        MessageBox.Show(this, ClientStartFailureText(ex), "Client not started", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
     internal const string NewClientExecutable = "Godot_v4.7.2-stable_mono_win64.exe";
@@ -3232,23 +3487,44 @@ internal sealed partial class MainForm : Form
             _serverReadinessPoll.Stop();
     }
 
-    // Shared with Join Friend (ClientDisplayPreferences, from rambodolphin13/DividedRealms 3c6cc9d).
+    // Shared with Join Friend (ClientDisplayPreferences).
     private void EnsureBorderlessFullscreen() => ClientDisplayPreferences.EnsureBorderlessFullscreen(_clientDirectory);
 
+    /// <summary>
+    /// This game's CoreServer process, or null. The caller disposes the one returned; every other process object is disposed here
+    /// (#1126: the non-matching ones, and the ones after a match, were left to the finalizer on every poll).
+    /// </summary>
     private Process? FindExactServerProcess()
     {
-        foreach (var process in Process.GetProcessesByName("CoreServer"))
+        Process[] candidates = Process.GetProcessesByName("CoreServer");
+        Process? match = null;
+        foreach (Process process in candidates)
         {
-            try
+            if (match == null)
             {
-                if (string.Equals(process.MainModule?.FileName, _serverExecutable, StringComparison.OrdinalIgnoreCase)) return process;
+                try
+                {
+                    if (string.Equals(process.MainModule?.FileName, _serverExecutable, StringComparison.OrdinalIgnoreCase))
+                    {
+                        match = process;
+                        continue;
+                    }
+                }
+                catch (Exception)
+                {
+                    // No access to that process's module (another user's, or it just exited): not ours.
+                }
             }
-            catch
-            {
-                process.Dispose();
-            }
+            process.Dispose();
         }
-        return null;
+        return match;
+    }
+
+    /// <summary>Whether this game's server process exists, without keeping the process object (#1126).</summary>
+    private bool ServerProcessPresent()
+    {
+        using Process? process = FindExactServerProcess();
+        return process is not null;
     }
 
     private bool TryUpdateRuntimeState(string state, int? pid)
@@ -3482,7 +3758,17 @@ internal sealed partial class MainForm : Form
 
     private sealed record BotRow(long? BotId, string Name, string Realm, string RaceName, string Gender, string ClassName, int Level, string ZoneName, string Activity, bool IsOnline, bool CanDelete, bool DeletionQueued,
         string GroupId, string GroupPhase, string GroupGoal, string GroupStatus, string ObjectiveKind, string ObjectiveAssignmentId, string ObjectiveAssignedUtc, string ObjectivePhase)
+        : IRosterRow
     {
+        // #1084: the personality, traits and skill tier the server writes in offline_bot_roster_profile (no row: "—"), the
+        // guild (offline_world_bot_guild), and the standing columns the roster table already had.
+        public string Personality { get; init; } = BotProfileText.Missing;
+        public string PersonalityTraits { get; init; } = "";
+        public string Skill { get; init; } = BotProfileText.Missing;
+        public string Guild { get; init; } = BotProfileText.Missing;
+        public long MoneyCopper { get; init; }
+        public long RealmPoints { get; init; }
+        public int Deaths { get; init; }
         public string ObjectiveExpiresUtc { get; init; } = string.Empty;
         public bool HasGroupTaskClock { get; init; }
         public bool TaskTimerPaused { get; init; }
@@ -3523,7 +3809,14 @@ internal sealed partial class MainForm : Form
         public string RvrFormation => GroupId.Length > 0 ? $"Warband {GroupId}" : "Solo roamer";
     }
 
-    private sealed record AuctionRow(string ItemName, string Seller, int ItemLevel, int Quantity, string CurrentBid, string Buyout, long BuyoutCopper, string Expires, string State);
+    private sealed record AuctionRow(string ItemName, string Seller, int ItemLevel, int Quantity, string CurrentBid, string Buyout, long BuyoutCopper, string Expires, string State,
+        bool Expired = false)
+    {
+        /// <summary>The same listing in two reads (#1115: the selection survives a refresh); its time left changes.</summary>
+        public static bool SameListing(AuctionRow a, AuctionRow b) =>
+            a.ItemName == b.ItemName && a.Seller == b.Seller && a.ItemLevel == b.ItemLevel && a.Quantity == b.Quantity &&
+            a.BuyoutCopper == b.BuyoutCopper && a.State == b.State;
+    }
     private sealed record GroupRow(string GroupId, string Realm, string Phase, string SharedGoal, string Status,
         string LeaderName, string RendezvousName, string PullerName, List<BotRow> Members);
     private sealed class GroupMetadata
@@ -3577,8 +3870,4 @@ internal sealed partial class MainForm : Form
     private sealed record RvrWorldSnapshot(DateTime UpdatedUtc, bool Running, List<RvrObjective> Objectives, List<EventParticipant>? Participants = null,
         List<BattlegroundsPanel.Status>? Battlegrounds = null);
 
-    private sealed record XpRateOption(double Multiplier, string Label)
-    {
-        public override string ToString() => Label;
-    }
 }

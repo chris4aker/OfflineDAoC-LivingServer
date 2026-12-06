@@ -295,7 +295,7 @@ namespace DOL.GS
                 }
             }
 
-            // DividedRealms a5f19f5c (DR-376): the native loader never checks its reads or addTile, so a short or damaged file loads as tiles
+            // The native loader never checks its reads or addTile, so a short or damaged file loads as tiles
             // of zeros that crash Detour only when a path reaches them. Refuse such a file here.
             string invalid = NavMeshFileCheck.Problem(path);
             if (invalid != null)
@@ -382,6 +382,73 @@ namespace DOL.GS
 
             UpdateDoorFlags(zone, door);
             return true;
+        }
+
+        /// <summary>
+        /// Issue #924: adds the Door polygons across the door's whole gate (<see cref="KeepGateSeal.GatePolys"/>) to the ones
+        /// <see cref="RegisterDoor"/> took, leaving polygons another door holds to it and stopping at another door's opening,
+        /// and flags them as the door's state says. A door with no polygons yet gets its first ones here. The number added.
+        /// </summary>
+        public int WidenDoor(GameDoorBase door, IReadOnlyList<Vector3> otherDoors)
+        {
+            Zone zone = door.CurrentZone;
+            if (zone == null || !HasNavmesh(zone))
+                return 0;
+
+            HashSet<ulong> held = new();
+            ulong[] own = [];
+            lock (_doorPolyRefsLock)
+            {
+                foreach ((GameDoorBase other, ulong[] polys) in _doorPolyRefs)
+                {
+                    if (other == door)
+                        own = polys;
+                    else
+                        held.UnionWith(polys);
+                }
+            }
+
+            List<ulong> added = KeepGateSeal.GatePolys(new(door.X, door.Y, door.Z), door.Heading,
+                point => GetPolysInBox(zone, point, KeepGateSeal.SampleHalfExtents, _doorMask, 64), own, held.Contains, otherDoors);
+            if (added.Count == 0)
+                return 0;
+
+            lock (_doorPolyRefsLock)
+            {
+                _doorPolyRefs[door] = [.. own, .. added];
+            }
+
+            UpdateDoorFlags(zone, door);
+            return added.Count;
+        }
+
+        /// <summary>Gives a door's polygons back as open doorway (Door) and forgets them (#924: the seal is reversible).</summary>
+        public bool UnregisterDoor(GameDoorBase door)
+        {
+            ulong[] polys;
+            lock (_doorPolyRefsLock)
+            {
+                if (!_doorPolyRefs.Remove(door, out polys))
+                    return false;
+            }
+
+            Zone zone = door.CurrentZone;
+            if (TryGetMeshPtr(zone, out nint meshPtr))
+            {
+                UpdateFlags(meshPtr, polys, polys.Length, EDtPolyFlags.BlockingDoor, EDtPolyFlags.Door);
+                NavigationGeometryRevision.Changed(zone);
+            }
+
+            return true;
+        }
+
+        /// <summary>The Door polygons a door holds (#924 probe and tests).</summary>
+        public int DoorPolyCount(GameDoorBase door)
+        {
+            lock (_doorPolyRefsLock)
+            {
+                return _doorPolyRefs.TryGetValue(door, out ulong[] polys) ? polys.Length : 0;
+            }
         }
 
         public override bool UpdateDoorFlags(GameDoorBase door)
@@ -725,7 +792,12 @@ namespace DOL.GS
             return (status & EDtStatus.DT_SUCCESS) == 0 || polyRef == 0 ? null : new(outVec[0] * INV_FACTOR, outVec[2] * INV_FACTOR, outVec[1] * INV_FACTOR);
         }
 
-        private static ulong[] GetNearestPolys(Zone zone, Vector3 point, EDtPolyFlags[] filters, int maxPolyCount)
+        private static ulong[] GetNearestPolys(Zone zone, Vector3 point, EDtPolyFlags[] filters, int maxPolyCount) =>
+            GetPolysInBox(zone, point, new(64f, 64f, 128f), filters, maxPolyCount);
+
+        /// <summary>The polygons passing <paramref name="filters"/> that overlap the box (half extents in game units) around a
+        /// point, at most <paramref name="maxPolyCount"/>.</summary>
+        public static ulong[] GetPolysInBox(Zone zone, Vector3 point, Vector3 halfExtents, EDtPolyFlags[] filters, int maxPolyCount)
         {
             using QueryLease lease = RentQuery(zone);
             NavMeshQuery query = lease.Query;
@@ -736,7 +808,7 @@ namespace DOL.GS
             FillRecastFloats(point, center);
 
             Span<float> extents = stackalloc float[3];
-            FillRecastFloats(new(64f, 64f, 128f), extents);
+            FillRecastFloats(halfExtents, extents);
 
             Span<ulong> polyRefs = stackalloc ulong[maxPolyCount];
             EDtStatus status = GetPolysInBox(query, center, extents, filters, polyRefs, out int outputPolyCount, maxPolyCount);

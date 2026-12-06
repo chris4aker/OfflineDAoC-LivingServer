@@ -421,7 +421,7 @@ namespace LivingServerSetup
         public static InstallResult Failure() => new InstallResult
         {
             Outcome = Outcome.Failed,
-            Message = "A GameServer.dll above is neither the original " + Payload.BaseRelease + " file nor a fork build this script installed.",
+            Message = "A GameServer.dll above is neither the base game's original file nor a Living Server build this script installed.",
             Hint = "Setup can replace them anyway: the files there now are backed up first, and ROLLBACK.cmd in the " + Payload.RootFolder + " folder puts them back.",
             CanForce = true,
             GamePath = @"C:\Games\LivingServer",

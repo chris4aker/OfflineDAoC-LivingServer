@@ -8,7 +8,7 @@ namespace DOL.GS;
 
 public static partial class AutonomousBotGroupCoordinator
 {
-    // From Offline DAoC True 1.65 (shadowofze; its veteran review M6, 2026-11-11): a party calls RUN while everyone is still alive (BotGroupRetreat has the rule).
+    // Veteran review M6 (2026-11-11): a party calls RUN while everyone is still alive (BotGroupRetreat has the rule).
     private sealed class GroupRunState
     {
         public long NextCheckTick;
@@ -57,8 +57,13 @@ public static partial class AutonomousBotGroupCoordinator
             }
             mezzerReady |= MezReady(member);
         }
-        if (!BotGroupRetreat.ShouldRun(board.UncontrolledOnGroup, board.MonstersOnGroup, livingTanks, livingHealers,
-                bestHealerPower, lowestTank, mezzerReady))
+        // #533 step 3: the one disengage decision (party run profile; the M6 rule and its values unchanged)
+        if (!RvrDisengage.Decide(new RvrDisengageFacts
+            {
+                Grouped = true, PveParty = true, UncontrolledOnGroup = board.UncontrolledOnGroup,
+                MonstersOnGroup = board.MonstersOnGroup, LivingTanks = livingTanks, LivingHealers = livingHealers,
+                BestHealerPowerPercent = bestHealerPower, LowestTankHealthPercent = lowestTank, MezzerReady = mezzerReady,
+            }).Run)
             return;
 
         Vector3 fight = new(leader.X, leader.Y, leader.Z);

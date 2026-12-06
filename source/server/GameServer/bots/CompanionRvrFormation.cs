@@ -107,6 +107,8 @@ namespace DOL.GS
             public Vector2 Player;
             public Vector2 Enemy;
             public int Enemies;
+            /// <summary>#667 step 2b: the enemies of the read as board records (for kite back's nearest melee).</summary>
+            public ImmutableArray<RvrCombatant> Foes = ImmutableArray<RvrCombatant>.Empty;
             public readonly List<(GameLiving Member, Vector2 Position, bool Healer)> Backs = new();
 
             public RvrSlot SlotOf(GameLiving member)
@@ -126,10 +128,14 @@ namespace DOL.GS
 
         private static readonly ConditionalWeakTable<GamePlayer, Holder> Holders = new();
 
-        /// <summary>The formation runs for this bot of <paramref name="leader"/>'s group now (switch, place, joins).</summary>
+        /// <summary>
+        /// The formation runs for this bot of <paramref name="leader"/>'s group now (switch, place, joins). #667 step 2a: the
+        /// player's spread order turns it on (its own switch off too) and his stack order turns it off while they run.
+        /// </summary>
         public static bool Applies(GameBot bot, GamePlayer leader) =>
             bot != null && leader != null &&
-            Applies(On, AutonomousWorldBotController.IsBattleground(leader), CompanionRvrEngage.Joins(bot, leader));
+            Applies(PlayerGroupOrders.Formation(PlayerGroupOrders.Current(leader)) ?? On,
+                AutonomousWorldBotController.IsBattleground(leader), CompanionRvrEngage.Joins(bot, leader));
 
         /// <summary>
         /// The group's fight now, or null when it isn't fighting an enemy-realm foe: read at most every
@@ -138,12 +144,15 @@ namespace DOL.GS
         public static Fight Read(GamePlayer leader, long now)
         {
             if (leader?.Group == null || !leader.IsAlive || leader.CurrentRegion == null) return null;
+            // #667 step 2a: under the spread order the formation is laid before contact too (read before the lock: the
+            // order's end rule may reset this read).
+            bool spread = PlayerGroupOrders.Current(leader) == GroupOrder.Spread;
             Holder holder = Holders.GetOrCreateValue(leader);
             lock (holder)
             {
                 if (now - holder.BuiltAt < ReadMilliseconds) return holder.Last;
                 holder.BuiltAt = now;
-                holder.Last = Build(leader, now);
+                holder.Last = Build(leader, now, spread);
                 return holder.Last;
             }
         }
@@ -154,7 +163,7 @@ namespace DOL.GS
             if (leader != null) Holders.Remove(leader);
         }
 
-        private static Fight Build(GamePlayer leader, long now)
+        private static Fight Build(GamePlayer leader, long now, bool spread)
         {
             // Who stands: the player and the bots of his group near him. Only bots that join are placed; the rest (the
             // player, a passive, /bot stay or /bot hold bot) stand where they are and count for the line.
@@ -186,7 +195,17 @@ namespace DOL.GS
                         Consider(attacker);
             }
             Consider(CompanionRvrEngage.CurrentPick(leader));
-            if (enemies.Count == 0) return null;
+            // #667 step 2a: spread with no enemy in sight is laid against the player's target, else a point ahead of him.
+            Vector2? ahead = null;
+            if (enemies.Count == 0)
+            {
+                if (!spread) return null;
+                Vector2? targeted = leader.TargetObject is GameLiving aimed && aimed != leader && aimed.IsAlive &&
+                    aimed.CurrentRegionID == leader.CurrentRegionID && leader.IsWithinRadius(aimed, ReadRadius) &&
+                    !(aimed is GameBot aimedBot && aimedBot.Group != null && aimedBot.Group == leader.Group)
+                    ? new Vector2(aimed.X, aimed.Y) : null;
+                ahead = PlayerGroupOrders.SpreadFront(new Vector2(leader.X, leader.Y), leader.Heading, targeted);
+            }
             foreach (GameLiving enemy in new List<GameLiving>(enemies))
                 if (CompanionPvpEngagement.Character(enemy)?.Group is Group theirs)
                     foreach (GameLiving mate in theirs.GetMembersInTheGroup())
@@ -220,14 +239,22 @@ namespace DOL.GS
             }
 
             Vector2 centre = Vector2.Zero;
-            var enemyPoints = new List<Vector2>(enemies.Count);
-            foreach (GameLiving enemy in enemies)
+            var enemyPoints = new List<Vector2>(Math.Max(1, enemies.Count));
+            if (ahead is Vector2 front)
             {
-                var point = new Vector2(enemy.X, enemy.Y);
-                enemyPoints.Add(point);
-                centre += point;
+                enemyPoints.Add(front);
+                centre = front;
             }
-            centre /= enemies.Count;
+            else
+            {
+                foreach (GameLiving enemy in enemies)
+                {
+                    var point = new Vector2(enemy.X, enemy.Y);
+                    enemyPoints.Add(point);
+                    centre += point;
+                }
+                centre /= enemies.Count;
+            }
             var playerPoint = new Vector2(leader.X, leader.Y);
             bool incoming = Incoming(memberPoints, enemyPoints);
             var fight = new Fight
@@ -240,6 +267,13 @@ namespace DOL.GS
                 Enemy = centre,
                 Enemies = enemies.Count,
             };
+            if (enemies.Count > 0)
+            {
+                ImmutableArray<RvrCombatant>.Builder foes = ImmutableArray.CreateBuilder<RvrCombatant>(enemies.Count);
+                foreach (GameLiving enemy in enemies)
+                    foes.Add(RvrFightBoards.EnemySnapshot(enemy));
+                fight.Foes = foes.MoveToImmutable();
+            }
             Vector2 groupCentre = Vector2.Zero;
             foreach (Vector2 point in memberPoints) groupCentre += point;
             groupCentre /= memberPoints.Count;

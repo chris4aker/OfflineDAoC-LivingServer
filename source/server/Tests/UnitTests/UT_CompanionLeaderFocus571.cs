@@ -8,7 +8,7 @@ using F = DOL.GS.CompanionLeaderFocus;
 namespace DOL.GS.Tests;
 
 /// <summary>
-/// #571 step 1, leader focus (port of DividedRealms ad8e087c, BotBrain.LeaderFocus.cs): the damage dealers of a real
+/// #571 step 1, leader focus: the damage dealers of a real
 /// player's group fight the player's target before their own attacker or top threat. One server setting,
 /// bot_leader_focus, on by default. Tests only until seen in a PC log.
 /// </summary>

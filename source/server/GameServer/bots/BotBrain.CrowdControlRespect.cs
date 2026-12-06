@@ -27,7 +27,7 @@ namespace DOL.AI.Brain
         public static bool PassOverControlled(bool controlled, bool uncontrolledAvailable) => controlled && uncontrolledAvailable;
 
         /// <summary>
-        /// Pure rule (#568 C1, from DividedRealms 9e18aa53, BotBrain.CrowdControlRespect.cs, GroupFightsUncontrolled): "the
+        /// Pure rule (#568 C1, GroupFightsUncontrolled): "the
         /// fight" is not only this bot's own aggro list. A groupmate, or the player the bot assists, fighting an uncontrolled
         /// monster counts too, so a bot whose own list holds only the mezzed add leaves it alone and joins the group's fight
         /// instead of breaking the mez (owner 2026-10-29: bots broke the healers' mezzes).

@@ -9,9 +9,7 @@ using DOL.Events;
 using DOL.GS.CraftingEconomy;
 using DOL.GS.PacketHandler;
 
-// From shadowofze's True 1.65 v0.7 (f68cc75), via True165 (github.com/zomboden/OfflineDAoC-True165), GPL-3.0.
-// Ported to Living Server (owner plan 2026-11-16): gated on HiredCompanionsMode (the hired_companions switch) instead of
-// True 1.65 Mode; names claimed through CompanionNames165; the hire cost recorded in the economy ledger
+// Owner plan 2026-11-16: gated on HiredCompanionsMode (the hired_companions switch); names claimed through CompanionNames165; the hire cost recorded in the economy ledger
 // (EconomyFlowKind.CompanionHire); the population, registry and launcher keep hired companions out of the gamebot roster.
 
 namespace DOL.GS
@@ -47,14 +45,14 @@ namespace DOL.GS
     }
 
     /// <summary>
-    /// Hired companions (True 1.65, owner 2026-10-30, plan sections 17, 17a, 17g, 17h, 24). True 1.65 replaced /spawn and
-    /// /raid with them; Living Server keeps /spawn and /raid and adds these beside them. Each is a real persistent gamebot record (level, XP, specs, inventory, coin), hired at its
+    /// Hired companions (owner 2026-10-30, plan sections 17, 17a, 17g, 17h, 24). Living Server keeps /spawn
+    /// and /raid and adds these beside them. Each is a real persistent gamebot record (level, XP, specs, inventory, coin), hired at its
     /// player's level (1.2.1, owner 2026-11-21; 1.2: level 5 with a training weapon), its spec points spent in its build and,
     /// above level 5, in plain merchant gear for its level, that joins its owner's group as a player-led gamebot (BotGroupInvite) and levels
     /// only by fighting beside the owner. The population controller never logs them in on its own.
     /// - Slots open at levels 5, 10, 15, 20, 30, 40 and 45 (7 companions: a full group of 8 at 45).
     /// - The first is free; each later one costs coin (CostCopper), so nobody is locked out.
-    /// - Summon / dismiss in the hire window (/hire beside a healer of a capital or major town; True 1.65: the innkeeper),
+    /// - Summon / dismiss in the hire window (/hire beside a healer of a capital or major town),
     ///   release for good (with a confirm), revive free at any healer of the realm.
     /// - Log out and they leave with you; log in and the ones that were with you come back.
     /// </summary>
@@ -111,7 +109,7 @@ namespace DOL.GS
             }
             GameEventMgr.AddHandler(GamePlayerEvent.GameEntered, new DOLEventHandler(OnPlayerEntered));
             GameEventMgr.AddHandler(GamePlayerEvent.Quit, new DOLEventHandler(OnPlayerQuit));
-            // (True 1.65's RegionChanged handler is not ported: Living Server's GamePlayer.MoveTo already brings the
+            // (No RegionChanged handler: Living Server's GamePlayer.MoveTo already brings the
             // player's group bots along, TemporaryGroupStableTravel.RelocateHelpersAfterPlayerTransfer / TryBringGroupmateAlong.)
         }
 
@@ -437,7 +435,7 @@ namespace DOL.GS
                     Arrivals.TryRemove(record.BotId, out _);
                 }
                 bot.SetLookModel((ushort)hired.LookModel);
-                // (True 1.65's /hood for companions is not ported: Living Server has no hood state on a bot.)
+                // (No /hood for companions: Living Server has no hood state on a bot.)
                 bot.Size = GameBot.SizeForHeight(hired.Height);   // its chosen height, as a player of that height (owner 2026-10-31)
                 bot.SynchronizePositionForLoginValidation();
                 // a revive (its body had faded) brings it back whole, like a raise of a body still lying there
@@ -634,7 +632,7 @@ namespace DOL.GS
         // ---- away from the player, and death (owner 2026-10-30)
 
         /// <summary>A dead companion's body stays where it fell this long (a party member may still resurrect it there); then
-        /// it fades, and a healer brings it back (True 1.65: a healer at a traveler's inn).</summary>
+        /// it fades, and a healer brings it back.</summary>
         public const int BodyFadeMilliseconds = 5 * 60 * 1000;
 
         private static readonly ConcurrentDictionary<long, long> NextRecall = new();

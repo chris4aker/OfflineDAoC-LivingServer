@@ -441,7 +441,7 @@ namespace DOL.GS
             }
             bool healer = AutonomousGroupSupply.IsHealer(bot);
             bool ranged = AutonomousRvrDefense.IsRangedDefender(bot);
-            switch (AutonomousBattlegroundKeepRally.ClearAction(healer, ranged, bot.GetDistanceTo(called)))
+            switch (AutonomousBattlegroundKeepRally.ClearAction(healer, ranged, bot.GetDistanceTo(called), called.Z - bot.Z))
             {
                 case AutonomousBattlegroundKeepRally.ClearStep.Approach:
                     if (!IssuePath(bot, new Vector3(called.X, called.Y, called.Z), retargetWhileMoving: true)) return null;
@@ -508,7 +508,8 @@ namespace DOL.GS
                         central != null ? new(central.X, central.Y, central.Z) : new(entry.X, entry.Y, entry.Z), 0.6f))
                     .Append(keepAnchor)
                     .ToArray();
-                Vector3 anchor = anchors[Random.Shared.Next(anchors.Length)];
+                // #966: BotRandom (unseeded in game; the rehearsal's seed inside its scope)
+                Vector3 anchor = anchors[BotRandom.Next(anchors.Length)];
                 Zone zone = bot.CurrentRegion?.GetZone((int)anchor.X, (int)anchor.Y) ?? bot.CurrentZone;
                 IPathfindingMgr nav = PathfindingProvider.Instance;
                 if (zone != null && nav.IsAvailable && nav.HasNavmesh(zone))

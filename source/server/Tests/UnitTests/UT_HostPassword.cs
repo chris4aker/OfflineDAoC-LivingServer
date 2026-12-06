@@ -5,8 +5,7 @@ using NUnit.Framework;
 namespace DOL.UnitTests
 {
     /// <summary>
-    /// The host password gate for new accounts from other PCs (Living Server 1.2, play with friends). Hand port from
-    /// rambodolphin13/DividedRealms af1fcf8 (UT_HostPassword), with the owner's rule of 2026-11-08: no host password
+    /// The host password gate for new accounts from other PCs (Living Server 1.2, play with friends), with the owner's rule of 2026-11-08: no host password
     /// means no new account from another PC. Plus the same-address rule and the wrong-password lockout.
     /// </summary>
     [TestFixture]

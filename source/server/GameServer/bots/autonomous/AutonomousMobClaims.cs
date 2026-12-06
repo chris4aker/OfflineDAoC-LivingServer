@@ -1,11 +1,12 @@
+using System;
 using System.Runtime.CompilerServices;
 using DOL.AI.Brain;
 
 namespace DOL.GS
 {
     /// <summary>
-    /// Port of zomboden/OfflineDAoC-True165 e4d2498ca and 927018e (raid parties are one side).
-    /// One fight per monster (True165 owner 2026-11-05: "make it so gamebots stop attacking same mobs and sharing xp from mobs.
+    /// Raid parties are one side.
+    /// One fight per monster (2026-11-05: "make it so gamebots stop attacking same mobs and sharing xp from mobs.
     /// bots shouldnt attack mobs that other bots are fighting unless they are in the same group"). A gamebot that pulls
     /// a monster claims it for itself or its group for 30 s (enough to reach it and land the first blow); after that
     /// the monster's attackers say whose it is. Another gamebot outside that group leaves it alone - claimed, hit by a
@@ -15,13 +16,39 @@ namespace DOL.GS
     {
         public const int ClaimMilliseconds = 30_000;
 
+        /// <summary>
+        /// One monster's claim, replaced whole on every pull and never changed in place, so no lock (#731). A lock on a
+        /// per-monster object that the bots' brains read in parallel gave each busy monster a Windows event for the rest
+        /// of the session (the monster is the table's key and lives as long as the world). The side is held weakly: a
+        /// strong one kept every solo bot that logged out for a break in memory, with its brain, items and pets, until
+        /// another bot pulled the last monster it had pulled (in a quiet camp, never); a disbanded group or a finished
+        /// raid the same.
+        /// </summary>
         private sealed class Claim
         {
-            public object Key;
-            public long Until;
+            public readonly WeakReference<object> Side;
+            public readonly long Until;
+
+            public Claim(WeakReference<object> side, long until)
+            {
+                Side = side;
+                Until = until;
+            }
         }
 
         private static readonly ConditionalWeakTable<GameNPC, Claim> Claims = new();
+
+        /// <summary>
+        /// Pure: the claim holds the monster against <paramref name="mine"/>: still running, its side still in memory,
+        /// another side, and (when the side is a bot) that bot alive and in the world.
+        /// </summary>
+        private static bool HeldAgainst(Claim claim, object mine, long now)
+        {
+            if (claim == null || claim.Until <= now || !claim.Side.TryGetTarget(out object side) || side == null ||
+                ReferenceEquals(side, mine))
+                return false;
+            return side is not GameLiving holder || holder.IsAlive && holder.ObjectState == GameObject.eObjectState.Active;
+        }
 
         /// <summary>
         /// The bot's side: its realm raid when its party is in one, else its group, or itself when solo.
@@ -84,12 +111,12 @@ namespace DOL.GS
         {
             if (bot == null || npc == null)
                 return;
-            Claim claim = Claims.GetValue(npc, _ => new Claim());
-            lock (claim)
-            {
-                claim.Key = SideOf(bot);
-                claim.Until = GameLoop.GameLoopTime + ClaimMilliseconds;
-            }
+            object side = SideOf(bot);
+            // The same side pulling again keeps its weak handle: Take runs per engaged bot per tick, and a new handle
+            // each time would be many short-lived GC handles in a change meant to cut handle pressure.
+            WeakReference<object> held = Claims.TryGetValue(npc, out Claim previous) && previous.Side.TryGetTarget(out object old) &&
+                ReferenceEquals(old, side) ? previous.Side : new WeakReference<object>(side);
+            Claims.AddOrUpdate(npc, new Claim(held, GameLoop.GameLoopTime + ClaimMilliseconds));
         }
 
         /// <summary>Someone outside the bot's side has this monster: a fresh claim, or an attacker (or its pet).</summary>
@@ -99,15 +126,8 @@ namespace DOL.GS
                 return false;
             object mine = SideOf(bot);
             bool raid = mine is not Group && mine != bot;
-            if (Claims.TryGetValue(npc, out Claim claim))
-            {
-                lock (claim)
-                {
-                    if (claim.Until > GameLoop.GameLoopTime && claim.Key != null && !ReferenceEquals(claim.Key, mine) &&
-                        (claim.Key is not GameLiving holder || holder.IsAlive && holder.ObjectState == GameObject.eObjectState.Active))
-                        return true;
-                }
-            }
+            if (Claims.TryGetValue(npc, out Claim claim) && HeldAgainst(claim, mine, GameLoop.GameLoopTime))
+                return true;
             var attackers = npc.attackComponent?.AttackerTracker?.Attackers;
             if (attackers == null)
                 return false;

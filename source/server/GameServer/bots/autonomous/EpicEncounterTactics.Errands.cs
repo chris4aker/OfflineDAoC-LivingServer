@@ -36,6 +36,9 @@ namespace DOL.GS
             /// <summary>The goal was cleared (the job is done, the party is on its way back or back).</summary>
             public bool Cleared;
             public Vector3 LastWalk;
+            /// <summary>New paths asked for after a stalled walk (#860), and whether the next walk must ask for one.</summary>
+            public int Replots;
+            public bool ReplotDue;
         }
 
         /// <summary>What the bot sees this turn.</summary>
@@ -45,8 +48,35 @@ namespace DOL.GS
         /// <summary>Within this of the goal the party clears; within <see cref="ErrandBackRadius"/> of the boss it is back.</summary>
         public const int ErrandGoalRadius = 700, ErrandBackRadius = 1_200;
         public const int ErrandProgressWindowMilliseconds = 12_000, ErrandMinimumProgress = 150;
+        /// <summary>A walk that stalls asks for a new path this many times before the errand gives up (#860: rc.3 ended 12 of
+        /// 29 rescue errands "no progress on the way" on the first stalled window, on a route the navmesh has whole).</summary>
+        public const int ErrandMaxReplots = 1;
         /// <summary>Clearing the goal may take this long.</summary>
         public const int ErrandClearMilliseconds = 150_000;
+        /// <summary>Only the party's members this close to the boss go on its errand (the raid's parties at the fight are
+        /// counted within the same reach). #860, rc.5: three of the rescue's errands ended "the way there took too long" at
+        /// about 27.1k,35.0k in Tuscaran Glacier, 26,000 from Jailer Vifil and his tunnel: members on the raid's way in, sent
+        /// from there.</summary>
+        public const int ErrandJoinRadius = 2_500;
+
+        /// <summary>A party member goes on the errand (pure): an autonomous gamebot no player leads, alive and not walking back
+        /// after a release, in the boss's region within <see cref="ErrandJoinRadius"/> of him, and not on an errand already.</summary>
+        public static bool JoinsErrand(bool alive, bool autonomous, bool playerLed, bool sameRegion, float distanceToBoss,
+            bool returningAfterRelease, bool onErrand) =>
+            alive && autonomous && !playerLed && sameRegion && !returningAfterRelease && !onErrand && distanceToBoss <= ErrandJoinRadius;
+
+        /// <summary>The errand's bot counts as alive (pure): alive and not walking back after a release. #860: a bot that died on
+        /// the errand was never seen dead (its brain does not think while it is dead), so after its release the errand went on
+        /// driving its walk back in from the bind.</summary>
+        public static bool ErrandAlive(bool isAlive, bool returningAfterRelease) => isAlive && !returningAfterRelease;
+
+        /// <summary>A member's distance to the boss for <see cref="JoinsErrand"/> (pure): unreachable in another region.</summary>
+        public static float ErrandDistance(bool sameRegion, float distance) => sameRegion ? distance : float.MaxValue;
+
+        /// <summary>The errand's walk turn orders its path (again) (pure): a replot is due, a melee follow was just ended (its
+        /// tick had replaced the path with a walk back to the old target), the bot is not on a path, or the goal moved.</summary>
+        public static bool ErrandOrdersPath(bool replot, bool followEnded, bool movingOnPath, float lastWalkToGoal) =>
+            replot || followEnded || !movingOnPath || lastWalkToGoal > 200;
 
         /// <summary>The errand's budget for a walk of <paramref name="distance"/> units (as a displaced bot's walk back).</summary>
         public static long ErrandBudget(float distance) => EncounterDisplacementRecovery.WalkBudget(distance);
@@ -83,7 +113,7 @@ namespace DOL.GS
                     if (o.UnderAttack) { RestartProgress(p, o.Now, d); return ErrandOrder.Fight; }
                     if (o.Now >= p.NextProgressCheck)
                     {
-                        if (p.DistanceAtCheck - d < ErrandMinimumProgress) return ErrandDone(p, "no progress on the way");
+                        if (p.DistanceAtCheck - d < ErrandMinimumProgress && !Replot(p)) return ErrandDone(p, "no progress on the way");
                         RestartProgress(p, o.Now, d);
                     }
                     return ErrandOrder.Walk;
@@ -105,7 +135,7 @@ namespace DOL.GS
                     if (o.UnderAttack) { RestartProgress(p, o.Now, d); return ErrandOrder.Fight; }
                     if (o.Now >= p.NextProgressCheck)
                     {
-                        if (p.DistanceAtCheck - d < ErrandMinimumProgress) return ErrandDone(p, "no progress on the way back");
+                        if (p.DistanceAtCheck - d < ErrandMinimumProgress && !Replot(p)) return ErrandDone(p, "no progress on the way back");
                         RestartProgress(p, o.Now, d);
                     }
                     return ErrandOrder.Walk;
@@ -113,6 +143,15 @@ namespace DOL.GS
                 default:
                     return ErrandOrder.Done;
             }
+        }
+
+        /// <summary>A stalled walk asks for a new path, while it has replots left (pure). False: none left.</summary>
+        private static bool Replot(ErrandPlan p)
+        {
+            if (p.Replots >= ErrandMaxReplots) return false;
+            p.Replots++;
+            p.ReplotDue = true;
+            return true;
         }
 
         private static void RestartProgress(ErrandPlan p, long now, float distance)
@@ -146,12 +185,15 @@ namespace DOL.GS
             long now = GameLoop.GameLoopTime;
             foreach (GameLiving member in party.GetMembersInTheGroup())
             {
-                if (member is not GameBot { IsAlive: true, IsAutonomousWorldBot: true } bot || bot.IsPlayerLedGroup ||
-                    bot.CurrentRegionID != boss.CurrentRegionID || Errands.ContainsKey(bot))
+                if (member is not GameBot bot || !JoinsErrand(bot.IsAlive, bot.IsAutonomousWorldBot, bot.IsPlayerLedGroup,
+                        bot.CurrentRegionID == boss.CurrentRegionID, ErrandDistance(bot.CurrentRegionID == boss.CurrentRegionID, bot.GetDistanceTo(boss)),
+                        bot.IsReturningAfterRelease, Errands.ContainsKey(bot)))
                     continue;
                 Errands[bot] = StartErrandPlan(job, boss, new Vector3(bot.X, bot.Y, bot.Z), now);
                 (bot.Brain as BotBrain)?.RemoveFromAggroList(boss);
                 if (bot.TargetObject == boss) { bot.StopAttack(); bot.TargetObject = null; }
+                // #860: the melee follow outlives StopAttack; its tick walks the bot back onto the boss after every path order.
+                if (bot.FollowTarget != null) bot.StopFollowing();
                 sent++;
             }
             if (sent > 0 && Log.IsInfoEnabled)
@@ -169,7 +211,7 @@ namespace DOL.GS
                 return false;
             }
             GameNPC[] left = (p.Job.Targets?.Invoke(p.Boss) ?? []).Where(n => Present(n)).ToArray();
-            var o = new ErrandObservation(GameLoop.GameLoopTime, bot.IsAlive, new Vector3(bot.X, bot.Y, bot.Z),
+            var o = new ErrandObservation(GameLoop.GameLoopTime, ErrandAlive(bot.IsAlive, bot.IsReturningAfterRelease), new Vector3(bot.X, bot.Y, bot.Z),
                 new Vector3(p.Boss.X, p.Boss.Y, p.Boss.Z), left.Length, ErrandUnderAttack(bot),
                 p.Boss.IsAlive && !EpicEncounterMechanics.FightIsOver(p.Boss));
             switch (StepErrand(p, o))
@@ -177,7 +219,21 @@ namespace DOL.GS
                 case ErrandOrder.Walk:
                     Vector3 to = p.Stage == ErrandStage.Returning ? o.Back : p.Job.Goal;
                     if (bot.IsAttacking) bot.StopAttack();
-                    if (!bot.IsMovingOnPath || Vector3.Distance(p.LastWalk, to) > 200)
+                    // #860 (rc.5: 0 of 23 rescues cleared; 4 ended "no progress on the way" at 27001,61212, 111 from Vifil, on a
+                    // path the navmesh has whole): a melee follow (from the fight, or from a fight on the way) walks the bot back
+                    // to its old target on every movement tick after the errand's path order. The errand's walk ends it first.
+                    bool followed = bot.FollowTarget != null;
+                    if (followed) bot.StopFollowing();
+                    bool replot = p.ReplotDue;
+                    if (replot)
+                    {
+                        p.ReplotDue = false;
+                        if (bot.IsMoving) bot.StopMoving();
+                        if (Log.IsInfoEnabled)
+                            Log.Info($"EPIC_TACTIC_ERRAND replot job={p.Job.Name} bot=\"{bot.Name}\" stage={p.Stage} at={bot.X},{bot.Y},{bot.Z} " +
+                                     $"to={(int)to.X},{(int)to.Y},{(int)to.Z} dist={(int)Vector2.Distance(new(bot.X, bot.Y), new(to.X, to.Y))}");
+                    }
+                    if (ErrandOrdersPath(replot, followed, bot.IsMovingOnPath, Vector3.Distance(p.LastWalk, to)))
                     {
                         p.LastWalk = to;
                         bot.PathTo(new Point3D((int)to.X, (int)to.Y, (int)to.Z), bot.MaxSpeed);
@@ -196,7 +252,8 @@ namespace DOL.GS
                 default:
                     Errands.TryRemove(bot, out _);
                     if (Log.IsInfoEnabled)
-                        Log.Info($"EPIC_TACTIC_ERRAND end job={p.Job.Name} bot=\"{bot.Name}\" reason=\"{p.Reason}\" cleared={p.Cleared} at={bot.X},{bot.Y},{bot.Z}");
+                        Log.Info($"EPIC_TACTIC_ERRAND end job={p.Job.Name} bot=\"{bot.Name}\" reason=\"{p.Reason}\" cleared={p.Cleared} at={bot.X},{bot.Y},{bot.Z} " +
+                                 $"goal={(int)Vector2.Distance(new(bot.X, bot.Y), new(p.Job.Goal.X, p.Job.Goal.Y))} replots={p.Replots} moving={bot.IsMoving}");
                     return false;
             }
         }

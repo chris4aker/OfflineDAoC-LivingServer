@@ -34,7 +34,7 @@ namespace DOL.UnitTests
             Assert.That(EngageAllowed(null), Is.True, "gamebots keep Engage");
         });
 
-        // Living Server (2026-11-16): the ability rows steer True 1.65 veteran AI 1.2 does not have, so they are not
+        // Living Server (2026-11-16): the ability rows steer veteran AI 1.2 does not have, so they are not
         // offered; their kind numbers stay reserved for the protocol.
         [Test]
         public void TheRowsAreDeclared() => Assert.Multiple(() =>

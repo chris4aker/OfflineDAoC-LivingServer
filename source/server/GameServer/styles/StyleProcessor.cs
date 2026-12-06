@@ -398,7 +398,7 @@ namespace DOL.GS.Styles
 					if (!style.RandomProc)
 					{
 						// Bots resolve their class like players, so a class-specific proc row replaces the shared
-						// ClassID 0 row for them too; they fired both. Port of rambodolphin13/DividedRealms bebdbb71.
+						// ClassID 0 row for them too; they fired both.
 						foreach (StyleProcInfo procToExecute in SelectFixedProcs(style.Procs, Specialization.ResolveClassId(living), style.ClassID))
 						{
 							if (Util.Chance(procToExecute.Chance))

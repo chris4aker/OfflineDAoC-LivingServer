@@ -56,6 +56,31 @@ namespace DOL.GS
 			m_itemsListID = itemsListId;
 		}
 
+		private eRealm _sellerRealm = eRealm.None;
+
+		/// <summary>
+		/// The realm of the merchant selling this list (issue #863). The world shares one list between merchants of several
+		/// realms: Braenwyn Fletcher in Cotswold sells list 77793001 and Hibernian traders in Hibernia sell its copy, so
+		/// 24 of its 28 arrows are the Hibernian items (ids ending in 3), which an Albion player can't put in a quiver
+		/// (GamePlayerInventory.CheckItemRealmRestriction). With a player realm set, an arrow or bolt of another player realm
+		/// is shown and sold as the same arrow or bolt of the seller's realm (<see cref="SellerRealmAmmo"/>). None (the
+		/// default, and every neutral merchant) leaves the list as it is. No world row is changed.
+		/// </summary>
+		public eRealm SellerRealm
+		{
+			get { return _sellerRealm; }
+			set
+			{
+				lock (_lock)
+				{
+					if (_sellerRealm == value)
+						return;
+					_sellerRealm = value;
+					_databaseLayout = null;
+				}
+			}
+		}
+
 		/// <summary>
 		/// Item list id
 		/// </summary>
@@ -294,8 +319,18 @@ namespace DOL.GS
 							rows.Add(new MerchantRow(merchantItem.PageNumber, merchantItem.SlotPosition, merchantItem.ItemTemplateID, merchantItem.ObjectId));
 					}
 					Dictionary<int, string> laidOut = Layout(rows, out int copies, out int moved, out int dropped);
+					int swapped = 0;
 					foreach (KeyValuePair<int, string> placed in laidOut)
-						layout[placed.Key] = templates[placed.Value];
+					{
+						DbItemTemplate template = templates[placed.Value];
+						DbItemTemplate sold = SellerRealmAmmo(template, _sellerRealm, AmmoTwins(template, _sellerRealm));
+						if (!ReferenceEquals(sold, template))
+							swapped++;
+						layout[placed.Key] = sold;
+					}
+					// One line per list and realm and run: the rows stay as they are in the world, only the window changes.
+					if (swapped > 0 && Reported.TryAdd(m_itemsListID + "|realm=" + _sellerRealm, 0))
+						log.InfoFormat("{0} list={1} realm={2} swapped={3}", RealmAmmoLogTag, m_itemsListID, _sellerRealm, swapped);
 					// Was "two merchant items on same page/slot" at error level for every slot on every page view (2,000+ a day).
 					if (copies + moved + dropped > 0 && Reported.TryAdd(m_itemsListID, 0))
 						log.InfoFormat("MERCHANT_LIST_TIDIED list={0} copies_dropped={1} moved_to_free_slots={2} no_room={3}", m_itemsListID, copies, moved, dropped);
@@ -305,6 +340,66 @@ namespace DOL.GS
 				_databaseLayout = layout;
 				_databaseLayoutExpiresTick = now + DatabaseItemsCacheLifetimeMilliseconds;
 				return layout;
+			}
+		}
+
+		/// <summary>The log marker of a list whose ammunition was shown in the seller's realm (issue #863).</summary>
+		public const string RealmAmmoLogTag = "MERCHANT_REALM_AMMO";
+
+		private static bool IsPlayerRealm(int realm) => realm >= (int)eRealm._FirstPlayerRealm && realm <= (int)eRealm._LastPlayerRealm;
+
+		private static bool IsAmmo(int objectType) => objectType == (int)eObjectType.Arrow || objectType == (int)eObjectType.Bolt;
+
+		/// <summary>
+		/// What a merchant of this realm sells for this item (issue #863). An arrow or bolt of another player realm becomes
+		/// the arrow or bolt of the seller's realm with the same name and type, taken from <paramref name="candidates"/>: the
+		/// one with the same price first, then the same level, then the lowest id. Anything else, a neutral seller or item,
+		/// or an item with no such twin (Albion's bolts at a Hibernian merchant) is returned as it is. Pure.
+		/// </summary>
+		public static DbItemTemplate SellerRealmAmmo(DbItemTemplate template, eRealm seller, IEnumerable<DbItemTemplate> candidates)
+		{
+			if (template == null || candidates == null || !IsPlayerRealm((int)seller) || !IsAmmo(template.Object_Type)
+				|| !IsPlayerRealm(template.Realm) || template.Realm == (int)seller)
+				return template;
+			DbItemTemplate twin = candidates
+				.Where(c => c != null && c.Realm == (int)seller && c.Object_Type == template.Object_Type
+					&& string.Equals(c.Name?.Trim(), template.Name?.Trim(), StringComparison.OrdinalIgnoreCase))
+				.OrderBy(c => c.Price == template.Price ? 0 : 1)
+				.ThenBy(c => c.Level == template.Level ? 0 : 1)
+				.ThenBy(c => c.Id_nb, StringComparer.OrdinalIgnoreCase)
+				.FirstOrDefault();
+			return twin ?? template;
+		}
+
+		/// <summary>Every arrow and bolt of a player realm in the world, by name: read once per run, when first needed.</summary>
+		private static ILookup<string, DbItemTemplate> _worldAmmo;
+		private static bool _worldAmmoFailed;
+		private static readonly Lock WorldAmmoLock = new();
+
+		/// <summary>The world's candidates for <see cref="SellerRealmAmmo"/>; nothing is read unless an item needs one.</summary>
+		private static IEnumerable<DbItemTemplate> AmmoTwins(DbItemTemplate template, eRealm seller)
+		{
+			if (template == null || !IsPlayerRealm((int)seller) || !IsAmmo(template.Object_Type) || !IsPlayerRealm(template.Realm)
+				|| template.Realm == (int)seller)
+				return Array.Empty<DbItemTemplate>();
+			lock (WorldAmmoLock)
+			{
+				if (_worldAmmo == null && !_worldAmmoFailed)
+				{
+					try
+					{
+						_worldAmmo = DOLDB<DbItemTemplate>.SelectObjects(DB.Column("Object_Type").IsIn(new[] { (int)eObjectType.Arrow, (int)eObjectType.Bolt }))
+							.Where(t => t != null && IsPlayerRealm(t.Realm))
+							.ToLookup(t => (t.Name ?? string.Empty).Trim(), StringComparer.OrdinalIgnoreCase);
+					}
+					catch (Exception e)
+					{
+						_worldAmmoFailed = true;
+						if (log.IsErrorEnabled)
+							log.Error($"{RealmAmmoLogTag} the world's arrows and bolts could not be read; merchants sell their lists as they are", e);
+					}
+				}
+				return _worldAmmo?[(template.Name ?? string.Empty).Trim()] ?? Enumerable.Empty<DbItemTemplate>();
 			}
 		}
 

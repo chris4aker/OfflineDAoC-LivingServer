@@ -174,9 +174,26 @@ levelling = mainly a levelling/PvE build, both = either.
 
 | Build | Role | Use | Spec at 50 | Weight (est.) | Dated posts | Sources |
 |---|---|---|---|---|---|---|
-| Fire | assist-dd | both | Fire Magic 50, Earth Magic 18, Cold Magic 8 | 0.45 | 3 | [wizard-respec](https://forums.freddyshouse.com/threads/wizard-respec.105489/) 2002-11-23; [how-many-wizards-are-respeccing-to-ice](https://forums.freddyshouse.com/threads/how-many-wizards-are-respeccing-to-ice.103074/) 2002-11-03; [to-respec-or-not-to-respec-for-wizzies](https://forums.freddyshouse.com/threads/to-respec-or-not-to-respec-for-wizzies.95858/) 2002-08-28; [the-perfect-albion-rvr-group](https://forums.freddyshouse.com/threads/the-perfect-albion-rvr-group.109225/) 2003-01-07 |
-| Ice PBAE | pbae | rvr | Cold Magic 50, Earth Magic 20, Fire Magic 20 | 0.35 | 1 | [ice-wizzy-spec](https://forums.freddyshouse.com/threads/ice-wizzy-spec.127027/) 2003-05-24; [how-many-wizards-are-respeccing-to-ice](https://forums.freddyshouse.com/threads/how-many-wizards-are-respeccing-to-ice.103074/) 2002-11-03 |
-| Earth | assist-dd | levelling | Earth Magic 48, Cold Magic 24, Fire Magic 4 | 0.20 | 1 | [to-all-wizards-respeccing-to-earth](https://forums.freddyshouse.com/threads/to-all-wizards-respeccing-to-earth.102924/) 2002-11-06; [wizard-spec-at-40](https://forums.freddyshouse.com/threads/wizard-spec-at-40.140141/) 2003-08-06 |
+| Fire | assist-dd | both | Fire Magic 50, Earth Magic 18, Cold Magic 8 | 0.60 | 3 | [wizard-respec](https://forums.freddyshouse.com/threads/wizard-respec.105489/) 2002-11-23; [how-many-wizards-are-respeccing-to-ice](https://forums.freddyshouse.com/threads/how-many-wizards-are-respeccing-to-ice.103074/) 2002-11-03; [to-respec-or-not-to-respec-for-wizzies](https://forums.freddyshouse.com/threads/to-respec-or-not-to-respec-for-wizzies.95858/) 2002-08-28; [the-perfect-albion-rvr-group](https://forums.freddyshouse.com/threads/the-perfect-albion-rvr-group.109225/) 2003-01-07 |
+| Ice PBAE | pbae | rvr | Cold Magic 50, Earth Magic 20, Fire Magic 20 | 0.15 | 1 | [ice-wizzy-spec](https://forums.freddyshouse.com/threads/ice-wizzy-spec.127027/) 2003-05-24; [how-many-wizards-are-respeccing-to-ice](https://forums.freddyshouse.com/threads/how-many-wizards-are-respeccing-to-ice.103074/) 2002-11-03 |
+| Earth | assist-dd | levelling | Earth Magic 48, Cold Magic 24, Fire Magic 4 | 0.25 | 1 | [to-all-wizards-respeccing-to-earth](https://forums.freddyshouse.com/threads/to-all-wizards-respeccing-to-earth.102924/) 2002-11-06; [wizard-spec-at-40](https://forums.freddyshouse.com/threads/wizard-spec-at-40.140141/) 2003-08-06 |
+
+*Weights synced to the shipped `era-builds-165.json` (owner's review D8: Fire 0.45 -> 0.60, Ice PBAE 0.35 -> 0.15, Earth 0.20 -> 0.25).
+The 79A archive scrape on [#603](https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/603) (2026-12-01) kept Ice PBAE at 0.15
+(owner's answer 94A): period sources call open-field RvR ice wizards rare from 2002 to November 2003, and place them in keep
+defence instead:*
+- *Allakhazam Cold Magic skill comments (US, 2002-01-04 to 2002-04-25): ice AE is the best keep-defence tool; in the open field it
+  gets one cast off.*
+- *FreddysHouse "PBAOE on Albion" (2002-08-20): "very rare on albion, because ice wizzies are so rare"; a PvE levelling group.*
+- *FreddysHouse "Lvl 50 ice wizards" (2003-02-18/19): "more and more" PBAoE keep-defence chances each week after 1.59; (2003-11-11):
+  "in rvr they are rearly seen", and an RvR ice wizard wants two more ice wizards in an optimised group.*
+- *FreddysHouse "Ice or Fire wizzy?" (2003-03-09/15): "most of the active RvR wizards are fire spec".*
+- *1.59 patch notes (test 2003-01-14): Ice PBAE cast time cut to 2.5 s.*
+- *FreddysHouse "Pbaeo dedicated RvR group" (2004-01-19, just after the period): the Albion bomb eight of 2 Clerics, 3 Ice
+  Wizards, Sorcerer, Paladin and Minstrel, a plan with no runs reported.*
+
+*What the server does with it (94A, 95A): keep defence and sieges recruit forces carrying an Ice Wizard first, open-field eights take a Fire Wizard
+first, and about 1 Albion eight in 10 tries the ice-bomb make-up above.*
 
 ### Midgard
 

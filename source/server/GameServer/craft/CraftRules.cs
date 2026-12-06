@@ -38,9 +38,9 @@ namespace DOL.GS.Crafting
     /// docs/CRAFTING-AND-ECONOMY.md facet C). WP0 (Crafting 2.0 foundation) copied each body <b>verbatim</b> from
     /// <c>AbstractCraftingSkill</c> (and the professions' secondary-skill rules); UT_CraftRulesParity checks them. WP1:
     /// AbstractCraftingSkill, the professions, CraftAction, Salvage and Repair now delegate every number here, and the
-    /// optional rules live here too (classic quality, classic losses, the player pace). The same split as
-    /// rambodolphin13's DividedRealms refactor (ChanceToMakeAt, BaseChanceToGainAt, QualityAt, CraftingTimeAt in
-    /// 93c25b69), here as static functions so the rehearsal can run them without a server. Thread-safe: no state.
+    /// optional rules live here too (classic quality, classic losses, the player pace). The members split as
+    /// ChanceToMakeAt, BaseChanceToGainAt, QualityAt and CraftingTimeAt, here as static functions so the rehearsal can run
+    /// them without a server. Thread-safe: no state.
     /// </summary>
     public static class CraftRules
     {
@@ -98,7 +98,7 @@ namespace DOL.GS.Crafting
             }
         }
 
-        /// <summary>Percent chance to gain a point before a capital's bonus: 0/15/30/45/55/65/0 (DR's BaseChanceToGainAt).</summary>
+        /// <summary>Percent chance to gain a point before a capital's bonus: 0/15/30/45/55/65/0 (BaseChanceToGainAt).</summary>
         public static int BaseChanceToGainPoint(int skill, int recipeLevel)
         {
             int con = (int)Con(skill, recipeLevel);
@@ -356,7 +356,7 @@ namespace DOL.GS.Crafting
         /// </summary>
         public static bool ExplosionDestroysItem(bool classicLosses) => classicLosses;
 
-        // ---- Player pace (True165's CraftingRate165, 00f9fbf) ----
+        // ---- Player pace (CraftingRate165) ----
 
         /// <summary>
         /// The points one won skill gain adds to a skill at <paramref name="current"/> at a pace of
@@ -415,7 +415,7 @@ namespace DOL.GS.Crafting
 
         /// <summary>
         /// The secondary skill a material of this model is worked with (the switch in
-        /// AbstractCraftingSkill.CheckSecondCraftingSkillRequirement and DR's SecondarySkillForMaterial), or NoCrafting.
+        /// AbstractCraftingSkill.CheckSecondCraftingSkillRequirement and SecondarySkillForMaterial), or NoCrafting.
         /// </summary>
         public static eCraftingSkill SecondarySkillForMaterial(int model) => model switch
         {

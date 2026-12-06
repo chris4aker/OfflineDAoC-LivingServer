@@ -9,7 +9,7 @@ namespace DAoCLivingServer.Launcher;
 /// An invite code: the host's addresses and login port as text a friend can paste into Join Friend. It needs no
 /// server or lookup; the code is the address. It holds no password, and a new one is needed if the address changes.
 /// Layout: version, port (2 bytes), 1-3 IPv4 addresses, then a 2-byte check so a damaged code is refused.
-/// Hand port from rambodolphin13/DividedRealms af1fcf8; Living Server's codes start with LS (the fork's with DR).
+/// Living Server's codes start with LS.
 /// </summary>
 public static class InviteCode
 {

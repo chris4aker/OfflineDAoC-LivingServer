@@ -4,7 +4,7 @@ using NUnit.Framework;
 
 namespace DOL.UnitTests
 {
-    // Port of DetShaft/OfflineDAoC-LivingServer a303aefaf (their issue #114, 2026-11-18): a bot passed through a keep door by a move (GameObject.MoveTo stops and restarts
+    // A bot passed through a keep door by a move (GameObject.MoveTo stops and restarts
     // the brain) came out with no FSM state, because ABrain.Stop sets WAKING_UP and a bot brain has no such state. With
     // no state, a bot in the player's group stood frozen in the gate passage.
     [TestFixture]

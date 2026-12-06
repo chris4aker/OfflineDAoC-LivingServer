@@ -15,7 +15,7 @@ defects below, and section 7 has the status of each of the fourteen. Sections 1 
 The base game's quest work is large and recent: 0.35 added the 448 classic quests (1,302 class versions), red map
 markers and the Quest Guide; 0.36 added the 940 reward items and declared "every classic quest can be finished";
 0.37 made every quest startable and refreshed markers at level-up (all in `CHANGELOG.md`). On top of that, 1.1
-ported HearthDAoC's quest changes **without playing them** (`CHANGELOG-LIVING-SERVER.md:391`). The map found these
+added quest changes **without playing them** (`CHANGELOG-LIVING-SERVER.md:391`). The map found these
 defects in the code as it is on `main`. The first four fit "feels broken" for a solo player at high XP rates:
 
 | # | Defect | Where | Why it bites you |

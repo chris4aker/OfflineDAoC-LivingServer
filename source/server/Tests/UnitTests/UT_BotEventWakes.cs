@@ -4,7 +4,7 @@ using NUnit.Framework;
 
 namespace DOL.UnitTests
 {
-    /// <summary>Port of True165 8abbc61a8 (its M12, 2026-11-11): event wake-ups for adds, low groupmates and enemy casts.</summary>
+    /// <summary>Veteran review M12 (2026-11-11): event wake-ups for adds, low groupmates and enemy casts.</summary>
     [TestFixture]
     public class UT_BotEventWakes
     {

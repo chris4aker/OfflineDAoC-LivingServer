@@ -10,8 +10,8 @@ namespace DOL.GS;
 /// to the raid's hub and walks back; alone it meets every monster that has come back on the way to the muster deep
 /// inside. Owner's PC, 2026-11-12: after a wipe the muster stayed empty for 20 minutes in six dungeons and the encounter
 /// was set aside. Now the raiders outside the dungeon wait at their party's staging by the way in, as before the raid
-/// went in, and enter as a wave. A few stragglers walk straight in, and nobody waits long. Dragon raids too (1.2, from
-/// True165): a raider who released waits at its party's staging post on the ring and goes back in with a wave.
+/// went in, and enter as a wave. A few stragglers walk straight in, and nobody waits long. Dragon raids too (1.2):
+/// a raider who released waits at its party's staging post on the ring and goes back in with a wave.
 /// </summary>
 public static class RealmRaidReturnWave
 {
@@ -123,7 +123,7 @@ public static class RealmRaidReturnWave
 
     public enum Step { Open, Gather, Go }
 
-    // ---- dragon raids (from zomboden/OfflineDAoC-True165, AutonomousRealmRaid.Reinforcements.cs, adapted) -----------------
+    // ---- dragon raids -----------------------------------------------------------------------------------------------------
 
     /// <summary>A dragon raider farther than this from the lair (beyond the staging ring, 3,600-6,100 out) is not with the
     /// raid: it is on its way back.</summary>
@@ -190,6 +190,15 @@ public static class RealmRaidReturnWave
         if (waiting > 0 && waitedMilliseconds >= LastCallMilliseconds) return Step.Go;
         return Step.Gather;
     }
+
+    /// <summary>
+    /// #850: while the raid's open attempt holds its returners (RealmRaidDungeonRoute.HoldsReturners: its boss stands outside
+    /// its tether, where it takes no damage), anyone on the way back gathers at the way in and no wave goes in (pure); else
+    /// the step is unchanged. rc.3 PC log (build 1226c04e6f56, 2026-11-29): 20 return waves of 9-48 raiders walked in to
+    /// Summoner Roesia while she was dragged far past her tether, and 112 raiders died 940 times in one attempt.
+    /// </summary>
+    public static Step WhileReturnersHeld(Step step, int outside, int fallen, bool held) =>
+        held && outside + fallen > 0 ? Step.Gather : step;
 
     // ---- the wave walks in together (owner's decision, 2026-11-17: "Return waves clear together") --------------------------
 
@@ -506,9 +515,17 @@ public static class RealmRaidReturnWave
     /// wave has made <see cref="StepKillCap"/> kills at the step (re-review of 06b9cb2c0: the cap never skips what attacks
     /// the wave or an original blocker on the walk).
     /// </summary>
-    public static bool StillBlocks(bool attacking, bool cameBackAtStep, int killsAtStep, bool onWalk, float distanceToWave, int aggroRange) =>
+    /// <para>
+    /// #1002 (rc.5 PC log, build e3e9016370dd, 2026-12-03, Krondon): while the raid musters for the wave
+    /// (<paramref name="raidWaits"/>), a monster off the walk holds it only when it attacks the wave. After Krevo Ricik's wipe
+    /// the muster stood at 0-1 of 45 for 15 minutes while wave 1 (30 raiders) made 24 kills in 16 minutes at steps 24-27 of
+    /// its 34-step, 43,000-unit walk; the pull came at 20.7 minutes, once the wave arrived. Monsters on the walk still hold
+    /// it until they are dead (owner, 2026-11-17: "Return waves clear together").
+    /// </para>
+    public static bool StillBlocks(bool attacking, bool cameBackAtStep, int killsAtStep, bool onWalk, float distanceToWave, int aggroRange,
+        bool raidWaits = false) =>
         attacking ||
-        !cameBackAtStep && (onWalk || killsAtStep < StepKillCap && distanceToWave <= aggroRange + OffWalkAggroMargin);
+        !cameBackAtStep && (onWalk || !raidWaits && killsAtStep < StepKillCap && distanceToWave <= aggroRange + OffWalkAggroMargin);
 
     /// <summary>No headway, no damage on its monster and nobody closer to its step for <see cref="StuckMilliseconds"/>.</summary>
     public static bool Stuck(long lastMovement, long now) => now - lastMovement >= StuckMilliseconds;

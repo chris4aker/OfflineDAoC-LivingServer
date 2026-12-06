@@ -27,6 +27,18 @@ internal sealed partial class MainForm
         Margin = Padding.Empty,
         Padding = Padding.Empty,
     };
+    // #1119: the two check boxes are their own group, so in a narrow window they can go on the line under the version.
+    private readonly FlowLayoutPanel _updateOptions = new()
+    {
+        AutoSize = true,
+        WrapContents = false,
+        FlowDirection = FlowDirection.LeftToRight,
+        BackColor = Color.Transparent,
+        Margin = Padding.Empty,
+        Padding = Padding.Empty,
+    };
+    /// <summary>#1119: the update status always gets at least this much room (96-DPI pixels), on a line of its own if need be.</summary>
+    private const int UpdateStatusMinWidth = 260;
     private readonly LinkLabel _checkUpdatesLink = new()
     {
         AutoSize = true,
@@ -74,16 +86,12 @@ internal sealed partial class MainForm
             return; // a build without a Living Server name has nothing to compare
         // The version label itself names the build now ("LIVING SERVER 1.2.2", MainForm.VersionLabel), so the strip holds
         // only the update controls.
-        _updateStrip.Controls.AddRange([_checkUpdatesLink, _autoUpdateCheck, _testBuildsCheck, _updateProgress]);
+        // Laid out by MainForm.LayoutTitle (LayoutUpdateStrip below), with the rest of the header (#1119).
+        _updateStrip.Controls.AddRange([_checkUpdatesLink, _updateProgress]);
+        _updateOptions.Controls.AddRange([_autoUpdateCheck, _testBuildsCheck]);
         titlePanel.Controls.Add(_updateStrip);
+        titlePanel.Controls.Add(_updateOptions);
         titlePanel.Controls.Add(_updateStatus);
-        titlePanel.Layout += (_, _) =>
-        {
-            int gap = UiScale.Px(titlePanel, 14);
-            _updateStrip.Location = new Point(versionLabel.Right + gap, versionLabel.Top + Math.Max(0, (versionLabel.Height - _updateStrip.Height) / 2));
-            int left = _updateStrip.Right;
-            _updateStatus.SetBounds(left, _updateStrip.Top, Math.Max(0, titlePanel.ClientSize.Width - left - UiScale.Px(titlePanel, 4)), _updateStrip.Height);
-        };
         _checkUpdatesLink.LinkClicked += async (_, _) => await CheckForUpdatesAsync(asked: true);
         _autoUpdateCheck.Checked = Updater.Settings.CheckAutomatically;
         _autoUpdateCheck.CheckedChanged += (_, _) =>
@@ -104,6 +112,42 @@ internal sealed partial class MainForm
         SetToolTip(_autoUpdateCheck, "When the launcher starts, look for a new Living Server on GitHub (at most once a day). " +
                                      "Only the release's version is asked for; nothing about you or your game is sent.");
         ShowLastUpdateResult();
+    }
+
+    /// <summary>
+    /// #1119: puts "Check for updates" (with its progress bar), the two check boxes and the status beside the version label,
+    /// as before, where they fit; what doesn't fit continues on the next line under the version, from its left edge. The
+    /// status takes the rest of its line, at least <see cref="UpdateStatusMinWidth"/>. Returns the bottom of the last line.
+    /// </summary>
+    private int LayoutUpdateStrip(Panel titlePanel, int right)
+    {
+        int Px(int value) => UiScale.Px(titlePanel, value);
+        Size strip = _updateStrip.GetPreferredSize(Size.Empty), options = _updateOptions.GetPreferredSize(Size.Empty);
+        int lineHeight = Math.Max(strip.Height, options.Height);
+        int x = _versionLabel.Right + Px(14);
+        int top = _versionLabel.Top + Math.Max(0, (_versionLabel.Height - lineHeight) / 2);
+        int bottom = Math.Max(_versionLabel.Bottom, top + lineHeight);
+        bool lineHasParts = false;
+        void Place(Control part, int width, int height)
+        {
+            // A part goes on the next line, under the version, when it doesn't fit; the first part of a line always stays.
+            if ((lineHasParts || x > _versionLabel.Left) && x + width > right)
+            {
+                x = _versionLabel.Left;
+                top = bottom + Px(2);
+                bottom = top + lineHeight;
+                lineHasParts = false;
+            }
+            part.SetBounds(x, top + Math.Max(0, (lineHeight - height) / 2), width, height);
+            x += width;
+            lineHasParts = true;
+        }
+        Place(_updateStrip, strip.Width, strip.Height);
+        Place(_updateOptions, options.Width, options.Height);
+        // The status runs to the end of its line, with at least UpdateStatusMinWidth.
+        Place(_updateStatus, Math.Min(Math.Max(Px(UpdateStatusMinWidth), right - x), Math.Max(1, right - _versionLabel.Left)), lineHeight);
+        _updateStatus.Width = Math.Max(1, right - _updateStatus.Left);
+        return bottom;
     }
 
     private void ShowLastUpdateResult()
@@ -202,6 +246,11 @@ internal sealed partial class MainForm
     /// <summary>START SERVER, or the update dialog while an update is offered.</summary>
     private void OnStartButton()
     {
+        if (_deleting) // #1125: a delete is rewriting the roster; the server starts after it
+        {
+            _footer.Text = DeleteRunningText;
+            return;
+        }
         if (_updateOffer != null)
             ShowUpdateDialog();
         else
@@ -267,7 +316,7 @@ internal sealed partial class MainForm
     }
 
     private List<string> RunningGameParts() =>
-        LauncherUpdater.RunningParts(Environment.ProcessId, IsServerRunning() || FindExactServerProcess() is not null);
+        LauncherUpdater.RunningParts(Environment.ProcessId, IsServerRunning() || ServerProcessPresent());
 
     private async Task ApplyUpdateAsync(ReleaseInfo release)
     {
@@ -298,9 +347,13 @@ internal sealed partial class MainForm
             running = RunningGameParts();
             if (running.Count > 0)
                 throw new PackageRefusedException($"{string.Join(", ", running)} started during the download. Close it and click GET UPDATE again; the download is kept.");
+            // #1122: the launcher closes for the install, so unsaved Settings edits are saved or discarded first (or it waits).
+            if (!ConfirmSettingsBeforeUpdateClose())
+                throw new PackageRefusedException("Your Settings edits are not saved yet. Save or discard them, then click GET UPDATE again; the download is kept.");
             SetUpdateStatus($"Installing {name}: the launcher closes now and opens again when it's done.", DaocTheme.GoldLight);
             Updater.StartHandoff(prepared, Environment.ProcessId, Environment.ProcessPath, noPause: false);
             Updater.Log.Write("Closing the launcher for the install.");
+            _closeConfirmed = true;
             Close();
         }
         catch (Exception e)

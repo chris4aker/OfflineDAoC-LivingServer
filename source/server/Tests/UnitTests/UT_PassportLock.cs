@@ -1,5 +1,5 @@
-// Character passport: the home lock and the Passport Desk. From rambodolphin13/DividedRealms (da78651, da92848; credit:
-// rambodolphin13); the Desk's open rule and the shared-key checks are Living Server 1.2's.
+// Character passport: the home lock and the Passport Desk, with the Desk's open rule and
+// the shared-key checks (Living Server 1.2).
 using System.Net;
 using DOL.Database;
 using DOL.GS;

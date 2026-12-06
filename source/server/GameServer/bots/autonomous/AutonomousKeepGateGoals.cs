@@ -8,10 +8,10 @@ namespace DOL.GS;
 
 /// <summary>
 /// A goal standing inside the courtyard of a keep whose closed outer gates the bot may not pass is not offered (in
-/// stefanrows' log, 440 of 1,307 give-ups were bots walking at a closed gate). Living Server rule, classic RvR: a bot
+/// one log, 440 of 1,307 give-ups were bots walking at a closed gate). Living Server rule, classic RvR: a bot
 /// passes the gates of keeps its own realm owns (GameKeepDoor.TryTraverse), never another realm's. A keep with a
 /// broken outer gate is open, and the keep the bot's own force is sieging keeps its targets. Only the courtyard
-/// counts, so fighters outside the walls stay targets. Ported from stefanrows/OfflineDAoC (0.314, 0.320).
+/// counts, so fighters outside the walls stay targets.
 /// </summary>
 public static class AutonomousKeepGateGoals
 {

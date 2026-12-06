@@ -947,11 +947,11 @@ public static class AutonomousPetSupport
     {
         if (spell == null)
             return false;
-        // These bots fight alongside their pet. A focus shield is a continuous
-        // channel, not a fire-and-forget buff, and consumes every casting turn
-        // while the pet fights. Leave it available to manual/player-hotbar
-        // casts, but never select it as their autonomous pet upkeep.
-        if (IsDisabledBotDamageShield(owner, spell))
+        // A pet focus shield is a continuous channel, not a fire-and-forget buff,
+        // and takes every casting turn while the pet fights. A bot casts it only by
+        // its own combat decision (BotBrain.TryStartPetFocusShield), never as upkeep.
+        // Timed damage shields are ordinary buffs (#879).
+        if (RequiresManagedPetFocusShield(owner, spell))
             return false;
         // #567 A2: the caster's own pet gets no buff that does
         // nothing for a pet (power and endurance regen, acuity, fatigue), the rule party pets already had (#491).
@@ -963,10 +963,14 @@ public static class AutonomousPetSupport
         return !shortTacticalEffect || hasCombatTarget;
     }
 
-    public static bool IsDisabledBotDamageShield(GameLiving owner, Spell spell) =>
-        spell?.SpellType == eSpellType.DamageShield && owner is GameBot bot &&
-        (eCharacterClass?)bot.CharacterClass?.ID is eCharacterClass.Cabalist or eCharacterClass.Enchanter or
-            eCharacterClass.Spiritmaster;
+    /// <summary>
+    /// A bot's pet focus damage shield is cast only by its managed combat decision
+    /// (<see cref="BotPetFocusShieldPolicy"/>), never by upkeep, attack-spell range or power reads. Every other
+    /// damage shield (the timed self, target, group and pet shields) is an ordinary buff (#879: this rule used to block
+    /// every damage shield of Cabalists, Enchanters and Spiritmasters).
+    /// </summary>
+    public static bool RequiresManagedPetFocusShield(GameLiving owner, Spell spell) =>
+        owner is GameBot && BotPetFocusShieldPolicy.IsPetFocusShield(spell);
 
     /// <summary>
     /// The three primary caster-pet classes must be allowed to acquire and
@@ -1599,6 +1603,30 @@ public static class AutonomousPetSupport
         cache.Initialized = true;
         bot.TempProperties.SetProperty(BonedancerSpellRefreshProperty, (int)bot.Level);
         return cache.Spells;
+    }
+
+    /// <summary>
+    /// #868: whether a Necromancer bot can cast its servant summon now (known, its level, power in hand). A bot that knows
+    /// no summon can never cast one, so it answers true (nothing to wait for).
+    /// </summary>
+    public static bool NecromancerCanResummon(GameBot bot, out int summonCost)
+    {
+        summonCost = 0;
+        bool known = false;
+        foreach ((Spell spell, SpellLine _) in BotAutomatedSpells(bot))
+        {
+            if (spell?.SpellType != eSpellType.SummonNecroPet || spell.Level > bot.Level)
+                continue;
+            if (CanCast(bot, spell))
+            {
+                summonCost = bot.PowerCost(spell);
+                return true;
+            }
+            int cost = bot.PowerCost(spell);
+            summonCost = known ? Math.Min(summonCost, cost) : cost;
+            known = true;
+        }
+        return !known;
     }
 
     internal static bool CanCast(GameLiving owner, Spell spell)

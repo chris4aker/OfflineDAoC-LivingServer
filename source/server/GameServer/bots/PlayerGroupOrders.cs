@@ -4,8 +4,16 @@ using DOL.GS.ServerProperties;
 
 namespace DOL.GS
 {
-    /// <summary>A fight order the player gives his group (#667). <see cref="None"/>: no order, the standing stance rules.</summary>
-    public enum GroupOrder : byte { None = 0, Attack, Assist, Hold, Regroup }
+    /// <summary>A fight order the player gives his group (#667). <see cref="None"/>: no order, the standing stance rules.
+    /// <see cref="Focus"/> (#667 step 3a) is given as an attack on a picked target: it is never the running order.</summary>
+    public enum GroupOrder : byte { None = 0, Attack, Assist, Hold, Regroup, Spread, Stack, Focus, Kite, Bomb, Control, Rez, Sprint, Retreat }
+
+    /// <summary>
+    /// #846 / #898: a call that moves the group rather than ordering its fight: <see cref="Camp"/> (hold this spot),
+    /// <see cref="Follow"/> (break camp and follow) and <see cref="Rally"/> (come to me, the stuck and lost moved out of
+    /// combat). <see cref="None"/>: not one of these.
+    /// </summary>
+    public enum PartyCall : byte { None = 0, Camp, Follow, Rally }
 
     /// <summary>What the order's end rule needs to know about the group now (pure input).</summary>
     /// <param name="SawFight">Someone of the group near the player has been in combat since the order was given.</param>
@@ -14,8 +22,12 @@ namespace DOL.GS
     /// <param name="SinceGivenMilliseconds">How long ago the order was given.</param>
     /// <param name="TargetGone">The attack order's target is dead, gone or out of the player's region.</param>
     /// <param name="AllBack">Every bot that obeys the order is within <see cref="PlayerGroupOrders.RegroupRadius"/> of the player.</param>
+    /// <param name="Released">#667 step 3b: the control order's target was held and no longer is.</param>
+    /// <param name="Arrived">#667 step 3e: every obeying bot is at the retreat's keep.</param>
+    /// <param name="NoneLeft">#667 step 3c: nobody of the group is left to raise.</param>
+    /// <param name="Failed">#667 step 3b: the control order's caster spent its tries without holding the target.</param>
     public readonly record struct GroupOrderFacts(bool SawFight, bool InFight, long QuietMilliseconds, long SinceGivenMilliseconds,
-        bool TargetGone, bool AllBack);
+        bool TargetGone, bool AllBack, bool Released = false, bool Failed = false, bool NoneLeft = false, bool Arrived = false);
 
     /// <summary>
     /// #667 step 1: the player orders his group in a fight, as a group leader calls it in group chat (FarmVibes: "there
@@ -72,7 +84,46 @@ namespace DOL.GS
             ["hold"] = GroupOrder.Hold, ["hold here"] = GroupOrder.Hold, ["hold position"] = GroupOrder.Hold,
             ["regroup"] = GroupOrder.Regroup, ["regroup on me"] = GroupOrder.Regroup, ["on me"] = GroupOrder.Regroup,
             ["back to me"] = GroupOrder.Regroup, ["fall back to me"] = GroupOrder.Regroup,
+            // #667 step 2a (120A): the formation orders.
+            ["spread"] = GroupOrder.Spread, ["spread out"] = GroupOrder.Spread, ["scatter"] = GroupOrder.Spread,
+            ["stack"] = GroupOrder.Stack, ["stack up"] = GroupOrder.Stack, ["stack on me"] = GroupOrder.Stack,
+            // #667 step 2b (120A): kite back.
+            ["kite"] = GroupOrder.Kite, ["kite back"] = GroupOrder.Kite, ["kite them"] = GroupOrder.Kite,
+            ["back off"] = GroupOrder.Kite, ["back up"] = GroupOrder.Kite,
+            // #667 step 2c (121A): PBAoE.
+            ["pbaoe"] = GroupOrder.Bomb, ["pbae"] = GroupOrder.Bomb, ["pbaoe them"] = GroupOrder.Bomb,
+            ["pbae them"] = GroupOrder.Bomb, ["bomb"] = GroupOrder.Bomb, ["bomb them"] = GroupOrder.Bomb,
+            // #667 step 3a.
+            ["focus"] = GroupOrder.Focus, ["focus healer"] = GroupOrder.Focus, ["focus their healer"] = GroupOrder.Focus,
+            // #667 step 3e (123A).
+            ["retreat"] = GroupOrder.Retreat, ["retreat to the keep"] = GroupOrder.Retreat, ["back to the keep"] = GroupOrder.Retreat,
+            ["fall back"] = GroupOrder.Retreat, ["run"] = GroupOrder.Retreat, ["run to the keep"] = GroupOrder.Retreat,
+            ["to the keep"] = GroupOrder.Retreat,
+            // #667 step 3d.
+            ["sprint"] = GroupOrder.Sprint, ["sprint on"] = GroupOrder.Sprint, ["sprint now"] = GroupOrder.Sprint,
+            ["speed"] = GroupOrder.Sprint, ["run run"] = GroupOrder.Sprint,
+            // #667 step 3c (122A).
+            ["rez"] = GroupOrder.Rez, ["rez up"] = GroupOrder.Rez, ["rez them"] = GroupOrder.Rez, ["rez the dead"] = GroupOrder.Rez,
+            ["res"] = GroupOrder.Rez, ["rezz"] = GroupOrder.Rez, ["rez everyone"] = GroupOrder.Rez,
+            // #667 step 3b.
+            ["cc"] = GroupOrder.Control, ["cc that"] = GroupOrder.Control, ["cc it"] = GroupOrder.Control,
+            ["cc target"] = GroupOrder.Control, ["cc my target"] = GroupOrder.Control, ["mez"] = GroupOrder.Control,
+            ["mez that"] = GroupOrder.Control, ["mez it"] = GroupOrder.Control, ["mez target"] = GroupOrder.Control,
+            ["mez my target"] = GroupOrder.Control,
+            ["focus the healer"] = GroupOrder.Focus, ["kill their healer"] = GroupOrder.Focus, ["kill the healer"] = GroupOrder.Focus,
         };
+
+        // #846 / #898: the words of the calls that move the group, as a whole line too.
+        private static readonly Dictionary<string, PartyCall> CallWords = new(StringComparer.Ordinal)
+        {
+            ["camp"] = PartyCall.Camp, ["camp here"] = PartyCall.Camp, ["make camp"] = PartyCall.Camp,
+            ["follow"] = PartyCall.Follow, ["follow me"] = PartyCall.Follow, ["break camp"] = PartyCall.Follow,
+            ["rally"] = PartyCall.Rally, ["rally on me"] = PartyCall.Rally, ["rally to me"] = PartyCall.Rally,
+        };
+
+        /// <summary>The call this whole line gives (camp, follow, rally), or <see cref="PartyCall.None"/>. Pure.</summary>
+        public static PartyCall ParseCall(string line) =>
+            CallWords.TryGetValue(Normalize(line), out PartyCall call) ? call : PartyCall.None;
 
         /// <summary>The words <c>/order</c> lists, one per order.</summary>
         public static readonly IReadOnlyList<(string Word, string Does)> Help =
@@ -81,6 +132,23 @@ namespace DOL.GS
             ("assist", "fight only your fight, and switch when you switch"),
             ("hold", "only defend themselves (as /hold) until the fight ends; healers keep healing"),
             ("regroup", "break off and come back to you"),
+            ("spread", "spread out: healers and casters take their places apart, even before the fight (frontier, battlegrounds, DF)"),
+            ("stack", "stack up: every bot holds close to you, for heals and a bomb run (frontier, battlegrounds, DF)"),
+            ("pbaoe", "your PBAoE casters run in on your target and bomb it together, a mezzed pile too (first bomb); the rest attack it"),
+            ("kite", "kite back: casters and healers back away from enemy melee and fight between steps; melee screen them (frontier, battlegrounds, DF)"),
+            ("retreat", "they drop the fight and run to the nearest keep or tower your realm holds (else the portal keep)"),
+            ("sprint", "they sprint while they move, until the fight ends or their endurance runs low"),
+            ("rez", "everyone who can rez raises your dead now, healers first (even mid-fight; they warn if the enemy is near)"),
+            ("cc", "one of them mezzes (else stuns, else roots) your target; the rest leave it alone while it is held"),
+            ("focus", "attack their nearest healer in sight (until it falls, your next order or the end of the fight)"),
+        ];
+
+        /// <summary>#846 / #898: the calls that move the group, which <c>/order</c> lists after the fight orders.</summary>
+        public static readonly IReadOnlyList<(string Word, string Does)> CallHelp =
+        [
+            ("camp", "hold the spot you stand on: defend themselves, heal, and fight what you bring back (until follow)"),
+            ("follow", "break camp and follow you again (also /follow or /camp off)"),
+            ("rally", "come to you; out of combat a stuck or far bot is moved to you (30 s cooldown)"),
         ];
 
         /// <summary>The line as the word table reads it: lower case, single spaces, without end punctuation. Pure.</summary>
@@ -102,6 +170,15 @@ namespace DOL.GS
             GroupOrder.Assist => "assist",
             GroupOrder.Hold => "hold",
             GroupOrder.Regroup => "regroup",
+            GroupOrder.Spread => "spread",
+            GroupOrder.Stack => "stack",
+            GroupOrder.Kite => "kite",
+            GroupOrder.Bomb => "pbaoe",
+            GroupOrder.Focus => "focus",
+            GroupOrder.Control => "cc",
+            GroupOrder.Rez => "rez",
+            GroupOrder.Sprint => "sprint",
+            GroupOrder.Retreat => "retreat",
             _ => "none",
         };
 
@@ -126,12 +203,28 @@ namespace DOL.GS
             switch (order)
             {
                 case GroupOrder.Attack:
+                case GroupOrder.Bomb:
                 case GroupOrder.Assist:
                 case GroupOrder.Hold:
-                    if (order == GroupOrder.Attack && facts.TargetGone) return "target";
+                case GroupOrder.Spread:
+                case GroupOrder.Stack:
+                case GroupOrder.Kite:
+                case GroupOrder.Sprint:
+                    if (OnTarget(order) && facts.TargetGone) return "target";
                     if (facts.SawFight && !facts.InFight && facts.QuietMilliseconds >= FightOverQuietMilliseconds) return "fight";
                     if (!facts.SawFight && facts.SinceGivenMilliseconds >= NoFightMilliseconds) return "timeout";
                     return null;
+                case GroupOrder.Control:
+                    if (facts.TargetGone) return "target";
+                    if (facts.Released) return "released";
+                    if (facts.Failed) return "failed";
+                    if (facts.SawFight && !facts.InFight && facts.QuietMilliseconds >= FightOverQuietMilliseconds) return "fight";
+                    if (!facts.SawFight && facts.SinceGivenMilliseconds >= NoFightMilliseconds) return "timeout";
+                    return null;
+                case GroupOrder.Retreat:
+                    return RetreatEnds(facts.Arrived, facts.SinceGivenMilliseconds);
+                case GroupOrder.Rez:
+                    return RezEnds(facts.NoneLeft, facts.SinceGivenMilliseconds);
                 case GroupOrder.Regroup:
                     if (facts.AllBack && facts.SinceGivenMilliseconds >= RegroupMinimumMilliseconds) return "back";
                     return facts.SinceGivenMilliseconds >= RegroupMilliseconds ? "timeout" : null;
@@ -167,14 +260,14 @@ namespace DOL.GS
         /// player's fight (so the group follows its main assist wherever he fights). Pure.
         /// </summary>
         public static bool LetsThrough(GroupOrder order, bool orderedTarget, bool playersFight) =>
-            order == GroupOrder.Attack && orderedTarget || order == GroupOrder.Assist && playersFight;
+            (OnTarget(order) || order == GroupOrder.Control) && orderedTarget || order == GroupOrder.Assist && playersFight;
 
         /// <summary>
         /// The order sets this bot's target: attack and assist, for every fighter, tanks included ("ALL tanks stick to the
         /// ma"); a tank's peel for a groupmate still comes first (BotBrain's protection target), and supports heal. Pure.
         /// </summary>
         public static bool Focuses(GroupOrder order, bool support) =>
-            (order == GroupOrder.Attack || order == GroupOrder.Assist) && !support;
+            (OnTarget(order) || order == GroupOrder.Assist) && !support;
 
         /// <summary>
         /// The group picks nothing of its own (no #664 pick, no /defensive nearby pull, no /raid radar, no shared threat
@@ -187,7 +280,7 @@ namespace DOL.GS
         /// that #664's size-up (the group's line, 0.64) calls a clearly losing fight. Pure.
         /// </summary>
         public static bool Warns(GroupOrder order, bool warZone, RvrSightCall call) =>
-            order == GroupOrder.Attack && warZone && call == RvrSightCall.BackOff;
+            OnTarget(order) && warZone && call == RvrSightCall.BackOff;
 
         /// <summary>One answer per group per <see cref="AnswerCooldownMilliseconds"/>. Pure.</summary>
         public static bool Answers(long now, long lastAnswer) => lastAnswer <= 0 || now - lastAnswer >= AnswerCooldownMilliseconds;
@@ -197,9 +290,21 @@ namespace DOL.GS
         {
             GroupOrder.Attack when warn => $"There are a lot of them around {target}. Going in anyway.",
             GroupOrder.Attack => $"On {target}.",
+            GroupOrder.Bomb when warn => $"There are a lot of them around {target}. Bombing anyway.",
+            GroupOrder.Bomb => $"Bombing {target}.", // promise: true (the bombers walk in and bomb; the rest attack it)
             GroupOrder.Assist => "Assisting you.",
             GroupOrder.Hold => "Holding.",
             GroupOrder.Regroup => "Coming back to you.", // promise: true (regroup drops the fight and the bot walks back)
+            GroupOrder.Spread => "Spreading out.",
+            GroupOrder.Stack => "Stacking on you.",
+            GroupOrder.Kite => "Backing off, keep them off us.", // promise: true (casters and healers step back, melee screen)
+            GroupOrder.Retreat => $"Falling back to {target}.", // promise: true (they drop the fight and run there)
+            GroupOrder.Sprint => "Sprinting.", // promise: true (each obeying bot sprints while it moves)
+            GroupOrder.Rez when warn => "Rezzing. They're close, cover us.",
+            GroupOrder.Rez => "Rezzing.", // promise: true (each rezzer takes a corpse, healers first)
+            GroupOrder.Control => $"Holding {target}.", // promise: true (the picked caster casts its hold on it)
+            GroupOrder.Focus when warn => $"Their healer, {target}. There are a lot of them around. Going in anyway.",
+            GroupOrder.Focus => $"Their healer, {target}. On it.", // promise: true (the group attacks it as the attack order)
             _ => null,
         };
     }

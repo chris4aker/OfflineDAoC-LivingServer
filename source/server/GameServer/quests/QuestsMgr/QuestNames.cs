@@ -5,7 +5,7 @@ namespace DOL.GS.Quests
     /// <summary>
     /// How a data quest's names (a step's TargetName, the quest's StartName) match a spawn's name: ordinal, without case.
     /// The quest data spells many names differently from their spawns: "Path of the Renegade" wants "Arawnite Messenger",
-    /// whose NpcTemplate names him "arawnite messenger", so his kill never counted. From lometur/HearthDAoC.
+    /// whose NpcTemplate names him "arawnite messenger", so his kill never counted.
     /// </summary>
     public static class QuestNames
     {

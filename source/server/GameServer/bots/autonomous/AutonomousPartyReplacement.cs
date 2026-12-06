@@ -154,4 +154,74 @@ public static class AutonomousPartyReplacement
     /// party never makes the channel busier than the busiest a 2003 /lfg got.
     /// </summary>
     public static bool LfgFits(double measuredPerMinute, double ceiling) => measuredPerMinute < ceiling;
+
+    /// <summary>
+    /// #853 (rc.3 PC log: 1,869 asks said with no player online): an ask is queued only when a player of the realm is online
+    /// to read it (/lfg reaches every player of the realm) and the channel is under its ceiling. Otherwise the search goes on
+    /// without it and may ask on a later try.
+    /// </summary>
+    public static bool AskWanted(bool heard, double measuredPerMinute, double ceiling) => heard && LfgFits(measuredPerMinute, ceiling);
+
+    /// <summary>
+    /// #853 (663 of 1,869 asks went out 1-3 s after the seat was filled): when the queued ask comes due it is said only if
+    /// the same search is still the party's open one, the party is not ending, a seat is still free and a player of the realm is online to read it
+    /// (rc.3 PC log: 1,869 asks said with no player online; /lfg reaches every player of the realm).
+    /// </summary>
+    public static bool AskStillDue(bool sameSearch, bool ending, int members, int maxMembers, bool heard) =>
+        sameSearch && !ending && members < maxMembers && heard;
+
+    /// <summary>A party out this long may say it has been at it "all night" (with the line's own "not daytime" need).</summary>
+    public const long LongSessionMs = 2 * 60 * 60_000L;
+
+    /// <summary>A "still lf ..." line needs an ask for the same need said this recently.</summary>
+    public const long AskedBeforeMs = 30 * 60_000L;
+
+    /// <summary>
+    /// #853: the flags an /lfg ask may claim, each only when it is true (the lines that claim it need it):
+    /// "replacing" a member really left (not a free seat), "last_seat" exactly one seat is free, "asked_before" the party
+    /// asked for the same need in the last <see cref="AskedBeforeMs"/>, "long_session" it has been out
+    /// <see cref="LongSessionMs"/> or more, "at_camp" it is at its camp now. Pure.
+    /// </summary>
+    public static List<string> AskFlags(bool openSeat, int members, int maxMembers, long sessionAgeMs, bool grinding,
+        BotPveGroupRole role, BotPveGroupRole? lastAskRole, long sinceLastAskMs)
+    {
+        var flags = new List<string> { "recruiting", "in_group" };
+        if (!openSeat)
+            flags.Add("replacing");
+        if (maxMembers - members == 1)
+            flags.Add("last_seat");
+        if (lastAskRole == role && sinceLastAskMs >= 0 && sinceLastAskMs < AskedBeforeMs)
+            flags.Add("asked_before");
+        if (sessionAgeMs >= LongSessionMs)
+            flags.Add("long_session");
+        if (grinding)
+            flags.Add("at_camp");
+        return flags;
+    }
+
+    /// <summary>The claim flags an ask must not carry over from the bot's own state when they are not true of the party.</summary>
+    public static List<string> AskWithoutFlags(List<string> flags)
+    {
+        var without = new List<string>();
+        foreach (string flag in new[] { "replacing", "last_seat", "asked_before", "long_session", "at_camp" })
+            if (!flags.Contains(flag))
+                without.Add(flag);
+        return without;
+    }
+
+    /// <summary>
+    /// #853 (rc.3: "lfm Ardagh", "down in trained guagaran", "lfm {dungeon} run" naming a dungeon the party is not in): the
+    /// ask's place slots. {camp} is the monster the party hunts (its camp, else the camp it is heading for), never the town
+    /// or zone the leader stands in; {dungeon} is the camp's dungeon only when the camp is in one. A null slot keeps every
+    /// line that needs it from being picked. Pure.
+    /// </summary>
+    public static Dictionary<string, string> AskPlaceSlots(string campMonster, bool campInDungeon, string campZone)
+    {
+        string camp = string.IsNullOrWhiteSpace(campMonster) ? null : campMonster;
+        string dungeon = camp != null && campInDungeon && !string.IsNullOrWhiteSpace(campZone) ? campZone : null;
+        return new Dictionary<string, string>(StringComparer.Ordinal) { ["camp"] = camp, ["dungeon"] = dungeon };
+    }
+
+    /// <summary>The ask when no corpus line fits: with the camp when there is one, else just the need.</summary>
+    public static string FallbackAsk(bool hasCamp) => hasCamp ? "lf 1 more, need {need} for {camp}" : "lf 1 more, need {need}";
 }

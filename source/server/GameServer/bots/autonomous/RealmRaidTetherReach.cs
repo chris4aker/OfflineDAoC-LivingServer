@@ -79,6 +79,77 @@ public static class RealmRaidTetherReach
         return cappedMuster >= Math.Max(0, aggroRange) + HomeCapAggroClearance ? Math.Min(reach, home) : reach;
     }
 
+    /// <summary>
+    /// How far from its spawn a boss's muster may stand while the raid regroups after a lost attempt (pure; 0: no limit):
+    /// <see cref="MusterReach"/>, unless that leaves no room outside the boss's aggro plus <see cref="AggroMargin"/> (and the
+    /// <see cref="MusterInset"/>); then the fight-at-home cap gives way, never past <see cref="DamageReach"/> (past it the boss
+    /// can't be hurt). A boss whose muster already clears its aggro plus the margin keeps <see cref="MusterReach"/> exactly.
+    /// <para>
+    /// #852 (rc.3 PC log, build 1226c04e6f56, 2026-11-29, Summoner's Hall, Albion): Aidon the Archwizard (tether 1,500, fight at
+    /// home 1,100, aggro 600) had his muster at 800 from his spawn, 200 outside his aggro. After the first attempt took him to
+    /// 4% and wiped, the raid regrouped there; he came to it 110 s after the wipe, with 1 healer alive, and the regroup was
+    /// scored the raid's second wipe. His regroup now stands 900-1,000 from his spawn: inside his home and his damage reach.
+    /// </para>
+    /// <para>
+    /// A boss that takes damage only from attackers within a radius of its spawn (EpicEncounterTactics.AttackRules, FromSpawn:
+    /// Conservator 800) keeps its regroup inside that radius less <see cref="TetherMargin"/> (<see cref="AttackReach"/>), even
+    /// where that is nearer than its aggro plus the margin (owner's decision 87A, 2026-11-30, #852): Conservator's regroup would
+    /// otherwise have moved from 300 to 800, the edge of where he can be hurt, with its parties' posts past it.
+    /// </para>
+    /// </summary>
+    public static int RegroupReach(int tetherRange, int fightAtHomeRadius, int aggroRange, int attackRadiusFromSpawn = 0)
+    {
+        int reach = MusterReach(tetherRange, fightAtHomeRadius, aggroRange);
+        if (reach <= 0 || aggroRange <= 0) return reach;
+        int clear = aggroRange + (int)AggroMargin + (int)MusterInset;
+        if (reach >= clear) return reach;
+        int damage = DamageReach(tetherRange);
+        int widened = damage > 0 ? Math.Min(damage, clear) : clear;
+        int attack = AttackReach(attackRadiusFromSpawn);
+        if (attack > 0) widened = Math.Min(widened, attack);
+        return Math.Max(reach, widened);
+    }
+
+    /// <summary>How far from its spawn a boss that is hurt only from within <paramref name="attackRadiusFromSpawn"/> of it can be
+    /// mustered for while the raid regroups (pure; 0: no such rule): that radius less <see cref="TetherMargin"/>, as its tether's
+    /// <see cref="DamageReach"/>. Party posts around the regroup stay inside it too (RealmRaidDungeonRoute.PostBounds, #852).</summary>
+    public static int AttackReach(int attackRadiusFromSpawn) =>
+        attackRadiusFromSpawn > 0 ? Math.Max(1, attackRadiusFromSpawn - TetherMargin) : 0;
+
+    /// <summary>
+    /// A muster placed before the regroup is moved when the regroup's stand-off puts it further out (pure): it stands closer
+    /// to the boss than its aggro plus <see cref="AggroMargin"/> by more than the floor snap
+    /// (RealmRaidDungeonRoute.FloorSnapTolerance), and the regroup's stand-off (<paramref name="regroupStandOff"/>) clears
+    /// more of it. False for a boss without aggro and for every muster the regroup's stand-off would place the same (#852).
+    /// </summary>
+    public static bool RegroupMovesMuster(float musterFromBoss, int aggroRange, float regroupStandOff) =>
+        aggroRange > 0 && musterFromBoss < Math.Min(aggroRange + AggroMargin, regroupStandOff) - RealmRaidDungeonRoute.FloorSnapTolerance;
+
+    /// <summary>
+    /// How close to a boss of the fight (at its spawn) a party's post may stand while the raid regroups (pure; 0: anywhere):
+    /// its aggro plus <see cref="AggroMargin"/>, but never further out than the regroup point itself stands
+    /// (<paramref name="regroupFromBoss"/>): a post is never nearer the boss than the point it stands around when that point
+    /// is inside its aggro plus the margin. The rule the muster follows (RealmRaidDungeonRoute.TargetClearance).
+    /// <para>
+    /// #852: posts spread up to about 575 from the hold point (RealmRaidFormation.RawPost), and the target's own aggro was no
+    /// post danger, so a post around Aidon's regroup at 800 could stand 225-300 from his spawn (aggro 600), and posts around
+    /// Myrddraxis's at 1,400 could stand in one of his heads' (aggro 600, 100-300 from the body): rc.3's 110 deaths at the
+    /// Second Head's own spot came while the raid regrouped.
+    /// </para>
+    /// </summary>
+    public static float RegroupPostClearance(float regroupFromBoss, int aggroRange) =>
+        aggroRange > 0 ? Math.Max(0, Math.Min(regroupFromBoss, aggroRange + AggroMargin)) : 0;
+
+    /// <summary>
+    /// A regroup may open an attempt (pure): not regrouping, or the regroup's own quorum holds: at least
+    /// <paramref name="regroupNeeded"/> raiders mustered (RealmRaidDungeonRoute.RegroupNeeded: 70% of the roster, 40% after 20
+    /// minutes) and the rest after the wipe is over (RealmRaidDungeonRoute.RegroupMinimumMilliseconds). The pull from the
+    /// muster already waited for both; a boss that walked into the regroup did not (#852: Aidon's re-pull 110 s after the
+    /// wipe with 1 healer alive). Asked for the muster-quorum commit only (RealmRaidDungeonRoute.RegroupEarlyPull, 86A).
+    /// </summary>
+    public static bool RegroupOpensAttempt(bool regrouping, int mustered, int regroupNeeded, bool rested) =>
+        !regrouping || mustered >= regroupNeeded && rested;
+
     /// <summary>As <see cref="MusterStandOff(float, int, int)"/> with the reach of <see cref="MusterReach"/>: a boss with a
     /// fight-at-home radius is mustered for inside its home (Aidon: about 800 from his spawn, 200 outside his aggro; the summoners,
     /// whose home is their damage reach: 900, 300 outside it).</summary>

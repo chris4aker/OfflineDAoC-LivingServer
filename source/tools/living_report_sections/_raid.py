@@ -2,7 +2,10 @@
 raid_postmortem.py. Not a section itself (the loader skips "_" modules).
 
     RAID_ATTEMPT       the pull: attempt= event= kind= region= boss="" n= size= period= sizePct= sf= roles= classes= ...
-    RAID_ATTEMPT_END   the end:  attempt= outcome= secs= engaged= fallen= died= left= deaths= health= lowest=
+    RAID_ATTEMPT_END   the end:  attempt= outcome= secs= engaged= fallen= died= left= deaths= health= lowest= rezzed= (rezzed=
+                       from #644's recovery rows; older logs end at lowest=)
+    RAID_RECOVERY      a pull after a failed attempt: attempt= prev= wipeToPullS= dead= rezzed= released= stillDead= lastRezS=
+                       gatherS=
     RAID_DEATH         a death:  attempt= t= idx= kind= player= class= role= level= killerKind= killer="" source= ...
     RAID_FIGHT_SAMPLE  every 15 s of a pull (parts 2-3): attempt= t= bossPct= phase= adds= alive=T:H:B:A engaged=T:H:B:A
                        healerPow= healersLow= onTank= tgtKind= medDist= mezzed= stunned=
@@ -10,7 +13,8 @@ raid_postmortem.py. Not a section itself (the loader skips "_" modules).
                        exposedAtCall= within= hit= died= avoided= called= leadMs= reactMedianMs= damage=
     RAID_THREAT        each change of the boss's target (diagnostics switch): attempt= boss="" t= from= to= toKind= why= heldMs=
     RAID_ROLE_TOTALS   one per role at the end (diagnostics switch): attempt= role= raiders= dealtBoss= dealtAdds= took= healed=
-                       overheal= deaths= cc= interrupts= powerOuts= classes=
+                       overheal= deaths= cc= interrupts= powerOuts= classes= taunts= heldMs= lowMs= (taunts and heldMs from
+                       #828 step 1, lowMs from step 5; older logs end at classes= or heldMs=)
     RAID_FUNNEL        per raid, not per attempt (parts 2-3): event= stage=start|end asked= recruited= parties= atHub= staged=
                        atBoss= lost=route:n,travel:n,died:n,logout:n,released:n,other:n hubS= stageS= bossS=
 
@@ -25,7 +29,7 @@ from dataclasses import dataclass, field
 from living_report_sections._util import FIELD, fields, message, stamp, tag
 
 ROWS = ["RAID_ATTEMPT", "RAID_ATTEMPT_END", "RAID_DEATH", "RAID_FIGHT_SAMPLE", "RAID_MECHANIC_FIRE", "RAID_THREAT",
-        "RAID_ROLE_TOTALS"]
+        "RAID_ROLE_TOTALS", "RAID_RECOVERY"]
 FUNNEL = "RAID_FUNNEL"
 ROLES = ("tank", "healer", "buffer", "attacker")
 FAILED = ("wipe", "reset", "skirmish")
@@ -54,6 +58,7 @@ class Attempt:
     mechanics: list = field(default_factory=list)  # (stamp, fields) of each RAID_MECHANIC_FIRE
     threats: list = field(default_factory=list)  # (stamp, fields) of each RAID_THREAT
     roles: list = field(default_factory=list)  # (stamp, fields) of each RAID_ROLE_TOTALS
+    recovery: dict | None = None  # the RAID_RECOVERY fields of this pull (only after a failed attempt)
 
     @property
     def event(self):
@@ -114,6 +119,8 @@ def attempts(lines) -> list[Attempt]:
             for_id(aid).threats.append((stamp(line), f))
         elif kind == "RAID_ROLE_TOTALS":
             for_id(aid).roles.append((stamp(line), f))
+        elif kind == "RAID_RECOVERY":
+            for_id(aid).recovery = f
         else:
             for_id(aid).deaths.append((stamp(line), f))
     return out
@@ -196,8 +203,14 @@ KEYS = {
     "RAID_THREAT": ["attempt", "boss", "t", "from", "to", "toKind", "why", "heldMs"],
     "RAID_ROLE_TOTALS": ["attempt", "role", "raiders", "dealtBoss", "dealtAdds", "took", "healed", "overheal", "deaths", "cc",
                          "interrupts", "powerOuts", "classes"],
+    "RAID_RECOVERY": ["attempt", "prev", "wipeToPullS", "dead", "rezzed", "released", "stillDead", "lastRezS", "gatherS"],
 }
-OPTIONAL = {"RAID_ATTEMPT": ["prev", "wipeToPullS", "gatherS"]}
+OPTIONAL = {"RAID_ATTEMPT": ["prev", "wipeToPullS", "gatherS"],
+            # #644: resurrections of the attempt's raiders during it (not in logs before the recovery rows).
+            "RAID_ATTEMPT_END": ["rezzed"],
+            # #828 step 1: the role's taunts on the boss and the time the boss held its raiders; step 5: the part of that time
+            # under 40% health (none in logs before them).
+            "RAID_ROLE_TOTALS": ["taunts", "heldMs", "lowMs"]}
 
 
 def keys_problem(kind: str, keys: list[str]) -> str | None:

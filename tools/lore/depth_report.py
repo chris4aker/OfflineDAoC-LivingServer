@@ -150,6 +150,8 @@ def load(lore_dir):
             bosses.append(parse_boss(root, rel))
         elif rel.startswith("history/"):
             hists.append(parse_history(root, rel))
+        elif rel.startswith("songs/"):
+            continue   # the realm performers' songs (#1098): no depth floors; RealmSongs and schema_mirror check them
         else:
             problems.append(f"{rel}: lore files go in locations/, bosses/ or history/")
     return locs, bosses, hists, problems

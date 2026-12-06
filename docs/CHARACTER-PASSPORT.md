@@ -1,7 +1,6 @@
 # Character passport: take your character to a friend's world and back
 
-New in Living Server 1.2. Built by rambodolphin13 for his DividedRealms fork, and brought to Living Server with his
-work credited (commits `da78651` and `da92848`). Thank you, rambodolphin13.
+New in Living Server 1.2.
 
 ## What it does
 
@@ -115,6 +114,8 @@ A character's own record travels. Things that belong to one world stay in that w
 - `offline_bot_skill`, `offline_bot_places`, `offline_bot_milestones`, `offline_bot_mechanics_seen`: what that world's
   gamebots have learned (their skill, the places they know, their milestones, the raid mechanics they have seen). No
   player is named in them.
+- `offline_bot_roster_profile`: each of that world's gamebots' personality and skill tier, for its launcher's roster. It
+  stays there; no player is named in it.
 - `Guild`, `GuildRank`, `GuildAlliance`: guilds. Your character leaves its guild for the trip and rejoins it at home.
 - `DBHousePermissions`, `DBHouseCharsXPerms`, `DBIndoorItem`, `DBOutdoorItem`, `HouseConsignmentMerchant`,
   `househookpointitem`: houses.

@@ -48,7 +48,7 @@ namespace DOL.GS
             if (spec == null || spec.WeaponOneType == 0 && spec.WeaponTwoType == 0)
                 return HasConfiguredWeaponProficiency(bot, item);
             // A hired companion's gear is its player's choice: any weapon its class can use, as for a player of that class
-            // (True 1.65, owner 2026-11-01); the build's weapon plan is only for what gamebots buy.
+            // (owner 2026-11-01); the build's weapon plan is only for what gamebots buy.
             if (bot.IsHiredCompanion)
                 return HasConfiguredWeaponProficiency(bot, item);
 
@@ -108,7 +108,10 @@ namespace DOL.GS
             if (slot is eInventorySlot.RightHandWeapon or eInventorySlot.LeftHandWeapon &&
                 (item.Item_Type == Slot.TWOHAND || item.Hand == 1)) return false;
             if (slot == eInventorySlot.TwoHandWeapon && item.Item_Type != Slot.TWOHAND) return false;
-            // a hired companion's hands are its player's choice (True 1.65): the left-axe plan binds gamebots only
+            // #997: a weapon in the left hand only for a class that fights with one (dual wield, celtic dual, left axe,
+            // hand to hand). A Hero, Armsman or Warrior never takes a sword into its shield hand; it would never swing it.
+            if (OffhandWeaponUnusable(bot.CharacterClass?.CanUseLefthandedWeapon, slot)) return false;
+            // a hired companion's hands are its player's choice: the left-axe plan binds gamebots only
             bool leftAxePlan = bot.BotSpec?.SpecType == eSpecType.LeftAxe && !bot.IsHiredCompanion;
             if (slot == eInventorySlot.LeftHandWeapon && leftAxePlan)
                 return item.Object_Type is (int)eObjectType.Axe or (int)eObjectType.LeftAxe;
@@ -116,6 +119,22 @@ namespace DOL.GS
                 return item.Object_Type == (int)bot.BotSpec.WeaponOneType;
             return true;
         }
+
+        /// <summary>
+        /// #997: a melee weapon in the left hand of a class that has no left-hand weapon line is never swung (the game
+        /// swings a left-hand weapon only for CanUseLefthandedWeapon classes), so it may not go there. A bot with no class
+        /// yet (null) keeps today's rule. Pure.
+        /// </summary>
+        public static bool OffhandWeaponUnusable(bool? classUsesLeftHand, eInventorySlot slot) =>
+            slot == eInventorySlot.LeftHandWeapon && classUsesLeftHand == false;
+
+        /// <summary>
+        /// #997 (review): which bots put a stray left-hand weapon in their backpack on their weapon check: autonomous gamebots
+        /// only. A hired companion's hands are its player's choice (AutonomousBotEconomy.MoveStrayOffhandWeapon), and a /spawn
+        /// helper or /bot companion gets its kit from BotEquipment, so none of them is touched. Pure.
+        /// </summary>
+        public static bool StowsStrayOffhand(bool autonomousGamebot, bool hiredCompanion, bool temporaryHelper) =>
+            autonomousGamebot && !hiredCompanion && !temporaryHelper;
 
         /// <summary>
         /// Identifies only the old GameBot-generated inventory rows whose

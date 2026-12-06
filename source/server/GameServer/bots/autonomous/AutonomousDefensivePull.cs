@@ -75,7 +75,7 @@ namespace DOL.GS
             /// <summary>
             /// A ranged pull that was made but timed out with the target alive and never at the party (it ignored the
             /// shot or couldn't path) is a failed try too: two in a row bench it like two with no firing point.
-            /// DividedRealms saw 280 of 1,097 PvE tasks expire on this loop ("Holding group formation").
+            /// One overnight log saw 280 of 1,097 PvE tasks expire on this loop ("Holding group formation").
             /// Folded into the #539 bench.
             /// </summary>
             public bool RecordIgnored(int target, long now) => RecordUnreachable(target, now);
@@ -372,8 +372,8 @@ namespace DOL.GS
                     state.Target.CurrentRegion != bot.CurrentRegion;
                 if (broken || GameLoop.GameLoopTime >= state.Until)
                 {
-                    // A live target that never reached the party in the whole window is a failed pull (DividedRealms
-                    // 1d18f864): the second benches it and the party pulls it the ordinary way.
+                    // A live target that never reached the party in the whole window is a failed pull:
+                    // the second benches it and the party pulls it the ordinary way.
                     if (!broken) RecordIgnoredPull(state);
                     Finish(state, false);
                     return false;

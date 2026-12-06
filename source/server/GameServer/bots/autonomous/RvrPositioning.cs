@@ -924,17 +924,19 @@ public static class RvrPositioning
     /// 35 and 70 degrees to either side; a leg must take it farther from the melee, walk into no hazard
     /// (<see cref="KiteHazard"/>) and be clear on the mesh (<paramref name="legClear"/>: dry ground on its own floor).
     /// With none, it holds and fights, with the reason. <paramref name="step"/> numbers its steps (for the error rolls).
+    /// <paramref name="mistakes"/> false (the player's group, #667 step 2b): no tier errors and no stand-off spread.
     /// Pure apart from <paramref name="legClear"/>.
     /// </summary>
     public static RvrKiteStep KiteStep(Vector2 self, Vector2? slot, double front, ImmutableArray<RvrCombatant> enemies,
         Vector2 enemyCentroid, IReadOnlyList<AutonomousArmyDetour.Hazard> keeps, RvrSkillTier tier, long memberId, long step,
-        Func<Vector2, Vector2, bool> legClear)
+        Func<Vector2, Vector2, bool> legClear, bool mistakes = true)
     {
-        float standOff = KiteStandOffFor(tier, memberId);
+        // #667 step 2b: the player's own group plays it straight (no mistakes, the stand-off without the tier's spread).
+        float standOff = mistakes ? KiteStandOffFor(tier, memberId) : KiteStandOff;
         RvrCombatant melee = NearestMelee(self, enemies, out float distance);
         if (melee == null)
             return new(null, RvrKiteHeld.NoMelee, RvrKiteError.None, 0, standOff, 0);
-        RvrKiteError errors = KiteErrors(tier, memberId, step);
+        RvrKiteError errors = mistakes ? KiteErrors(tier, memberId, step) : RvrKiteError.None;
         float trigger = (errors & RvrKiteError.Late) != 0 ? Math.Min(KiteLateDistance, standOff) : standOff;
         if (distance >= trigger)
             return new(null, RvrKiteHeld.Clear, errors & RvrKiteError.Late, 0, standOff, distance);

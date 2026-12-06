@@ -25,7 +25,9 @@ on the navigation mesh (the server's map of walkable ground): tests only.
 6. Eight-man groups roam the fringes, checking milegates, levelling camps, dungeon doors and named monsters for you
    and for enemy levelling bots.
 7. Each realm brings its own 2003 group, and bots pick targets in the 2003 kill order.
-8. All of it is on by default. Fights at a keep, raids and battleground assaults stay as they are in 1.2.
+8. All of it is on by default. Fights at a keep and raids stay as they are in 1.2. Since 1.2.3 a battleground assault's
+   groups fight by the same plan (`rvr_bot_battleground_tactics`, #600 step 2); the wave's gather hold and the storm
+   still decide what they may fight, and stormers fight on instead of retreating.
 
 ## What is true today (measured 2026-11-16)
 

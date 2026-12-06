@@ -107,7 +107,8 @@ namespace DOL.AI.Brain
         {
             if (_rvrBombSpell != null)
                 return ContinueRvrBomb(now);
-            if (now < _nextRvrBombLook || !Properties.RVR_BOT_CC_PLAN || !RvrTacticsActive())
+            if (now < _nextRvrBombLook || !Properties.RVR_BOT_CC_PLAN || !RvrTacticsActive() ||
+                !RvrPlayerGroupProfile.PlanBombs(RvrTacticsProfileNow()))
                 return false;
             _nextRvrBombLook = now + 1_000;
             if (Body.IsBeingInterrupted || now < _pointBlankBackoffUntil || Body.MaxSpeed <= 0 || EnemyOnCaster())
@@ -117,7 +118,9 @@ namespace DOL.AI.Brain
             if (board == null)
                 return false;
             RvrBombPlan.Pile pile = RvrBombPlan.Choose(board.Enemies, new Vector2(Body.X, Body.Y), spell.Radius);
-            if (pile.Centre?.Living is not GameLiving centre)
+            // #600 step 2 (review of #983): a battleground wave's gatherer or rally holder walks to a pile only if its hold
+            // lets it fight the pile's centre (RvrHoldAllows), as the plan's call, crowd control and opener do
+            if (pile.Centre?.Living is not GameLiving centre || !RvrHoldAllows(centre))
                 return false;
             Vector2 at = new(centre.X, centre.Y);
             RvrBombAction action = RvrBombPlan.Decide(RvrBombers(board), pile.Mezzed, pile.Free,
@@ -141,7 +144,9 @@ namespace DOL.AI.Brain
         private bool ContinueRvrBomb(long now)
         {
             Spell spell = _rvrBombSpell;
-            if (_rvrBombCentre is not { IsAlive: true } centre || !PointBlankReady(spell) || !RvrTacticsActive())
+            if (_rvrBombCentre is not { IsAlive: true } centre || !PointBlankReady(spell) || !RvrTacticsActive() ||
+                !RvrPlayerGroupProfile.PlanBombs(RvrTacticsProfileNow()) ||
+                !RvrHoldAllows(centre))
             {
                 EndRvrBomb(5_000);
                 return false;
@@ -222,7 +227,9 @@ namespace DOL.AI.Brain
             BotAoePolicy.Blast blast;
             try
             {
-                blast = EvaluateBlast(Body, spell);
+                // The plan's bomb hits the mezzed too (owner, 2026-12-01, #667: protection gives way for it), so they count.
+                using (BotPvpCrowdControl.LiftFor(Body))
+                    blast = EvaluateBlast(Body, spell);
             }
             finally
             {
@@ -234,7 +241,7 @@ namespace DOL.AI.Brain
             if (Body.TargetObject is not GameLiving { IsAlive: true })
                 Body.TargetObject = centre;
             ReportRvrBomb("RVR_BOMB", spell, blast.Hits);
-            return CastPointBlank(spell, blast.Hits);
+            return CastLiftedPointBlank(spell, blast.Hits, true);
         }
 
         /// <summary>The plan's bomb steps, as BOT_AREA_SPELL lines (not rate-limited: a few a fight).</summary>

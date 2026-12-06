@@ -96,7 +96,7 @@ class EconomyTablesShipEmpty(unittest.TestCase):
 
 
 class HiredCompanionsShipEmpty(unittest.TestCase):
-    """Hired companions (from True 1.65): a character's companions own items and coin; release builds empty their table."""
+    """Hired companions: a character's companions own items and coin; release builds empty their table."""
 
     def test_the_table_is_read_from_the_server_source_and_the_policy_covers_it(self):
         self.assertEqual(release.hired_companion_tables(REPO), ["offline_hired_companions"])

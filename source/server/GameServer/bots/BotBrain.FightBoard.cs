@@ -6,7 +6,7 @@ using DOL.GS;
 namespace DOL.AI.Brain
 {
     /// <summary>
-    /// From Offline DAoC True 1.65 (shadowofze; its veteran review M5, 2026-11-11): one shared picture of a group's fight, rebuilt at most once a second by whichever
+    /// Veteran review M5 (2026-11-11): one shared picture of a group's fight, rebuilt at most once a second by whichever
     /// member asks first. Before this every member worked the same fight out on its own: add control, the root and Bard
     /// mez looks, the add count and the tank protection search each ran their own area search (1,800-2,600 units) once a
     /// second or more, so an eight-man fight made 20-40 area searches a second that all found the same few monsters.

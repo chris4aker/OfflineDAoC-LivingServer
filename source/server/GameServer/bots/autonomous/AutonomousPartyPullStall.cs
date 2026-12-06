@@ -5,8 +5,8 @@ namespace DOL.GS
     public enum PullStallAction { None, Log, End }
 
     /// <summary>
-    /// The party pull-stall monitor (1.2.3, #569). Port of zomboden/OfflineDAoC-True165 0e0a397 (GPL-3.0, shadowofze;
-    /// AutonomousPartyPullCamp's stall half): a grinding gamebot party that has had no group fight and no experience
+    /// The party pull-stall monitor (1.2.3, #569;
+    /// the stall half of the pull-camp check): a grinding gamebot party that has had no group fight and no experience
     /// for <see cref="StallLogMilliseconds"/> logs AUTONOMOUS_GROUP_PULL_STALL naming the pull gate that holds it, and at
     /// <see cref="StallEndMilliseconds"/> ends its task cleanly (AUTONOMOUS_GROUP_PULL_STALL_END) instead of standing until
     /// the 15-minute stuck watchdog teleports every member home.

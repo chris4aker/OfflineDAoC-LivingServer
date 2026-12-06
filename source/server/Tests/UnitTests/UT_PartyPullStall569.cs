@@ -6,8 +6,7 @@ using NUnit.Framework;
 namespace DOL.UnitTests
 {
     /// <summary>
-    /// 1.2.3 (#569): the party pull-stall monitor, ported from zomboden/OfflineDAoC-True165 0e0a397 (its UT_PartyPullCamp
-    /// stall tests, adapted). A grinding gamebot party with no fight and no experience is logged at 6 minutes, naming the
+    /// 1.2.3 (#569): the party pull-stall monitor. A grinding gamebot party with no fight and no experience is logged at 6 minutes, naming the
     /// pull gate, and ended cleanly at 11, before the 15-minute stuck watchdog teleport.
     /// </summary>
     public class UT_PartyPullStall569

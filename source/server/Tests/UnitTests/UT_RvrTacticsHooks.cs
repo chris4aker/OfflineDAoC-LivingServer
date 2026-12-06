@@ -46,6 +46,14 @@ namespace DOL.UnitTests
             ("RVR_ROAMING_PARTIES", "rvr_roaming_parties", 6),
             ("RVR_ROAM_CHECKS", "rvr_roam_checks", 6),
             ("RVR_BOT_STEALTH_OPENERS", "rvr_bot_stealth_openers", 6),
+            // #600 step 2: the battleground fight profile (7: the profiles, after the six work packages).
+            ("RVR_BOT_BATTLEGROUND_TACTICS", "rvr_bot_battleground_tactics", 7),
+// #600 step 3: the keep-attack profile (106A).
+            ("RVR_BOT_KEEP_ATTACK_TACTICS", "rvr_bot_keep_attack_tactics", 7),
+            // #600 step 4: the keep-defence profile (106A).
+            ("RVR_BOT_KEEP_DEFENSE_TACTICS", "rvr_bot_keep_defense_tactics", 7),
+            // #600 step 5: the player-group profile (107A).
+            ("RVR_BOT_PLAYER_GROUP_TACTICS", "rvr_bot_player_group_tactics", 7),
         ];
 
         private static FieldInfo Field(string name) => typeof(Properties).GetField(name) ?? throw new MissingFieldException(name);
@@ -97,6 +105,21 @@ namespace DOL.UnitTests
             BotDutyLeases.Claim(raider, Kind.RealmRaid, "df-raid", DutyLeaseReason.RaidReserved);
             Assert.That(raidBrain.RvrTacticsActive(), Is.False, "a raider is out of scope");
 
+            // #600 step 2 (105A): a battleground wave's bot is in, under its own profile, and only the field readers leave it out
+            (Bot stormer, BotBrain stormBrain) = FieldBot();
+            BotDutyLeases.Claim(stormer, Kind.BattlegroundWave, "bg-rally", DutyLeaseReason.BattlegroundRally);
+            Assert.That(BotBrain.RvrTacticsProfileOf(stormer), Is.EqualTo(RvrTacticsProfile.Battleground));
+            Assert.That(stormBrain.RvrTacticsActive(), Is.True, "the battleground profile is on by default");
+            Assert.That(stormBrain.RvrTacticsFieldActive(), Is.False, "roam, roam checks and the travel hold stay the field's");
+            Assert.That(brain.RvrTacticsFieldActive(), Is.True);
+            Properties.RVR_BOT_BATTLEGROUND_TACTICS = false;
+            (Bot stormerOff, BotBrain stormOffBrain) = FieldBot();
+            BotDutyLeases.Claim(stormerOff, Kind.BattlegroundWave, "bg-rally", DutyLeaseReason.BattlegroundRally);
+            Assert.That(stormOffBrain.RvrTacticsActive(), Is.False, "rvr_bot_battleground_tactics off: today's rules before #600 step 2");
+            Assert.That(BotBrain.RvrTacticsApplyTo(stormerOff), Is.False);
+            Assert.That(BotBrain.RvrTacticsApplyTo(inScope), Is.True, "the field does not read the battleground switch");
+            Properties.RVR_BOT_BATTLEGROUND_TACTICS = true;
+
             Bot companion = Companion();
             companion.Region = 250;
             Assert.That(BotBrain.RvrTacticsApplyTo(companion), Is.False);
@@ -105,7 +128,13 @@ namespace DOL.UnitTests
             Player player = RealPlayer();
             (Bot invited, BotBrain invitedBrain) = FieldBot();
             JoinPlayersGroup(invited, player);
-            Assert.That(invitedBrain.RvrTacticsActive(), Is.False, "the player's group");
+            Assert.That(BotBrain.RvrTacticsProfileOf(invited), Is.EqualTo(RvrTacticsProfile.PlayerGroup), "#600 step 5 (107A)");
+            Assert.That(invitedBrain.RvrTacticsActive(), Is.True, "the player's-group profile is on by default");
+            Properties.RVR_BOT_PLAYER_GROUP_TACTICS = false;
+            (Bot invitedOff, BotBrain invitedOffBrain) = FieldBot();
+            JoinPlayersGroup(invitedOff, RealPlayer());
+            Assert.That(invitedOffBrain.RvrTacticsActive(), Is.False, "rvr_bot_player_group_tactics off: the player's group is out");
+            Properties.RVR_BOT_PLAYER_GROUP_TACTICS = true;
 
             Assert.That(BotBrain.RvrTacticsApplyTo(null), Is.False);
             Assert.That(new BotBrain().RvrTacticsActive(), Is.False, "a brain with no body");
@@ -172,6 +201,8 @@ namespace DOL.UnitTests
                 Assert.That(hold.Invoke(controller, [brain, bot]), Is.EqualTo(false), "travel and regroup hold");
                 Assert.That(hold.Invoke(controller, [null, bot]), Is.EqualTo(false));
                 Assert.That(roam.Invoke(controller, [bot, null]), Is.Null, "roam destination");
+                Assert.That(controller.BattlegroundPlanAllows(bot, enemy), Is.True, "#600 step 2: no gather, rally or storm hold");
+                Assert.That(controller.BattlegroundStorming(bot), Is.False);
                 Assert.That(AutonomousBotGroupCoordinator.RvrTacticsRoster(bot, [bot], [bot], 2), Is.Null, "group formation");
                 Assert.That(AutonomousBotGroupCoordinator.RvrTacticsRoster(null, [], [], 2), Is.Null);
                 Assert.That(RvrFightBoards.Builds, Is.EqualTo(builds), "with no world no hook builds a fight board");
@@ -205,7 +236,12 @@ namespace DOL.UnitTests
 
             (Bot defender, BotBrain defenderBrain) = FieldBot();
             defender.TempProperties.SetProperty("RvrWarbandIntent", (int)AutonomousRvrEventLayer.Intent.DefendEvent);
-            NoOpinion(defenderBrain, "a keep defender");
+            Assert.That(defenderBrain.RvrTacticsActive(), Is.True, "#600 step 4: a keep defender's profile is on (106A)");
+            Properties.RVR_BOT_KEEP_DEFENSE_TACTICS = false;
+            (Bot offDefender, BotBrain offDefenderBrain) = FieldBot(); // a fresh brain: the gate is kept for the tick
+            offDefender.TempProperties.SetProperty("RvrWarbandIntent", (int)AutonomousRvrEventLayer.Intent.DefendEvent);
+            NoOpinion(offDefenderBrain, "a keep defender with rvr_bot_keep_defense_tactics off");
+            Properties.RVR_BOT_KEEP_DEFENSE_TACTICS = true;
 
             Properties.RVR_BOT_FIELD_TACTICS = false;
             NoOpinion(FieldBot().Brain, "the master switch off");
@@ -229,18 +265,25 @@ namespace DOL.UnitTests
                         Assert.That(attribute.Description, Does.Contain("In this build it changes nothing by itself"), key);
                     else if (workPackage is 1 or 2 or 3 or 4 or 5 or 6)
                         Assert.That(attribute.Description, Does.StartWith("Open-field RvR (1.2):").And.Contain("Log: RVR_"), key);
+                    else if (workPackage == 7)
+                        Assert.That(attribute.Description, Does.StartWith("RvR fight profiles (#600):").And.Contain("Log: RVR_")
+                            .And.Contain("Needs rvr_bot_field_tactics"), key);
                     else
                         Assert.That(attribute.Description, Does.StartWith($"Does nothing yet: reserved for 1.2 work package {workPackage}."), key);
                 });
             }
-            Assert.That(Switches.Select(s => s.Key).Distinct().Count(), Is.EqualTo(16));
+            Assert.That(Switches.Select(s => s.Key).Distinct().Count(), Is.EqualTo(20));
         }
 
         [Test]
         public void The_switches_value_reads_each_setting_and_the_master_switch_turns_all_off()
         {
+            // #600: each built profile (Battleground, KeepAttack, KeepDefense, PlayerGroup) has its own setting and is checked here.
+            // UT_RvrTacticsScope.Each_profile_has_its_own_switch covers the full profile-switch matrix.
             PropertyInfo[] members = typeof(RvrTacticsSwitches).GetProperties(BindingFlags.Instance | BindingFlags.Public)
-                .Where(p => p.PropertyType == typeof(bool)).ToArray();
+                .Where(p => p.PropertyType == typeof(bool) && (!p.Name.EndsWith("Profile", StringComparison.Ordinal) ||
+                    p.Name == nameof(RvrTacticsSwitches.BattlegroundProfile) || p.Name == nameof(RvrTacticsSwitches.KeepAttackProfile) ||
+                    p.Name == nameof(RvrTacticsSwitches.KeepDefenseProfile) || p.Name == nameof(RvrTacticsSwitches.PlayerGroupProfile))).ToArray();
             Assert.That(members, Has.Length.EqualTo(Switches.Length), "one member per setting");
             object allOn = RvrTacticsSwitches.AllOn, allOff = RvrTacticsSwitches.AllOff;
             Assert.That(members.All(p => (bool)p.GetValue(allOn)!), Is.True);

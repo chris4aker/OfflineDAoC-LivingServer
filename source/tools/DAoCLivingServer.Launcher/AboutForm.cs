@@ -51,7 +51,9 @@ internal sealed class AboutForm : Form
         BackColor = DaocTheme.Void;
         ForeColor = DaocTheme.Text;
         Font = new Font("Georgia", 9f);
-        AutoScaleMode = AutoScaleMode.Dpi;
+        // Built in 96-DPI pixels and scaled once by UiScale (display scaling and text size; #1126: a Dpi auto-scale without
+        // AutoScaleDimensions scaled nothing, so the text clipped at 150% and more).
+        AutoScaleMode = AutoScaleMode.None;
 
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(12), BackColor = Color.Transparent };
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -64,15 +66,30 @@ internal sealed class AboutForm : Form
             AutoSize = true, Text = Heading(), Font = new Font("Georgia", 12f, FontStyle.Bold), ForeColor = DaocTheme.GoldLight,
             Margin = new Padding(0, 0, 0, 8),
         }, 0, 0);
-        layout.Controls.Add(new TextBox
+        _credits = new TextBox
         {
             Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, WordWrap = true,
             BackColor = Color.FromArgb(24, 20, 16), ForeColor = DaocTheme.Text, BorderStyle = BorderStyle.FixedSingle,
             Text = PlainText(CreditsMarkdown()),
-        }, 0, 1);
-        var close = new Button { Text = "CLOSE", AutoSize = true, DialogResult = DialogResult.OK, Anchor = AnchorStyles.Right, Margin = new Padding(0, 8, 0, 0) };
-        layout.Controls.Add(close, 0, 2);
-        AcceptButton = close;
-        CancelButton = close;
+        };
+        // #1116: opens with nothing selected (a text box selects all of its text when it first takes the focus).
+        _credits.Select(0, 0);
+        layout.Controls.Add(_credits, 0, 1);
+        // #1116: the launcher's rune button (a plain Button drew the light text on the light system face: no label).
+        _close = new RuneButton
+        {
+            Text = "CLOSE", AutoSize = true, MinimumSize = new Size(110, 32), DialogResult = DialogResult.OK, Anchor = AnchorStyles.Right,
+            Margin = new Padding(0, 8, 0, 0), AccessibleName = "Close",
+        };
+        layout.Controls.Add(_close, 0, 2);
+        AcceptButton = _close;
+        CancelButton = _close;
+        ActiveControl = _close;
+        UiScale.Apply(this);
     }
+
+    private readonly TextBox _credits;
+    private readonly RuneButton _close;
+    internal TextBox Credits => _credits;
+    internal Button CloseButton => _close;
 }

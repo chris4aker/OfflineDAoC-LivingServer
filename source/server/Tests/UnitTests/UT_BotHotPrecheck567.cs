@@ -7,7 +7,7 @@ using NUnit.Framework;
 namespace DOL.GS.Tests;
 
 /// <summary>
-/// #567 A3 (port of True165 BotHotPrecheck, 03dce76ee): a heal over time or a regeneration is held back only by an effect
+/// #567 A3 (BotHotPrecheck): a heal over time or a regeneration is held back only by an effect
 /// the server would make it conflict with (SpellHandler.HasConflictingEffectWith), and not cast over a groupmate's.
 /// </summary>
 [TestFixture]

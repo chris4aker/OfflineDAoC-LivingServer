@@ -76,16 +76,47 @@ public static class RealmRaidRecord
 
     /// <summary>A raid ended: a win or a loss of an automatic raid joins its record (anything else is ignored), with
     /// whether the Special Forces joined it.</summary>
+    /// <remarks>Every automatic raid's end also writes its row's auto-size move (REALM_RAID_AUTOSIZE, #858), a result
+    /// that leaves the size where it was (reason=no-result) included.</remarks>
     public static void Add(string raidId, string outcome, bool forced = false, bool withSpecialForces = false, double? sizePercent = null)
     {
-        if (forced || !Counted(outcome)) return;
+        if (forced) return;
         var result = new RaidResult(outcome, withSpecialForces, sizePercent);
+        List<RaidResult> before;
         lock (Sync)
         {
-            if (_record == null) EndedBeforeLoad.Add((raidId, result));
-            else Append(_record, raidId, result);
+            before = _record == null
+                ? EndedBeforeLoad.Where(e => e.Id == raidId).Select(e => e.Result).ToList()
+                : _record.GetValueOrDefault(raidId)?.ToList() ?? [];
+            if (Counted(outcome))
+            {
+                if (_record == null) EndedBeforeLoad.Add((raidId, result));
+                else Append(_record, raidId, result);
+            }
+        }
+        LogMove(raidId, before, result);
+    }
+
+    /// <summary>The last auto-size move written (tests only read it).</summary>
+    public static RealmRaidRecruitmentPolicy.AutoSizeMove LastMove { get; private set; }
+
+    private static void LogMove(string raidId, List<RaidResult> before, RaidResult result)
+    {
+        try
+        {
+            RealmRaidRecruitmentPolicy.SizingRules rules = RealmRaidRecruitmentPolicy.RulesFromSettings();
+            if (!rules.On) return;
+            var move = RealmRaidRecruitmentPolicy.Move(raidId, before, result, rules, RaidPeriodSizes.PeriodSize(raidId));
+            LastMove = move;
+            if (Log.IsInfoEnabled) Log.Info(RealmRaidRecruitmentPolicy.AutoSizeLine(move));
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"Raid auto-size row for {raidId} could not be written.", ex);
         }
     }
+
+    private static readonly Logging.Logger Log = Logging.LoggerManager.Create(typeof(RealmRaidRecord));
 
     private static void Append(Dictionary<string, List<RaidResult>> record, string raidId, RaidResult result)
     {
@@ -138,6 +169,7 @@ public static class RealmRaidRecord
         {
             _record = new(StringComparer.Ordinal);
             EndedBeforeLoad.Clear();
+            LastMove = null;
         }
         Interlocked.Exchange(ref _loading, 1);
     }
