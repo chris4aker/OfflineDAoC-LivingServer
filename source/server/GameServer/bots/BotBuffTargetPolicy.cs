@@ -162,12 +162,29 @@ namespace DOL.GS
             kind != TargetKind.Character || !IsWeaponBuff(type) || SwingsWeapon(characterClass, classType);
 
         /// <summary>
+        /// #1153 (from #879; waits on the owner): a bot puts no damage shield on a character, a player or a bot, its own
+        /// self included. A shield hits back each melee swing at its wearer with spell damage, and spell damage breaks
+        /// root and snare on the attacker (<c>GameLiving.HandleCrowdControlOnAttacked</c>), so a shielded tank frees the
+        /// add the group rooted. Pets still take them. Real players casting their own shields are unchanged. Pure.
+        /// </summary>
+        public static bool KeptOffCharacters(eSpellType type) => type == eSpellType.DamageShield;
+
+        /// <summary>
+        /// A spell of a <see cref="KeptOffCharacters"/> type whose cast always lands on characters (self and group
+        /// target), whoever is targeted. A bot never casts it (#1153). Pure.
+        /// </summary>
+        public static bool HeldBack(Spell spell) =>
+            spell != null && KeptOffCharacters(spell.SpellType) && spell.Target is eSpellTarget.SELF or eSpellTarget.GROUP;
+
+        /// <summary>
         /// <see cref="Benefits(GameLiving, Spell)"/> as this caster judges it: with <see cref="UsesPlayerGroupRules(GameBot)"/>
         /// also <see cref="PlayerGroupBenefits"/>. Every buff target pick in BotBrain goes through here.
         /// </summary>
         public static bool Benefits(GameBot caster, GameLiving target, Spell spell)
         {
             if (!Benefits(target, spell))
+                return false;
+            if (spell != null && KeptOffCharacters(spell.SpellType) && KindOf(target, out _) == TargetKind.Character)
                 return false;
             if (!UsesPlayerGroupRules(caster))
                 return true;

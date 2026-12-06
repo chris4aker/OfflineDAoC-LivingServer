@@ -3223,8 +3223,8 @@ namespace DOL.AI.Brain
             spell.Target != eSpellTarget.PET && spell.Duration > 0 && spell.Duration <= 60_000;
 
         /// <summary>
-        /// In a fight: shield the pet that is fighting, otherwise the bot itself
-        /// when the enemy is attacking it. One cast per expiry, never out of combat.
+        /// In a fight: shield the pet that is fighting. One cast per expiry, never out of combat. The bot no longer
+        /// shields itself when attacked (#1153: the shield's damage breaks roots); a self or group shield is never cast.
         /// </summary>
         private bool TryShortCombatShield()
         {
@@ -3233,7 +3233,7 @@ namespace DOL.AI.Brain
 
             Spell shield = Body.MiscSpells
                 .Where(spell => IsShortCombatShield(spell) && !AutonomousPetSupport.RequiresManagedPetFocusShield(BotBody, spell) &&
-                                CanCastDefensiveSpell(spell))
+                                !BotBuffTargetPolicy.HeldBack(spell) && CanCastDefensiveSpell(spell))
                 .OrderByDescending(spell => spell.Level)
                 .FirstOrDefault();
             if (shield == null)
@@ -3243,7 +3243,8 @@ namespace DOL.AI.Brain
             GameLiving target =
                 pet != null && pet.IsAlive && pet.InCombat && !LivingHasEffect(pet, shield) &&
                 Body.IsWithinRadius(pet, shield.CalculateEffectiveRange(Body)) ? pet :
-                Body.InCombat && enemy.TargetObject == Body && !LivingHasEffect(Body, shield) ? Body : null;
+                Body.InCombat && enemy.TargetObject == Body && !LivingHasEffect(Body, shield) &&
+                !BotBuffTargetPolicy.KeptOffCharacters(shield.SpellType) ? Body : null;
             if (target == null)
                 return false;
 
@@ -5429,6 +5430,9 @@ namespace DOL.AI.Brain
                         break;
                     // A specialist buffer leaves the base buffs to the group's healer bots (#491).
                     if (BotBuffTargetPolicy.LeavesBaseBuff(BotBody, spell))
+                        break;
+                    // #1153: no self or group damage shield; it would land on characters and break their roots.
+                    if (BotBuffTargetPolicy.HeldBack(spell))
                         break;
 
                     if (spell.Target == eSpellTarget.REALM && !spell.IsPulsing)
