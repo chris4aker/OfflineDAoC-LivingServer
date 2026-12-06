@@ -12,7 +12,8 @@ namespace DAoCLivingServer.Updates;
 // uses (source/tools/build_release_037.py):
 // 1. the game files are copied from the current install, leaving out everything personal, run-state or saved
 //    (Include: logs, backups, account.txt, bot-goals and bot-world files, the downloaded updates, package folders,
-//    diagnostics switches, and the whole runtime\data folder);
+//    diagnostics switches, and the whole runtime\data folder); the install records of the copied fork build go with
+//    them, without its backups, so INSTALL.cmd knows that build (CarryInstallRecords, #1148);
 // 2. the world database is copied with SQLite's backup and cleaned as build_release_037.py's clean_world does: every
 //    table of progress-policy.json emptied, the starting guilds kept, houses unowned, keeps, doors and relics back to
 //    release-world-defaults.json, every Living Server switch at release-server-settings.json, then checked: no
@@ -50,6 +51,58 @@ public static class TestFolderInstall
     ];
 
     public const string WorldDatabase = "runtime/data/opendaoc.sqlite3.db";
+
+    /// <summary>Where install-server-build.ps1 keeps a fork-build-* folder per install: its backups and install-record.json.</summary>
+    public const string DeploymentBackups = "runtime/server/deployment-backups";
+
+    /// <summary>The marker fork-build-common.ps1 reads as "rolled back" (Get-InstallRecords): a rollback skips that record.</summary>
+    public const string RolledBackMarker = "rolled-back.txt";
+
+    /// <summary>
+    /// The install records of the current install (relative paths, '/' separated, in name order):
+    /// runtime/server/deployment-backups/fork-build-*/install-record.json, the files fork-build-common.ps1's
+    /// Get-InstallRecords and Setup's Model.InstallRecords read.
+    /// </summary>
+    public static List<string> InstallRecordPlan(string gameFolder)
+    {
+        string root = Path.Combine(Path.GetFullPath(gameFolder), DeploymentBackups.Replace('/', Path.DirectorySeparatorChar));
+        var records = new List<string>();
+        if (!Directory.Exists(root))
+            return records;
+        foreach (string folder in Directory.EnumerateDirectories(root, "fork-build-*"))
+        {
+            if (File.Exists(Path.Combine(folder, "install-record.json")))
+                records.Add(DeploymentBackups + "/" + Path.GetFileName(folder) + "/install-record.json");
+        }
+        records.Sort(StringComparer.OrdinalIgnoreCase);
+        return records;
+    }
+
+    /// <summary>
+    /// Carries the current install's install records (InstallRecordPlan) into the test folder, without the backups they
+    /// describe (#1148). The copied GameServer.dll, server libraries and launcher are the current install's fork build,
+    /// and INSTALL.cmd recognises a fork build only by a record whose new hash matches; without the records it calls them
+    /// "unknown" and installs nothing. Each carried record is marked rolled back, so a rollback in the test folder never
+    /// looks for backups that stayed in the current install: there it undoes only installs made in the test folder.
+    /// Returns how many were carried.
+    /// </summary>
+    public static int CarryInstallRecords(string gameFolder, string target)
+    {
+        string game = Path.GetFullPath(gameFolder).TrimEnd('\\', '/');
+        List<string> records = InstallRecordPlan(game);
+        foreach (string record in records)
+        {
+            string from = Path.Combine(game, record.Replace('/', Path.DirectorySeparatorChar));
+            string to = Path.Combine(target, record.Replace('/', Path.DirectorySeparatorChar));
+            string folder = Path.GetDirectoryName(to)!;
+            Directory.CreateDirectory(folder);
+            File.Copy(from, to, false);
+            File.WriteAllText(Path.Combine(folder, RolledBackMarker),
+                $"Carried from {game} when this test folder was made ({DateTime.Now:o}). That install was made there, and its " +
+                "backups stayed there, so there is nothing of it to undo here.\r\n");
+        }
+        return records.Count;
+    }
 
     /// <summary>The default name of the new folder: the current one's with "-test" after it.</summary>
     public static string DefaultFolderName(string gameFolder) =>
@@ -193,6 +246,9 @@ public static class TestFolderInstall
                 }
             }
 
+            // The copied server and launcher are the current install's fork build: its records go with it (#1148).
+            int records = CarryInstallRecords(game, target);
+
             status?.Invoke("Making a clean world database");
             string db = Path.Combine(target, WorldDatabase.Replace('/', Path.DirectorySeparatorChar));
             Directory.CreateDirectory(Path.GetDirectoryName(db)!);
@@ -204,7 +260,7 @@ public static class TestFolderInstall
             updater.Settings.CheckAutomatically = current.CheckAutomatically;
             updater.Settings.OfferTestBuilds = true;
             updater.SaveSettings();
-            updater.Log.Write($"Test folder made from {game}: {plan.Count:N0} game files copied, a clean world database; installing {release.TagName}.");
+            updater.Log.Write($"Test folder made from {game}: {plan.Count:N0} game files copied, {records:N0} install record(s) carried, a clean world database; installing {release.TagName}.");
 
             status?.Invoke("Downloading " + release.Version.DisplayName);
             PreparedUpdate prepared = updater.PrepareFromRelease(release, progress, cancel);
