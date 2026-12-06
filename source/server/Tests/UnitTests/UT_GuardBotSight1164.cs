@@ -15,7 +15,7 @@ namespace DOL.UnitTests
     /// pin the rule with a stand-in mesh that answers as the real one does (blocked from a wall top, blocked by a wall on one
     /// floor). Pure: no navmesh files, no world. Tests only.
     /// </summary>
-    [TestFixture]
+    [TestFixture, NonParallelizable]
     public sealed class UT_GuardBotSight1164
     {
         /// <summary>The surface ray: blocked across a drop of more than a body height, and by a wall on one floor.</summary>
@@ -31,6 +31,14 @@ namespace DOL.UnitTests
         private static readonly Vector3 WallTop = new(10_000, 10_000, 400);
         private static readonly Vector3 AtTheGate = new(10_000, 10_700, 0);
         private static readonly Vector3 Courtyard = new(10_000, 10_000, 0);
+
+        private EpicTestServerScope _server;
+
+        [SetUp]
+        public void SetUp() => _server = new EpicTestServerScope(); // GameObject's type initializer reads the database
+
+        [TearDown]
+        public void TearDown() => _server.Dispose();
 
         private static T Guard<T>() where T : GameKeepGuard => (T)RuntimeHelpers.GetUninitializedObject(typeof(T));
 
