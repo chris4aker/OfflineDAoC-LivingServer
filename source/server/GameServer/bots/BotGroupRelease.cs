@@ -78,11 +78,14 @@ public static class BotGroupRelease
     public static bool IsGroupReturn(GameBot bot) => bot.IsAutonomousWorldBot && bot.IsPlayerLedGroup;
 
     /// <summary>
-    /// Pure rule: only a gamebot on its way back to a player's group, and as for a player, not above the battleground's
-    /// level cap.
+    /// Pure rule: a gamebot that dies in a battleground releases to its realm's spawn (portal) keep there, as a player
+    /// would, when it is not above the battleground's level cap. A gamebot in a player's group does so only on its way back
+    /// to that group. Owner, 2026-12-04, #866 (4A): bots release to their battleground spawn keep, which is now guarded
+    /// (<see cref="DOL.GS.Keeps.BattlegroundPortalGuards"/>); before, a solo gamebot or a bot-only group went to its
+    /// capital.
     /// </summary>
     public static bool PortalKeepApplies(bool playerLed, bool returnToParty, bool isBattleground, int level, int maxLevel) =>
-        playerLed && returnToParty && isBattleground && level <= maxLevel;
+        isBattleground && level <= maxLevel && (!playerLed || returnToParty);
 
     /// <summary>Pure rule: a gamebot joins the living player who leads it, in the same group and realm, only.</summary>
     public static bool CanJoinLeader(bool autonomous, bool temporary, bool sameGroup, bool sameRealm,
