@@ -102,8 +102,9 @@ public sealed record SocialExpansionSettings
     /// <summary>Gamebots show as bots: [Playerbot] in /who and "gamebot"/"buffbot" in refused invites (bot_show_as_bots, 1.2.3). Off by
     /// default (owner 2026-11-24, #485: bots look like players). A display choice, not a feature: ALL OFF leaves it as it is.</summary>
     public bool ShowBotsAsBots { get; init; }
-    public string PlayerXpByLevel { get; init; } = "";
-    public string BotXpByLevel { get; init; } = "";
+    // #1144 (owner 2026-12-05): the suggested XP ranges are the default everywhere, not only in Setup's Recommended.
+    public string PlayerXpByLevel { get; init; } = SuggestedPlayerXp;
+    public string BotXpByLevel { get; init; } = SuggestedBotXp;
     /// <summary>
     /// Power regeneration multiplier for players and bots alike (Living Server 1.1.2: 1.5; 1 is the classic pre-1.87 rate,
     /// which patch 1.87 doubled).
@@ -236,8 +237,8 @@ public sealed record SocialExpansionSettings
     /// <summary>
     /// The server's defaults. Since Living Server 1.2 (owner 2026-11-16: "all our living server features should be in by
     /// default if someone downloads our installer") every feature and Server life part is on, with the bot schedule off (owner 2026-11-21);
-    /// off stay the classic rules (power halving, secondary caps, classic quality and losses) and both XP ranges (rates, not
-    /// switches: Setup's <see cref="Recommended"/> sets them).
+    /// off stay the classic rules (power halving, secondary caps, classic quality and losses). The suggested XP ranges are
+    /// the default too (#1144, owner 2026-12-05: "it should be defaulted to all my suggestions").
     /// </summary>
     public static SocialExpansionSettings Defaults { get; } = new();
 
@@ -245,7 +246,7 @@ public sealed record SocialExpansionSettings
     /// What Setup turns on for a first install (owner 2026-10-28: "every setting turned on and to our suggested level"):
     /// every feature and Server life part on, the suggested XP ranges, and the bot schedule off (the whole roster online). The guild share and
     /// lowest level keep their defaults. Bot crafters and their craft orders are on too (owner 2026-11-16, replacing Crafting
-    /// 2.0's earlier rule that every bot-side switch defaults off). Since 1.2 this is <see cref="Defaults"/> plus the XP ranges.
+    /// 2.0's earlier rule that every bot-side switch defaults off). Since 1.2.3 (#1144) this is <see cref="Defaults"/>.
     /// </summary>
     public static SocialExpansionSettings Recommended { get; } = new()
     {

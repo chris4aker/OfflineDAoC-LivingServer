@@ -758,14 +758,14 @@ namespace DOL.GS.ServerProperties
 		/// Optional XP rates by level range for real players, replacing XP_RATE inside each listed
 		/// range (see LevelRangeXpRates). Empty keeps the flat rate.
 		/// </summary>
-		[ServerProperty("rates", "xp_rate_by_level", "Optional XP rate by level range for real player characters, for example 1-19:3;20-34:5;35-50:12. Inside a listed range its rate replaces xp_rate; other levels keep xp_rate. In RvR zones the result is still multiplied by rvr_zones_xp_rate. Empty (the default) or an invalid value keeps the flat xp_rate.", "")]
+		[ServerProperty("rates", "xp_rate_by_level", "Optional XP rate by level range for real player characters, for example 1-19:3;20-34:5;35-50:12. Inside a listed range its rate replaces xp_rate; other levels keep xp_rate. In RvR zones the result is still multiplied by rvr_zones_xp_rate. The default is the suggested 1-19:3;20-34:5;35-50:12 (owner 2026-12-05, #1144). Empty or an invalid value keeps the flat xp_rate.", "1-19:3;20-34:5;35-50:12")]
 		public static string XP_RATE_BY_LEVEL;
 
 		/// <summary>
 		/// Optional XP rates by level range for autonomous gamebots, replacing BOT_XP_RATE inside each
 		/// listed range (see LevelRangeXpRates). Empty keeps the flat rate.
 		/// </summary>
-		[ServerProperty("rates", "bot_xp_rate_by_level", "Optional XP rate by level range for autonomous gamebots, for example 1-19:1.5;20-34:2.5;35-50:6. Inside a listed range its rate replaces bot_xp_rate; other levels keep bot_xp_rate. In RvR zones the result is still multiplied by rvr_zones_xp_rate, as bot_xp_rate is. Empty (the default) or an invalid value keeps the flat bot_xp_rate. Companion bots and real players are not affected.", "")]
+		[ServerProperty("rates", "bot_xp_rate_by_level", "Optional XP rate by level range for autonomous gamebots, for example 1-19:1.5;20-34:2.5;35-50:6. Inside a listed range its rate replaces bot_xp_rate; other levels keep bot_xp_rate. In RvR zones the result is still multiplied by rvr_zones_xp_rate, as bot_xp_rate is. The default is the suggested 1-19:1.5;20-34:2.5;35-50:6 (owner 2026-12-05, #1144). Empty or an invalid value keeps the flat bot_xp_rate. Companion bots and real players are not affected.", "1-19:1.5;20-34:2.5;35-50:6")]
 		public static string BOT_XP_RATE_BY_LEVEL;
 
 		/// <summary>
