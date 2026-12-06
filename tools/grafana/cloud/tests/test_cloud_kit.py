@@ -1,5 +1,5 @@
-"""Tests for the Grafana Cloud kit (issue #649): detect and the env check on all four paths, the install dry run, the
-Alloy configs (portable, privacy), and the PowerShell scripts when pwsh is present.
+"""Tests for the Grafana Cloud kit (issues #649, #651): detect and the env check on all four paths, the install dry run,
+the Alloy configs (portable, privacy, the generated row filter's labels), and the PowerShell scripts when pwsh is present.
 
     python3 -m unittest discover -s tools/grafana/cloud/tests
     ALLOY_BIN=/path/to/alloy python3 -m unittest discover -s tools/grafana/cloud/tests   # also runs a real Alloy
@@ -17,13 +17,33 @@ import subprocess
 import tempfile
 import time
 import unittest
+import sys
 import urllib.request
 from pathlib import Path
 
 KIT = Path(__file__).resolve().parents[1]
-FIXTURE_LOG = KIT / "tests" / "fixtures" / "server.log"
-REQUIRED = ["GC_PROM_URL", "GC_PROM_USER", "GC_LOKI_URL", "GC_LOKI_USER", "GC_TOKEN", "LS_LOG_DIR", "LS_INSTANCE"]
+REPO = KIT.parents[2]
+sys.path.insert(0, str(KIT.parent))
+import kit as grafana_kit  # noqa: E402
+
+REQUIRED = ["PROM_URL", "PROM_USERNAME", "LOKI_URL", "LOKI_USERNAME", "LOKI_PASSWORD", "OFFLINEDAOC_LOGS",
+            "OFFLINEDAOC_INSTANCE"]
+# #651: kit 1's names, still read for one release (run-alloy.sh, run-alloy.ps1, detect.sh, detect.ps1).
+ALIASES = {"LOKI_URL": "GC_LOKI_URL", "LOKI_USERNAME": "GC_LOKI_USER", "LOKI_PASSWORD": "GC_TOKEN",
+           "PROM_URL": "GC_PROM_URL", "PROM_USERNAME": "GC_PROM_USER", "OFFLINEDAOC_LOGS": "LS_LOG_DIR",
+           "OFFLINEDAOC_INSTANCE": "LS_INSTANCE", "OFFLINEDAOC_TZ": "LS_TZ", "OFFLINEDAOC_JOB": "LS_JOB",
+           "OFFLINEDAOC_ALLOY_ADDR": "LS_ALLOY_ADDR"}
 SECRET = "glc_THIS_MUST_NEVER_BE_PRINTED"
+_FILTER = None
+
+
+def generated_filter() -> str:
+    """The log filter the install copies (tools/grafana/alloy/config.alloy), built from this checkout's code: the
+    committed copy lags a pull request's code (#817)."""
+    global _FILTER
+    if _FILTER is None:
+        _FILTER = grafana_kit.Kit(REPO).alloy_config()
+    return _FILTER
 # Values in the fixture that must never reach Loki: a player's and a bot's name, chat text, a Windows user folder, an IP.
 PRIVATE = ["Testplayer", "Testaccount", "Aelwynbot", "Knights", "secret words", "player1", "192.168.1.20", "10.0.0.5",
            "C:\\Users", "boom", "Bot.cs", "mill", "dark"]
@@ -67,10 +87,12 @@ class DetectLinux(unittest.TestCase):
         out = subprocess.run(["bash", str(KIT / "detect.sh"), *args], env=env, capture_output=True, text=True, check=True)
         return json.loads(out.stdout)
 
-    def write_env(self, complete: bool) -> Path:
+    def write_env(self, complete: bool, old_names: bool = False) -> Path:
         home = self.home / ".local" / "share" / "livingserver-monitoring"
         home.mkdir(parents=True, exist_ok=True)
-        lines = [f"{k}={SECRET if k == 'GC_TOKEN' else 'x'}" for k in REQUIRED if complete or k != "GC_TOKEN"]
+        name = (lambda k: ALIASES[k]) if old_names else (lambda k: k)
+        lines = [f"{name(k)}={SECRET if k == 'LOKI_PASSWORD' else 'x'}" for k in REQUIRED
+                 if complete or k != "LOKI_PASSWORD"]
         env = home / "monitoring.env"
         env.write_text("\n".join(lines) + "\n")
         env.chmod(0o600)
@@ -125,12 +147,52 @@ class DetectLinux(unittest.TestCase):
         env = self.write_env(complete=False)
         bad = subprocess.run(["bash", str(KIT / "detect.sh"), "--check-env", str(env)], capture_output=True, text=True)
         self.assertEqual(bad.returncode, 1)
-        self.assertIn("GC_TOKEN", bad.stderr)
+        self.assertIn("LOKI_PASSWORD", bad.stderr)
         env = self.write_env(complete=True)
         ok = subprocess.run(["bash", str(KIT / "detect.sh"), "--check-env", str(env)], capture_output=True, text=True)
         self.assertEqual(ok.returncode, 0, ok.stderr)
         self.assertNotIn(SECRET, ok.stdout + ok.stderr)
         self.assertNotIn(SECRET, json.dumps(self.detect("--has-account", "yes")))
+
+    def test_check_env_takes_kit_1_names_for_one_release(self):
+        env = self.write_env(complete=True, old_names=True)
+        ok = subprocess.run(["bash", str(KIT / "detect.sh"), "--check-env", str(env)], capture_output=True, text=True)
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        env = self.write_env(complete=False, old_names=True)
+        bad = subprocess.run(["bash", str(KIT / "detect.sh"), "--check-env", str(env)], capture_output=True, text=True)
+        self.assertEqual(bad.returncode, 1)
+        self.assertIn("LOKI_PASSWORD", bad.stderr)
+
+
+class RunAlloyNames(unittest.TestCase):
+    """run-alloy.sh maps kit 1's names onto the new ones (#651), a new name winning, before Alloy starts."""
+
+    def run_alloy_env(self, given: dict) -> dict:
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            (tmp / "bin").mkdir()
+            shutil.copy(KIT / "run-alloy.sh", tmp / "run-alloy.sh")
+            _stub(tmp / "bin", "alloy", 'env; echo "ARGS $*"')
+            out = subprocess.run(["bash", str(tmp / "run-alloy.sh")], env={"PATH": "/usr/bin:/bin", **given},
+                                 capture_output=True, text=True, check=True).stdout
+            return dict(line.split("=", 1) for line in out.splitlines() if "=" in line and not line.startswith("ARGS"))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_old_names_fill_new_ones(self):
+        old = {v: f"value-{k}" for k, v in ALIASES.items() if k not in ("LOKI_URL", "OFFLINEDAOC_ALLOY_ADDR")}
+        old.update(GC_LOKI_URL="https://logs.example/loki/api/v1/push", LS_ALLOY_ADDR="127.0.0.1:12399")
+        env = self.run_alloy_env(old)
+        for new, was in ALIASES.items():
+            self.assertEqual(env.get(new), old[was], new)
+        self.assertEqual(env["PROM_PASSWORD"], old["GC_TOKEN"], "one Cloud token for Loki and Prometheus")
+
+    def test_new_name_wins_and_push_path_added(self):
+        env = self.run_alloy_env({"LOKI_URL": "https://logs.example", "GC_LOKI_URL": "https://old.example",
+                                  "LOKI_PASSWORD": "a", "PROM_PASSWORD": "b"})
+        self.assertEqual(env["LOKI_URL"], "https://logs.example/loki/api/v1/push")
+        self.assertEqual(env["PROM_PASSWORD"], "b")
+        self.assertEqual(env["OFFLINEDAOC_ALLOY_ADDR"], "127.0.0.1:12347")
 
 
 class InstallDryRun(unittest.TestCase):
@@ -170,12 +232,24 @@ class Configs(unittest.TestCase):
 
     def test_secrets_come_from_the_environment(self):
         text = "\n".join(f.read_text() for f in self.FILES)
-        self.assertIn('password = sys.env("GC_TOKEN")', text)
-        self.assertNotRegex(text, r'password\s*=\s*"')
+        self.assertIn('password = sys.env("PROM_PASSWORD")', text)
+        self.assertIn('password = sys.env("LOKI_PASSWORD")', generated_filter())
+        self.assertNotRegex(text + generated_filter(), r'password\s*=\s*"')
+
+    def test_kit_ships_no_log_sanitizer_of_its_own(self):
+        """#651: logs ship only through the generated row filter; the kit's own files never write to Loki."""
+        for f in self.FILES:
+            self.assertNotIn("loki.write", f.read_text(), f.name)
+        metrics_from_logs = (KIT / "alloy" / "common" / "metrics-from-logs.alloy").read_text()
+        self.assertRegex(metrics_from_logs, r"(?m)^\s*forward_to = \[\]$")
+        self.assertRegex(metrics_from_logs, r'stage\.drop \{\s*expression\s*= "\.\*"\s*drop_counter_reason = "metrics_only"')
+        for script in ("install.sh", "install.ps1"):
+            self.assertRegex((KIT / script).read_text(), r"alloy.config\.alloy.*offlinedaoc-logs\.alloy", script)
 
     def test_filename_label_dropped(self):
-        logs = (KIT / "alloy" / "common" / "logs.alloy").read_text()
+        logs = (KIT / "alloy" / "common" / "metrics-from-logs.alloy").read_text()
         self.assertIn('stage.label_drop {\n    values = ["filename"]', logs)
+        self.assertIn('"filename"', generated_filter())
         self.assertIn('regex  = "component_id|component_path|filename"', (KIT / "alloy" / "common" / "metrics.alloy").read_text())
 
     def test_example_env_lists_every_required_key(self):
@@ -231,8 +305,21 @@ class Dashboards(unittest.TestCase):
             for metric in set(re.findall(r"loki_process_custom_([a-z0-9_]+)", json.dumps(d))):
                 self.assertIn(metric, made, f"{name} reads loki_process_custom_{metric}, which the pipeline doesn't make")
             for expr in _loki_exprs(d):
-                for label in re.findall(r"(\w+)=~?\"", expr.split("}")[0]):
-                    self.assertIn(label, {"job", "instance", "level", "event"}, f"{name}: Loki label {label}")
+                for label, value in re.findall(r"(\w+)=~?\"([^\"]*)\"", expr.split("}")[0]):
+                    self.assertIn(label, filter_labels(), f"{name}: Loki label {label}")
+                    if label == "job":
+                        self.assertEqual(value, "offlinedaoc", f"{name}: the filter's job label")
+
+
+def filter_labels() -> set[str]:
+    """Every Loki label the generated row filter sets (#651, FarmVibes's review on #651): the file targets' labels, the
+    stage.labels values and the external labels, read from the config itself."""
+    text = generated_filter()
+    labels = set(re.findall(r'"(\w+)" = "', text.split("sync_period")[0]))
+    for block in re.findall(r"stage\.labels \{\s*values = \{([^}]*)\}", text):
+        labels |= set(re.findall(r'"(\w+)"', block))
+    labels |= set(re.findall(r'"(\w+)" = coalesce', re.search(r"external_labels = \{(.*)\}", text).group(1)))
+    return labels - {"__path__"}
 
 
 def _loki_exprs(node):
@@ -278,9 +365,28 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
+# A server.log as the server writes it (#651: inline, since *.log is gitignored), with names, chat, an account row, an
+# IP, a Windows path and a stack trace that must never reach Loki, and the rows the metrics side reads.
+FIXTURE_LINES = [
+    "12/05 20:00:01 | INF | DOL.GS.ServerMemoryDiagnostics | SERVER_MEMORY heapMB=812 liveMB=640 handles=2210 threads=88",
+    "12/05 20:00:02 | INF | DOL.GS.AiProfileReport | AI_PROFILE window_s=60 ticks=600 tick_p50=2.10 p95=4.80 p99=6.47 max=9.90 serial_ms=1.2 parallel_ms=3.4 top=npc",
+    "12/05 20:00:03 | INF | DOL.GS.GameLoopWorkMetrics | SERVER_WORK stage=npc samples=600 avgMs=1.50 maxMs=7.20 overBudget=0",
+    "12/05 20:00:04 | INF | DOL.GS.BotSkillGrowth | BOT_SKILL_BUDGET online=147 alb=20/20/10 mid=15/15/19 hib=16/16/16 minutes=5",
+    "12/05 20:00:05 | INF | DOL.GS.AutonomousDeathDiagnostics | AUTONOMOUS_BOT_DEATH bot=Aelwynbot id=12 realm=Albion class=Cleric level=30 zone=Salisbury killer=Testplayer killerKind=player",
+    '12/05 20:00:06 | INF | DOL.GS.BotChatTranscript | CHAT_LINE who=player ch=say realm=Albion from="Testplayer" text="secret words about the mill in the dark" zone="Camelot City"',
+    "12/05 20:00:07 | INF | DOL.GS.LoginRequestHandler | ACCOUNT_LOGIN Testaccount from 192.168.1.20",
+    "12/05 20:00:08 | WRN | DOL.GS.Db | Player player1 of the Knights left from 10.0.0.5 (C:\\Users\\player1\\Bot.cs)",
+    "System.Exception: boom",
+    "   at DOL.GS.Bot.Think() in C:\\Users\\player1\\Bot.cs:line 10",
+    "12/05 20:00:09 | DBG | DOL.GS.Foo | debug about Testplayer",
+    '12/05 20:00:10 | INF | DOL.GS.AutonomousBotRealmPointRewards | RVR_BOT_KILLED id=3 realm=Midgard victim="Aelwynbot" killer="Testplayer" killerRealm=Albion zone=Emain',
+]
+
+
 @unittest.skipUnless(os.environ.get("ALLOY_BIN"), "set ALLOY_BIN to run the configs in a real Alloy")
 class RealAlloy(unittest.TestCase):
-    """Runs the shipped configs in a real Alloy with loki.write swapped for loki.echo, so nothing is sent anywhere."""
+    """The configs the install copies (the generated row filter, the metrics side and the Linux process file) in a real
+    Alloy, with the filter's loki.write swapped for loki.echo, so nothing is sent anywhere (#651)."""
 
     def test_pipeline(self):
         tmp = Path(tempfile.mkdtemp())
@@ -290,16 +396,18 @@ class RealAlloy(unittest.TestCase):
             conf = tmp / "config"
             conf.mkdir()
             for f in [*(KIT / "alloy" / "common").glob("*.alloy"), *(KIT / "alloy" / "linux").glob("*.alloy")]:
-                text = f.read_text().replace("forward_to = [loki.write.cloud.receiver]", "forward_to = [loki.echo.test.receiver]")
-                (conf / f.name).write_text(text)
-            (conf / "echo.alloy").write_text('loki.echo "test" { }\n')
+                (conf / f.name).write_text(f.read_text())
+            text = generated_filter()
+            text = text[:text.index('loki.write "offlinedaoc"')] + 'loki.echo "test" { }\n'
+            text = text.replace("forward_to = [loki.write.offlinedaoc.receiver]", "forward_to = [loki.echo.test.receiver]")
+            (conf / "offlinedaoc-logs.alloy").write_text(text)
             logs = tmp / "logs"
             logs.mkdir()
             (logs / "server.log").write_text("")
             addr = f"127.0.0.1:{_free_port()}"
-            env = dict(os.environ, GC_LOKI_URL="http://127.0.0.1:9/loki/api/v1/push", GC_LOKI_USER="1",
-                       GC_PROM_URL="http://127.0.0.1:9/api/prom/push", GC_PROM_USER="1", GC_TOKEN=SECRET,
-                       LS_LOG_DIR=str(logs), LS_TZ="America/New_York", LS_INSTANCE="test-pc", LS_ALLOY_ADDR=addr)
+            env = dict(os.environ, PROM_URL="http://127.0.0.1:9/api/prom/push", PROM_USERNAME="1", PROM_PASSWORD=SECRET,
+                       OFFLINEDAOC_LOGS=str(logs), OFFLINEDAOC_TZ="America/New_York", OFFLINEDAOC_INSTANCE="test-pc",
+                       OFFLINEDAOC_ALLOY_ADDR=addr)
             out = open(tmp / "alloy.out", "w")
             proc = subprocess.Popen([os.environ["ALLOY_BIN"], "run", str(conf), f"--server.http.listen-addr={addr}",
                                      f"--storage.path={tmp / 'data'}", "--disable-reporting"], env=env, stdout=out, stderr=out)
@@ -312,36 +420,40 @@ class RealAlloy(unittest.TestCase):
                 except Exception:
                     pass
             time.sleep(1)
-            with open(logs / "server.log", "a") as f:  # tail_from_end: only new lines are read
-                f.write(FIXTURE_LOG.read_text())
+            with open(logs / "server.log", "a") as f:  # tail_from_end on the metrics side: only new lines are read
+                f.write("\n".join(FIXTURE_LINES) + "\n")
             for _ in range(40):
                 time.sleep(0.5)
                 metrics = urllib.request.urlopen(f"http://{addr}/metrics", timeout=2).read().decode()
-                if "loki_process_custom_server_memory_heap_mb" in metrics and "LOOT_ITEMS_MISSING" in (tmp / "alloy.out").read_text():
+                if "loki_process_custom_server_memory_heap_mb" in metrics and "RVR_BOT_KILLED" in (tmp / "alloy.out").read_text():
                     break
             echoed = (tmp / "alloy.out").read_text()
+            # The metrics side: the same gauges under the same names as kit 1, numbers only.
             self.assertRegex(metrics, r'loki_process_custom_bots_online\{[^}]*\} 147')
             self.assertRegex(metrics, r'loki_process_custom_bots_online_albion\{[^}]*\} 50')
             self.assertRegex(metrics, r'loki_process_custom_ai_tick_p99_ms\{[^}]*\} 6.47')
-            entries = re.findall(r'entry="(.*?)" entry_timestamp', echoed)
-            self.assertTrue(any("AUTONOMOUS_BOT_DEATH" in e and "realm=Albion" in e and "zone=Salisbury" in e for e in entries), entries)
-            self.assertTrue(any("WRN | DOL.GS.Db | ~" in e for e in entries), entries)
-            # Reviewed structural keys keep their value; source= does not (EPIC_FUNUS_HEALED writes a name there).
-            self.assertTrue(any('zone=\\"Salisbury_Plains\\"' in e for e in entries), entries)
-            self.assertTrue(any("EPIC_FUNUS_HEALED source=~ kind=player" in e for e in entries), entries)
-            self.assertTrue(any('\\"members\\":[\\"~\\",\\"~\\"]' in e for e in entries), entries)
-            self.assertTrue(any("AUTONOMOUS_TICK_FAILED bot=~ error=~" in e and e.endswith("error=~") for e in entries), entries)
-            # A quoted chat line with quotes inside: the whole tail goes, the next field stays.
-            self.assertTrue(any(e.endswith("BOT_MILESTONE_TALK bot=~ line=~ realm=Hibernia") for e in entries), entries)
-            # An unquoted list: every name goes, not just the first (fail-closed stray-word rule).
-            self.assertTrue(any(e.endswith("LOOT_ITEMS_MISSING bot=~ items=~ count=3 realm=Midgard") for e in entries), entries)
-            self.assertFalse(any("  " in e for e in entries), entries)
-            self.assertFalse(any("ACCOUNT_LOGIN" in e or "CLIENT_HANDSHAKE" in e for e in entries), entries)
+            self.assertRegex(metrics, r'loki_process_custom_server_memory_heap_mb\{[^}]*\} 812')
+            self.assertRegex(metrics, r'loki_process_custom_lines_total\{[^}]*event="AUTONOMOUS_BOT_DEATH"[^}]*level="INF"[^}]*\} 1')
+            # The logs: only through the row filter, each entry an allowlisted row with the filter's labels.
+            found = re.findall(r'component_id=loki\.echo\.test labels="((?:[^"\\]|\\.)*)" entry="((?:[^"\\]|\\.)*)"', echoed)
+            self.assertTrue(found, echoed[-3000:])
+            entries = [e for _, e in found]
+            for labels, entry in found:
+                self.assertRegex(entry, r"^[A-Z][A-Z0-9_]*(?: |$)", entry)
+                self.assertIn('job=\\"offlinedaoc\\"', labels)
+                self.assertIn('row=\\"', labels)
+                self.assertNotIn("filename", labels)
+            self.assertTrue(any(e.startswith("AUTONOMOUS_BOT_DEATH ") and "realm=Albion" in e and "zone=Salisbury" in e
+                                for e in entries), entries)
+            self.assertTrue(any(e.startswith("RVR_BOT_KILLED ") for e in entries), entries)
+            self.assertFalse(any(e.startswith("ACCOUNT_LOGIN") for e in entries), entries)
+            # CHAT_LINE ships as the filter ships it locally (#628): who, channel, intent, realm and zone, never the
+            # speaker, the listener or the text.
+            self.assertTrue(all("from=" not in e and "text=" not in e for e in entries if e.startswith("CHAT_LINE")), entries)
             joined = "\n".join(entries)
             for word in PRIVATE:
                 self.assertNotIn(word, joined)
-            self.assertNotIn("CHAT_LINE", joined)
-            self.assertNotIn("DBG", joined)
+            self.assertNotIn("debug about", joined)
             self.assertNotIn(SECRET, echoed + metrics)
         finally:
             if proc:
@@ -383,6 +495,16 @@ class PowerShell(unittest.TestCase):
                                env=env, capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertNotIn(SECRET, r.stdout + r.stderr)
+            # Kit 1's names are still accepted for one release (#651); a missing token is still named.
+            envfile.write_text("\n".join(f"{ALIASES[k]}={SECRET}" for k in REQUIRED))
+            r = subprocess.run([PWSH, "-NoProfile", "-File", str(KIT / "detect.ps1"), "-CheckEnv", str(envfile)],
+                               env=env, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            envfile.write_text("\n".join(f"{ALIASES[k]}={SECRET}" for k in REQUIRED if k != "LOKI_PASSWORD"))
+            r = subprocess.run([PWSH, "-NoProfile", "-File", str(KIT / "detect.ps1"), "-CheckEnv", str(envfile)],
+                               env=env, capture_output=True, text=True)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn("LOKI_PASSWORD", r.stdout + r.stderr)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 

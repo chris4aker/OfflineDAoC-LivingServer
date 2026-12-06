@@ -36,6 +36,9 @@ TITLES = {"overview": "Living Server ✦ Overview", "health": "Living Server ✦
           "bots": "Living Server ✦ Bots & World"}
 
 UP = 'sum(namedprocess_namegroup_num_procs{%s})' % PROC
+# Loki panels read the generated row filter's labels (#628, #651): job is always "offlinedaoc", and a row is `row`, not
+# the metrics side's `event`. tests/test_cloud_kit.py checks every Loki query against the labels the filter sets.
+LOKI_SEL = 'job="offlinedaoc", instance=~"$instance"'
 
 
 def gated(expr):
@@ -286,8 +289,8 @@ def health():
                    overrides=[color_override("GC pauses", HIB), color_override("stalls", ALB)]), 12, 7)
 
     b.row("🚨 Warnings & errors")
-    b.add(logs("WRN / ERR (names and free text blanked as ~)",
-               '{job="$job", instance=~"$instance", level=~"WRN|ERR"}'), 24, 12)
+    b.add(logs("WRN / ERR rows (fields that could carry a name are dropped)",
+               '{%s, level=~"WRN|ERR"}' % LOKI_SEL), 24, 12)
     return finish(b, "health")
 
 
@@ -336,10 +339,10 @@ def bots_world():
         for ev, label, color in evs:
             b.add(per_hour(ev, label, color), w, 7)
     b.row("🗡️ Kill feed")
-    b.add(logs("Kill feed: RvR kills and bot deaths (names blanked as ~)",
-               '{job="$job", instance=~"$instance", event=~"RVR_BOT_KILLED|AUTONOMOUS_BOT_DEATH"}'), 24, 12)
+    b.add(logs("Kill feed: RvR kills and bot deaths (names dropped)",
+               '{%s, row=~"RVR_BOT_KILLED|AUTONOMOUS_BOT_DEATH"}' % LOKI_SEL), 24, 12)
     b.add(logs("Event lines (filter with the Event dropdown)",
-               '{job="$job", instance=~"$instance", event=~"$event"}'), 24, 10)
+               '{%s, row=~"$event"}' % LOKI_SEL), 24, 10)
     return finish(b, "bots")
 
 

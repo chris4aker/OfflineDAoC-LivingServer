@@ -171,7 +171,7 @@ class FilterTests(unittest.TestCase):
                              ("None", "other"), ("_FirstPlayerRealm", "other")]:
             out = self.ship(f"RVR_KEEP_TAKEN keep=Caer id=1 region=1 realm={value} battleground=False")
             self.assertEqual(out.labels["realm"], label, value)
-        self.assertEqual(set(out.labels), {"job", "log", "row", "realm"})
+        self.assertEqual(set(out.labels), {"job", "log", "level", "row", "realm"})
 
     # -- every row in code, with every field it writes ---------------------------------------------------------------
     def test_every_shipped_row_loses_every_field_marked_dropped(self):

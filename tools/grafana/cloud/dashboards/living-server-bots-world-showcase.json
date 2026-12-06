@@ -2072,7 +2072,7 @@
     },
     {
       "type": "logs",
-      "title": "Kill feed: RvR kills and bot deaths (names blanked as ~)",
+      "title": "Kill feed: RvR kills and bot deaths (names dropped)",
       "description": "",
       "datasource": {
         "type": "loki",
@@ -2084,7 +2084,7 @@
             "type": "loki",
             "uid": "${ds_loki}"
           },
-          "expr": "{job=\"$job\", instance=~\"$instance\", event=~\"RVR_BOT_KILLED|AUTONOMOUS_BOT_DEATH\"}",
+          "expr": "{job=\"offlinedaoc\", instance=~\"$instance\", row=~\"RVR_BOT_KILLED|AUTONOMOUS_BOT_DEATH\"}",
           "refId": "A",
           "queryType": "range"
         }
@@ -2119,7 +2119,7 @@
             "type": "loki",
             "uid": "${ds_loki}"
           },
-          "expr": "{job=\"$job\", instance=~\"$instance\", event=~\"$event\"}",
+          "expr": "{job=\"offlinedaoc\", instance=~\"$instance\", row=~\"$event\"}",
           "refId": "A",
           "queryType": "range"
         }

@@ -7,7 +7,10 @@
 #   tools/grafana/cloud/detect.sh --check-env FILE     # exit 0 when every required key is set; never prints values
 set -uo pipefail
 
-REQUIRED_KEYS=(GC_PROM_URL GC_PROM_USER GC_LOKI_URL GC_LOKI_USER GC_TOKEN LS_LOG_DIR LS_INSTANCE)
+REQUIRED_KEYS=(PROM_URL PROM_USERNAME LOKI_URL LOKI_USERNAME LOKI_PASSWORD OFFLINEDAOC_LOGS OFFLINEDAOC_INSTANCE)
+# Kit 1's names, still accepted for one release (#651): a required key is set when it or its old name is.
+declare -A OLD_KEY=([PROM_URL]=GC_PROM_URL [PROM_USERNAME]=GC_PROM_USER [LOKI_URL]=GC_LOKI_URL [LOKI_USERNAME]=GC_LOKI_USER
+  [LOKI_PASSWORD]=GC_TOKEN [OFFLINEDAOC_LOGS]=LS_LOG_DIR [OFFLINEDAOC_INSTANCE]=LS_INSTANCE)
 UNIT_NAME="livingserver-alloy.service"
 
 has_account="unknown"; logs_arg=""; env_file=""; check_env_only=""
@@ -40,11 +43,15 @@ have() { command -v "$1" >/dev/null 2>&1; }
 
 # Missing required keys of an env file (names only; values are never read out).
 missing_env_keys() {
-  local f="$1" k line val
+  local f="$1" k name line val ok
   for k in "${REQUIRED_KEYS[@]}"; do
-    line=$(grep -E "^[[:space:]]*${k}=" "$f" 2>/dev/null | tail -n 1)
-    val=${line#*=}; val=${val%$'\r'}; val=${val#\"}; val=${val%\"}
-    [ -n "$line" ] && [ -n "$val" ] || printf '%s\n' "$k"
+    ok=0
+    for name in "$k" "${OLD_KEY[$k]}"; do
+      line=$(grep -E "^[[:space:]]*${name}=" "$f" 2>/dev/null | tail -n 1)
+      val=${line#*=}; val=${val%$'\r'}; val=${val#\"}; val=${val%\"}
+      [ -n "$line" ] && [ -n "$val" ] && ok=1
+    done
+    [ "$ok" = 1 ] || printf '%s\n' "$k"
   done
 }
 

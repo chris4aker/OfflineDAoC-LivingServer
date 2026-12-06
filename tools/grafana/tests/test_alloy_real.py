@@ -51,7 +51,9 @@ LINES = [
     "11/25 12:00:09 | INF | DOL.GS.T | PLAYER_LINE_OUTCOME seq=1 t=2 ch=say realm=Hibernia intent=Q answered=1 latencyMs=900 kind=answer bots=1 replies=1 window=30000",
     '11/25 12:00:10 | INF | DOL.GS.T | QUEST_XP player="Sirwhatever" level=20 source="quest" xp=100',
     '11/25 12:00:11 | WRN | DOL.GS.T | GM_JUMP_BOT gm="Sirwhatever" bot="Aldwyn" kind=gamebot',
-    "11/25 12:00:12 | INF | DOL.GS.T | GROUP_ENDED realm=Albion reason=wipe leader=Aldwyn note=Sirwhatever size=5",
+    # GROUP_ENDED was a pending, marker-only row when this line was written; its fields are in the code now (#625), so
+    # the line carries the real ones (#651: the old fake leader=/note= fields would ship, as any unlisted field does).
+    "11/25 12:00:12 | INF | DOL.GS.T | GROUP_ENDED seq=1 group=7 realm=Albion reason=wipe size_start=5 size_end=0",
 ]
 
 

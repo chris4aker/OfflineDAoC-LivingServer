@@ -59,17 +59,17 @@ The agent creates the settings file and tells you where it is:
 3. Open the settings file in a text editor:
    - Ubuntu: `nano ~/.local/share/livingserver-monitoring/monitoring.env` (or `gedit`)
    - Windows: `notepad $env:LOCALAPPDATA\LivingServerMonitoring\monitoring.env`
-4. Paste the token after `GC_TOKEN=`.
+4. Paste the token after `LOKI_PASSWORD=`.
 5. On grafana.com, open your stack's page and click **Details** on the Prometheus card, then on the Loki card. Copy:
 
    | From | Into |
    |---|---|
-   | Prometheus "Remote Write Endpoint" | `GC_PROM_URL=` |
-   | Prometheus "Username / Instance ID" | `GC_PROM_USER=` |
-   | Loki "URL" | `GC_LOKI_URL=` |
-   | Loki "User" | `GC_LOKI_USER=` |
+   | Prometheus "Remote Write Endpoint" | `PROM_URL=` |
+   | Prometheus "Username / Instance ID" | `PROM_USERNAME=` |
+   | Loki "URL" | `LOKI_URL=` |
+   | Loki "User" | `LOKI_USERNAME=` |
 
-6. The agent fills in `LS_LOG_DIR` (your logs folder) and `LS_INSTANCE` (a short name for this PC, such as
+6. The agent fills in `OFFLINEDAOC_LOGS` (your logs folder) and `OFFLINEDAOC_INSTANCE` (a short name for this PC, such as
    `living-server-1`) or asks you to. Save the file and tell the agent "done".
 
 **Done when:** the agent's check reports `env ok: all 7 keys set`. It never shows the values.
@@ -99,7 +99,7 @@ sending (see Troubleshooting in [RUNBOOK.md](RUNBOOK.md)).
 ---
 
 ## Later, also yours
-- **Tokens expire.** Make a new token (U2 step 2) and replace `GC_TOKEN=`; the agent restarts the collector.
+- **Tokens expire.** Make a new token (U2 step 2) and replace `LOKI_PASSWORD=`; the agent restarts the collector.
   For gcx, make a new service account token (U3 step 2) and run `gcx login` again.
 - **Removing it.** The agent runs the uninstall. Then, on grafana.com, delete the `livingserver-alloy` access policy
   and, in your stack, the `gcx-<this PC>` service account.
