@@ -72,61 +72,6 @@ public sealed class LauncherScaledGrids1145Tests
         });
     }
 
-    // TEMPORARY diagnostic (#1145): the real form, shown, its grid's state at each step.
-    [TestCase(1.5f, false)]
-    [TestCase(2f, false)]
-    [TestCase(1.5f, true)]
-    public void Diag1145RealForm(float scale, bool rows)
-    {
-        float before = UiScale.TextFactor;
-        var log = new System.Text.StringBuilder();
-        try
-        {
-            UiScale.TestWorkingArea = new Rectangle(0, 0, 3840, 2160);
-            TextFactor.SetValue(null, scale);
-            using var form = (Form)Activator.CreateInstance(Main)!;
-            var grid = (DataGridView)Main.GetField("_grid", Hidden)!.GetValue(form)!;
-            void Note(string step) => log.AppendLine($"[{step}] form {form.Size} grid {grid.Size} handle {grid.IsHandleCreated} vis {grid.Visible}: {Describe(grid)}");
-            Note("ctor");
-            grid.Resize += (_, _) => Note("resize");
-            grid.ColumnWidthChanged += (_, e) => { if (e.Column.Name == "Activity") log.AppendLine($"  activity width -> {e.Column.Width} (min {e.Column.MinimumWidth})"); };
-            form.StartPosition = FormStartPosition.Manual;
-            form.Location = new Point(-20_000, -20_000);
-            form.ShowInTaskbar = false;
-            form.Show();
-            Note("shown");
-            if (rows)
-            {
-                var list = (System.Collections.IList)Main.GetField("_bots", Hidden)!.GetValue(form)!;
-                Type type = Main.GetNestedType("BotRow", BindingFlags.NonPublic)!;
-                ConstructorInfo ctor = type.GetConstructors().OrderByDescending(c => c.GetParameters().Length).First();
-                for (int i = 0; i < 60; i++)
-                    list.Add(ctor.Invoke(ctor.GetParameters().Select(p => p.Name switch
-                    {
-                        "BotId" => (object?)(long)i, "Name" => $"Bot{i:00}", "Realm" => "Albion", "Level" => 50, "IsOnline" => true,
-                        _ => p.ParameterType == typeof(string) ? "some long activity text here" : p.ParameterType == typeof(bool) ? false
-                            : p.ParameterType == typeof(int) ? 0 : p.ParameterType.IsValueType && Nullable.GetUnderlyingType(p.ParameterType) == null
-                                ? Activator.CreateInstance(p.ParameterType) : null,
-                    }).ToArray()));
-                Main.GetMethod("ApplyFilter", Hidden, Type.EmptyTypes)!.Invoke(form, null);
-                Note("rows");
-            }
-            form.PerformLayout();
-            Note("layout");
-            TestContext.Out.WriteLine(log.ToString());
-            DataGridViewColumn activity = grid.Columns["Activity"]!;
-            int total = grid.Columns.Cast<DataGridViewColumn>().Where(c => c.Visible).Sum(c => c.Width);
-            Assert.That(activity.Visible && activity.Width >= (int)Math.Round(220 * scale) && total <= grid.ClientSize.Width
-                && !grid.Controls.OfType<HScrollBar>().Any(b => b.Visible), Is.True, log.ToString());
-            Assert.Fail("DIAG PASS " + log);
-        }
-        finally
-        {
-            TextFactor.SetValue(null, before);
-            UiScale.TestWorkingArea = null;
-        }
-    }
-
     private static void AssertFits(DataGridView grid, string where)
     {
         int total = grid.Columns.Cast<DataGridViewColumn>().Where(c => c.Visible).Sum(c => c.Width);
@@ -150,7 +95,7 @@ public sealed class LauncherScaledGrids1145Tests
 
     private static void ShowTabOf(Control control, Control root)
     {
-        for (Control? parent = control; parent != null; parent = parent.Parent)
+        for (Control parent = control; parent != null; parent = parent.Parent)
             if (parent is TabPage page && page.Parent is TabControl tabs)
                 tabs.SelectedTab = page;
         LayoutAll(root);
