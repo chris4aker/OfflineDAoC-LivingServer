@@ -447,8 +447,10 @@ namespace DOL.UnitTests
             Assert.That(line, Does.StartWith("RVR_FIGHT_BOARD "));
             foreach (string field in new[] { "group=", "region=51", "members=1", "enemies=1", "friendlyHealers=1", "enemyHealers=1",
                          "enemyLevel=50", "friendlyHealth=100", "friendlyPower=", "contact=False", "thirdParty=False",
-                         "stance=Engage", "skill=Average", "wipes=0", "builds=4" })
+                         "stance=Engage", "skill=Average", "wipes=0", "builds=4", "profile=Field" })
                 Assert.That(line, Does.Contain(field));
+            Assert.That(RvrFightBoards.DescribeBoard(null, Contact(1_000) with { Profile = RvrTacticsProfile.KeepDefense }, 4),
+                Does.Contain(" profile=KeepDefense"), "#600: the board names its fight profile");
         });
     }
 }

@@ -14,26 +14,25 @@ namespace DOL.GS;
 
 /// <summary>
 /// Craft orders (Crafting 2.0 WP5): the order board of WP0's <see cref="ICraftOrderBoard"/> and the rules that fill it.
-/// <para>Ported from rambodolphin13's DividedRealms (AutonomousBotCraftOrders, ceac061a → e37f8810 → 24f8a2e7), GPL-3.0:
-/// at a natural task break a gamebot with coin that a crafted piece would upgrade pays a crafter of its realm whose skill
+/// <para>At a natural task break a gamebot with coin that a crafted piece would upgrade pays a crafter of its realm whose skill
 /// makes the recipe orange or easier. The coin leaves the buyer's purse at once and is held by the saved order
-/// (offline_bot_craft_orders, DR's table and columns). The crafter makes the piece first on its next craft trip, with
+/// (offline_bot_craft_orders). The crafter makes the piece first on its next craft trip, with
 /// materials it buys itself, and at the end of that break hands the real item into the buyer's backpack and takes the
 /// coin. An order not delivered in <see cref="Lifetime"/> refunds the buyer; a piece already made stays with its maker.</para>
-/// <para>Changes in the port: the board also carries the realm quartermaster's commissions
-/// (<see cref="QuartermasterCommissions"/>) and True165's milestone sets (<see cref="MilestoneCraftSets"/>); recipes are
+/// <para>The board also carries the realm quartermaster's commissions
+/// (<see cref="QuartermasterCommissions"/>) and the milestone sets (<see cref="MilestoneCraftSets"/>); recipes are
 /// WP1's catalog (<see cref="CraftRecipeInfo"/>) and the chances CraftRules; only Crafter-type gamebots fill orders and only
 /// while bot_crafters and (for the bots' own orders) bot_craft_orders are on, both off by default; reads from parallel
 /// brain turns go through an immutable snapshot (no lock); coin moves outside the board's lock (WP0's lock order) and
 /// each names its kind for the economy ledger; a delivery waits for the database writer only briefly
-/// (<see cref="AutonomousBotStatusPersistence.TryEnterForAiTurn"/>); ECON_ORDER lines replace DR's AUTONOMOUS_CRAFT_ORDER_*.</para>
+/// (<see cref="AutonomousBotStatusPersistence.TryEnterForAiTurn"/>); ECON_ORDER lines replace AUTONOMOUS_CRAFT_ORDER_*.</para>
 /// Only autonomous gamebots order or fill orders; companion bots and players never reach this code.
 /// </summary>
 public static class AutonomousBotCraftOrders
 {
     private static readonly Logger Log = LoggerManager.Create(typeof(AutonomousBotCraftOrders));
 
-    /// <summary>The bots' own orders: bot_crafters and DR's bot_craft_orders (both off by default).</summary>
+    /// <summary>The bots' own orders: bot_crafters and the bot_craft_orders (both off by default).</summary>
     public static bool Enabled => CraftingEconomyProperties.BOT_CRAFTERS && CraftingEconomyProperties.BOT_CRAFT_ORDERS;
 
     /// <summary>Any order on the board is worked (bot_crafters): the quartermaster's need no bot_craft_orders.</summary>
@@ -42,22 +41,22 @@ public static class AutonomousBotCraftOrders
     public const string OpenState = OfflineBotCraftOrderRecord.OpenState;
     public const string MadeState = OfflineBotCraftOrderRecord.MadeState;
     public static readonly TimeSpan Lifetime = TimeSpan.FromHours(3);
-    /// <summary>DR (e37f8810): a crafter makes orders only at a task break (45-120 minute tasks), so it is asked only when
+    /// <summary>A crafter makes orders only at a task break (45-120 minute tasks), so it is asked only when
     /// its current task ends within this window.</summary>
     public static readonly TimeSpan BreakWindow = TimeSpan.FromMinutes(45);
-    /// <summary>Chance, at a task break, that a bot with no order looks for one (DR).</summary>
+    /// <summary>Chance, at a task break, that a bot with no order looks for one.</summary>
     public const double CommissionChance = 0.25;
-    /// <summary>A crafter fills orders it makes at this chance or better: orange, yellow or easier (DR).</summary>
+    /// <summary>A crafter fills orders it makes at this chance or better: orange, yellow or easier.</summary>
     public const int MinimumMakeChance = 84;
     public const int MaximumOpenPerCrafter = 2;
-    /// <summary>A buyer spends at most this share of its coin on one order (DR).</summary>
+    /// <summary>A buyer spends at most this share of its coin on one order.</summary>
     public const double BuyerShareOfCoin = 0.5;
-    /// <summary>The crafter's fee on top of the materials: a share of their cost, at least <see cref="MinimumFee"/> (DR's
-    /// price; True165's materials x 1.75 is the other option, plan §5 decision 2).</summary>
+    /// <summary>The crafter's fee on top of the materials: a share of their cost, at least <see cref="MinimumFee"/> (the
+    /// board's price; materials x 1.75 is the other option, plan §5 decision 2).</summary>
     public const double FeeShare = 0.25;
     public const long MinimumFee = 100;
     public const long ExpiryPassMilliseconds = 60_000;
-    /// <summary>DR (24f8a2e7): an order may be up to this many levels below its buyer.</summary>
+    /// <summary>An order may be up to this many levels below its buyer.</summary>
     public const int CommissionLevelWindow = 20;
 
     /// <summary>The crafts whose products are worn (the bots' own orders and the milestone sets).</summary>
@@ -67,7 +66,7 @@ public static class AutonomousBotCraftOrders
     internal static LivingServerTable<string, OfflineBotCraftOrderRecord> Orders =
         new("craft order", row => row.OrderId, StringComparer.Ordinal);
 
-    /// <summary>Made pieces waiting for delivery, by item id: never worn, sold or listed by their maker (DR).</summary>
+    /// <summary>Made pieces waiting for delivery, by item id: never worn, sold or listed by their maker.</summary>
     private static readonly ConcurrentDictionary<string, string> Held = new(StringComparer.Ordinal);
     /// <summary>Orders a delivery or the expiry pass is working on, so the two never both settle one.</summary>
     private static readonly ConcurrentDictionary<string, byte> Claimed = new(StringComparer.Ordinal);
@@ -171,7 +170,7 @@ public static class AutonomousBotCraftOrders
     public static IReadOnlyList<CraftOrder> OfBuyer(string buyerId) =>
         buyerId != null && _index.ByBuyer.TryGetValue(buyerId, out CraftOrder[] orders) ? orders : Array.Empty<CraftOrder>();
 
-    /// <summary>Every order a bot is part of, as buyer or crafter (DR's OrdersOf).</summary>
+    /// <summary>Every order a bot is part of, as buyer or crafter (OrdersOf).</summary>
     public static CraftOrder[] OrdersOf(long botId) =>
         OfCrafter(botId).Concat(OfBuyer(AutonomousBotEconomy.GetOwnerId(botId))).Distinct().ToArray();
 
@@ -182,7 +181,7 @@ public static class AutonomousBotCraftOrders
 
     private static int OpenFor(long crafterId) => OfCrafter(crafterId).Count;
 
-    /// <summary>A crafter with an order still to make goes on a craft trip at its next task break (DR).</summary>
+    /// <summary>A crafter with an order still to make goes on a craft trip at its next task break.</summary>
     public static bool HasOpenWork(GameBot crafter) =>
         BoardOn && crafter != null && OfCrafter(crafter.DatabaseID).Any(order => order.State == CraftOrderState.Open);
 
@@ -223,13 +222,13 @@ public static class AutonomousBotCraftOrders
 
     #region Rules (pure)
 
-    /// <summary>What a piece costs its buyer: the materials at the merchant's price and the crafter's fee (DR).</summary>
+    /// <summary>What a piece costs its buyer: the materials at the merchant's price and the crafter's fee.</summary>
     public static long Quote(CraftRecipeInfo recipe) => Quote(recipe?.MaterialCostCopper ?? 0);
 
     public static long Quote(long materialCopper) =>
         Math.Max(0, materialCopper) + Math.Max(MinimumFee, (long)Math.Ceiling(Math.Max(0, materialCopper) * FeeShare));
 
-    /// <summary>A crafter can take the order: it knows the craft and makes the recipe at <see cref="MinimumMakeChance"/> (DR).</summary>
+    /// <summary>A crafter can take the order: it knows the craft and makes the recipe at <see cref="MinimumMakeChance"/>.</summary>
     public static bool CanFill(string skills, CraftRecipeInfo recipe)
     {
         if (recipe == null)
@@ -242,7 +241,7 @@ public static class AutonomousBotCraftOrders
     /// <summary>
     /// When the crafter next reaches a task break where it can craft: now while on a craft trip, the end of its task
     /// otherwise (now with no task). Never while grouped (group bots get no break) or on a break that is not a craft
-    /// trip (DR, e37f8810).
+    /// trip.
     /// </summary>
     public static DateTime NextCraftBreak(GameBot crafter)
     {
@@ -262,7 +261,7 @@ public static class AutonomousBotCraftOrders
         !crafter.IsHiredCompanion && crafter.Level >= BotCraftingRules.MinimumBotLevel && crafter.PersistentRecord != null;
 
     /// <summary>The crafter of the buyer's realm to ask: able to fill it and at a craft break within
-    /// <see cref="BreakWindow"/>; least busy first, then the soonest break, then the most skilled (DR).</summary>
+    /// <see cref="BreakWindow"/>; least busy first, then the soonest break, then the most skilled.</summary>
     public static GameBot PickCrafter(IEnumerable<GameBot> crafters, CraftRecipeInfo recipe, GameBot buyer) =>
         PickCrafter(crafters, recipe, buyer?.Realm ?? eRealm.None, buyer?.DatabaseID ?? 0, DateTime.UtcNow);
 
@@ -285,7 +284,7 @@ public static class AutonomousBotCraftOrders
     }
 
     /// <summary>
-    /// The piece to order (DR): of the buyer's realm and level window, within its share of coin, an upgrade to what it
+    /// The piece to order: of the buyer's realm and level window, within its share of coin, an upgrade to what it
     /// wears and with a crafter to make it. The biggest upgrade first, the cheaper among equals.
     /// </summary>
     public static CraftRecipeInfo ChooseCommission(IEnumerable<CraftRecipeInfo> recipes, eRealm realm, int buyerLevel, long coin,
@@ -305,7 +304,7 @@ public static class AutonomousBotCraftOrders
     }
 
     /// <summary>
-    /// DR's night of 2026-11-04: 2 craft orders against 88 the night before. Almost no bot was under level 20 any more and
+    /// The night of 2026-11-04: 2 craft orders against 88 the night before. Almost no bot was under level 20 any more and
     /// the crafters' skill ended at a median of 8, so with a 10-level window no crafter could make anything a buyer would
     /// take. Gamebots start without armor and earn it, so a lower piece is still a real upgrade to many of them.
     /// </summary>
@@ -313,7 +312,7 @@ public static class AutonomousBotCraftOrders
         productLevel <= buyerLevel && productLevel + CommissionLevelWindow >= buyerLevel;
 
     /// <summary>How much the product would raise what the buyer wears in its slot, by the equipment upgrade rules; 0 if
-    /// it is no upgrade (DR).</summary>
+    /// it is no upgrade.</summary>
     public static int UpgradeGain(GameBot buyer, CraftRecipeInfo recipe, int quality = 94)
     {
         try
@@ -335,7 +334,7 @@ public static class AutonomousBotCraftOrders
         }
     }
 
-    /// <summary>Unreadable times count as due, so a damaged row cannot hold a buyer's coin for ever (DR).</summary>
+    /// <summary>Unreadable times count as due, so a damaged row cannot hold a buyer's coin for ever.</summary>
     public static bool IsDue(string expiresUtc, DateTime utcNow) =>
         !DateTime.TryParse(expiresUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTime due) ||
         due.ToUniversalTime() <= utcNow;
@@ -346,8 +345,8 @@ public static class AutonomousBotCraftOrders
 
     /// <summary>
     /// At a task break (WP0's IBotTaskBreakHook): deliver what this bot made for others, then perhaps order for itself
-    /// (True165's milestone set first, else DR's single upgrade at <see cref="CommissionChance"/>). At the end of a
-    /// break (<paramref name="commission"/> false) it only delivers what the craft trip made (DR e37f8810).
+    /// (the milestone set first, else the single upgrade at <see cref="CommissionChance"/>). At the end of a
+    /// break (<paramref name="commission"/> false) it only delivers what the craft trip made.
     /// </summary>
     public static void AtTaskBreak(GameBot bot, bool commission = true, Random random = null)
     {
@@ -373,7 +372,7 @@ public static class AutonomousBotCraftOrders
     /// <summary>The gear recipes of the catalog (empty while it loads).</summary>
     public static IEnumerable<CraftRecipeInfo> GearRecipes() => GearCrafts.SelectMany(AutonomousBotCrafting.RecipesOf);
 
-    /// <summary>Orders the best upgrade a crafter of the realm can make, if the buyer has the coin (DR). Returns the order.</summary>
+    /// <summary>Orders the best upgrade a crafter of the realm can make, if the buyer has the coin. Returns the order.</summary>
     public static CraftOrder TryCommission(GameBot buyer)
     {
         if (!Enabled || buyer?.IsAutonomousWorldBot != true || buyer.IsTemporaryGroupHelper || buyer.IsHiredCompanion ||
@@ -395,7 +394,7 @@ public static class AutonomousBotCraftOrders
         return Place(buyer, crafter, recipe, guildPrice, guildPrice != null ? "guild" : "bot");
     }
 
-    /// <summary>Takes the price from the buyer's purse into a new order for the crafter (DR). Null when the buyer cannot pay.</summary>
+    /// <summary>Takes the price from the buyer's purse into a new order for the crafter. Null when the buyer cannot pay.</summary>
     public static CraftOrder Place(GameBot buyer, GameBot crafter, CraftRecipeInfo recipe, long? price = null, string source = "bot")
     {
         if (buyer == null || crafter == null || recipe == null)
@@ -441,7 +440,7 @@ public static class AutonomousBotCraftOrders
 
     #region Making
 
-    /// <summary>The order this crafter makes on its trip, oldest first, if it knows the recipe and can pay the materials (DR).</summary>
+    /// <summary>The order this crafter makes on its trip, oldest first, if it knows the recipe and can pay the materials.</summary>
     public static BotCraftingRules.Session PlanOrder(GameBot crafter, long coin)
     {
         if (!BoardOn || crafter == null)
@@ -454,7 +453,7 @@ public static class AutonomousBotCraftOrders
                                              candidate.Level == order.RecipeLevel)
                 ?? AutonomousBotCrafting.RecipesOf(order.Skill)
                     .FirstOrDefault(candidate => string.Equals(candidate.ProductId, order.ProductId, StringComparison.OrdinalIgnoreCase));
-            // An order the crafter cannot make now stays open and lapses when it expires (DR).
+            // An order the crafter cannot make now stays open and lapses when it expires.
             if (recipe == null || CraftRules.ChanceToMake(BotCraftingSkills.Value(skills, order.Skill), recipe.Level) <= 0 ||
                 recipe.MaterialCostCopper > coin || !OnSale(recipe, crafter.Realm))
                 continue;
@@ -463,7 +462,7 @@ public static class AutonomousBotCraftOrders
         return null;
     }
 
-    /// <summary>The ordered piece is made: it waits in the crafter's bag for delivery (DR). True when an open order took it.</summary>
+    /// <summary>The ordered piece is made: it waits in the crafter's bag for delivery. True when an open order took it.</summary>
     public static bool OnMade(GameBot crafter, string orderId, DbInventoryItem item)
     {
         if (item == null || string.IsNullOrEmpty(item.ObjectId) || string.IsNullOrEmpty(orderId))
@@ -493,7 +492,7 @@ public static class AutonomousBotCraftOrders
     #region Delivering
 
     /// <summary>
-    /// The crafter's task break (DR): each made piece goes straight from its bag into the buyer's backpack and the
+    /// The crafter's task break: each made piece goes straight from its bag into the buyer's backpack and the
     /// order's coin to the crafter; a quartermaster's piece goes to the realm (it leaves the world) and the realm pays the
     /// commission. A buyer who is not in the world or has a full bag is tried again at the next break. A piece the
     /// crafter no longer has refunds the buyer. Returns how many were delivered.
@@ -573,7 +572,7 @@ public static class AutonomousBotCraftOrders
         return true;
     }
 
-    /// <summary>Moves the real item between the two bags, as the Realm Exchange moves a sold item; nothing is copied (DR).
+    /// <summary>Moves the real item between the two bags, as the Realm Exchange moves a sold item; nothing is copied.
     /// The database writer is waited for only briefly (<paramref name="deferred"/>: try at the next break).</summary>
     internal static bool Hand(GameBot crafter, GameBot buyer, DbInventoryItem piece, out bool deferred)
     {
@@ -608,7 +607,7 @@ public static class AutonomousBotCraftOrders
         }
     }
 
-    /// <summary>Ends an order; with <paramref name="refund"/> a paying buyer gets its coin back (DR). The coin moves after the lock.</summary>
+    /// <summary>Ends an order; with <paramref name="refund"/> a paying buyer gets its coin back. The coin moves after the lock.</summary>
     private static void Close(CraftOrder order, bool refund, string reason, string outcome)
     {
         lock (Gate)
@@ -635,7 +634,7 @@ public static class AutonomousBotCraftOrders
             Log.Warn($"Craft orders: could not refund {order.EscrowCopper} copper to bot {order.BuyerBotId} (order {order.OrderId})");
     }
 
-    /// <summary>Refunds every order past its time (DR). A made piece stays with its maker as its own work. Returns how many.</summary>
+    /// <summary>Refunds every order past its time. A made piece stays with its maker as its own work. Returns how many.</summary>
     public static int ExpireDue(DateTime utcNow)
     {
         int expired = 0;
@@ -658,7 +657,7 @@ public static class AutonomousBotCraftOrders
         return expired;
     }
 
-    /// <summary>The flush timer (off the game loop): the expiry pass, once a minute (DR).</summary>
+    /// <summary>The flush timer (off the game loop): the expiry pass, once a minute.</summary>
     public static void ExpireIfDue()
     {
         long now = Environment.TickCount64;

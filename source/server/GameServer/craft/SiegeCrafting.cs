@@ -107,6 +107,8 @@ namespace DOL.GS
 			siegeweapon.Z = player.Z;
 			siegeweapon.Realm = player.Realm;
 			siegeweapon.AddToWorld();
+			// #1050: the crafter saw only the skill gain; the base class's success line is not reached for an engine.
+			player.Out.SendMessage(LanguageMgr.GetTranslation(player.Client.Account.Language, "SiegeCrafting.BuildCraftedItem.Successfully", product.Name), eChatType.CT_Missed, eChatLoc.CL_SystemWindow);
 		}
 	}
 }

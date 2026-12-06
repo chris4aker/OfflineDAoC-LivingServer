@@ -5,8 +5,8 @@ using System.Text;
 using System.Threading;
 using DOL.AI.Brain;
 
-// From shadowofze's True 1.65 v0.7 (f68cc75), via True165, GPL-3.0. Living Server offers only the rows its own AI reads
-// (see Generics); the storage, the protocol (hire op 14) and every stored value are True 1.65's.
+// Living Server offers only the rows its own AI reads (see Generics); the storage, the protocol (hire op 14) and every
+// stored value stay as the hire window protocol defines them.
 
 namespace DOL.GS
 {
@@ -44,20 +44,23 @@ namespace DOL.GS
         public const byte KindTwist = 40, KindStance = 41, KindCrowdControl = 42, KindPetJob = 43, KindWeapon = 44,
             KindStag = 47, KindCriticalShot = 48, KindOpeningStun = 49, KindEngage = 50, KindSlamSwap = 51,
             KindTripleWield = 52;
-        /// <summary>How the companion talks (owner 2026-11-18 09:14: one voice; the True 1.65 formal register is an option).</summary>
+        /// <summary>How the companion talks (owner 2026-11-18 09:14: one voice; the formal register is an option).</summary>
         public const byte KindSpeech = 53;
-        /// <summary>#571 step 4 (True165 1ed3b24, its kind 53, which is Speech here; True165's 53 and 54 stay reserved): who
+        /// <summary>#571 step 4 (kind 53 is Speech here; 53 and 54 stay reserved): who
         /// a buffer buffs first (BotBuffTargetPolicy.TargetRank).</summary>
         public const byte KindBuffPriority = 55;
-        /// <summary>The stored key of the "Buff priority" row (True165's).</summary>
+        /// <summary>#879 / #571 step 4b: a Runemaster's group pulsing bladeturn (CompanionRunemasterBladeturn); kind 54 and its
+        /// stored key stay as the hire window protocol defines them.</summary>
+        public const byte KindRunemasterBladeturn = 54;
+        /// <summary>The stored key of the "Buff priority" row.</summary>
         public const string BuffPriorityKey = "buffpriority";
         /// <summary>The fourth Role choice of every healer's Role row (owner 2026-11-11; CompanionSpellOptions165).</summary>
         public const string MeleeHealChoice = "Melee and heal, no attack spells (melee interrupts casts)";
         public static readonly HashSet<string> Verbs = ["charm", "pet", "subpet", "song", "option"];
 
         /// <summary>A generic AI choice row: its kind, stored key, caption, choices (0 = Automatic) and who gets it. Values,
-        /// when set, is the stored value of each choice (Living Server offers a subset of True 1.65's choices on some rows
-        /// and keeps True 1.65's stored numbers, so a record written by either reads the same).</summary>
+        /// when set, is the stored value of each choice (Living Server offers a subset of the choices on some rows
+        /// and keeps the stored numbers, so a record written by either reads the same).</summary>
         private sealed record Generic(byte Kind, string Key, string Caption, string[] Choices, Func<GameBot, bool> Applies,
             int[] Values = null)
         {
@@ -67,10 +70,10 @@ namespace DOL.GS
 
         // Living Server port (owner plan 2026-11-16, step 2): only the rows whose choice a Living Server rule reads are
         // offered. Every one of them is read where the companion casts (CompanionSpellOptions165.Blocks, from
-        // GameBot.CastSpell) or where its stance is decided (CompanionEngagementMode.DefensiveLeader). True 1.65's other rows
+        // GameBot.CastSpell) or where its stance is decided (CompanionEngagementMode.DefensiveLeader). The other rows
         // (taunt, heal at, berserk, guard, open from stealth, Animist shrooms, perform, positioning, twist, crowd control by
         // role, pet jobs, weapon, Stag, Critical Shot, Engage, Triple Wield, shield swap, opening stun, the pet, sub-pet
-        // and song choices) steer True 1.65 veteran AI that Living Server 1.2 does not have, so they are not offered: a row
+        // and song choices) steer veteran AI that Living Server 1.2 does not have, so they are not offered: a row
         // that changes nothing would mislead. Their kind numbers stay reserved for the protocol.
         private static readonly Generic[] Generics =
         [
@@ -80,7 +83,7 @@ namespace DOL.GS
             new(KindBolts, "bolts", "Bolts", ["Automatic", "Nukes only (no bolts)"], bot => bot.CanCastBolts),
             new(KindHunterPet, "hunterpet", "Pet", ["Automatic (on)", "Off"],
                 bot => (eCharacterClass)bot.CharacterClass.ID == eCharacterClass.Hunter),
-            // Roles (one stored key "role"): Living Server offers True 1.65's fourth choice, "Melee and heal" (a Shaman:
+            // Roles (one stored key "role"): Living Server offers the fourth choice, "Melee and heal" (a Shaman:
             // "melee and conserve power for heals"), stored as 3 as there
             new(KindHealerRole, "role", "Role", ["Automatic (heal and buff)", MeleeHealChoice],
                 bot => CompanionSpellOptions165.UsesHealerRoleRow((eCharacterClass)bot.CharacterClass.ID), [0, 3]),
@@ -101,20 +104,31 @@ namespace DOL.GS
                     "None - buffs only (no damage or debuffs)"],
                 bot => HasAttackSpell(bot) && IsCaster(bot)),
             // a stance of its own ("tank aggressive, healer defensive"); Automatic follows the player's /aggressive or
-            // /defensive (Living Server has no /passive, True 1.65's fourth choice)
+            // /defensive (Living Server has no /passive, the protocol's fourth choice)
             new(KindStance, "stance", "Stance", ["Automatic (the group's stance)", "Aggressive", "Defensive"], _ => true),
-            // crowd control: Off controls nothing (no mez or stun); True 1.65's Main CC and Adds only steer its veteran CC AI
-            // how it talks (CompanionChat165.IsFormal): like any 2003 player in its own writing style, or True 1.65's formal
+            // crowd control: Off controls nothing (no mez or stun); the protocol's Main CC and Adds would only steer a veteran CC AI
+            // how it talks (CompanionChat165.IsFormal): like any 2003 player in its own writing style, or the formal
             // companion, which then keeps to its companion lines (no gamebot chat: one voice either way)
-            new(KindSpeech, "speech", "Speech", ["Automatic (talks like a player)", "Formal (the True 1.65 companion)"], _ => true),
+            new(KindSpeech, "speech", "Speech", ["Automatic (talks like a player)", "Formal"], _ => true),
             new(KindCrowdControl, "cc", "Crowd control", ["Automatic", "Off (no mez or stun)"],
                 bot => bot.CanCastCrowdControlSpells || bot.Spells?.Any(spell => spell?.SpellType is eSpellType.Mesmerize or
                     eSpellType.Mez or eSpellType.Stun) == true, [0, 3]),
-            // #571 step 4 (True165 1ed3b24): who a buffer with single-target concentration buffs buffs first. Automatic: by job
+            // #571 step 4: who a buffer with single-target concentration buffs buffs first. Automatic: by job
             // (tanks, melee, healers, casters), base dexterity and power regen to healers and casters first
             new(KindBuffPriority, BuffPriorityKey, "Buff priority",
                 ["Automatic (by job)", "Front line first", "Casters and healers first"], KnowsRealmConcentrationBuff),
+            // #879: a Runemaster companion keeps its group bladeturn chant up, in a fight too. Automatic keeps a fifth of its
+            // power for other spells; Keep up when grouped spends down to three pulses; Off never casts it
+            new(KindRunemasterBladeturn, CompanionRunemasterBladeturn.OptionKey, "Group bladeturn",
+                ["Automatic", "Keep up when grouped", "Off"], KnowsGroupBladeturnChant),
         ];
+
+        /// <summary>Whether a Runemaster companion knows a group pulsing bladeturn it is level for (the "Group bladeturn" row
+        /// is offered then).</summary>
+        public static bool KnowsGroupBladeturnChant(GameBot bot) =>
+            bot?.CharacterClass?.ID == (int)eCharacterClass.Runemaster &&
+            (bot.MiscSpells ?? []).Concat(bot.InstantMiscSpells ?? []).Any(spell => spell != null && spell.Level <= bot.Level &&
+                CompanionRunemasterBladeturn.IsGroupBladeturnPulse(spell));
 
         /// <summary>Whether a companion knows a single-target concentration buff it keeps up on its groupmates (the "Buff
         /// priority" row is offered then).</summary>
@@ -123,7 +137,7 @@ namespace DOL.GS
                 spell.IsConcentration && spell.Target == eSpellTarget.REALM && BotBrain.IsMaintainableClassBuff(spell));
 
         /// <summary>A generic AI option's stored key and choices (choice 0 Automatic), or null for an unknown kind.</summary>
-        /// <summary>The value a choice (from 0) of a generic row is stored as (True 1.65's numbers), or -1 for an unknown
+        /// <summary>The value a choice (from 0) of a generic row is stored as (the protocol's numbers), or -1 for an unknown
         /// kind or choice.</summary>
         public static int StoredValue(byte kind, int choice) =>
             Generics.FirstOrDefault(g => g.Kind == kind) is { } option && choice >= 0 && choice < option.Choices.Length
@@ -325,12 +339,12 @@ namespace DOL.GS
         private static bool CanCharm(GameBot bot) => bot.CharacterClass != null &&
             ((eCharacterClass)bot.CharacterClass.ID is eCharacterClass.Sorcerer or eCharacterClass.Minstrel || LearnedCharm(bot));
 
-        /// <summary>The companion knows a charm spell at its level (True 1.65's Charm165.LearnedCharm, as a test).</summary>
+        /// <summary>The companion knows a charm spell at its level (Charm165.LearnedCharm, as a test).</summary>
         public static bool LearnedCharm(GameBot bot) =>
             (bot?.Spells ?? []).Concat(bot?.HarmfulSpells ?? []).Concat(bot?.InstantHarmfulSpells ?? [])
             .Any(spell => spell != null && spell.SpellType == eSpellType.Charm && spell.Level <= bot.Level);
 
-        // (True 1.65's pet, sub-pet and song rows - PetLines, SubPetKinds, Songs - steer pet and song AI Living Server does
+        // (the pet, sub-pet and song rows - PetLines, SubPetKinds, Songs - steer pet and song AI Living Server does
         // not have; their stored keys are read by nothing here, so the rows are not offered.)
 
         private static List<Row> Rows(GameBot bot)

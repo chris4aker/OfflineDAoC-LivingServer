@@ -5,15 +5,15 @@ using DOL.Database;
 namespace DOL.GS
 {
     /// <summary>
-    /// Crafting 2.0 WP6 (M3): the template-aware valuation. A gamebot's worn gear is scored as one set on True165's
-    /// class weights and item caps (<see cref="BotGearValue165"/>, 1edbcf5): each typed bonus counts at its class weight
+    /// Crafting 2.0 WP6 (M3): the template-aware valuation. A gamebot's worn gear is scored as one set on the
+    /// class weights and item caps (<see cref="BotGearValue165"/>): each typed bonus counts at its class weight
     /// only up to the cap of the whole set (stats 1.5 x level, hit points 4 x level, resists level/2 + 1, skills
     /// level/5 + 1, power level/2 + 1), so a second +15 Strength piece over a capped set adds nothing and a piece that
     /// fills a missing resist adds its full weight. Each piece adds its EquipmentValue without its typed bonuses, its
     /// level counted only up to the bot's and its DPS/AF only up to the bot's cap (BotGearValue165.CapAdjustment). At
     /// level 50 the six armour slots also count their quality above 94% (<see cref="QualityPointWeight"/> a point): that
     /// is the template (a capped spellcrafted set of 99-100% crafted pieces), so a 96% drop with odd lines loses to a
-    /// 99% crafted piece with the right gems. Below 50 the score's change for one slot is exactly True165's FitValue
+    /// 99% crafted piece with the right gems. Below 50 the score's change for one slot is exactly FitValue
     /// difference for bonuses that are not negative (UT_TemplateValuation).
     ///
     /// The NO-UNDRESS rule is stated on this score: with bot_crafters on, a gamebot never equips anything that lowers it
@@ -88,7 +88,7 @@ namespace DOL.GS
             }
         }
 
-        /// <summary>The bot's context: its level and True165's class weights (BotGearValue165.Weight).</summary>
+        /// <summary>The bot's context: its level and the class weights (BotGearValue165.Weight).</summary>
         public static Context For(GameBot bot) => new(bot?.Level ?? 1, property => BotGearValue165.Weight(bot, property));
 
         /// <summary>The bot's worn pieces, indexed by slot (<see cref="LoadoutLength"/> entries; unscored slots stay null).</summary>

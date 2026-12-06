@@ -24,6 +24,107 @@ internal static class DaocTheme
     internal static readonly Color Albion = Color.FromArgb(171, 64, 58);
     internal static readonly Color Midgard = Color.FromArgb(62, 94, 144);
     internal static readonly Color Hibernia = Color.FromArgb(57, 117, 66);
+    internal static readonly Color Input = Color.FromArgb(59, 53, 43);
+    internal static readonly Color Highlight = Color.FromArgb(90, 65, 32);
+
+    /// <summary>
+    /// #1116: a NumericUpDown in the launcher's colours. Its value is shown by an inner edit box that keeps the system colours
+    /// under visual styles (dark text on the dark box), so the inner controls are coloured too.
+    /// </summary>
+    internal static void StyleNumber(NumericUpDown number, Color? back = null)
+    {
+        Color background = back ?? Input;
+        number.BackColor = background;
+        number.ForeColor = Text;
+        number.BorderStyle = BorderStyle.FixedSingle;
+        foreach (Control inner in number.Controls)
+        {
+            if (inner is TextBoxBase)
+            {
+                inner.BackColor = background;
+                inner.ForeColor = Text;
+            }
+        }
+        CommitWhileTyping(number);
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<NumericUpDown, object> CommitWired = new();
+
+    /// <summary>
+    /// #1126: a NumericUpDown only commits a typed number (and raises ValueChanged) when it loses the focus, so a screen that
+    /// enables SAVE on ValueChanged stayed grey while the person was still typing. This commits a typed number as soon as it
+    /// is a whole, in-range value, keeping the caret where it was. Wired once per box.
+    /// </summary>
+    internal static void CommitWhileTyping(NumericUpDown number)
+    {
+        if (CommitWired.TryGetValue(number, out _)) return;
+        CommitWired.Add(number, number);
+        bool committing = false;
+        number.TextChanged += (_, _) =>
+        {
+            // A box with decimals is never touched while typing: committing a value makes it rewrite its text in its own format
+            // ("1" over "2.00" becomes "1.00", and then "." gives "1..00"). Its screen listens to TextChanged instead.
+            if (committing || number.DecimalPlaces > 0 || !TryTypedValue(number.Text, number, out decimal typed) || typed == number.Value) return;
+            committing = true;
+            try
+            {
+                // Setting Value can rewrite the box's text ("05" becomes "5"); it is put back as typed, and the box formats it
+                // when the focus leaves, as before.
+                TextBox? edit = number.Controls.OfType<TextBox>().FirstOrDefault();
+                string text = edit?.Text ?? number.Text;
+                int caret = edit?.SelectionStart ?? 0;
+                number.Value = typed;
+                if (edit != null && edit.Text != text)
+                {
+                    edit.Text = text;
+                    edit.SelectionStart = Math.Min(caret, edit.TextLength);
+                }
+            }
+            finally
+            {
+                committing = false;
+            }
+        };
+    }
+
+    /// <summary>The number typed in <paramref name="text"/>, when it is complete and within the box's range and decimal places.</summary>
+    internal static bool TryTypedValue(string text, NumericUpDown number, out decimal value)
+    {
+        value = 0;
+        if (!decimal.TryParse(text.Trim(), System.Globalization.NumberStyles.AllowLeadingSign | System.Globalization.NumberStyles.AllowDecimalPoint,
+                System.Globalization.CultureInfo.CurrentCulture, out value))
+            return false;
+        return value == Math.Round(value, number.DecimalPlaces) && value >= number.Minimum && value <= number.Maximum;
+    }
+
+    /// <summary>
+    /// #1116: a drop-down list in the launcher's colours. Under visual styles a DropDownList ignores BackColor and draws white,
+    /// so it is flat and draws its own items: the chosen value on the dark box, the open list dark with a gold-brown highlight.
+    /// </summary>
+    internal static void StyleCombo(ComboBox combo, Color? back = null)
+    {
+        combo.BackColor = back ?? Input;
+        combo.ForeColor = Text;
+        combo.FlatStyle = FlatStyle.Flat;
+        if (combo.DrawMode != DrawMode.Normal) return;
+        combo.DrawMode = DrawMode.OwnerDrawFixed;
+        combo.ItemHeight = Math.Max(combo.ItemHeight, combo.Font.Height + 2);
+        combo.FontChanged += (_, _) => combo.ItemHeight = combo.Font.Height + 2;
+        combo.DrawItem += (_, e) =>
+        {
+            bool edit = (e.State & DrawItemState.ComboBoxEdit) != 0;
+            // The open list's highlighted item, and the closed box when it has the keyboard focus (#1121 review).
+            bool selected = (e.State & DrawItemState.Selected) != 0 && (!edit || (e.State & DrawItemState.Focus) != 0);
+            using var fill = new SolidBrush(selected ? Highlight : combo.BackColor);
+            e.Graphics.FillRectangle(fill, e.Bounds);
+            if (e.Index < 0 || e.Index >= combo.Items.Count) return;
+            Color color = !combo.Enabled ? Muted : selected ? GoldLight : combo.ForeColor;
+            TextRenderer.DrawText(e.Graphics, combo.GetItemText(combo.Items[e.Index]), e.Font ?? combo.Font,
+                Rectangle.Inflate(e.Bounds, -2, 0), color,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            if (edit && (e.State & DrawItemState.Focus) != 0 && (e.State & DrawItemState.NoFocusRect) == 0) e.DrawFocusRectangle();
+        };
+    }
 }
 
 internal sealed class StoneSurface : Panel

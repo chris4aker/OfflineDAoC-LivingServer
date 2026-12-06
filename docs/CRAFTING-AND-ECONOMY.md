@@ -462,8 +462,8 @@ purchase rates are measured, but no log line records coin flows. Still unknown:
 
 ## 15. Build status
 
-The build plan is [CRAFTING-2.0-BUILD-PLAN.md](CRAFTING-2.0-BUILD-PLAN.md) (2026-11-15). It ports DividedRealms' bot
-crafting and craft orders and True165's ledger, valuation, wear and pace where they fit (its §1). Each package edits
+The build plan is [CRAFTING-2.0-BUILD-PLAN.md](CRAFTING-2.0-BUILD-PLAN.md) (2026-11-15). It covers bot
+crafting and craft orders, the ledger, valuation, wear and pace (its §1). Each package edits
 only its own row. "Tests only" means automated tests; nothing counts as working until seen in a log on the owner's PC.
 
 | Package | Status | Seen in game |
@@ -493,7 +493,7 @@ listings, not 1; the `Repair.cs` division and the `Salvage` type mutation are al
 broken recipes" is a case-sensitive audit (2 broken ignoring case, survey 2026-11-15); the Exchange tax is built
 with a default of 0, 5% as the documented option (owner 2026-11-15, decision 7); `bot_upkeep`, `bot_luxury_spending`
 and `bot_siege_supply` default off (on since 2026-11-16, like every bot-side switch; the "Off by default" notes in the
-build table above are as each package was built); the player pace key is True165's `crafting_skill_rate`.
+build table above are as each package was built); the player pace key is `crafting_skill_rate`.
 
 First owner's-PC night (2026-11-17, build 19e7037, 00:00-06:20): 227 commissions made and 244 lapsed. Of the lapsed,
 137 open ones belonged to crafters who had logged out (median 35 minutes after they were asked), 48 to crafters drawn

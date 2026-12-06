@@ -110,7 +110,7 @@ Bot raids fight the bosses by the bosses' own rules, and the bots don't win ever
   1.2.2 that counts as 0. Fixed in **1.2.3**, which uses the default instead and puts an endurance rate in the launcher's
   Living Server tab. Until then, set the row's Value to `1` with the server stopped.
 
-## New client (0.37c)
+## The older new-client edition
 
 - No crafting and no Join Friend.
 - APPRAISE stays hidden, and you don't look see-through to yourself in Stealth yet.
@@ -125,8 +125,8 @@ Bot raids fight the bosses by the bosses' own rules, and the bots don't win ever
   `python tools\claude-version\set_bot_guilds.py --purge --apply` in your game folder. It backs up your database first.
 - **`ROLLBACK.cmd` doesn't remove saved data.** It puts back the files the install replaced. New tables and settings
   stay, and the original server ignores them. Run it once for each build you installed.
-- **Versions:** Living Server runs on the base game it installs, and on games of the older 0.37b and 0.37c editions
-  that already have it. Fixes come in Living Server releases.
+- **Versions:** Living Server runs on the base game it installs, and on games of the older Sluaghbinder and new-client
+  editions that already have it. Fixes come in Living Server releases.
 - **The server only listens on your own computer** unless you host for friends. If your settings let other computers
   in, the log warns at every start (`NETWORK_EXPOSURE`).
 

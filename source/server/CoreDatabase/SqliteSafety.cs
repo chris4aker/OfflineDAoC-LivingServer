@@ -13,7 +13,7 @@ namespace DOL.Database
     /// </summary>
     public static class SqliteSafety
     {
-        /// <summary>The busy wait the native SQLite handler gets at least (milliseconds), as lometur's HearthDAoC uses.</summary>
+        /// <summary>The busy wait the native SQLite handler gets at least (milliseconds).</summary>
         public const int MinimumBusyTimeoutMs = 10000;
 
         /// <summary>The command timeout (seconds) when the string names none: the server's own 60 s.</summary>

@@ -58,6 +58,13 @@ namespace DOL.GS
 			return loot;
 		}
 
+		/// <summary>
+		/// The loot with the kill's item drop rate (#1083). A generator that rolls a chance of its own overrides this one and
+		/// scales the roll (<see cref="ItemDropRate.Roll"/>); the rest roll nothing here (their random rows are scaled by
+		/// <see cref="LootList.GetLoot(double)"/>).
+		/// </summary>
+		public virtual LootList GenerateLoot(GameNPC mob, GameObject killer, double itemDropRate) => GenerateLoot(mob, killer);
+
 		/// <summary>Resolve a real player, autonomous bot, or either one's controlled pet.</summary>
 		protected static GameLiving ResolveLootOwner(GameObject killer)
 		{

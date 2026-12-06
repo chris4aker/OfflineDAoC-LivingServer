@@ -11169,14 +11169,17 @@ namespace DOL.GS
         {
             if (bot.Realm == Realm || bot.Group != null && Group != null && bot.Group == Group)
                 return true;
-            if (effectListComponent.ContainsEffectForEffectType(eEffect.TrueSight))
-                return true;
-            // #522: the one "see a stealther" rule (StealthRules.SeeRange), the same as against a stealthed player.
-            StealthLook look = StealthRules.LookOf(this, bot);
-            if (look.Vanish)
-                return false;
-            return IsWithinRadius(bot, StealthRules.SeeRange(look));
+            return SeesStealther(bot);
         }
+
+        /// <summary>
+        /// The one "see a stealther" rule (#522, StealthRules.SeeReach), against a stealthed player and a stealthed gamebot
+        /// alike: True Sight sees every stealther, one under the 1.65 Vanish included, and without it the ordinary see range
+        /// applies to a vanished stealther too (#840, owner answer 74A). Only the New Frontiers VanishEffect hides from all.
+        /// </summary>
+        private bool SeesStealther(GameLiving hider) =>
+            IsWithinRadius(hider, StealthRules.SeeReach(StealthRules.LookOf(this, hider),
+                effectListComponent.ContainsEffectForEffectType(eEffect.TrueSight)));
 
         public virtual bool CanDetect(GameObject enemy)
         {
@@ -11196,13 +11199,8 @@ namespace DOL.GS
                     if (enemyPlayer.Group != null && Group != null && enemyPlayer.Group == Group)
                         return true;
 
-                    // Why is this still using the old effect list and vanish effect?
-                    if (enemyPlayer.EffectList.GetOfType<VanishEffect>() != null || enemyPlayer.Client.Account.PrivLevel > 1)
+                    if (enemyPlayer.Client.Account.PrivLevel > 1)
                         return false;
-
-                    // This ignores the hard cap.
-                    if (effectListComponent.ContainsEffectForEffectType(eEffect.TrueSight))
-                        return true;
 
                     /*
                      * http://www.critshot.com/forums/showthread.php?threadid=3142
@@ -11213,10 +11211,12 @@ namespace DOL.GS
                      * -See Hidden range = 2700 - (38 * your stealth spec)
                      */
 
-                    // #522: the one "see a stealther" rule (StealthRules.SeeRange): normal, Detect Hidden, See Hidden at its
-                    // 1.62 strength, the stealth-detection bonus and the 1,900 cap. The pre-#522 lines (critshot thread 3142;
-                    // freddyshouse "scouts and stealth") are in git history. Mastery of Stealth (OF) adds speed only.
-                    return IsWithinRadius(enemy, StealthRules.SeeRange(StealthRules.LookOf(this, enemyPlayer)));
+                    // #522: the one "see a stealther" rule (StealthRules.SeeReach): True Sight without the hard cap (a vanished
+                    // stealther included, #840), else normal, Detect Hidden, See Hidden at its 1.62 strength, the
+                    // stealth-detection bonus and the 1,900 cap; never through the New Frontiers VanishEffect. The pre-#522
+                    // lines (critshot thread 3142; freddyshouse "scouts and stealth") are in git history. Mastery of Stealth
+                    // (OF) adds speed only.
+                    return SeesStealther(enemyPlayer);
                 }
                 case eGameObjectType.NPC:
                 {
@@ -11815,7 +11815,7 @@ namespace DOL.GS
 
             // Port of OpenDAoC-Core 22197f1f6: the journal limit, the duplicate check, the free slot and the add are one
             // step under the quest list lock. The journal holds 25 quests, and a quest the player is on isn't added
-            // again (HearthDAoC). The slot is the lowest one no quest holds (owner 2026-10-30: two quests on one slot
+            // again. The slot is the lowest one no quest holds (owner 2026-10-30: two quests on one slot
             // showed as one); with no queue of freed slots, a slot taken by a quest moved in from past the 25th can't be
             // handed out twice.
             lock (_questListLock)

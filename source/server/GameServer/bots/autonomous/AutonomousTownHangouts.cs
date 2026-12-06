@@ -10,7 +10,8 @@ namespace DOL.GS
     /// (AutonomousTownIdleRouting) no longer stands on one random spot for the whole 15-30 minutes. After it walks in, and
     /// then every 2-6 minutes, it wanders over to where people stood around on a 2003 server: the vault keeper (the bank),
     /// a merchant, a trainer, or a crowd that is already standing somewhere (other bots or players), and faces what it came
-    /// to. Our own, built on our town idle code; True165's town idle matches ours but for 7 lines, so nothing was ported.
+    /// to. Our own, built on our town idle code; another project's town idle matched it but for 7 lines, so nothing
+    /// was taken.
     /// These are the pure rules; the controller walks only to a spot the navigation mesh has a complete path to, on dry
     /// ground, on the floor of what it came to, inside the town, and outside every live monster's aggro range.
     /// </summary>

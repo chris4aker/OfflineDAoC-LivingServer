@@ -42,7 +42,7 @@ RAID_ATTEMPT attempt= event= kind= region= boss="" n= size= period= sizePct= sf=
 | `boss` | the encounter pulled (the route's target; the dragon or open-world boss) |
 | `n` | the pull of this boss in this raid: 1 for the first, 2 for the retry |
 | `size` | the raid's living members in the boss's region at the pull, the player and companions of its parties included |
-| `period` | the raid's period size (`SuggestedBots`); `-` for a route gate's boss, which has none |
+| `period` | the raid's period size (`SuggestedBots`); for a route gate's boss (a boss in another dungeon on the walk in), the period size of the raid dungeon it stands in (Hall of the Corrupt's Aidon: 48; #852 follow-up, `RaidAttemptRows.GatePeriod`), else `-` |
 | `sizePct` | `size` as a percent of `period`; `-` without one |
 | `sf` | Epic Special Forces among `size` |
 | `roles` | `size` by role, `tank:healer:buffer:attacker`. Tank: `BotPartyRoles.For` gives Tank (the Paladin included). Healer: a healing class, or the Bard. Buffer: the Minstrel and the Skald. Attacker: every other class |
@@ -52,12 +52,12 @@ RAID_ATTEMPT attempt= event= kind= region= boss="" n= size= period= sizePct= sf=
 | `prev`, `wipeToPullS` | only after a failed attempt (wipe, reset or skirmish) of the same route or fight: its id and the seconds from its end to this pull |
 | `gatherS` | the seconds the muster (dungeon), the regroup (dragon retry) or the staging since the hub (first dragon attempt) waited before the pull; left out when unknown |
 
-Raiders rezzed between attempts (`rezzed=`) are not counted yet: that needs a resurrection hook and comes in a later part.
+How the last attempt's dead came back before this pull is in `RAID_RECOVERY` (below).
 
 ### `RAID_ATTEMPT_END`: each end
 
 ```
-RAID_ATTEMPT_END attempt= outcome= secs= engaged= fallen= died= left= deaths= health= lowest=
+RAID_ATTEMPT_END attempt= outcome= secs= engaged= fallen= died= left= deaths= health= lowest= rezzed=
 ```
 
 | Field | Meaning |
@@ -69,6 +69,7 @@ RAID_ATTEMPT_END attempt= outcome= secs= engaged= fallen= died= left= deaths= he
 | `left` | raiders counted in `fallen` who never died in it (they left the region or were walking back) |
 | `deaths` | `RAID_DEATH` rows of the attempt (a raider who died twice counts twice) |
 | `health`, `lowest` | the boss's health now and its lowest in the attempt, in percent |
+| `rezzed` | resurrections of the attempt's raiders during it (a raider rezzed twice counts twice): every resurrection spell and Perfect Recovery (`RaidAttemptRows.NoteRez`). Last in the row; logs from before #828 step 5 end at `lowest`. `-` from the sims (their models have no rez count) |
 
 `-` is an unknown count (an attempt ended by the raid's end has no fallen count for a dragon).
 
@@ -86,6 +87,15 @@ analysis: rc.2's rows carry only the body's health, so no log shows the heads' l
 70%, those attempts stay `broke-off` under this rule too; whether rc.2's outcome changes is unknown until `addsLowest=`
 shows up in a PC log. Known limit: a head killed and not yet back when the attempt ends leaves its progress standing, so
 an attempt that killed a head and then lost with fewer than half fallen is still no wipe.
+
+**The head fight is noted as it happens (#849; tests only).** The raid fights such a boss's adds with an add as the
+route's target, and the muster's fight tick, which notes the attempt's fallen and the adds' health, runs only with the
+boss as the target. So in rc.3 (build 1226c04e, 2026-11-29) Myrddraxis's attempts .6-.9 were judged on `fallen` 14,
+13, 20 and 21 while `died` equalled `engaged` (64, 48, 57, 76; the released raiders were back by the time the heads left
+combat), and on `addsLowest=100` while the Second Head reached 58, 55, 40 and 12%: all four `broke-off`. Now, while an
+attempt on a boss with ordered adds is open, every route turn notes its fallen and its adds' health, and the adds are
+looked up on the attempt's boss (`RealmRaidDungeonRoute.NotesAttemptEveryTick`, `UT_MyrddraxisScoring849`). The scoring
+rules are unchanged, and a boss without ordered adds is noted as before.
 
 ### `RAID_DEATH`: each raider death in a live attempt
 
@@ -111,6 +121,30 @@ RAID_DEATH attempt= t= idx= kind= player= class= role= level= killerKind= killer
 Written for every raider in the attempt (those sent in, those who joined during it, and the parties' player and
 companions in the region), for every death, with **no cap** during a live attempt (owner decision a). After the attempt
 ends no more are written for it. `AUTONOMOUS_BOT_DEATH` is unchanged.
+
+### `RAID_RECOVERY`: the pull after a failed attempt (#644, with #828 step 5)
+
+```
+RAID_RECOVERY attempt= prev= wipeToPullS= dead= rezzed= released= stillDead= lastRezS= gatherS=
+```
+
+Written at a pull whose route or fight's last attempt failed (`wipe`, `reset` or `skirmish`), right after its
+`RAID_ATTEMPT` row. On by default (#644 decision c leaves only the threat and role rows behind the switch); at most 10 a
+minute. It is the planned `RAID_RECOVERY` row; `RAID_ATTEMPT`'s own `prev=` and `wipeToPullS=` stay as they are.
+
+| Field | Meaning |
+|---|---|
+| `prev`, `wipeToPullS` | the failed attempt and the seconds from its end to this pull (as on `RAID_ATTEMPT`) |
+| `dead` | the failed attempt's raiders who died in it (each once) |
+| `rezzed` | of those, the ones resurrected between its end and this pull (a resurrection spell or Perfect Recovery) |
+| `released` | of those, the ones alive at the pull without such a rez (released to their bind and back) |
+| `stillDead` | of those, the ones dead at the pull (`rezzed + released + stillDead = dead`) |
+| `lastRezS` | seconds from its end to the last of those rezzes; `-` for none |
+| `gatherS` | the muster's or regroup's wait before the pull, as on `RAID_ATTEMPT`; `-` when unknown |
+
+Rebuff time is not measured (no cheap hook) and is not guessed. The watch of the dead stops at the next pull, when the route
+or fight ends, or when a route gate is set aside. Code: `RaidAttemptTracker.WatchRecovery` / `WriteRecovery`,
+`RaidAttemptRows.RecoveryCounts`; tests: `UT_RaidStep5Rows828`.
 
 ### `RAID_FIGHT_SAMPLE`: every 15 s of a live attempt (parts 2-3)
 
@@ -240,7 +274,7 @@ RAID_THREAT attempt= boss="" t= from= to= toKind= why= heldMs=
 |---|---|
 | `from`, `to` | whom the boss fought before and now: `tank`, `healer`, `buffer`, `attacker` (a raider of the attempt), `raider` (one with no class), `pet` (a raider's pet), `other`, `none` |
 | `toKind` | `player`, `companion`, `gamebot`, `pet`, `npc`, or `-` for none |
-| `why` | `death` (the last target died), `taunt` (the new target landed a taunt spell on the boss in the last 3 s; taunt styles count as threat), `mechanic` (a raid-visible signal of the boss was in force), else `threat` |
+| `why` | `death` (the last target died), `taunt` (the new target landed a taunt on the boss in the last 3 s: a taunt spell, or since #828 a taunt style's proc; a detaunt style is not a taunt), `mechanic` (a raid-visible signal of the boss was in force), else `threat` |
 | `heldMs` | how long the last target held the boss (from the pull for the first change) |
 
 The raid pulse compares the boss's target every game tick. Budget: 20 a minute per attempt (one boss).
@@ -248,7 +282,7 @@ The raid pulse compares the boss's target every game tick. Budget: 20 a minute p
 ### `RAID_ROLE_TOTALS`: per role at each attempt end (diagnostics switch)
 
 ```
-RAID_ROLE_TOTALS attempt= role= raiders= dealtBoss= dealtAdds= took= healed= overheal= deaths= cc= interrupts= powerOuts= classes=
+RAID_ROLE_TOTALS attempt= role= raiders= dealtBoss= dealtAdds= took= healed= overheal= deaths= cc= interrupts= powerOuts= classes= taunts= heldMs= lowMs=
 ```
 
 Four rows (tank, healer, buffer, attacker) right after `RAID_ATTEMPT_END`. Budget: 40 a minute.
@@ -264,6 +298,14 @@ Four rows (tank, healer, buffer, attacker) right after `RAID_ATTEMPT_END`. Budge
 | `interrupts` | monster casts the role's raiders interrupted |
 | `powerOuts` | the role's raiders seen at 0% power at a fight sample (every 15 s; a short power-out between samples is missed) |
 | `classes` | per class, `Class:raiders/dealt/healed` |
+| `taunts` | taunts the role's raiders (and their pets) landed on the boss: taunt spells and taunt styles' procs (#828 step 1). A detaunt style is not counted, nor a taunt on an add |
+| `heldMs` | how long the boss fought the role's raiders, in ms (#828 step 1): each raider's time as the boss's target, from the `RAID_THREAT` changes to the attempt's end. Time on a pet, on a non-raider or with no target is in no role, so the four rows add up to at most the attempt's length |
+
+| `lowMs` | the part of `heldMs` the boss held the role's raiders while they were **under 40% health** (#828 step 5): the raid pulse reads the boss's target's health each tick, and a tick adds the time since the last one (at most 1 s) when the same living raider held him under 40%. For the tanks, that is "time under 40%" while tanking, the risk of the raid heal hold's 50% line (#978, owner answer A). `-` from the sims (their models keep no holder's health) |
+
+`taunts` and `heldMs` come after `classes`, and `lowMs` after them; logs from before #828 end at `classes` (or at `heldMs`
+before step 5), and the readers show `-` for them.
+The roles are the raid rows' four (`tank`, `healer`, `buffer`, `attacker`; casters and melee damage dealers are both `attacker`).
 
 ### The diagnostics switch
 
@@ -313,6 +355,17 @@ death and, for a raider, one pass over the attempt's raiders (healers in range).
   (changes, the share of time on a tank, why, to whom) and a **roles** table summed over the attempts. The post-mortem puts
   the mechanic fires and target changes in its timeline and the role totals at the end.
 
+## Step 5 of #828: who held the boss, against a baseline
+
+`source/tools/raid_tanking_report.py <logs> [--baseline <older logs>]` reads a run's raid rows and `RAID_HEALER_POWER` and
+prints, beside the baseline: the boss's new holders by role and why (taunt, threat, death, mechanic) per attempt; per
+role the share of the boss's time, taunts, healing, the overheal share, deaths and `lowMs`; tank deaths per attempt and
+the tanks' time under 40%; `tankHeld=`; and kills, wipes, break-offs and tank deaths per boss. Without `--baseline` the
+baseline is rc.2's 25 h report as #828 quotes it (build 4f5a2aaf, 353 attempts; it has no `lowMs`, `tankHeld` or tank
+deaths, so give the old logs for those). The line on tank deaths is the owner's answer A on #978's 50% / 80% heal-hold
+lines: it stands while tank deaths per attempt are not up; if they are, the question moves to B (65%). The run needs the
+diagnostics switch on for the threat and role rows. Tests: `source/tools/tests/test_raid_tanking_report.py`.
+
 ## Rows from the sims (#644 part 6)
 
 Two raid simulations with a whole fight write each simulated pull as these rows, and their row attempts end the game's way
@@ -358,5 +411,5 @@ reproduce a PC kill and a PC loss). Tests only: a sim is a model, not a game res
   the C# tests pin.
 
 Not yet (#644): damage and heal totals on the end row (they are in `RAID_ROLE_TOTALS`, with the diagnostics switch),
-`rezzed=`, signals for the other raid bosses (above), the other sims (the dragon, Legion, Spindler and Tuscaran models
+rebuff time in `RAID_RECOVERY`, signals for the other raid bosses (above), the other sims (the dragon, Legion, Spindler and Tuscaran models
 are no whole fight with the game's loss) and the Grafana panels.

@@ -1,5 +1,5 @@
-// Character passport command line tool, for tests and manual use. From rambodolphin13/DividedRealms (da78651, da92848;
-// credit: rambodolphin13). Every step backs the save up first (runtime\passport-backups).
+// Character passport command line tool, for tests and manual use.
+// Every step backs the save up first (runtime\passport-backups).
 using DAoCLivingServer.Passport;
 
 const string Usage = """

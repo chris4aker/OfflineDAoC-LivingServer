@@ -1734,7 +1734,7 @@ namespace DOL.GS
 		/// <returns>True if the NPC should show quest indicator, false otherwise</returns>
 		public virtual eQuestIndicator GetQuestIndicator(GamePlayer player)
 		{
-			// One set of rules for every NPC (QuestIndicators.For, from HearthDAoC): turn in, then the current step, then a
+			// One set of rules for every NPC (QuestIndicators.For): turn in, then the current step, then a
 			// quest to take whose minimum level is at most 15 below the player's. The lists are copied under their locks.
 			AbstractQuest[] scripted;
 			lock (_questListToGiveLock)
@@ -1823,7 +1823,7 @@ namespace DOL.GS
 			AbstractQuest quest = HasQuest(questType);
 			if (quest != null)
 			{
-				// Building the quest saves its record, so a full journal refuses first (HearthDAoC).
+				// Building the quest saves its record, so a full journal refuses first.
 				if (QuestJournal.IsFull(player.ActiveQuestCount))
 				{
 					player.Out.SendMessage(QuestJournal.FullText, eChatType.CT_System, eChatLoc.CL_SystemWindow);
@@ -2771,6 +2771,14 @@ namespace DOL.GS
 		/// </summary>
 		public const int CHARMED_NOEXP_TIMEOUT = 60000;
 
+		/// <summary>Charmed within the last <see cref="CHARMED_NOEXP_TIMEOUT"/> milliseconds (no experience, and #1043: not
+		/// put back at its spawn when it can't path there).</summary>
+		public bool WasRecentlyCharmed =>
+			WasCharmedWithin(TempProperties.GetProperty<long>(CHARMED_TICK_PROP), CurrentRegion?.Time ?? GameLoop.GameLoopTime);
+
+		/// <summary>Whether a charm at <paramref name="charmedTick"/> (0: never) is recent at <paramref name="now"/> (pure).</summary>
+		public static bool WasCharmedWithin(long charmedTick, long now) => charmedTick != 0 && now < charmedTick + CHARMED_NOEXP_TIMEOUT;
+
 		public virtual void StopAttack()
 		{
 			attackComponent.StopAttack();
@@ -2949,9 +2957,7 @@ namespace DOL.GS
 				if (Brain is IControlledBrain)
 					return RewardEligibility.DeniedInvalid;
 
-				long charmedTick = TempProperties.GetProperty<long>(CHARMED_TICK_PROP);
-
-				if (charmedTick != 0 && CurrentRegion.Time < charmedTick + CHARMED_NOEXP_TIMEOUT)
+				if (WasRecentlyCharmed)
 					return RewardEligibility.DeniedRecentlyCharmed;
 
 				return RewardEligibility.Eligible;
@@ -3000,12 +3006,17 @@ namespace DOL.GS
 
 			if (killer != null)
 			{
-				if (this is GameBot)
+				if (this is GameBot bot)
 				{
+					// An RvR kill gets the classic realm-coloured "X was just killed by Y" line (GameBotDeathMessages, #528);
+					// a PvE or same-realm death, or one over the region's rate cap, keeps the local "X dies!" line.
 					// Owner 2026-10-07: an enemy gamebot's real name showed in the death line. Each viewer reads the name
 					// they see (its race for an enemy realm's gamebot; AutonomousNameMask).
-					foreach (GamePlayer viewer in GetPlayersInRadius(WorldMgr.INFO_DISTANCE))
-						viewer.Out.SendMessage($"{AutonomousNameMask.NameFor(viewer, this, 0, true)} dies!", eChatType.CT_PlayerDied, eChatLoc.CL_SystemWindow);
+					if (!GameBotDeathMessages.TryAnnounce(bot, killer))
+					{
+						foreach (GamePlayer viewer in GetPlayersInRadius(WorldMgr.INFO_DISTANCE))
+							viewer.Out.SendMessage($"{AutonomousNameMask.NameFor(viewer, this, 0, true)} dies!", eChatType.CT_PlayerDied, eChatLoc.CL_SystemWindow);
+					}
 				}
 				else
 				{

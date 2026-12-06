@@ -61,7 +61,8 @@ public static class RvrOpener
             : plan with { LastContactAt = now };
         if (plan.OpenerDone)
             return Cleared(plan);
-        if (!RvrAssist.StanceRunsPlan(plan.Stance) || RvrAssist.Heads(board).Count < 2)
+        // #600 step 5 (107A): no opener in a player's group: the player starts the fight.
+        if (!RvrAssist.StanceRunsPlan(plan.Stance) || RvrAssist.Heads(board).Count < 2 || RvrPlayerGroupProfile.Leads(board))
             return Cleared(plan);
         if (plan.OpenerSince == 0)
             plan = plan with { OpenerSince = now };

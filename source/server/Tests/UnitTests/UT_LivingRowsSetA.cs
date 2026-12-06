@@ -119,7 +119,7 @@ namespace DOL.UnitTests
         [Test]
         public void BgPopulation_share_reads_the_goal_settings_and_volume_is_twelve_rows_per_five_minutes()
         {
-            Assert.That(BgPopulationRows.Share(BotGoalSettings.Defaults, 25), Is.EqualTo(0.25).Within(1e-9), "#610: 30/30/15/25 at 20-49");
+            Assert.That(BgPopulationRows.Share(BotGoalSettings.Defaults, 25), Is.EqualTo(0.40).Within(1e-9), "#610: 30/30/15/25 at 20-49; #857: the RvR 15 plays in the battleground");
             Assert.That(BgPopulationRows.Share(BotGoalSettings.Defaults, 17), Is.EqualTo(0.10).Within(1e-9), "#610: 55/35/0/10 at 1-19");
             var brackets = Enumerable.Range(0, BattlegroundBrackets.Count).Select(BattlegroundBrackets.Get).ToList();
             var random = new Random(625);

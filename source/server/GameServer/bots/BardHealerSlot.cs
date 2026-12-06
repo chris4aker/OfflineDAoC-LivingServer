@@ -6,8 +6,7 @@ namespace DOL.GS
     /// <summary>
     /// #567 B7 (owner, 2026-11-26: "B7, yes"): a Hibernian Bard may fill a bot party's Healer slot when nobody in the
     /// formation pool is a healing class, and heals as that party's healer for as long as it stays in it. The Bard's heals
-    /// are its own Regrowth spells; no spell number changes. Adapted from True165 BardGroupHealer165 (b45daa9, GPL-3.0),
-    /// narrowed to a fallback: a Druid or Warden in reach always takes the slot first, the way the off-tank fallback leaves
+    /// are its own Regrowth spells; no spell number changes. A fallback only: a Druid or Warden in reach always takes the slot first, the way the off-tank fallback leaves
     /// a tank slot to real tanks (AutonomousBotGroupCoordinator.UseOffTanks). Switch bot_bard_fills_healer_slot, on by
     /// default. BotPartyRoles.CanFill and the class-wide healer flag stay as they were, so a solo Bard, or a Bard in a
     /// buffer or attacker slot, plays exactly as before.

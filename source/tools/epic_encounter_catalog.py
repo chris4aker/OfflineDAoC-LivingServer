@@ -2082,10 +2082,11 @@ def render_tactics_cs(data: dict) -> str:
                 init.append("MeleeBehind = true")
             if t.get("meleeRing"):
                 init.append(f"MeleeRing = {int(t['meleeRing'])}")
-            if t.get("tanksTaunt"):
-                init.append("TanksTaunt = true")
             if t.get("healersHoldInSpread"):
                 init.append("HealersHoldInSpread = true")
+        # A taunt rotation needs no spread (#860: Myrddraxis, Roesia and Aidon have none).
+        if t.get("tanksTaunt"):
+            init.append("TanksTaunt = true")
         if t.get("rangedAdds"):
             init.append(f"RangedAdds = {names('rangedAdds')}")
         if t.get("after"):

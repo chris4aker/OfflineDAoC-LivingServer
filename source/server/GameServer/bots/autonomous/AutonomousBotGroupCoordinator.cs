@@ -164,6 +164,8 @@ public static partial class AutonomousBotGroupCoordinator
         public long LeaderStagingDeadlineTick { get; set; }
         public DateTime LeaderStagingDeadlineUtc { get; set; }
         public bool ProcessingAttendanceRemovals { get; set; }
+        /// <summary>The left-by cause of the member being removed now, when the remover names it (#603: "pve_return").</summary>
+        public string LeavingCause { get; set; }
         public int PreferredLevelBonus { get; set; }
         public Dictionary<long, BotPveGroupRole> PveRoles { get; } = new();
         /// <summary>Roles of raid members released from this party, filled first by replacements.</summary>
@@ -209,6 +211,9 @@ public static partial class AutonomousBotGroupCoordinator
         public AutonomousPartyReplacement.Search Replacement { get; set; }
         // 1.2.1 (#423): when the party next looks for one more member for a free seat (0: not timed yet, it has not set off).
         public long NextOpenSeatAt { get; set; }
+        // #853: the need and time of the leader's last /lfg ask that was really said ("still lf ..." needs one before it).
+        public BotPveGroupRole? LastAskRole { get; set; }
+        public long LastAskAt { get; set; }
         public BotLedGroups.BreakState Break { get; set; }
         public long NextBreakCheck { get; set; }
         public BotLedGroups.Lead? FarewellLine { get; set; }
@@ -368,7 +373,7 @@ public static partial class AutonomousBotGroupCoordinator
             if (!UpdateSession(session, members))
                 return null;
             members = BotMembers(session.Group);
-            // True 1.65 (veteran review M11): the role-aware layout follows camp, member and role changes
+            // The role-aware layout follows camp, member and role changes
             RefreshRoleFormation(session, members);
             if (bot.Group != session.Group || members.Length == 0)
                 return null;
@@ -602,7 +607,7 @@ public static partial class AutonomousBotGroupCoordinator
         directive?.IsDynamic == true && directive.ObjectiveKind == eAutonomousObjectiveKind.GroupPve &&
         directive.Camp != null;
 
-    public static void ReportCampTemporarilyEmpty(GameBot bot, long waitedMilliseconds)
+    public static void ReportCampTemporarilyEmpty(GameBot bot, long waitedMilliseconds, int aboveCeiling = 0)
     {
         if (bot?.Group == null)
             return;
@@ -620,6 +625,8 @@ public static partial class AutonomousBotGroupCoordinator
                 target = session.Camp.MonsterName,
                 zone = session.Camp.ZoneName,
                 waitedSeconds = Math.Max(0, waitedMilliseconds / 1000),
+                // #536 review: live monsters of the camp's name above the party's con cap (it may not pull them)
+                aboveCeiling = Math.Max(0, aboveCeiling),
                 members = members.Select(member => new
                 {
                     name = member.Name,
@@ -693,7 +700,7 @@ public static partial class AutonomousBotGroupCoordinator
         RejectUnreachableCamp(bot, campId);
     }
 
-    public static void RejectUnreachableCamp(GameBot bot, string campId, string reason = "")
+    public static void RejectUnreachableCamp(GameBot bot, string campId, string reason = "", bool quarantineRoute = true)
     {
         if (AutonomousRealmRaid.GetView(bot?.Group) != null) return;
         using (AiProfile.Lock(Sync, AiSystem.LockCoordinator))
@@ -718,7 +725,8 @@ public static partial class AutonomousBotGroupCoordinator
             // Feed the shared route quarantine too: one group's rejection only lasted for that
             // group, so other groups kept drawing the same unroutable camp (2,574 rejections
             // Oct 3-5, mostly Hibernia Shrouded Isles). Three different reporters bench it.
-            if (AutonomousCampRouteQuarantine.ReportFailure(campId, bot.DatabaseID))
+            // #536 review: a camp left because its monsters are above the party's con cap is no route failure
+            if (quarantineRoute && AutonomousCampRouteQuarantine.ReportFailure(campId, bot.DatabaseID))
                 Log.Warn($"AUTONOMOUS_CAMP_ROUTE_QUARANTINE camp=\"{campId}\" target=\"{rejected.MonsterName}\" hours={AutonomousCampRouteQuarantine.QuarantineDuration.TotalHours:0} reason=group-camp-rejected");
             session.Camp = null;
             session.DungeonArrivalRegion = 0;
@@ -1531,7 +1539,7 @@ public static partial class AutonomousBotGroupCoordinator
 
     private static Vector3 DesiredFormationPoint(GameBot bot, Vector3 center, bool tight)
     {
-        // True 1.65 (veteran review M11): tanks in front toward the camp, healers and casters behind (RoleFormation)
+        // Tanks in front toward the camp, healers and casters behind (RoleFormation)
         if (TryRoleFormationPoint(bot, center, tight, out Vector3 rolePoint))
             return rolePoint;
         GameBot[] members = BotMembers(bot?.Group)
@@ -2045,6 +2053,8 @@ public static partial class AutonomousBotGroupCoordinator
                                      candidate.Realm == leader.Realm &&
                                      (pve || candidate.CurrentRegionID == leader.CurrentRegionID) &&
                                      LevelsCompatible(leader.Level, candidate.Level) &&
+                                     // #536 (owner 1A): within five levels, only while the party keeps a level it can hunt
+                                     (!pve || AutonomousGroupLevelSpread.FitsLeader(leader.Level, candidate.Level)) &&
                                      (!pve ||
                                       !AutonomousBotBonds.WontGroup(leader, candidate,
                                           AutonomousGroupMatchmakingPatience.PairStage(leaderStage, PatienceOf(candidate))) &&
@@ -2075,7 +2085,7 @@ public static partial class AutonomousBotGroupCoordinator
                 // Pet caps (audit 2026-11-03): at most rvr_group_pet_cap pet classes in one warband; the rest stay free.
                 compatible = AutonomousRvrPetCap.Pick(compatiblePool, rolledSize - 1, AutonomousRvrPetCap.IsPetClass(leader) ? 1 : 0,
                     AutonomousRvrPetCap.CapFor(rolledSize, ServerProperties.Properties.RVR_GROUP_PET_CAP), AutonomousRvrPetCap.IsPetClass);
-                compatible = RvrTacticsRoster(leader, compatiblePool, compatible, rolledSize) ?? compatible;
+                compatible = RvrTacticsRoster(leader, compatiblePool, compatible, rolledSize, available, claimed) ?? compatible;
                 if (!AutonomousRvrStaging.AcceptWarband(rolledSize, compatible.Length))
                     continue;
                 rolledSize = compatible.Length + 1;
@@ -2217,6 +2227,9 @@ public static partial class AutonomousBotGroupCoordinator
             FinishGroupTask(session, eventReason, "released/rvr_event");
             return false;
         }
+        // #603 (132B, 134A): PvE gamebots called to a defence leave the RvR party when it is over (the count check below
+        // ends a party left too small).
+        members = RvrReturnCalledMembers(session, members);
         // #569 step 2: members lost to monsters far above them near one spot end the task there
         // (AutonomousGroupDangerRetreat), before any regroup beside the killers.
         if (raidView == null && TryRetreatFromDanger(session, members))
@@ -2251,7 +2264,7 @@ public static partial class AutonomousBotGroupCoordinator
         // Bot-led groups: the hosted player is observed once per pass (meetup, pace, pull gate, AFK, linkdead).
         if (session.HostedPlayer != null && raidView == null && leader != null)
             StepHostedPlayer(session, members, leader);
-        // True 1.65 (veteran review M6): a fighting party calls RUN before a wipe (AutonomousBotGroupCoordinator.GroupRun)
+        // A fighting party calls RUN before a wipe (AutonomousBotGroupCoordinator.GroupRun)
         // Not while the party hosts a real player: the bots would run and leave the player with the pack.
         if (raidView == null && leader != null && session.ObjectiveKind == eAutonomousObjectiveKind.GroupPve &&
             session.HostedPlayer == null)

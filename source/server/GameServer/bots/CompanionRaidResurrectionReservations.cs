@@ -53,6 +53,16 @@ namespace DOL.GS
             }
         }
 
+        /// <summary>Whether a caster other than <paramref name="caster"/> holds a live reservation on this corpse (#854).</summary>
+        public bool IsReservedByOther(T corpse, T caster, long now)
+        {
+            lock (_sync)
+                foreach (Reservation entry in _reservations)
+                    if (ReferenceEquals(entry.Corpse, corpse) && !ReferenceEquals(entry.Caster, caster) && entry.Expires > now)
+                        return true;
+            return false;
+        }
+
         public void ReleaseCaster(T caster)
         {
             lock (_sync)

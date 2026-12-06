@@ -94,7 +94,7 @@ namespace DOL.UnitTests
         [Test]
         public void ARefusedPortDoesNotStopTheOther()
         {
-            // UDP is asked for first; a refusal there used to end the setup before TCP (rambodolphin13 ec0e456).
+            // UDP is asked for first; a refusal there used to end the setup before TCP.
             var gateway = new FakeGateway { RefuseUdp = true };
             var mappings = new UpnpPortMappings(gateway);
             mappings.Open(new GameServerConfiguration { EnableUPnP = true });

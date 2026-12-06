@@ -8,7 +8,7 @@ using W = DOL.GS.BotWeaponSetPolicy;
 namespace DOL.GS.Tests
 {
     /// <summary>
-    /// #569 step 7, weapon sets like players (port of True165 27164a0 and its later BotWeaponSetPolicy rules). One server
+    /// #569 step 7, weapon sets like players (BotWeaponSetPolicy). One server
     /// setting, bot_weapon_set_rules, on by default. Only weapons the bot already carries are used. Tests only until seen
     /// in a PC log.
     /// </summary>

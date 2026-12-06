@@ -125,6 +125,15 @@ In a playable folder:
   - **Locally, run the build and the targeted tests only** (`dotnet test --filter` on the classes you touched). The full
     suite is CI's job: every push runs it. Don't run the dotnet build at all unless you changed C#.
   - Share the build machine: `flock /tmp/dotnet.lock dotnet build ... -nodeReuse:false -p:UseSharedCompilation=false`.
+  - **Test on GitHub's runners, not the shared box** (owner, 2026-12-01, #961): send test runs and mutation checks to the
+    `targeted-tests` workflow (`tools/ci/targeted_tests.py`; [docs/CI.md](docs/CI.md), "Targeted test runs"). Builders build
+    locally at most once and run their own mutation check before marking a PR ready; reviewers don't build locally.
+  - **Merge through the line** (owner, 2026-12-01, #969, #975): a reviewer who approves adds the `merge-ready` label
+    instead of merging by hand, and never on a pull request that carries `needs-owner` or `blocked` or touches the guard
+    list (`.github/merge-ready-guard.json`; the owner merges those). `merge-next` then updates it with main, runs its
+    checks and auto-merge merges it, one pull request at a time. A clean merge of main keeps the review; a merge with a
+    resolved conflict or any other new commit takes the pull request out for a fresh review. Agents never add `owner-approved-merge`: it is the owner's own label, and the workflow refuses one added
+    through an agent session. [docs/CI.md](docs/CI.md), "Merging: next in line".
   - **Push early.** Open a draft pull request at your first commit and push every checkpoint after it, so nothing
     lives only on a workspace disk. Mark it ready when done.
   - **`tools/check.sh` before every push** (`python tools\check.py` on Windows). It runs every Python check CI runs

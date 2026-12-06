@@ -21,6 +21,8 @@
   </PropertyGroup>
   <ItemGroup>
     <AssemblyMetadata Include="LivingServerBuild" Value="$(LivingServerBuild)" />
+    <!-- The Settings tab's catalog, editor and roster rules are tested directly (#1084). -->
+    <InternalsVisibleTo Include="DAoCLivingServer.Launcher.Tests" />
     <!-- Written to runtime\updates when an update is applied: it runs INSTALL.cmd once the launcher has closed. -->
     <EmbeddedResource Include="Updates\apply-update.ps1" LogicalName="DAoCLivingServer.Updates.apply-update.ps1" />
     <!-- The launcher's About (#641) shows the repository's CREDITS.md. -->
@@ -37,6 +39,7 @@
     <Compile Include="../../server/GameServer/Managers/GameLoop/BotAiDelayReport.cs" Link="Records/BotAiDelayReport.cs" />
     <!-- Living Server: the server's own XP-by-level parser, so the launcher checks a setting by the same rules. -->
     <Compile Include="../../server/GameServer/gameutils/LevelRangeXpRates.Parsing.cs" Link="SocialExpansion/LevelRangeXpRates.Parsing.cs" />
+    <Compile Include="../../server/GameServer/gameutils/ServerShutdownRequest.cs" Link="Server/ServerShutdownRequest.cs" />
     <!-- Living Server: 2003-style bot names, the same mix as the server's own bots. -->
     <Compile Include="../../server/GameServer/bots/autonomous/EraBotNames.cs" Link="SocialExpansion/EraBotNames.cs" />
     <Compile Include="../../server/GameServer/bots/autonomous/EraBotNameWords.cs" Link="SocialExpansion/EraBotNameWords.cs" />
@@ -58,7 +61,7 @@
     <Compile Include="../../server/CoreBase/Network/UpnpNat.cs" Link="Friends/UpnpNat.cs" />
     <Compile Include="../../server/GameServer/packets/Client/168/HostPassword.cs" Link="Friends/HostPassword.cs" />
     <EmbeddedResource Include="../../server/GameServer/bots/autonomous/data/lore/**/*.json" LogicalName="DAoCLivingServer/lore/%(RecursiveDir)%(Filename)%(Extension)" />
-    <!-- Character passport (from rambodolphin13/DividedRealms): taking a character to a friend's world, by the same rules as
+    <!-- Character passport: taking a character to a friend's world, by the same rules as
          the server's Passport Desk. -->
     <Compile Include="../DAoCLivingServer.Passport/PassportDatabase.cs" Link="Passport/PassportDatabase.cs" />
     <Compile Include="../DAoCLivingServer.Passport/PassportEngine.cs" Link="Passport/PassportEngine.cs" />

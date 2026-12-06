@@ -249,9 +249,9 @@ namespace DOL.GS;
     }
 
         /// <summary>
-        /// From shadowofze (1edbcf5), via True165, GPL-3.0: EquipmentValue with each typed bonus weighed for the bot's class
-        /// and counted only up to its cap, and level and DPS/AF only up to what the bot can use (BotGearValue165). True165
-        /// also added WeaponSpecBonus and WastedFocus (earlier True165 work, not ported). EquipmentValue itself is unchanged
+        /// EquipmentValue with each typed bonus weighed for the bot's class
+        /// and counted only up to its cap, and level and DPS/AF only up to what the bot can use (BotGearValue165), without
+        /// WeaponSpecBonus or WastedFocus. EquipmentValue itself is unchanged
         /// (logs, listing and the vendor-trash order still read it). Read only while <see cref="UsesGearValuation"/>.
         /// </summary>
         public static int FitValue(GameBot bot, DbInventoryItem item, eInventorySlot slot)
@@ -349,8 +349,8 @@ namespace DOL.GS;
               !GameServer.ServerRules.CheckAbilityToUseItem(bot, item.Template));
 
         /// <summary>
-        /// Whether the bot can wear this item at all (class, level, weapon proficiency and its slots), and where. From
-        /// shadowofze's True 1.65 v0.7 (f68cc75), via True165, GPL-3.0: hired companions wear what their player hands them,
+        /// Whether the bot can wear this item at all (class, level, weapon proficiency and its slots), and where.
+        /// Hired companions wear what their player hands them,
         /// upgrade or not. A player can put on an item above his level (it only works fully once he reaches it), so a
         /// hired companion can too; a gamebot buying for itself still waits.
         /// </summary>
@@ -372,7 +372,7 @@ namespace DOL.GS;
         }
 
         /// <summary>
-        /// Whether an item the bot can wear (CanWear passed) may go in the slot the player dropped it on (True 1.65). The
+        /// Whether an item the bot can wear (CanWear passed) may go in the slot the player dropped it on. The
         /// same slot rules as a player's own equipment (GamePlayerInventory): the main hand takes a one-handed weapon of
         /// either hand, never a shield; the left hand only an either-hand item - a shield, or a weapon for a class that
         /// fights with a left-hand weapon; the two-hand slot a two-hander or an instrument; the ranged slot a ranged weapon
@@ -402,10 +402,10 @@ namespace DOL.GS;
         }
 
         /// <summary>Whether the bot's class fights with a weapon in its left hand (dual wield, celtic dual, left axe,
-        /// hand to hand): the same class flag that decides it for a player (True 1.65).</summary>
+        /// hand to hand): the same class flag that decides it for a player.</summary>
         public static bool CanUseOffhandWeapon(GameBot bot) => bot?.CharacterClass?.CanUseLefthandedWeapon == true;
 
-        /// <summary>Whether this weapon can be the bot's left-hand weapon (True 1.65): its class fights left-handed, with the
+        /// <summary>Whether this weapon can be the bot's left-hand weapon: its class fights left-handed, with the
         /// left-hand line's weapons - Left Axe (Berserker, Shadowblade) only axes, Hand to Hand (Savage) only hand-to-hand
         /// weapons; Dual Wield and Celtic Dual any either-hand weapon.</summary>
         public static bool LeftHandWeaponAllowed(GameBot bot, DbInventoryItem item)
@@ -423,7 +423,7 @@ namespace DOL.GS;
 
         /// <summary>
         /// A hired companion's melee weapon left in the left hand of a class that can't use it moves to the empty main hand,
-        /// so it fights with it (True 1.65). True when it moved. Only hired companions: a gamebot's hands are unchanged.
+        /// so it fights with it. True when it moved. Only hired companions: a gamebot's hands are unchanged.
         /// </summary>
         public static bool MoveStrayOffhandWeapon(GameBot bot)
         {
@@ -445,8 +445,8 @@ namespace DOL.GS;
         }
 
         /// <summary>
-        /// Compares against what the move actually displaces (the idea behind the
-        /// stefanrows/OfflineDAoC fork's shield/two-hander loop fix, 0b76744). A shield is
+        /// Compares against what the move actually displaces (a fix for a
+        /// shield/two-hander loop). A shield is
         /// never an upgrade over a weapon the build wields in its left hand: Savages swapped a
         /// shield and their hand-to-hand offhand back and forth every 11 seconds (up to 177
         /// times per bot in one log), saving inventory each time.
@@ -750,7 +750,7 @@ namespace DOL.GS;
                 item.Object_Type is (int)eObjectType.Axe or (int)eObjectType.LeftAxe &&
                 item.Object_Type != (int)bot.BotSpec.WeaponOneType && item.Item_Type != Slot.TWOHAND && item.Hand != 1)
                 requested = eInventorySlot.LeftHandWeapon;
-            // A hired companion is placed like a player's auto-equip (True 1.65): an either-hand weapon goes to the main
+            // A hired companion is placed like a player's auto-equip: an either-hand weapon goes to the main
             // hand when that hand is empty, or when its class can't fight with it in the left hand.
             if (requested == eInventorySlot.LeftHandWeapon && bot.IsHiredCompanion &&
                 (bot.Inventory.GetItem(eInventorySlot.RightHandWeapon) == null || !LeftHandWeaponAllowed(bot, item)))
@@ -874,7 +874,7 @@ namespace DOL.GS;
         }
 
         /// <summary>Worth a Realm Exchange post: dear enough for its level (today's rule), or an item a package says is
-        /// always worth posting (EconomySeams; DividedRealms: a crafter's own work).</summary>
+        /// always worth posting (EconomySeams; a crafter's own work).</summary>
         public static bool WorthListing(GameBot bot, DbInventoryItem item, int priceCopper) =>
             item != null && (priceCopper >= Math.Max(50, item.Level * item.Level * 4) || EconomySeams.AlwaysWorthListing(bot, item));
 
@@ -1260,7 +1260,7 @@ namespace DOL.GS;
         MarketCache.SearchItems(new ItemQuery { Owner = ownerId })
             .Where(item => RealmExchangeBroker.IsExchangeOwnerLot(item.OwnerLot)).Select(item => item.SlotPosition).Distinct().Count();
 
-    /// <summary>Whether this item can be posted now, under the cap that applies to it (DividedRealms' CanListNow).</summary>
+    /// <summary>Whether this item can be posted now, under the cap that applies to it (CanListNow).</summary>
     public static bool CanListNow(GameBot bot, DbInventoryItem item) =>
         bot != null && FindFreeListingSlot(GetOwnerId(bot.DatabaseID), item) >= 0;
 

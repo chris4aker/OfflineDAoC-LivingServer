@@ -61,7 +61,7 @@ public sealed record SocialExpansionSettings
     public bool LivingHolidays { get; init; } = true;
     /// <summary>Which Thanksgiving the holiday chatter marks: "us" (the default), "canada" or "off" (owner 2026-11-18).</summary>
     public string Thanksgiving { get; init; } = "us";
-    /// <summary>Players may hire companions with /hire (hired_companions, from True 1.65). On by default.</summary>
+    /// <summary>Players may hire companions with /hire (hired_companions). On by default.</summary>
     public bool HiredCompanions { get; init; } = true;
     public bool LivingLeeroy { get; init; } = true;
     /// <summary>The lore's screen-centre atmosphere lines (Living Server 1.2, docs/LORE.md). On by default.</summary>
@@ -306,7 +306,7 @@ public sealed record SocialExpansionSettings
         ("bot_death_animation", "bots", "Bots fall when they die, in the original game client: a companion, hired companion or gamebot that dies plays the death fall and lies there as a monster's corpse does, until the client fades it. Raised, it stands up again; released, it appears at its bind. You can still rez it with nothing selected. The new client already shows the fall and gets nothing new."),
         ("bot_leader_focus", "bots", "Bots in your group fight your fight (#571): in PvE and RvR alike, when you attack a target (or cast harmful magic at it, or your pet fights it), the damage dealers among your /spawn and /raid helpers, hired companions, /bot companions and the gamebots grouped with you fight that target before whoever is hitting them or their own top threat, as a group assists its main assist. Tanks keep guarding and peeling, healers keep healing, a target a groupmate has mesmerized or rooted is left alone, a boss rule that forbids hitting a target still holds, and /defensive keeps its range. Autonomous gamebots outside your group are unchanged. Log: COMPANION_LEADER_FOCUS."),
         ("bot_companion_rvr_engage", "bots", "Your group engages enemies on its own in RvR (#664): in the frontier, the battlegrounds and Darkness Falls, the bots in your group (your /spawn and /raid helpers, hired companions, /bot companions and the gamebots grouped with you) notice enemy bots the way gamebots do (line of sight, sooner when the enemy fights, casts or is close, one of them seeing it is all of them seeing it, a stealther only close up) and attack them without waiting for you: within 2,000 of you on /aggressive and 1,000 on /defensive, healers and casters first. They size the fight up first and don't open on an enemy force they would clearly lose to, but always defend. Keep guards and lords are left alone unless you attack them, and so is an enemy standing under its tower or keep guards or in a safe area. They never open a fight on an enemy you or a groupmate holds with a mez or root. A bot set to passive, /bot stay or /bot hold stays out, and your own target still comes first. PvE and autonomous gamebots outside your group are unchanged. Log: COMPANION_RVR_ENGAGE."),
-        ("bot_group_orders", "bots", "Order your group in a fight (#667): type /order attack, /order assist, /order hold or /order regroup (a macro works too), or say the word alone in /group. Your /spawn and /raid helpers, hired companions, /bot companions and the gamebots in a group you lead obey: attack goes for your selected target now, assist fights only your fight and switches when you switch, hold only defends itself (as /hold, until the fight ends), and regroup breaks off and comes back to you. An order lasts until your next order or the end of the fight. One of them answers in /group, and warns you when an attack in RvR looks like a fight you would lose, but goes in anyway. A bot on /bot hold, /bot stay or passive keeps to that. Autonomous gamebots outside your group are unchanged. Log: GROUP_ORDER."),
+        ("bot_group_orders", "bots", "Order your group in a fight (#667): type /order attack, /order assist, /order hold or /order regroup (a macro works too), or say the word alone in /group. Your /spawn and /raid helpers, hired companions, /bot companions and the gamebots in a group you lead obey: attack goes for your selected target now, assist fights only your fight and switches when you switch, hold only defends itself (as /hold, until the fight ends), and regroup breaks off and comes back to you. An order lasts until your next order or the end of the fight. One of them answers in /group, and warns you when an attack in RvR looks like a fight you would lose, but goes in anyway. A bot on /bot hold, /bot stay or passive keeps to that. Also /camp (or /order camp): they hold the spot you stand on, defend themselves, heal and fight what you bring back, until /follow, /camp off, /order follow, regroup or rally (#846); and /order rally: they come to you, and out of combat a bot that is stuck, more than 3000 away or in another region is brought to your side, never out of its own fight, with a 30-second cooldown (#898). Autonomous gamebots outside your group are unchanged. Log: GROUP_ORDER, GROUP_CAMP, GROUP_RALLY."),
         ("bot_companion_rvr_formation", "bots", "Your group spreads into an attack formation in RvR (#665): in the frontier, the battlegrounds and Darkness Falls, once your group is fighting enemy bots, the casters and healers of your group (your /spawn and /raid helpers, hired companions, /bot companions and the gamebots grouped with you) stand behind the tanks relative to the enemy, more than 350 apart so one mez can't catch two of them, wider while the enemy is still coming in, and never more than 1,000 from you. Tanks and melee fight as before. Every step is a normal walk on solid ground. A healer moves only while nobody needs a heal, and nobody walks out of a cast. PvE and autonomous gamebots outside your group are unchanged. Log: COMPANION_RVR_FORMATION."),
         ("bot_party_main_assist", "bots", "Gamebot parties fight one kill target (#569): in a party of autonomous gamebots doing group PvE, the tank's target is the party's kill target and the other members hit it before whoever is hitting them or their own top threat. A member below half health that is being hit fights back, and a member hit by an enemy player fights that player at any health. A monster a groupmate has mesmerized or rooted, an enemy pet and a siege engine are never the kill target. It doesn't apply in realm raids (the raid's own calls win), under the RvR tactics, or with an enemy player in view. Groups with a real player in them keep leader focus (bot_leader_focus), and RvR warbands and companions are unchanged. Log: AUTONOMOUS_PARTY_KILL_TARGET."),
         ("bot_healer_period_rules", "bots", "Bot and companion healers heal like a 1.65 healer (#567): gamebots, your own companion healers and /spawn helpers. A dedicated healer starts at two-thirds health (65%, not 80%), heals the tank first, uses the small heal before the big one outside an emergency, puts a heal over time on the tank as a fight wears it down, and casts a group heal only with three or more hurt and not on the pull. Realm raids, warbands and boss fights keep their own healer rules."),
@@ -355,7 +355,7 @@ public sealed record SocialExpansionSettings
         ("bot_xp_rate_by_level", "rates", "Optional XP rate by level range for autonomous gamebots, for example 1-19:1.5;20-34:2.5;35-50:6. Inside a listed range its rate replaces bot_xp_rate; other levels keep bot_xp_rate. In RvR zones the result is still multiplied by rvr_zones_xp_rate, as bot_xp_rate is. Empty (the default) or an invalid value keeps the flat bot_xp_rate. Companion bots and real players are not affected."),
         ("mana_regen_amount_modifier", "rates", "Power regeneration multiplier for real players and gamebots alike. 1 is the classic rate before patch 1.87, which doubled it; 1.5 (the Living Server default) is a middle ground."),
         ("endurance_regen_amount_modifier", "rates", "Endurance regeneration multiplier for real players and gamebots alike, Tireless and endurance songs included. 1 is the classic rate; a tick is rounded down, so below 1 a standing character regenerates nothing."),
-        ("mana_regen_amount_halved_below_50_percent", "rates", "Halve power regeneration below 50% power for list casters (the classic rule). Applies to real players and gamebots alike. Off by default in the Living Server; set in the launcher's Living Server tab."),
+        ("mana_regen_amount_halved_below_50_percent", "rates", "Halve power regeneration below 50% power for list casters (the classic rule). Applies to real players and gamebots alike. Off by default in the Living Server; set in the launcher's Settings tab (Pace and progress)."),
     ];
 
     /// <summary>The server's description of endurance_regen_amount_modifier (ServerProperties.ENDURANCE_REGEN_AMOUNT_MODIFIER).</summary>
@@ -898,47 +898,98 @@ public sealed record SocialExpansionSettings
 
     /// <summary>
     /// Writes the settings that differ from <paramref name="previous"/> (all of them when it is null) and the keys in
-    /// <paramref name="alsoWrite"/> (rows being repaired), in one transaction, then reads them back. Only while the
-    /// server is stopped.
+    /// <paramref name="alsoWrite"/> (rows being repaired), in one transaction, and reads them back before it commits. Only
+    /// while the server is stopped. Each row is written with DefaultValue '' (the player's choice), unless
+    /// <paramref name="untouchedDefaults"/> is given (Setup, #1124: see <see cref="SaveAsFirstInstall"/>).
     /// </summary>
-    public void Save(string database, SocialExpansionSettings? previous, Func<bool> serverStopped, IEnumerable<string>? alsoWrite = null)
+    public void Save(string database, SocialExpansionSettings? previous, Func<bool> serverStopped, IEnumerable<string>? alsoWrite = null,
+        IReadOnlyDictionary<string, string>? untouchedDefaults = null)
     {
         if (Validate() is { } invalid) throw new InvalidOperationException(invalid);
         if (!serverStopped()) throw new InvalidOperationException("Stop the server first. Settings can only change while it is stopped.");
         if (!File.Exists(database)) throw new InvalidOperationException("The world database is missing: " + database);
-        var values = ToStoredValues();
-        var old = previous?.ToStoredValues();
-        var repair = new HashSet<string>(alsoWrite ?? Array.Empty<string>(), StringComparer.Ordinal);
-        var changed = values.Where(pair => old is null || old[pair.Key] != pair.Value || repair.Contains(pair.Key))
-            .ToDictionary(pair => pair.Key, pair => pair.Value);
+        var changed = ChangedValues(previous, alsoWrite);
         if (changed.Count == 0) return;
 
         using var connection = Open(database, readOnly: false);
-        using (var transaction = connection.BeginTransaction())
+        using var transaction = connection.BeginTransaction();
+        WriteRows(connection, transaction, changed, untouchedDefaults);
+        CheckReadBack(connection, changed);
+        transaction.Commit();
+    }
+
+    /// <summary>
+    /// Setup's --apply-recommended-settings (#1124): <see cref="Recommended"/> written as a fresh world holds it. Each row's
+    /// DefaultValue is the shipped default (<see cref="ShippedDefaults"/>), so a row whose value is that default stays the
+    /// server's untouched default and a later changed default still reaches it (LivingServerSettingsUpgrade). Until 1.2.3
+    /// Setup wrote DefaultValue '' (the player's choice), which froze every installer world at the installing build's defaults.
+    /// </summary>
+    public void SaveAsFirstInstall(string database, Func<bool> serverStopped) =>
+        Save(database, null, serverStopped, untouchedDefaults: ShippedDefaults);
+
+    /// <summary>
+    /// What a fresh world holds as each setting's default: the shipped world's value (release-server-settings.json, which
+    /// build_release_037.py writes as both Value and DefaultValue, and which is each server code default), else
+    /// <see cref="Defaults"/>.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> ShippedDefaults { get; } = ReadShippedDefaults();
+
+    private static Dictionary<string, string> ReadShippedDefaults()
+    {
+        var defaults = new Dictionary<string, string>(Defaults.ToStoredValues(), StringComparer.Ordinal);
+        using Stream? stream = typeof(SocialExpansionSettings).Assembly.GetManifestResourceStream("DAoCLivingServer.Updates.release-server-settings.json");
+        if (stream is null) return defaults;
+        using var json = System.Text.Json.JsonDocument.Parse(stream);
+        foreach (var setting in json.RootElement.GetProperty("Settings").EnumerateObject())
         {
-            string updated = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture);
-            foreach (var (key, value) in changed)
-            {
-                var setting = Settings.Single(s => s.Key == key);
-                using var command = connection.CreateCommand();
-                command.Transaction = transaction;
-                // ServerProperty_ID is unique, so new rows use the key, as the server's own rows do. DefaultValue '' marks the
-                // row as the player's choice, on an update too (from 1.2), so the server's settings upgrade
-                // (LivingServerSettingsUpgrade) never moves it to a later changed default.
-                command.CommandText = """
-                    INSERT INTO ServerProperty (Category, `Key`, Description, DefaultValue, Value, LastTimeRowUpdated, ServerProperty_ID)
-                    VALUES (@category, @key, @description, '', @value, @updated, @key)
-                    ON CONFLICT(`Key`) DO UPDATE SET Value=excluded.Value, DefaultValue='', LastTimeRowUpdated=excluded.LastTimeRowUpdated
-                    """;
-                command.Parameters.AddWithValue("@category", setting.Category);
-                command.Parameters.AddWithValue("@key", key);
-                command.Parameters.AddWithValue("@description", setting.Description);
-                command.Parameters.AddWithValue("@value", value);
-                command.Parameters.AddWithValue("@updated", updated);
-                command.ExecuteNonQuery();
-            }
-            transaction.Commit();
+            if (defaults.ContainsKey(setting.Name) && setting.Value.GetString() is { } value)
+                defaults[setting.Name] = value;
         }
+        return defaults;
+    }
+
+    /// <summary>The stored values that differ from <paramref name="previous"/> (all when it is null), plus the repaired keys.</summary>
+    internal Dictionary<string, string> ChangedValues(SocialExpansionSettings? previous, IEnumerable<string>? alsoWrite)
+    {
+        var values = ToStoredValues();
+        var old = previous?.ToStoredValues();
+        var repair = new HashSet<string>(alsoWrite ?? Array.Empty<string>(), StringComparer.Ordinal);
+        return values.Where(pair => old is null || old[pair.Key] != pair.Value || repair.Contains(pair.Key))
+            .ToDictionary(pair => pair.Key, pair => pair.Value);
+    }
+
+    /// <summary>Writes <paramref name="changed"/> inside <paramref name="transaction"/> (the caller commits).</summary>
+    internal static void WriteRows(SQLiteConnection connection, SQLiteTransaction transaction, IReadOnlyDictionary<string, string> changed,
+        IReadOnlyDictionary<string, string>? untouchedDefaults = null)
+    {
+        string updated = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture);
+        foreach (var (key, value) in changed)
+        {
+            var setting = Settings.Single(s => s.Key == key);
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            // ServerProperty_ID is unique, so new rows use the key, as the server's own rows do. DefaultValue '' marks the
+            // row as the player's choice, on an update too (from 1.2), so the server's settings upgrade
+            // (LivingServerSettingsUpgrade) never moves it to a later changed default. Setup passes the shipped defaults
+            // instead (#1124), so its rows read as a fresh world's.
+            command.CommandText = """
+                INSERT INTO ServerProperty (Category, `Key`, Description, DefaultValue, Value, LastTimeRowUpdated, ServerProperty_ID)
+                VALUES (@category, @key, @description, @default, @value, @updated, @key)
+                ON CONFLICT(`Key`) DO UPDATE SET Value=excluded.Value, DefaultValue=excluded.DefaultValue, LastTimeRowUpdated=excluded.LastTimeRowUpdated
+                """;
+            command.Parameters.AddWithValue("@category", setting.Category);
+            command.Parameters.AddWithValue("@key", key);
+            command.Parameters.AddWithValue("@description", setting.Description);
+            command.Parameters.AddWithValue("@default", untouchedDefaults?.GetValueOrDefault(key) ?? "");
+            command.Parameters.AddWithValue("@value", value);
+            command.Parameters.AddWithValue("@updated", updated);
+            command.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>Throws unless every written row reads back as written (inside the transaction, so a mismatch rolls back).</summary>
+    internal static void CheckReadBack(SQLiteConnection connection, IReadOnlyDictionary<string, string> changed)
+    {
         var after = ReadStored(connection, changed.Keys);
         foreach (var (key, value) in changed)
         {
@@ -947,7 +998,7 @@ public sealed record SocialExpansionSettings
         }
     }
 
-    private static SQLiteConnection Open(string database, bool readOnly)
+    internal static SQLiteConnection Open(string database, bool readOnly)
     {
         var builder = new SQLiteConnectionStringBuilder { DataSource = database, Pooling = false, DefaultTimeout = 10, ReadOnly = readOnly };
         var connection = new SQLiteConnection(builder.ConnectionString);

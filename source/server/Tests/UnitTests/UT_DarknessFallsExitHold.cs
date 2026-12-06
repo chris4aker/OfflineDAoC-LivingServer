@@ -2,7 +2,7 @@ using NUnit.Framework;
 
 namespace DOL.GS.Tests;
 
-// Nikse77's Darkness Falls exit hold (e9572404, via rambodolphin13): four quick probes, then one a minute, and a bot
+// The Darkness Falls exit hold: four quick probes, then one a minute, and a bot
 // still without a certified exit route after three minutes leaves for its realm's safe capital.
 [TestFixture]
 public sealed class UT_DarknessFallsExitHold

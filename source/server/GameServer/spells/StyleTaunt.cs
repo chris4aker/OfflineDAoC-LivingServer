@@ -31,6 +31,10 @@ namespace DOL.GS.Spells
             if (target is not GameNPC npc || npc.Brain is not IOldAggressiveBrain brain)
                 return;
 
+            // #828 step 1 (diagnostics switch, logging only): a taunt style's proc on a raid boss counts as a taunt in RAID_THREAT
+            // and RAID_ROLE_TOTALS. A detaunt (a negative value) is not a taunt.
+            if (Spell.Value > 0) RaidAttemptRows.NoteStyleTaunt(Caster, npc);
+
             // Style taunt and style detaunt default values are 17 and -19 respectively. The old formula multiplied that value to the (non-critical) damage, which resulted in excessively high threat changes.
             // It's unknown what the formula should actually be, or even if these value are correct.
             // Tooltips seem to indicate these are flat values, but that would make them close to useless at high level, so some kind of scaling is needed.

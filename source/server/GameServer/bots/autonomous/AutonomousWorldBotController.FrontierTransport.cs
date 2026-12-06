@@ -11,7 +11,8 @@ public sealed partial class AutonomousWorldBotController
     private OFTeleporter _frontierPorter;
     private GameMerchant _medallionMerchant;
     private long _nextPorterSearch;
-    private Vector3? _frontierWaitingPoint;
+    // #418: this bot's waiting spot at its porter and the spots it gave up (AutonomousFrontierWaitingSpots)
+    private readonly AutonomousFrontierWaitingSpots _frontierSpots = new();
     private long _nextWaitingPointSearch;
     private long _medallionNoRoomUntil;
     private string _frontierDecline = string.Empty;
@@ -77,7 +78,7 @@ public sealed partial class AutonomousWorldBotController
             // The nearest porter with its medallion merchant beside it, not simply the nearest (#418).
             _frontierPorter = AutonomousFrontierTransport.PorterFor(bot, passage);
             _medallionMerchant = null;
-            _frontierWaitingPoint = null;
+            _frontierSpots.Reset();
             _nextWaitingPointSearch = 0;
         }
         _frontierDecline = "no-porter-in-region";
@@ -148,23 +149,38 @@ public sealed partial class AutonomousWorldBotController
         }
         // Ordinary warbands retain their shared departure. Committed siege
         // responders board independently; defenders receive a bounded priority slice.
-        if (!_frontierWaitingPoint.HasValue && GameLoop.GameLoopTime >= _nextWaitingPointSearch)
+        _frontierSpots.BeginTurn(GameLoop.GameLoopTime);
+        if (!_frontierSpots.Spot.HasValue && GameLoop.GameLoopTime >= _nextWaitingPointSearch)
         {
             _nextWaitingPointSearch = GameLoop.GameLoopTime + 10_000;
-            if (AutonomousFrontierTransport.TryWaitingPoint(bot, _frontierPorter, out var waiting))
-                _frontierWaitingPoint = waiting;
+            FindFrontierWaitingSpot(bot);
         }
-        if (!_frontierWaitingPoint.HasValue)
+        if (!_frontierSpots.Spot.HasValue)
         {
             SetRvrStatus(bot,"Finding teleporter waiting space",destination.MonsterName,"Waiting for a reachable spot clear of the teleporter");
             NoteFrontierWait(bot, "finding-space", destination, passage);
             return true;
         }
-        if (Vector3.Distance(new(bot.X,bot.Y,bot.Z),_frontierWaitingPoint.Value) > 40)
-            IssuePath(bot,_frontierWaitingPoint.Value);
+        // #418: a bot that stands at its spot, or has been at the porter for 30 s, and is still outside the boarding
+        // circle can never board from there; it takes another spot, and after three the floor beside the porter.
+        if (MoveFrontierWaitingSpotIfOutside(bot) && !_frontierSpots.Spot.HasValue)
+        {
+            SetRvrStatus(bot,"Finding teleporter waiting space",destination.MonsterName,"Waiting for a reachable spot clear of the teleporter");
+            NoteFrontierWait(bot, "finding-space", destination, passage);
+            return true;
+        }
+        if (Vector3.Distance(new(bot.X,bot.Y,bot.Z),_frontierSpots.Spot.Value) > 40)
+            IssuePath(bot,_frontierSpots.Spot.Value);
         else { bot.StopMovingOnPath(); bot.StopMoving(); }
         AutonomousFrontierTransport.WakeBoardingPorter(bot,
             bot.TempProperties.GetProperty<AutonomousFrontierTransport.Request>(AutonomousFrontierTransport.RequestKey));
+        // #1003 part 1: far from the porter the bot is still walking to its spot; that walk is not a wait at the porter.
+        if (!AutonomousFrontierTransport.CountsAsPorterWait((int)bot.GetDistanceTo(_frontierPorter)))
+        {
+            SetRvrStatus(bot,"Boarding frontier teleporter",destination.MonsterName,
+                $"Walking to {_frontierPorter.Name} for the departure to {passage.Location.Name}");
+            return true;
+        }
         SetRvrStatus(bot,"Boarding frontier teleporter",destination.MonsterName,
             AutonomousFrontierTransport.HasDefenderPriority(bot, passage)
                 ? $"At {_frontierPorter.Name}; priority defense departure to {passage.Location.Name}"
@@ -172,6 +188,44 @@ public sealed partial class AutonomousWorldBotController
                     ? $"At {_frontierPorter.Name}; boarding independently for the siege at the next departure to {passage.Location.Name}"
                     : $"At {_frontierPorter.Name}; waiting for the warband and the native departure to {passage.Location.Name}");
         NoteFrontierWait(bot, "boarding", destination, passage);
+        return true;
+    }
+
+    /// <summary>A waiting spot at <see cref="_frontierPorter"/> (#418): see <see cref="AutonomousFrontierWaitingSpots.Find"/>.</summary>
+    private void FindFrontierWaitingSpot(GameBot bot)
+    {
+        if (_frontierPorter == null) { _frontierSpots.Reset(); return; }
+        _frontierSpots.Find(FrontierRing(bot), FrontierFloor(bot));
+    }
+
+    private AutonomousFrontierWaitingSpots.RingFinder FrontierRing(GameBot bot)
+    {
+        OFTeleporter porter = _frontierPorter;
+        return (int first, out Vector3 point, out int used) =>
+            AutonomousFrontierTransport.TryWaitingPoint(bot, porter, first, out point, out used);
+    }
+
+    private AutonomousFrontierWaitingSpots.FloorFinder FrontierFloor(GameBot bot)
+    {
+        OFTeleporter porter = _frontierPorter;
+        return (out Vector3 point) => AutonomousFrontierTransport.TryPorterFloor(PathfindingProvider.Instance, porter.CurrentZone,
+            new(porter.X, porter.Y, porter.Z), bot.Realm, bot.DatabaseID, out point);
+    }
+
+    /// <summary>
+    /// Gives the bot's waiting spot up when it can't board from it and finds the next one
+    /// (<see cref="AutonomousFrontierWaitingSpots.GiveUpIfOutside"/>). True when the spot was given up.
+    /// </summary>
+    private bool MoveFrontierWaitingSpotIfOutside(GameBot bot)
+    {
+        if (_frontierPorter == null || !_frontierSpots.Spot.HasValue) return false;
+        Vector3 here = new(bot.X, bot.Y, bot.Z), spot = _frontierSpots.Spot.Value;
+        bool atSpot = Vector3.Distance(here, spot) <= 40 || IsRouteDestinationReached(here, spot);
+        if (!_frontierSpots.GiveUpIfOutside(bot.IsWithinRadius(_frontierPorter, AutonomousFrontierTransport.BoardingRadius),
+                bot.IsWithinRadius(_frontierPorter, AutonomousFrontierTransport.WaitingApproachRadius), atSpot,
+                GameLoop.GameLoopTime, FrontierRing(bot), FrontierFloor(bot)))
+            return false;
+        _nextWaitingPointSearch = GameLoop.GameLoopTime + 10_000;
         return true;
     }
 
@@ -205,7 +259,7 @@ public sealed partial class AutonomousWorldBotController
             string notReady = phase == "waiting" ? $"declined:{_frontierDecline}"
                 : AutonomousFrontierTransport.NotReadyReason(bot, porter, request) ?? "ready";
             string ticket = passage == null ? "n/a" : AutonomousFrontierTransport.Ticket(bot, passage) != null ? "yes" : "no";
-            string spot = _frontierWaitingPoint is Vector3 point
+            string spot = _frontierSpots.Spot is Vector3 point
                 ? ((int)Vector3.Distance(new(bot.X, bot.Y, bot.Z), point)).ToString() : "none";
             string blocking = "none";
             int party = 1;
@@ -231,7 +285,7 @@ public sealed partial class AutonomousWorldBotController
                      $"at={bot.CurrentRegionID}:{bot.X},{bot.Y},{bot.Z} to={destination?.RegionId}:\"{destination?.MonsterName}\" " +
                      $"passage=\"{passage?.Location.Name ?? "none"}\" porter={porterText} ticket={ticket} spotDist={spot} " +
                      $"notReady={notReady} party={party} notReadyMembers={blocking} " +
-                     $"heldForWarband={AutonomousFrontierTransport.SecondsHeldForWarband(bot)}s " +
+                     $"heldForWarband={AutonomousFrontierTransport.SecondsHeldForWarband(bot)}s spotMoves={_frontierSpots.Moves}{(_frontierSpots.OnFloor ? "(floor)" : "")} " +
                      $"ceremony={AutonomousFrontierTransport.SecondsSinceCeremony(porter)}s " +
                      $"objective={AutonomousObjectiveAssignments.KindFor(bot)} grouped={(bot.Group != null ? "yes" : "no")}");
         }

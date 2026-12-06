@@ -10,8 +10,7 @@ namespace DOL.GS
     /// by the rate instead of by one, never past the cap that skill already has (secondary skills stop at 1300; the main
     /// trades have none). Whole points only: a rate below 1 or not a number counts as the original 1x.
     /// Players only: gamebots are not GamePlayers; their pace is bot_crafting_pace (WP4).
-    /// Ported from shadowofze's OfflineDAoC-True165 (CraftingRate165, 00f9fbf), GPL-3.0. Changed in the port: the rate is
-    /// read from <see cref="CraftingEconomyProperties.CRAFTING_SKILL_RATE"/> (the same key, declared with the other
+    /// The rate is read from <see cref="CraftingEconomyProperties.CRAFTING_SKILL_RATE"/> (the same key, declared with the other
     /// Crafting 2.0 settings) instead of ServerProperties, and CraftRules.PointsPerGain is the rules' name for Points.
     /// </summary>
     public static class CraftingRate165

@@ -9,7 +9,7 @@ namespace DOL.GS.CraftingEconomy
     /// <summary>
     /// What Crafting 2.0 WP7 (sinks) registers in WP0's seams, so no shared file is edited for it:
     /// <list type="bullet">
-    /// <item><see cref="BotGearWear.Errand"/> (IBotTownVisitNeed): True165's repair errand below 88%.</item>
+    /// <item><see cref="BotGearWear.Errand"/> (IBotTownVisitNeed): the repair errand below 88%.</item>
     /// <item>Merchant steps (IBotServiceStep, at a natural task break): <see cref="BotGearWear.Step"/> (repairs, 100),
     /// <see cref="BotPotions.Step"/> (heal draughts, 110), <see cref="BotPoisonSupply.Step"/> (poison vials, 120),
     /// <see cref="BotLuxury.Step"/> (luxury, 200).</item>

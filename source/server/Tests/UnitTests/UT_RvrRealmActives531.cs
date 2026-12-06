@@ -28,7 +28,7 @@ namespace DOL.UnitTests
         [TestCase(RvrStance.Engage, true, 1500.0, 0, ExpectedResult = false, TestName = "SoS: no mate in reach")]
         [TestCase(RvrStance.Observe, true, 1500.0, 3, ExpectedResult = false, TestName = "SoS: still sizing up")]
         [TestCase(RvrStance.Hold, true, 1500.0, 3, ExpectedResult = false, TestName = "SoS: holding")]
-        [TestCase(RvrStance.Retreat, true, 1500.0, 3, ExpectedResult = false, TestName = "SoS: not on a retreat (the plan's engage only)")]
+        [TestCase(RvrStance.Retreat, true, 1500.0, 3, ExpectedResult = false, TestName = "SoS: not on a retreat (the engage trigger; a run's start has its own, #533 step 3)")]
         public bool SpeedOfSoundFiresOnTheEngage(RvrStance stance, bool targeted, double distance, int mates) =>
             SpeedOfSoundWanted(stance, targeted, distance, mates);
 
@@ -140,8 +140,12 @@ namespace DOL.UnitTests
                     "even while fighting someone else, as a player on True Sight");
                 Assert.That(RvrStealthNotice.ChancePerSecond(Sight(800, trueSight: true, los: false), RvrBotAwareness.Normal), Is.Zero,
                     "line of sight is still needed");
-                Assert.That(RvrStealthNotice.ChancePerSecond(Sight(100, trueSight: true, vanish: true), RvrBotAwareness.Normal), Is.Zero,
-                    "Vanish still hides");
+                Assert.That(RvrStealthNotice.ChancePerSecond(Sight(100, trueSight: true, vanish: true), RvrBotAwareness.Normal), Is.EqualTo(1),
+                    "#840: True Sight sees a vanished stealther");
+                Assert.That(RvrStealthNotice.ChancePerSecond(Sight(2_500, trueSight: true, vanish: true), RvrBotAwareness.Normal), Is.EqualTo(1),
+                    "at any range in sight");
+                Assert.That(RvrStealthNotice.ChancePerSecond(Sight(100, trueSight: true) with { SuperStealth = true }, RvrBotAwareness.Normal),
+                    Is.Zero, "only the New Frontiers Vanish (not in the 1.65 tables) hides from it, as from a player on it");
                 Assert.That(RvrStealthNotice.Limit(Sight(1_500, trueSight: true)), Is.EqualTo(RvrStealthNotice.TrueSightReach));
                 Assert.That(RvrStealthNotice.Limit(Sight(1_500, trueSight: false)), Is.LessThanOrEqualTo(RvrStealthNotice.MaxRange));
                 Assert.That(RvrStealthNotice.CandidateRange(true), Is.EqualTo(RvrStealthNotice.TrueSightReach));

@@ -199,7 +199,7 @@ public class UT_SightRepeat766
     public void TheFreshBackOffStillWalksAwayCallsFriendsAndLogs()
     {
         string sight = Source("AutonomousWorldBotController.SightSizeUp.cs");
-        int repeat = sight.IndexOf("if (RvrSightSizeUp.IsRepeat(_sightContactCentre, _sightContactEnemies, _sightContactTick, now, centre, enemies.Length))",
+        int repeat = sight.IndexOf("if (repeat)\n",
             StringComparison.Ordinal);
         int remember = sight.IndexOf("_sightContactCentre = centre;", StringComparison.Ordinal);
         int walk = sight.IndexOf("_sightBackOffPoint = SightBackOffPoint(bot, enemies, nearest);", StringComparison.Ordinal);

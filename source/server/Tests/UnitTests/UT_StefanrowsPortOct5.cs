@@ -5,8 +5,7 @@ using NUnit.Framework;
 namespace DOL.UnitTests
 {
     /// <summary>
-    /// Changes ported from the stefanrows/OfflineDAoC fork (group motion, Savage shield
-    /// loop).
+    /// Group motion and the Savage shield loop.
     /// </summary>
     [TestFixture]
     public class UT_StefanrowsPortOct5
@@ -14,7 +13,7 @@ namespace DOL.UnitTests
         [Test]
         public void FollowersNeverGetASpeedBelowTheirOwn()
         {
-            // The fork's leader-pace matching slowed followers to a walk; it must not come back.
+            // Leader-pace matching slowed followers to a walk; it must not come back.
             Assert.That(typeof(AutonomousGroupMotion).GetMethod("FollowSpeed"), Is.Null);
         }
 

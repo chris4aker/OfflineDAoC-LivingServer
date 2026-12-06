@@ -9,7 +9,7 @@ namespace DOL.Network
     /// <summary>
     /// Where a client's address is, for play with friends (Living Server 1.2).
     ///
-    /// - <see cref="IsInternet"/>: a public internet address. Ported from rambodolphin13/DividedRealms 6f22a7a
+    /// - <see cref="IsInternet"/>: a public internet address
     ///   (RegionAddress.IsInternet and HostForFriends.IsInternet), shared here by the server and the launcher.
     /// - <see cref="IsTrusted"/>: this PC, the home network (10/8, 172.16/12, 192.168/16) or Tailscale (100.64/10).
     ///   The server treats these like this PC for idle time-outs and the same-address account rule. A public address

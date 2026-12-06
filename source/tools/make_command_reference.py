@@ -8,9 +8,16 @@ or its text changes:
 
     python3 source/tools/make_command_reference.py          # rewrite the file
     python3 source/tools/make_command_reference.py --check  # exit 1 if the file is out of date (CI)
+
+#847 (rc.5 install): the game folder's own copy came from the base game ("OFFLINE DAOC 0.3 - SERVER COMMAND
+REFERENCE", 286 commands). Living Server replaces it with this one through a whole-file content patch, so the script
+also writes the player's copy (tools/fork-build/content/base-docs/) and that entry's hash and size in
+tools/fork-build/content-patches.json; --check checks all three.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 import sys
 from dataclasses import dataclass, field
@@ -20,8 +27,10 @@ REPO = Path(__file__).resolve().parents[2]
 SERVER = REPO / "source/server"
 LANGUAGE = SERVER / "GameServer/language/EN"
 OUT = REPO / "ALL SERVER COMMANDS.txt"
+PLAYER_COPY = REPO / "tools/fork-build/content/base-docs/ALL SERVER COMMANDS.txt"
+PATCHES = REPO / "tools/fork-build/content-patches.json"
 
-HEADER = """OFFLINE DAOC - SERVER COMMAND REFERENCE
+HEADER = """DAoC - LIVING SERVER - SERVER COMMAND REFERENCE
 
 {count} command registrations read from the server source (source/tools/make_command_reference.py).
 Normal commands can still have level, realm, cooldown or state requirements.
@@ -34,7 +43,8 @@ COMMON HELPER AND COMPANION COMMANDS
 /raid 40 or /raid 80 enables a level-50 helper raid (total includes you).
 There is no /spawn 40 or /spawn 80 raid-size command.
 /aggressive and /defensive control how your helpers and companions engage; /hold makes your group only defend itself.
-/order attack, assist, hold or regroup orders your group in a fight (or say the word alone in /group).
+/order attack, assist, hold, regroup, spread, stack, kite, pbaoe or focus orders your group in a fight (or say the word alone in /group).
+/camp makes your party bots hold the spot you stand on; /follow or /camp off ends it. /order rally brings stuck or lost party bots to you.
 /hire beside a healer of your realm hires and manages your companions; /hire help lists every /hire word.
 /grind, /tc and /disband are documented in their registrations below.
 Fresh accounts are normal players; the launcher GM option is OFF by default.
@@ -205,16 +215,43 @@ def render(cmds: list[Command]) -> str:
     return "\n".join(out).rstrip("\n") + "\n"
 
 
+def patched_entries(data: bytes, patches: list[dict]) -> list[dict]:
+    """content-patches.json's entries with the player copy's entry (#847) set to <data>'s hash and size."""
+    rel = PLAYER_COPY.relative_to(PATCHES.parent).as_posix()
+    entry = next((e for e in patches if e.get("File") == rel), None)
+    if entry is None:
+        raise SystemExit(f"{PATCHES.name} has no entry for {rel}")
+    fixed = hashlib.sha256(data).hexdigest()
+    old = str(entry.get("Fixed", "")).lower()
+    # An installed copy of the previous text is an earlier Living Server version of the file: name it in "Replaces", or
+    # install-server-build.ps1 leaves it alone ("not the released file") and the folder's copy stops updating (#847 review).
+    if old != fixed and re.fullmatch(r"[0-9a-f]{64}", old):
+        replaces = [str(h).lower() for h in entry.get("Replaces") or []]
+        if old not in replaces:
+            entry["Replaces"] = replaces + [old]
+    entry["Fixed"], entry["Size"] = fixed, len(data)
+    return patches
+
+
 def main() -> int:
     text = render(commands())
+    data = text.replace("\n", "\r\n").encode("utf-8")   # the file is CRLF, for Notepad
+    patches = json.loads(PATCHES.read_text(encoding="utf-8"))
     if "--check" in sys.argv:
         current = OUT.read_text(encoding="utf-8") if OUT.exists() else ""
-        if current.replace("\r\n", "\n") != text:
-            print(f"{OUT.name} is out of date: run python3 source/tools/make_command_reference.py", file=sys.stderr)
+        stale = [OUT.name] if current.replace("\r\n", "\n") != text else []
+        if not PLAYER_COPY.exists() or PLAYER_COPY.read_bytes() != data:
+            stale.append(PLAYER_COPY.name + " (base-docs)")
+        if json.loads(json.dumps(patches)) != patched_entries(data, json.loads(json.dumps(patches))):
+            stale.append(PATCHES.name)
+        if stale:
+            print(f"{', '.join(stale)} out of date: run python3 source/tools/make_command_reference.py", file=sys.stderr)
             return 1
         return 0
-    OUT.write_bytes(text.replace("\n", "\r\n").encode("utf-8"))   # the file is CRLF, for Notepad
-    print(f"wrote {OUT.name}: {text.count('  Handler: ')} registrations")
+    OUT.write_bytes(data)
+    PLAYER_COPY.write_bytes(data)
+    PATCHES.write_text(json.dumps(patched_entries(data, patches), indent=1) + "\n", encoding="utf-8", newline="\n")
+    print(f"wrote {OUT.name} and the player's copy: {text.count('  Handler: ')} registrations")
     return 0
 
 

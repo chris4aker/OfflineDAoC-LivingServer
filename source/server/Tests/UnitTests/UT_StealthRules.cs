@@ -142,7 +142,7 @@ namespace DOL.UnitTests
         [Test]
         public void OnlyMonstersAndGuardsUncover_NoGamebotOrItsPetIsACandidate()
         {
-            Assert.That(StealthRules.MayUncover(Npc<GameNPC>(eRealm.None)), Is.True, "a monster");
+            Assert.That(StealthRules.MayUncover(WithBrain(Npc<GameNPC>(eRealm.None), new DOL.AI.Brain.StandardMobBrain())), Is.True, "a monster");
             Assert.That(StealthRules.MayUncover(Npc<GameKeepGuard>(eRealm.Midgard)), Is.True, "a keep guard");
             Assert.That(StealthRules.MayUncover(Bot(eRealm.Midgard, true)), Is.False, "an autonomous gamebot sees, it never uncovers");
             Assert.That(StealthRules.MayUncover(Bot(eRealm.Midgard, false, true)), Is.False, "a companion neither");
@@ -156,6 +156,38 @@ namespace DOL.UnitTests
             string bot = Between(Src("bots", "GameBot.cs"), "private int StealthUncoverTick", "private bool UncoverSightOnNavmesh");
             Assert.That(bot, Does.Contain("StealthRules.Look(this"));
             Assert.That(Src("serverrules", "StealthRules.cs"), Does.Contain("!MayUncover(npc)"));
+        }
+
+        private static T WithBrain<T>(T npc, DOL.AI.ABrain brain) where T : GameNPC
+        {
+            SetField(typeof(GameNPC), npc, "m_ownBrain", brain);
+            brain.Body = npc;
+            return npc;
+        }
+
+        [Test]
+        public void TheDpsDummyNeverUncoversAnyone_OnlyNpcsThatFightDo()
+        {
+            // #856: rc.3's frontier "Total: 0 DPS: 0" (DPSDummy, a GameTrainingDummy) uncovered stealthers 398 times.
+            foreach (eRealm realm in new[] { eRealm.None, eRealm.Albion, eRealm.Midgard, eRealm.Hibernia })
+            {
+                Assert.That(StealthRules.MayUncover(Npc<DPSDummy>(realm)), Is.False, $"a DPS dummy ({realm})");
+                Assert.That(StealthRules.MayUncover(WithBrain(Npc<DPSDummy>(realm), new DOL.AI.Brain.BlankBrain())), Is.False,
+                    $"a DPS dummy with its blank brain ({realm})");
+                Assert.That(StealthRules.MayUncover(WithBrain(Npc<DPSDummy>(realm), new DOL.AI.Brain.StandardMobBrain())), Is.False,
+                    $"a DPS dummy even with a monster's brain ({realm})");
+                Assert.That(StealthRules.MayUncover(Npc<GameTrainingDummy>(realm)), Is.False, $"any training dummy ({realm})");
+            }
+            Assert.That(StealthRules.MayUncover(WithBrain(Npc<GameNPC>(eRealm.Midgard), new DOL.AI.Brain.BlankBrain())), Is.False,
+                "an NPC with a blank brain never fights, so it never uncovers");
+            Assert.That(StealthRules.MayUncover(Npc<GameNPC>(eRealm.Midgard)), Is.False, "nor one with no brain");
+
+            // Guards are not weakened: keep guards by type and with their brain, town guards and monsters by their brain.
+            Assert.That(StealthRules.MayUncover(Npc<GameKeepGuard>(eRealm.Albion)), Is.True, "a keep guard");
+            Assert.That(StealthRules.MayUncover(WithBrain(Npc<GameKeepGuard>(eRealm.Albion), new DOL.AI.Brain.KeepGuardBrain())), Is.True,
+                "a keep guard with its brain");
+            Assert.That(StealthRules.MayUncover(WithBrain(Npc<GameGuard>(eRealm.Midgard), new DOL.AI.Brain.GuardBrain())), Is.True, "a town guard");
+            Assert.That(StealthRules.MayUncover(WithBrain(Npc<GameNPC>(eRealm.None), new DOL.AI.Brain.StandardMobBrain())), Is.True, "a monster");
         }
 
         [Test]
@@ -217,7 +249,9 @@ namespace DOL.UnitTests
             Assert.That(StealthRules.SeeRange(new StealthLook(50, 20, ObserverSeeHidden: true, TargetAssassin: true)), Is.EqualTo(725),
                 "See Hidden never works on assassins");
             Assert.That(StealthRules.SeeRange(new StealthLook(50, 0, ObserverDetectHidden: true)), Is.EqualTo(1900), "the cap");
-            Assert.That(StealthRules.SeeRange(new StealthLook(50, 0, Vanish: true)), Is.Zero);
+            Assert.That(StealthRules.SeeRange(new StealthLook(50, 0, Vanish: true)), Is.EqualTo(StealthRules.SeeRange(new StealthLook(50, 0))),
+                "#840: the 1.65 Vanish leaves the ordinary range");
+            Assert.That(StealthRules.SeeRange(new StealthLook(50, 0, SuperStealth: true)), Is.Zero, "the New Frontiers Vanish: nothing");
 
             // The bots' notice reads the same rule as the player's client.
             var sighting = new RvrStealthSighting(100, 50, 20, ObserverSeeHidden: true, TargetArcher: true);
@@ -225,7 +259,88 @@ namespace DOL.UnitTests
             Assert.That(RvrStealthNotice.Limit(sighting), Is.EqualTo(RvrStealthNotice.MaxRange), "a bot never notices beyond 350");
             string player = Src("gameobjects", "GamePlayer.cs");
             Assert.That(player, Does.Not.Contain("2700 - 36 *"), "no second copy of the pre-1.62 range");
-            Assert.That(Regex.Matches(player, @"StealthRules\.SeeRange\(").Count, Is.EqualTo(2), "CanDetect and CanDetectStealthedBot");
+            Assert.That(Regex.Matches(player, @"StealthRules\.SeeReach\(").Count, Is.EqualTo(1), "one helper, SeesStealther");
+            Assert.That(Regex.Matches(player, @"SeesStealther\(").Count, Is.EqualTo(3), "defined once, used by CanDetect and CanDetectStealthedBot");
+        }
+
+        // ---- Vanish and True Sight (#840, owner answer 74A) ----------------------------------------------------------
+
+        /// <summary>One looker, one hider: (observer level, stealth spec, Detect Hidden, assassin, distance).</summary>
+        private static IEnumerable<TestCaseData> VanishLooks()
+        {
+            foreach (bool assassinTarget in new[] { true, false })   // an Infiltrator (player or gamebot) or an archer
+                foreach ((int level, int spec, bool dh) in new[] { (50, 50, false), (50, 35, false), (50, 35, true), (45, 50, true) })
+                    foreach (double distance in new[] { 0.0, 100, 200, 600, 1_500, 3_000 })
+                        yield return new TestCaseData(level, spec, dh, assassinTarget, distance);
+        }
+
+        /// <summary>
+        /// The one table for player and gamebot lookers (#840 acceptance tests): on True Sight a vanished stealther is seen
+        /// at any range; without it, the 1.65 Vanish changes nothing (the ordinary range), and the player's rule
+        /// (StealthRules.SeeReach, GamePlayer.CanDetect for a stealthed player and a stealthed gamebot) and the gamebot's rule
+        /// (RvrStealthNotice, capped at 350 for bots) give the same answer wherever the bot's cap doesn't bind.
+        /// </summary>
+        [TestCaseSource(nameof(VanishLooks))]
+        public void TrueSightSeesAVanishedStealther_AndWithoutItTheOrdinaryRulesApply(int level, int spec, bool dh, bool assassin, double distance)
+        {
+            var look = new StealthLook(level, spec, ObserverDetectHidden: dh, TargetAssassin: assassin, TargetArcher: !assassin);
+            var vanished = look with { Vanish = true };
+            var sighting = new RvrStealthSighting(distance, level, spec, ObserverDetectHidden: dh, TargetAssassin: assassin,
+                TargetArcher: !assassin);
+            var vanishedSighting = sighting with { Vanish = true };
+            Assert.Multiple(() =>
+            {
+                // a player on True Sight: no cap
+                Assert.That(StealthRules.TrueSightSees(vanished), Is.True);
+                Assert.That(StealthRules.SeeReach(vanished, observerTrueSight: true), Is.EqualTo(StealthRules.TrueSightReach));
+                // a gamebot on True Sight: at once, at any range in its sight
+                Assert.That(RvrStealthNotice.TrueSightSees(vanishedSighting with { ObserverTrueSight = true }), Is.True);
+                Assert.That(RvrStealthNotice.ChancePerSecond(vanishedSighting with { ObserverTrueSight = true }, RvrBotAwareness.Normal),
+                    Is.EqualTo(1));
+                Assert.That(RvrStealthNotice.Limit(vanishedSighting with { ObserverTrueSight = true }), Is.EqualTo(RvrStealthNotice.TrueSightReach));
+                // without True Sight: the ordinary rule, Vanish or not
+                int ordinary = StealthRules.SeeRange(look);
+                Assert.That(StealthRules.SeeRange(vanished), Is.EqualTo(ordinary));
+                Assert.That(StealthRules.SeeReach(vanished, observerTrueSight: false), Is.EqualTo(ordinary));
+                Assert.That(RvrStealthNotice.HumanRange(vanishedSighting), Is.EqualTo(ordinary), "the bot's human range is the player's");
+                Assert.That(RvrStealthNotice.Limit(vanishedSighting), Is.EqualTo(Math.Min(RvrStealthNotice.MaxRange, ordinary)));
+                Assert.That(RvrStealthNotice.ChancePerSecond(vanishedSighting, RvrBotAwareness.Normal),
+                    Is.EqualTo(RvrStealthNotice.ChancePerSecond(sighting, RvrBotAwareness.Normal)));
+                bool playerSees = distance <= StealthRules.SeeReach(vanished, false);
+                bool botMaySee = RvrStealthNotice.ChancePerSecond(vanishedSighting, RvrBotAwareness.Veteran) > 0;
+                if (distance < RvrStealthNotice.MaxRange && distance < ordinary)
+                    Assert.That(botMaySee, Is.EqualTo(playerSees), "inside the bot cap, the bot may notice exactly where a player sees");
+                if (!playerSees)
+                    Assert.That(botMaySee, Is.False, "never where a player could not");
+                // the New Frontiers Vanish (old-list VanishEffect, not in the 1.65 tables): no one, True Sight included
+                Assert.That(StealthRules.SeeReach(vanished with { SuperStealth = true }, observerTrueSight: true), Is.LessThan(0));
+                Assert.That(RvrStealthNotice.TrueSightSees(vanishedSighting with { ObserverTrueSight = true, SuperStealth = true }), Is.False);
+            });
+        }
+
+        [Test]
+        public void VanishIsAnInstantHide_TheCodePathsReadTheOneRule()
+        {
+            string player = Src("gameobjects", "GamePlayer.cs");
+            string canDetect = Between(player, "public virtual bool CanDetect(GameObject enemy)", "case eGameObjectType.NPC:");
+            Assert.That(canDetect, Does.Contain("SeesStealther(enemyPlayer)"), "a stealthed player: the one rule");
+            Assert.That(canDetect, Does.Not.Contain("eEffect.TrueSight"), "True Sight is the rule's, not written out here");
+            Assert.That(canDetect, Does.Not.Contain("GetOfType<VanishEffect>"), "the New Frontiers Vanish is the rule's too (SuperStealth)");
+            string botCase = Between(player, "private bool CanDetectStealthedBot(GameBot bot)", "public virtual bool CanDetect(GameObject enemy)");
+            Assert.That(botCase, Does.Contain("SeesStealther(bot)"), "a stealthed gamebot: the same rule");
+            Assert.That(botCase, Does.Not.Contain("look.Vanish"));
+            // GameBot.VanishHide: the object remove goes only to viewers the rule says can't see it
+            string vanishHide = Between(Src("bots", "GameBot.cs"), "public bool VanishHide()", "private ECSGameTimer _stealthUncoverTimer;");
+            Assert.That(vanishHide, Does.Contain("if (!viewer.CanDetect(this))"));
+            Assert.That(vanishHide, Does.Not.Contain("eEffect.TrueSight"));
+            // the gamebot's rule reads the player's True Sight rule
+            string notice = Src("bots", "autonomous", "RvrStealthNotice.cs");
+            Assert.That(notice, Does.Contain("StealthRules.TrueSightSees(Look(s))"));
+            Assert.That(notice, Does.Not.Contain("!s.Vanish"));
+            // hits still don't uncover under Vanish (the instant hide's window), and the monster and guard timer still runs
+            Assert.That(Src("gameobjects", "GameLiving.cs"), Does.Contain("IsStealthed && !effectListComponent.ContainsEffectForEffectType(eEffect.Vanish)"));
+            string look = Between(Src("serverrules", "StealthRules.cs"), "public static void Look(GameLiving hider", "// ---- see");
+            Assert.That(look, Does.Not.Contain("eEffect.Vanish"), "the 1.65 Vanish gives no uncover cover from monsters and guards");
         }
 
         // ---- planning and scan ---------------------------------------------------------------------------------------
@@ -248,6 +363,35 @@ namespace DOL.UnitTests
             Assert.That(AutonomousWorldBotController.StealthNoticeApplies(false, false, true), Is.True, "the field rule");
             Assert.That(AutonomousWorldBotController.StealthNoticeApplies(true, false, false), Is.False, "rvr_bot_perception_bots off");
             Assert.That(AutonomousWorldBotController.StealthNoticeApplies(false, true, false), Is.False, "rvr_bot_perception off");
+        }
+
+        [Test]
+        public void AnEnemyBotOutsideTheTacticsScopeStillNoticesAStealtherInItsRange()
+        {
+            // #856: a raid, battleground-assault or relic-carrying gamebot has RvrFieldRules.None, yet the stealth rule applies.
+            RvrFieldRules outOfScope = RvrFieldRules.For(true, false, new RvrTacticsSwitches { FieldTactics = true, PerceptionBots = true });
+            Assert.That(outOfScope.Stealth, Is.False, "the field rules leave it out");
+            Assert.That(AutonomousWorldBotController.StealthNoticeApplies(true, true, outOfScope.Stealth), Is.True,
+                "the scan's stealth rule still applies");
+            // The field path reads the scan's rule, not the field rules' flag (it used to drop the stealther unrolled).
+            string scan = Between(Src("bots", "autonomous", "AutonomousWorldBotController.RvrPerception.cs"),
+                "RvrAwarenessProfile profile = context.Profile;", "RvrPerceivedKind kind = AutonomousRvrPerception.Effective");
+            Assert.That(scan, Does.Contain("context.StealthNotice && PerceiveStealthed("));
+            Assert.That(scan, Does.Not.Contain("context.Rules.Stealth"));
+
+            // And within its range a level-50 enemy bot notices a spec-35 stealther, then engages (breaking its stealth).
+            var sighting = new RvrStealthSighting(150, 50, 35);
+            Assert.That(sighting.Distance, Is.LessThanOrEqualTo(RvrStealthNotice.Limit(sighting)), "inside the bot's limit");
+            double perScan = RvrStealthNotice.ChancePerScan(sighting, RvrBotAwareness.Normal, 1_000);
+            Assert.That(perScan, Is.GreaterThan(0));
+            var memory = new AutonomousRvrPerception.Memory();
+            Assert.That(AutonomousRvrPerception.ScanStealthed(memory, 7, 42, 1_000, perScan, 0, () => 500).Result,
+                Is.EqualTo(RvrScanResult.Noticed));
+            Assert.That(AutonomousRvrPerception.ScanStealthed(memory, 7, 42, 1_600, perScan, 0.99, () => 500).Result,
+                Is.EqualTo(RvrScanResult.Engage));
+            // Beyond its limit it never does.
+            Assert.That(RvrStealthNotice.ChancePerScan(sighting with { Distance = RvrStealthNotice.Limit(sighting) + 1 },
+                RvrBotAwareness.Normal, 1_000), Is.EqualTo(0));
         }
 
         // ---- the ambush approach's scope -----------------------------------------------------------------------------

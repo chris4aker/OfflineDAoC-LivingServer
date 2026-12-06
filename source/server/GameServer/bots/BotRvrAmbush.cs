@@ -32,10 +32,11 @@ namespace DOL.GS
         /// stalks an enemy from stealth (RvrTacticsScope: no companion, player's group, raid, battleground assault, keep
         /// defender or siege fighter at its objective, siege operator or relic carrier), in the frontier or a battle area.
         /// Before, a keep defender assassin left its wall post this way, and a companion flickered in and out of stealth.
-        /// Last in CanApproach: the scope reads the bot's group and lease.
+        /// Last in CanApproach: the scope reads the bot's group and lease. #600 step 2: the open-field profile only
+        /// (RvrTacticsScope.AllowsField): a battleground wave's stealther keeps to its muster, rally or storm.
         /// </summary>
         public static bool InAmbushScope(GameBot bot) =>
-            bot?.IsAutonomousWorldBot == true && AutonomousWorldBotController.IsBattleground(bot) && RvrTacticsScope.Allows(bot);
+            bot?.IsAutonomousWorldBot == true && AutonomousWorldBotController.IsBattleground(bot) && RvrTacticsScope.AllowsField(bot);
 
         // ---- 1.2 work package 6: the stealth opener (RvrStealthOpener, rvr_bot_stealth_openers) ----------------------------
 

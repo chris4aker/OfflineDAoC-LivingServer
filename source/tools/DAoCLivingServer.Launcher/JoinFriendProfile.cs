@@ -9,7 +9,6 @@ namespace DAoCLivingServer.Launcher;
 /// The guest's last Join Friend details, kept per Windows user outside the
 /// installation. The password is stored only on request, encrypted with DPAPI
 /// for the current Windows user, so the file is useless on another account or PC.
-/// Ported from stefanrows/OfflineDAoC (Join Friend, 0.60.0); hand port from rambodolphin13/DividedRealms 3c6cc9d.
 /// </summary>
 public sealed class JoinFriendProfile
 {

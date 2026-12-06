@@ -4,17 +4,15 @@ namespace DOL.GS
 {
     /// <summary>
     /// #571 step 1, leader focus: the damage dealers of a real player's group fight the player's target before their own
-    /// attacker or their top threat. Port of rambodolphin13/DividedRealms <c>ad8e087c</c> (bots/BotBrain.LeaderFocus.cs,
-    /// GPL-3.0), widened to the player's whole group (owner, #663 answer 1: /spawn and /raid helpers, hired companions,
-    /// /bot companions and befriended gamebots). DetShaft/OfflineDAoC-LivingServer <c>77e74f670</c> puts the player's
-    /// target first in its group fight mode the same way.
+    /// attacker or their top threat, for the player's whole group (owner, #663 answer 1: /spawn and /raid helpers, hired companions,
+    /// /bot companions and befriended gamebots).
     ///
     /// Period sources (docs/rvr-audit-1.2.3/reference.md §3.4; docs/research/rvr-field-1.2/ERA-RESEARCH.md §2): one main
     /// assist, and "Everyone then makes an /assist macro" (FH Nov 2003); nukers and melee assist strictly and never split
     /// damage; supports and peel tanks are not on the train. In the player's group the player is the main assist.
     ///
     /// The player's target is the fight the player is in (PlayerLedPullCoordinator.FindLeaderTarget: he attacks it or casts
-    /// harmful magic at it, or his pet fights it), never one he has only selected (DetShaft owner decision #170).
+    /// harmful magic at it, or his pet fights it), never one he has only selected (#170).
     ///
     /// Where: PvE and RvR alike (owner, 2026-11-27, #571: "Leader focus in PvE: yes. Your group fights your target in
     /// dungeons and open-world camps too"; <see cref="InPve"/>).

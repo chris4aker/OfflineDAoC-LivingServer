@@ -49,6 +49,7 @@ namespace DOL.UnitTests
             public long DeathMs = -1;
             public RaidAttemptRows.LastHit? LastHit;
             public double DealtBoss, DealtAdds, Took, Healed, Overheal;
+            public long HeldMs;                                 // #828 step 1: how long the boss held this raider
         }
 
         private sealed class Fire
@@ -319,6 +320,7 @@ namespace DOL.UnitTests
             if (_threatSeen && target == _threatTarget) return;
             int previous = _threatTarget;
             long since = _threatSeen ? _threatSince : _start;
+            if (previous >= 0 && previous < _raiders.Count) _raiders[previous].HeldMs += Math.Max(0, ms - since);
             _threatSeen = true;
             _threatTarget = target;
             _threatSince = ms;
@@ -346,10 +348,12 @@ namespace DOL.UnitTests
                 Emit(ms, RaidAttemptRows.FormatEnd(new RaidAttemptRows.EndFacts(Attempt, outcome, T(ms), _raiders.Count, fallen, died, left, _deaths,
                     health, lowest)));
             if (!Diagnostics) return;
+            // #828 step 1: the boss's last target held it to the end, as the server's Close counts it.
+            if (_threatSeen && _threatTarget >= 0 && _threatTarget < _raiders.Count) _raiders[_threatTarget].HeldMs += Math.Max(0, ms - _threatSince);
             static long L(double v) => (long)Math.Round(v, MidpointRounding.AwayFromZero);
             foreach (RaidAttemptRows.RoleTotalsFacts f in RaidAttemptRows.RoleTotals(Attempt, _raiders.Select(r => new RaidAttemptRows.RaiderLine(
                          r.Role, r.Class, new RaiderTotals { DealtBoss = L(r.DealtBoss), DealtAdds = L(r.DealtAdds), Took = L(r.Took), Healed = L(r.Healed),
-                             Overheal = L(r.Overheal) }, r.Deaths))))
+                             Overheal = L(r.Overheal), HeldMs = r.HeldMs }, r.Deaths)), lowKnown: false))
                 if (Take(RaidAttemptRows.RoleTotalsMarker, RaidAttemptRows.RoleTotalsPerMinute, ms))
                     Emit(ms, RaidAttemptRows.FormatRoleTotals(f));
         }

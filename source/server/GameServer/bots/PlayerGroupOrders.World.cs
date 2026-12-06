@@ -22,12 +22,24 @@ namespace DOL.GS
         private sealed class State
         {
             public GroupOrder Order;
+            /// <summary>The order as the player gave it (#667 step 3a: focus runs as attack), for the log row.</summary>
+            public GroupOrder Asked;
             public GameLiving Target;
             public string Via;
             public long GivenAt, LastFight, NextCheck, LastAnswer;
             public bool SawFight, Warned;
             /// <summary>The player's stance before the order (/defensive, a standing /hold), put back when it ends.</summary>
             public bool WasDefensive, WasHolding;
+            /// <summary>#667 step 3b: the control order's caster, its casts so far and when the last began; the target was held.</summary>
+            public GameBot Controller;
+            public int ControlTries;
+            public long ControlCastAt;
+            public bool WasHeld;
+            /// <summary>#667 step 3c: which rezzer raises which corpse.</summary>
+            public Dictionary<GameLiving, GameBot> RezClaims;
+            /// <summary>#667 step 3e: the retreat as the bots' retreat plan (its point is the keep), and the keep's name.</summary>
+            public BotGroupRetreat.Order Retreat;
+            public string RetreatTo;
         }
 
         private static readonly ConditionalWeakTable<GamePlayer, State> States = new();
@@ -71,12 +83,75 @@ namespace DOL.GS
                 return BotLedGroups.BotLeadsMessage(group.LivingLeader?.Name);
             List<GameBot> obeying = Obeying(player);
             if (obeying.Count == 0) return "No bot in your group takes your orders (a bot on /bot hold, /bot stay or passive keeps to that).";
+            // #667 step 2a (120A): spread and stack only where the formation runs.
+            if (!WorksHere(order, AutonomousWorldBotController.IsBattleground(player)))
+            {
+                SayInGroup(obeying, OnlyThere);
+                return OnlyThere;
+            }
             GameLiving target = null;
-            if (order == GroupOrder.Attack)
+            GroupOrder asked = order;
+            if (order == GroupOrder.Focus && !AutonomousWorldBotController.IsBattleground(player))
+                return FocusOnlyThere; // review of #937: say why, as 120A's "only works there"
+            if (order == GroupOrder.Focus)
+            {
+                // #667 step 3a: the attack order on the healer picked for the player; none in sight, nothing changes.
+                target = FocusTarget(player);
+                if (target == null || !PlayerLedPullCoordinator.ValidTarget(player, target))
+                {
+                    NoFocus(player, obeying);
+                    return via == "command" ? "Your group sees no enemy healer near you. Nothing changes." : null;
+                }
+                order = GroupOrder.Attack;
+            }
+            else if (OnTarget(order))
             {
                 target = player.TargetObject as GameLiving;
                 if (!PlayerLedPullCoordinator.ValidTarget(player, target))
-                    return "Select an enemy near you to attack first.";
+                    return order == GroupOrder.Bomb ? "Select an enemy near you to bomb first." : "Select an enemy near you to attack first.";
+            }
+            // #667 step 3b: one caster holds the player's target; already held or nobody can, nothing changes.
+            GameBot controller = null;
+            if (order == GroupOrder.Control)
+            {
+                target = player.TargetObject as GameLiving;
+                if (!PlayerLedPullCoordinator.ValidTarget(player, target))
+                    return "Select an enemy near you to hold first.";
+                string refused = HeldNow(target) ? AlreadyHeldLine : (controller = PickController(obeying, target)) == null ? NoControlLine : null;
+                if (refused != null)
+                {
+                    SayInGroup(obeying, refused);
+                    return via == "command" ? refused + " Nothing changes." : null;
+                }
+            }
+            // #667 step 3e (123A): the keep to fall back to; none, nothing changes.
+            RetreatKeep keepTo = default;
+            if (order == GroupOrder.Retreat)
+            {
+                IReadOnlyList<RetreatKeep> keeps = RetreatKeeps?.Invoke(player) ?? RetreatKeepsOf(player);
+                int chosen = PickRetreatKeep(keeps);
+                if (chosen < 0)
+                {
+                    SayInGroup(obeying, NoKeepLine);
+                    return via == "command" ? NoKeepLine + " Nothing changes." : null;
+                }
+                keepTo = keeps[chosen];
+            }
+            // #667 step 3c: nobody dead, or nobody can raise: one bot says so, and nothing changes.
+            if (order == GroupOrder.Rez)
+            {
+                string refused = DeadOf(player).Count == 0 ? NobodyDeadLine : Rezzers(obeying).Count == 0 ? NoRezzerLine : null;
+                if (refused != null)
+                {
+                    SayInGroup(obeying, refused);
+                    return via == "command" ? refused + " Nothing changes." : null;
+                }
+            }
+            // #667 step 2c: a group without a bomber says so, and nothing changes.
+            if (order == GroupOrder.Bomb && Bombers(obeying).Count == 0)
+            {
+                SayInGroup(obeying, NoBomberLine);
+                return via == "command" ? "No bot in your group has a PBAoE. Nothing changes." : null;
             }
 
             // The order before this one ends first and puts back the stance from before it, so that is the stance saved.
@@ -98,6 +173,7 @@ namespace DOL.GS
             lock (state)
             {
                 state.Order = order;
+                state.Asked = asked;
                 state.Target = target;
                 state.Via = via;
                 state.GivenAt = now;
@@ -106,19 +182,54 @@ namespace DOL.GS
                 state.NextCheck = now + CheckIntervalMilliseconds;
                 state.WasDefensive = wasDefensive;
                 state.WasHolding = wasHolding;
+                state.Controller = controller;
+                state.ControlTries = 0;
+                state.ControlCastAt = 0;
+                state.WasHeld = false;
+                state.RezClaims = null;
+                state.Retreat = order == GroupOrder.Retreat
+                    ? new BotGroupRetreat.Order
+                    {
+                        Region = player.CurrentRegionID, Point = keepTo.Point, Until = now + RetreatMilliseconds, Reason = "order",
+                    }
+                    : null;
+                state.RetreatTo = order == GroupOrder.Retreat ? keepTo.Name : null;
             }
             switch (order)
             {
                 case GroupOrder.Attack:
+                case GroupOrder.Bomb:
                     PlayerLedPullCoordinator.OrderAttack(player, target, obeying);
                     warn = Warns(order, AutonomousWorldBotController.IsBattleground(player),
                         CompanionRvrEngage.SizeUpAgainst(player, target).Call);
+                    break;
+                case GroupOrder.Retreat:
+                    // The camp and the pull end: the group runs.
+                    PartyCamp.End(player, "retreat", via);
+                    CompanionRvrEngage.Reset(player);
+                    PlayerLedPullCoordinator.CancelPull(player);
+                    break;
+                case GroupOrder.Rez:
+                    // 122A: warn when the enemy is within 1,500 (owner answer 5: obey, but say so).
+                    warn = RezWarns(EnemiesNear(player));
+                    break;
+                case GroupOrder.Control:
+                    // The caster takes the target (its CheckSpells casts the hold first, BotBrain.GroupOrderControl).
+                    PlayerLedPullCoordinator.OrderAttack(player, target, new List<GameBot> { controller });
                     break;
                 case GroupOrder.Assist:
                     // The player alone calls the target now: the group's own pick is forgotten.
                     CompanionRvrEngage.Reset(player);
                     break;
+                case GroupOrder.Spread:
+                case GroupOrder.Stack:
+                case GroupOrder.Kite:
+                    // #667 step 2a: the formation reads the order at once.
+                    CompanionRvrFormation.Reset(player);
+                    break;
                 case GroupOrder.Regroup:
+                    // #846: "come back to me" breaks the camp; they follow the player again.
+                    PartyCamp.End(player, "regroup", via);
                     CompanionRvrEngage.Reset(player);
                     PlayerLedPullCoordinator.CancelPull(player);
                     foreach (GameBot bot in obeying)
@@ -132,9 +243,9 @@ namespace DOL.GS
             }
             given = true;
             lock (state) state.Warned = warn;
-            Note(player, "given", order, target, via, obeying.Count, warn, null);
-            Answer(player, state, obeying, order, target, warn);
-            return via == "command" ? $"Your group: {Word(order).ToUpperInvariant()}. {Does(order)}" : null;
+            Note(player, "given", asked, target, via, obeying.Count, warn, null);
+            Answer(player, state, obeying, asked, target, warn);
+            return via == "command" ? $"Your group: {Word(asked).ToUpperInvariant()}. {Does(asked)}" : null;
         }
 
         private static string Does(GroupOrder order) => order switch
@@ -142,7 +253,16 @@ namespace DOL.GS
             GroupOrder.Attack => "They go for your target now, until it falls, you give another order or the fight ends.",
             GroupOrder.Assist => "They fight only your fight and switch when you switch, until your next order or the fight ends.",
             GroupOrder.Hold => "They only defend themselves and healers keep healing, until your next order or the fight ends; then your stance from before comes back (/hold holds until /aggressive or /defensive).",
+            GroupOrder.Retreat => "They drop the fight, put their pets on follow, sprint and run to the keep; on the way they fight back only when they can't get away (rooted, or below half health). Until they are all there, a minute, or your next order.", // promise: none (the player's own window: what the order does)
+            GroupOrder.Sprint => "They sprint while they move, until your next order, the end of the fight, or their endurance runs low.",
+            GroupOrder.Rez => "Everyone who can rez raises your dead now, healers first, one rezzer per corpse, even in a fight. Until nobody is left to raise, a minute, or your next order.",
+            GroupOrder.Control => "One of them holds your target (a mez, else a stun, else a root); while it is held the rest leave it alone. Until the hold ends, it falls, your next order or the fight ends.",
+            GroupOrder.Focus => "They go for the healer they picked, until it falls, you give another order or the fight ends.",
             GroupOrder.Regroup => "They break off and come back to you, then defend you and the group; one that can't get back (rooted, or below half health) fights back.",
+            GroupOrder.Spread => "Healers and casters take their places behind the front and apart, even before contact, until your next order or the fight ends.",
+            GroupOrder.Stack => "Every bot holds close to you and fights only from there, until your next order or the fight ends.",
+            GroupOrder.Bomb => "Your PBAoE casters run in on your target, wait a moment for each other and bomb together (a mezzed pile too, for that first bomb), then keep bombing; the rest attack it. Until it falls, your next order or the fight ends.",
+            GroupOrder.Kite => "Casters and healers step back from the nearest enemy melee in short legs and fight between them, never past 1,000 from you; melee hold a line in front of them. Until your next order or the fight ends.",
             _ => string.Empty,
         };
 
@@ -153,6 +273,23 @@ namespace DOL.GS
         public static bool FromGroupChat(GamePlayer player, string message)
         {
             if (!On || player?.Group == null) return false;
+            switch (ParseCall(message))
+            {
+                case PartyCall.Camp:
+                    PartyCamp.Make(player, "chat", out bool set);
+                    return set;
+                case PartyCall.Follow:
+                    if (!PartyCamp.Camped(player)) return false; // "follow me" with no camp is talk
+                    PartyCamp.Follow(player, "chat");
+                    return true;
+                case PartyCall.Rally:
+                    if (Obeying(player).Count == 0) return false;
+                    string refusal = PartyRally.Rally(player, "chat", out bool rallied);
+                    // A refusal (in combat, cooldown) is told to the player alone; the word was still an order.
+                    if (!rallied && !string.IsNullOrEmpty(refusal))
+                        player.Out?.SendMessage(refusal, eChatType.CT_System, eChatLoc.CL_SystemWindow);
+                    return true;
+            }
             GroupOrder order = Parse(message);
             if (order == GroupOrder.None) return false;
             Give(player, order, "chat", out bool given);
@@ -166,12 +303,19 @@ namespace DOL.GS
             lock (state) return state.Warned;
         }
 
+        /// <summary>When the player's order running now was given (0: none).</summary>
+        internal static long GivenAt(GamePlayer player)
+        {
+            if (player == null || !States.TryGetValue(player, out State state)) return 0;
+            lock (state) return state.Order == GroupOrder.None ? 0 : state.GivenAt;
+        }
+
         /// <summary>The player's order now (its end rule looked at first), or None.</summary>
         public static GroupOrder Current(GamePlayer player) => Check(player, out _);
 
         /// <summary>The attack order's target, while it runs.</summary>
         public static GameLiving AttackTarget(GamePlayer player) =>
-            Check(player, out GameLiving target) == GroupOrder.Attack ? target : null;
+            OnTarget(Check(player, out GameLiving target)) ? target : null;
 
         /// <summary>Under assist or regroup the group picks nothing of its own.</summary>
         public static bool SuppressesOwnPick(GamePlayer player) => SuppressesOwnPick(Current(player));
@@ -252,7 +396,7 @@ namespace DOL.GS
             GamePlayer leader = Commander(bot, out GroupOrder order, out GameLiving ordered);
             if (leader == null || !Focuses(order, BotPartyRoles.IsSupport(bot))) return null;
             applies = true;
-            return order == GroupOrder.Attack ? ordered : PlayerLedPullCoordinator.FindLeaderTarget(leader);
+            return OnTarget(order) ? ordered : PlayerLedPullCoordinator.FindLeaderTarget(leader);
         }
 
         private static GroupOrder Check(GamePlayer player, out GameLiving target)
@@ -282,8 +426,19 @@ namespace DOL.GS
                         }
                         bool gone = target == null || !target.IsAlive || target.ObjectState != GameObject.eObjectState.Active ||
                             target.CurrentRegionID != player.CurrentRegionID;
+                        bool released = false, failed = false;
+                        if (order == GroupOrder.Control && !gone)
+                        {
+                            bool held = HeldNow(target);
+                            released = state.WasHeld && !held;
+                            state.WasHeld |= held;
+                            failed = ControlFailed(held, state.ControlTries, now - state.ControlCastAt) ||
+                                state.Controller is not { IsAlive: true };
+                        }
                         var facts = new GroupOrderFacts(state.SawFight, inFight, inFight ? 0 : now - state.LastFight,
-                            now - state.GivenAt, gone, order == GroupOrder.Regroup && AllBack(player));
+                            now - state.GivenAt, gone, order == GroupOrder.Regroup && AllBack(player), released, failed,
+                            order == GroupOrder.Rez && DeadOf(player).Count == 0,
+                            order == GroupOrder.Retreat && AllArrived(player, state.Retreat));
                         why = Ends(order, facts);
                     }
                 }
@@ -320,20 +475,36 @@ namespace DOL.GS
             bool wasDefensive, wasHolding;
             lock (state)
             {
-                order = state.Order;
+                order = state.Asked != GroupOrder.None ? state.Asked : state.Order;
                 target = state.Target;
                 via = state.Via;
                 wasDefensive = state.WasDefensive;
                 wasHolding = state.WasHolding;
-                if (order == GroupOrder.None) return;
+                if (state.Order == GroupOrder.None) return;
                 state.Order = GroupOrder.None;
+                state.Asked = GroupOrder.None;
                 state.Target = null;
             }
+            // #667 step 2a: the formation's own rule comes back at once.
+            if (FormationOrder(order)) CompanionRvrFormation.Reset(player);
             // The stance from before the order comes back (/order hold's own /hold ends with it, a standing /hold an
             // order lifted returns), unless a stance command is what ended the order: it set its own stance.
             if (why != "stance")
                 CompanionEngagementMode.Restore(player, wasDefensive, wasHolding);
             Note(player, "ended", order, target, via, -1, false, why);
+        }
+
+        /// <summary>#667 step 3a: no healer to focus; one bot says so (at most one answer per cooldown).</summary>
+        private static void NoFocus(GamePlayer player, List<GameBot> obeying)
+        {
+            State state = States.GetOrCreateValue(player);
+            long now = GameLoop.GameLoopTime;
+            lock (state)
+            {
+                if (!Answers(now, state.LastAnswer)) return;
+                state.LastAnswer = now;
+            }
+            SayInGroup(obeying, NoHealerLine);
         }
 
         private static void Answer(GamePlayer player, State state, List<GameBot> obeying, GroupOrder order, GameLiving target, bool warn)
@@ -345,9 +516,16 @@ namespace DOL.GS
                 if (!warn && !Answers(now, state.LastAnswer)) return;
                 state.LastAnswer = now;
             }
-            GameBot speaker = obeying.Where(bot => bot.IsAlive && bot.Group != null)
-                .OrderBy(_ => Random.Shared.Next()).FirstOrDefault();
-            string text = Line(order, target?.Name, warn);
+            string named;
+            lock (state) named = order == GroupOrder.Retreat ? state.RetreatTo : target?.Name;
+            SayInGroup(obeying, Line(order, named, warn));
+        }
+
+        /// <summary>One bot of <paramref name="obeying"/> says <paramref name="text"/> in /group, through the say gate.</summary>
+        internal static void SayInGroup(List<GameBot> obeying, string text)
+        {
+            GameBot speaker = obeying?.Where(bot => bot.IsAlive && bot.Group != null)
+                .OrderBy(_ => BotRandom.Next()).FirstOrDefault();
             if (speaker == null || string.IsNullOrWhiteSpace(text)) return;
             text = AutonomousRoleplayers.Voice(speaker, text);
             Group group = speaker.Group;

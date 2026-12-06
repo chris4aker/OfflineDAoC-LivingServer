@@ -372,6 +372,11 @@ namespace DOL.GS
 					return false;
 
 				//---------------------------------------------------------------
+				//One-time period corrections to item rows (#922), before the skills and loot tables load so this start reads
+				//them. Never stops the start.
+				InitComponent(PeriodItemDataRepair.Run(), "Period item data repair");
+
+				//---------------------------------------------------------------
 				//Try to init the RSA key
 				/* No Cryptlib currently
 					if (log.IsInfoEnabled)
@@ -510,6 +515,11 @@ namespace DOL.GS
 				//One-time raise of the keeps earlier builds shipped below level 5 (#526); keeps and doors are loaded by now.
 				//Never stops the start.
 				InitComponent(FrontierKeepLevelRepair.Run(), "Frontier keep level repair");
+
+				//---------------------------------------------------------------
+				//One-time repair of the 38 statless crafted products whose recipes were hidden (#1006), before the crafting
+				//managers load so this start's recipe audit reads them. Never stops the start.
+				InitComponent(CraftProductTwinRepair.Run(), "Crafted product repair");
 
 				//---------------------------------------------------------------
 				//Load all crafting managers

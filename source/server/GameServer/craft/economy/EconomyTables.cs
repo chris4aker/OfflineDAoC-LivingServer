@@ -48,7 +48,7 @@ namespace DOL.GS.CraftingEconomy
 
     /// <summary>
     /// A crafter gamebot (WP4). Its skills stay in offline_world_bots.SerializedCraftingSkills in BotCraftingSkills'
-    /// format (DividedRealms'), primary first; this row holds the order and the crafter's book-keeping.
+    /// format, primary first; this row holds the order and the crafter's book-keeping.
     /// </summary>
     [DataTable(TableName = EconomyTables.BotCrafters)]
     public sealed class OfflineBotCrafterRecord : DataObject, ILivingServerRow
@@ -70,8 +70,8 @@ namespace DOL.GS.CraftingEconomy
     }
 
     /// <summary>
-    /// A craft order with its escrowed coin. The table name and the first columns are DividedRealms'
-    /// (OfflineBotCraftOrderRecord, ceac061a), so its AutonomousBotCraftOrders ports onto this record unchanged (WP5);
+    /// A craft order with its escrowed coin. The table name and the first columns are
+    /// OfflineBotCraftOrderRecord's, so AutonomousBotCraftOrders works on this record unchanged (WP5);
     /// the columns after ExpiresUtc let the same board carry the player's and the quartermaster's orders.
     /// </summary>
     [DataTable(TableName = EconomyTables.CraftOrders)]
@@ -100,7 +100,7 @@ namespace DOL.GS.CraftingEconomy
         [DataElement(AllowDbNull = false)] public string CreatedUtc { get; set; } = string.Empty;
         [DataElement(AllowDbNull = false)] public string ExpiresUtc { get; set; } = string.Empty;
         // Ours (Crafting 2.0 WP0)
-        /// <summary>(int)CraftOrderSource; 0 = a gamebot's order, as every DividedRealms row is.</summary>
+        /// <summary>(int)CraftOrderSource; 0 = a gamebot's order.</summary>
         [DataElement(AllowDbNull = false)] public int Source { get; set; }
         /// <summary>"offlinebot:{id}" for a gamebot, the character id for a player, "quartermaster:{realm}".</summary>
         [DataElement(AllowDbNull = false, Varchar = 64)] public string BuyerId { get; set; } = string.Empty;

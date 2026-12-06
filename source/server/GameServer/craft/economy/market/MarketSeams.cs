@@ -12,13 +12,13 @@ namespace DOL.GS;
 /// What Crafting 2.0 WP5 (the market) registers in WP0's seams, so no shared file is edited for it:
 /// <list type="bullet">
 /// <item><see cref="AutonomousBotCraftOrders.Board"/> as CraftOrders.Board and as a store (load, the expiry pass, flush).</item>
-/// <item><see cref="TaskBreak"/> (IBotTaskBreakHook): DividedRealms' AtTaskBreak - deliver, then perhaps order.</item>
-/// <item><see cref="ItemPolicy"/> (IBotItemPolicy): DR's IsHeldForOrder as IsReserved; DR's saturation as BlocksListing and
+/// <item><see cref="TaskBreak"/> (IBotTaskBreakHook): AtTaskBreak - deliver, then perhaps order.</item>
+/// <item><see cref="ItemPolicy"/> (IBotItemPolicy): IsHeldForOrder as IsReserved; the saturation as BlocksListing and
 /// OnListed; a reclaimed piece goes to a vendor next.</item>
-/// <item><see cref="ListingPolicy"/> (IExchangeListingPolicy): DR's extra posts for a crafter's own work,
-/// bot_crafter_exchange_listings in all (6 = DR's 3 + 3).</item>
+/// <item><see cref="ListingPolicy"/> (IExchangeListingPolicy): the extra posts for a crafter's own work,
+/// bot_crafter_exchange_listings in all (6 = 3 + 3).</item>
 /// <item><see cref="ExchangeTax.SellerProceeds"/> as EconomySeams.SellerProceeds (exchange_tax_percent, 0 by default).</item>
-/// <item><see cref="OnSaleCommitted"/> on EconomySeams.SaleCommitted: DR's AUTONOMOUS_EXCHANGE_SOLD ... crafted= line, the
+/// <item><see cref="OnSaleCommitted"/> on EconomySeams.SaleCommitted: AUTONOMOUS_EXCHANGE_SOLD ... crafted= line, the
 /// index's sale, the crafter's earnings.</item>
 /// <item><see cref="ReclaimExpired"/> as EconomySeams.TryReclaimExpiredListing: unsold crafted work returns to its crafter.</item>
 /// <item><see cref="MarketPriceIndex"/> as PriceIndexes.Current and as a store (the hourly recount).</item>
@@ -90,8 +90,8 @@ public static class MarketSeams
         DOL.GS.Commands.CraftEconomyTestHooks.ResetForTests();
     }
 
-    /// <summary>DR's AtTaskBreak at both ends of a natural task break: at the start deliver and perhaps order; at the end
-    /// (the craft trip is over) deliver what it made (DR e37f8810).</summary>
+    /// <summary>AtTaskBreak at both ends of a natural task break: at the start deliver and perhaps order; at the end
+    /// (the craft trip is over) deliver what it made.</summary>
     public sealed class TaskBreak : IBotTaskBreakHook
     {
         public static readonly TaskBreak Instance = new();
@@ -122,15 +122,15 @@ public static class MarketSeams
         public static readonly ItemPolicy Instance = new();
         public string Name => "market (WP5)";
 
-        /// <summary>DR: a piece made for another bot's order (or the quartermaster's) is never worn, listed or sold by its maker.</summary>
+        /// <summary>A piece made for another bot's order (or the quartermaster's) is never worn, listed or sold by its maker.</summary>
         public bool IsReserved(GameBot bot, DbInventoryItem item) => AutonomousBotCraftOrders.IsHeldForOrder(item);
 
-        /// <summary>DR: no post when the realm already has 25 bot listings of the kind (a vendor may take it); a piece that
+        /// <summary>No post when the realm already has 25 bot listings of the kind (a vendor may take it); a piece that
         /// came back unsold from the Exchange goes to a vendor.</summary>
         public bool BlocksListing(GameBot bot, DbInventoryItem item) =>
             RealmExchangeSaturation.On && bot != null && (RealmExchangeSaturation.IsSaturated(bot.Realm, item) || WasReclaimed(item));
 
-        /// <summary>DR: count the post at once; the index hears of it; the ECON_LIST line when asked for.</summary>
+        /// <summary>Count the post at once; the index hears of it; the ECON_LIST line when asked for.</summary>
         public void OnListed(GameBot bot, DbInventoryItem item)
         {
             if (RealmExchangeSaturation.On)
@@ -143,7 +143,7 @@ public static class MarketSeams
         }
     }
 
-    /// <summary>DR (ceac061a): a crafter's own work has more posts than the 3 every bot has; bot_crafter_exchange_listings in all.</summary>
+    /// <summary>A crafter's own work has more posts than the 3 every bot has; bot_crafter_exchange_listings in all.</summary>
     public sealed class ListingPolicy : IExchangeListingPolicy
     {
         public static readonly ListingPolicy Instance = new();
@@ -168,7 +168,7 @@ public static class MarketSeams
     }
 
     /// <summary>
-    /// A committed sale (under the Exchange's locks; counters only): DR's sale line with crafted=1|0 and the tax, the index's
+    /// A committed sale (under the Exchange's locks; counters only): the sale line with crafted=1|0 and the tax, the index's
     /// sale, and a crafter's earnings from its own work. The line is written while bot_crafters or econ_trade_lines is on.
     /// </summary>
     public static void OnSaleCommitted(RealmExchangeSaleLedger.Sale sale)
@@ -182,7 +182,7 @@ public static class MarketSeams
             Log.Info(SaleLine(sale));
     }
 
-    /// <summary>DividedRealms' AUTONOMOUS_EXCHANGE_SOLD line (ceac061a), its keys in its order (realm as its number), and the tax.</summary>
+    /// <summary>The AUTONOMOUS_EXCHANGE_SOLD line, its keys in its order (realm as its number), and the tax.</summary>
     public static string SaleLine(RealmExchangeSaleLedger.Sale sale) =>
         EconomyLog.Line(EconomyLog.DividedRealmsExchangeSold, ("realm", sale.Realm), ("item", sale.ItemName), ("quantity", sale.Quantity),
             ("price", sale.PriceCopper), ("seller", sale.SellerName), ("sellerId", sale.SellerId), ("buyer", sale.BuyerName),

@@ -8,7 +8,7 @@ namespace DOL.GS;
 public static partial class AutonomousBotGroupCoordinator
 {
     // A party moves on when its camp bonus runs dry, as period groups did (the camp bonus falls 2% of its full value per
-    // kill of a spawn, see AbstractServerRules). From Offline DAoC True 1.65 (shadowofze, 2026-11-06); before it a party
+    // kill of a spawn, see AbstractServerRules). Since 2026-11-06; before it a party
     // kept its camp for the whole task. After several kills in a row with less than a quarter of the bonus left, the camp is set aside
     // for 30 minutes (a spawn left alone that long earns the full bonus again) and the leader picks another one; camp
     // selection already prefers near camps. Outdoor camps only: a dungeon party keeps its room. The streak is a

@@ -70,6 +70,8 @@ public static partial class AutonomousLivingServer
         // Rows of characters that were deleted are forgotten too (audit 2026-10-17). Once, at start-up.
         if (MemoryOn && Memories.Count > 0 || NemesisOn && Nemeses.Count > 0)
             Load("rows of deleted characters", PruneDeletedCharacters);
+        // #1084: the gamebots' roster rows (personality and skill tier for the launcher), so a save updates its row.
+        Load("bot roster profiles", () => BotRosterProfile.Load(GameServer.Database.SelectAllObjects<OfflineBotRosterProfileRecord>()));
         // A seam (Crafting 2.0 WP0): the economy packages' stores load here (none registered by default).
         DOL.GS.CraftingEconomy.EconomyLifecycle.LoadAll(Load);
         GameEventMgr.AddHandler(GamePlayerEvent.LevelUp, new DOLEventHandler(OnPlayerLevelUp));
@@ -135,6 +137,7 @@ public static partial class AutonomousLivingServer
         Memories.Flush(wait);
         Nemeses.Flush(wait);
         Firsts.Flush(wait);
+        BotRosterProfile.Flush(wait);
         DOL.GS.CraftingEconomy.EconomyLifecycle.FlushAll(wait);
     }
 
@@ -237,7 +240,7 @@ public static partial class AutonomousLivingServer
     // A No Lifer's buffbot is a parked second character: it never joins the realm's chatter (NoLiferBuffBots has its few lines).
     // A hired companion is a speaker like any gamebot (owner 2026-11-18 09:14: "Companions should have all the same chat
     // framework and structure as any bot you interact or group with"): grats, memory, group talk, rez thanks, tells. One whose
-    // player set its Speech to Formal keeps to its True 1.65 companion lines (CompanionChat165), so it has one voice too.
+    // player set its Speech to Formal keeps to its formal companion lines (CompanionChat165), so it has one voice too.
     internal static bool IsSpeaker(GameBot bot) => bot?.IsAutonomousWorldBot == true && !bot.IsTemporaryGroupHelper &&
         !CompanionChat165.IsFormal(bot) && !bot.IsNoLiferBuffBot && bot.ObjectState == GameObject.eObjectState.Active && bot.DatabaseID > 0;
 
@@ -294,7 +297,9 @@ public static partial class AutonomousLivingServer
                 });
                 return true;
             case Channel.Faction:
-                return RealmHasPlayer(bot.Realm) && AutonomousBotChatCoordinator.BroadcastFaction(bot.Name, bot.Realm, text);
+                // #604: the speaker goes with the line, so its CHAT_SAY row carries id= (the transcript check matches a call
+                // to the speaker's own RVR_VOICE_EVENT row by it).
+                return RealmHasPlayer(bot.Realm) && AutonomousBotChatCoordinator.BroadcastFaction(bot.Name, bot.Realm, text, speaker: bot);
             case Channel.Guild:
                 if (bot.Guild == null || !AutonomousBotGuildSocial.HasListener(bot.Guild))
                     return false;

@@ -5,11 +5,11 @@ using System.Linq;
 namespace DOL.GS
 {
     /// <summary>
-    /// Live spawns the period catalog never recorded become camps (GitHub #544; ported from True 1.65's
-    /// AddUncoveredLiveCamps, upstream 8d0dfdda). In a zone the CapnBry sightings cover, a spawn had a camp only if a
+    /// Live spawns the period catalog never recorded become camps (GitHub #544;
+    /// AddUncoveredLiveCamps). In a zone the CapnBry sightings cover, a spawn had a camp only if a
     /// sighting of its name was within 5,000 units; the source-empty zones (most of Hibernia: 13 of its outdoor zones,
     /// against 7 of Albion's and none of Midgard's) make a camp of every live cluster. So Hibernia's catalog held about
-    /// twice Albion's camps per level band, and its bots levelled about twice as fast. True 1.65's audit of the same world
+    /// twice Albion's camps per level band, and its bots levelled about twice as fast. The audit of the same world
     /// found no camp for 1,334 of Campacorentin's 1,682 spawns and 862 of Avalon Marsh's 1,132.
     /// <para>The rule is the same in every realm. A cluster of at least <see cref="MinimumSpawns"/> spawns of one name and
     /// level in a <see cref="LevelCellSize"/>-unit cell, with no camp of that name within the cover radius, becomes a camp

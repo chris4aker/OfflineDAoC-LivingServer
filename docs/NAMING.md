@@ -35,6 +35,19 @@ what players see.
 - The paths in the workflows, the active tools and tests, and the internal docs (AGENTS.md, DEVELOPMENT, CONTRIBUTING,
   CI, OPEN-WORK and the others).
 
+## No old base-game version where players read (#847)
+
+Owner, 2026-11-28: "all the '.37' stuff has got to go". No "0.37", "0.37b", "0.37c", "v0.37", "0.37-se.N",
+"VERSION 0.37" or "RELEASE-0.37" in what players read: Setup, the launcher, the game's text, the package's docs and
+readme, and the base game's readme and notes in the game folder (Living Server's own replace them through whole-file
+content patches, `tools/fork-build/content/base-docs/`). Say "the base game", or "the older Sluaghbinder edition" and
+"the older new-client edition". `check_brand.py` reads its player-visible surfaces for it (URLs and Markdown link
+targets aside), and fails on Setup or launcher text pasted together with `BaseRelease` or `FitsLabel` outside a log
+line. Internal names keep the number (`ForkBuildInfo.BaseRelease`, BUILD-INFO's `BaseRelease`, the base-files tags,
+`docs/history/RELEASE-0.37.md`, the legacy pipelines, `package-files/`), and so do messages of the frozen update
+contract's scripts (`install-server-build.ps1`), the base game's own file names (`docs/RELEASE-0.37.md`) and the
+older new-client edition's `READ ME - NEW CLIENT.txt`.
+
 ## Kept names
 
 Each of these keeps its old spelling for the reason given. `tools/release/check_brand.py --internal` reads the table

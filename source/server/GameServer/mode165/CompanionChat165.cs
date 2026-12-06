@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 namespace DOL.GS
 {
     /// <summary>
-    /// What a hired companion says of its own (True 1.65 Mode; owner 2026-10-30: "talks in /say which is fine but make sure
+    /// What a hired companion says of its own (owner 2026-10-30: "talks in /say which is fine but make sure
     /// they talk about relevant things"). Now and then, near its player and out of combat, it says something about what is
     /// actually going on: its own health or power, the fight just won, a level gained, the place they are in, the road
     /// ahead. When its player speaks near it, it answers (always when named).
@@ -15,7 +15,7 @@ namespace DOL.GS
     /// One voice (owner 2026-11-18 09:14: "Companions should have all the same chat framework and structure as any bot you
     /// interact or group with, if not more"): a companion also has the gamebots' grats, memory, group talk, fight calls, rez
     /// thanks and tells, so its own lines here are written as a 2003 player would type them and sent in its own writing
-    /// style (AutonomousBotVoices.StyleFor), like every other line it says. The True 1.65 formal register ("Lead the way,
+    /// style (AutonomousBotVoices.StyleFor), like every other line it says. The formal register ("Lead the way,
     /// Testrunner.") is kept as the companion's Speech option (CompanionOptions165, "Formal"); a formal companion keeps to
     /// these lines and says none of the gamebots' (AutonomousLivingServer.IsSpeaker), so it too has one voice.
     /// </summary>
@@ -40,7 +40,7 @@ namespace DOL.GS
 
         public static bool IsQuiet(long botId) => Quiet.ContainsKey(botId);
 
-        /// <summary>A hired companion whose player set its Speech option to Formal (the True 1.65 companion).</summary>
+        /// <summary>A hired companion whose player set its Speech option to Formal.</summary>
         public static bool IsFormal(GameBot bot) => bot?.IsHiredCompanion == true && CompanionOptions165.Choice(bot, "speech") == 1;
 
         /// <summary>Tests: forget who was told to keep quiet and the last ambient lines.</summary>

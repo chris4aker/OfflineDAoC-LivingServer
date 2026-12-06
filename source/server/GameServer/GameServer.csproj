@@ -4,7 +4,7 @@
     </PropertyGroup>
     <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
     <ItemGroup>
-        <!-- Character passport (from rambodolphin13/DividedRealms): the Passport Desk moves characters by the same rules as the launcher. -->
+        <!-- Character passport: the Passport Desk moves characters by the same rules as the launcher. -->
         <Compile Include="..\..\tools\DAoCLivingServer.Passport\PassportDatabase.cs" Link="gameutils\Passport\PassportDatabase.cs" />
         <Compile Include="..\..\tools\DAoCLivingServer.Passport\PassportEngine.cs" Link="gameutils\Passport\PassportEngine.cs" />
         <Compile Include="..\..\tools\DAoCLivingServer.Passport\PassportFile.cs" Link="gameutils\Passport\PassportFile.cs" />

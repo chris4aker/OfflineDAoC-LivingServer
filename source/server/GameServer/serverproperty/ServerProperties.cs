@@ -859,6 +859,16 @@ namespace DOL.GS.ServerProperties
 		/// </summary>
 		[ServerProperty("rates", "money_drop", "Money Drop Modifier - Edit this to change the amount of money which is dropped e.g 1.5 is 50% more 2.0 is twice the amount (100%) 0.5 is half the amount (50%)", 1.0)]
 		public static double MONEY_DROP;
+
+		/// <summary>
+		/// The item drop rate (#1083): multiplies the chance of every random item drop, capped at 100, for kills whose loot
+		/// goes to a real player or the player's group (the top damage dealer, not the killing blow). Steps 0.25, 0.5, 0.75,
+		/// 1, 1.5, 2 (other values are clamped to the nearest); low chances scale exactly. Unchanged: fixed drops, named
+		/// monsters, epic and raid bosses (dragons included), one-time and timed drops, keep lords' seals, lore books (one
+		/// copy with a cooldown), coin (money_drop) and the money chests, and gamebots' own loot.
+		/// </summary>
+		[ServerProperty("rates", "item_drop_rate", "Item Drop Rate - multiplies the chance of every random item drop when the loot goes to you or your group (the top damage dealer): 0.25, 0.5, 0.75, 1, 1.5 or 2 (1 is normal). Covers loot-table items, generated items, Atlantean Glass, Aurulite, dragon scales, Glowing Dreaded Seals and random drops. Unchanged: fixed drops, named monsters, epic and raid bosses, one-time and timed drops, keep lords' seals, lore books, coin and chests, and gamebots' own loot.", 1.0)]
+		public static double ITEM_DROP_RATE;
 		
 		/// <summary>
 		/// The small chest drop chance
@@ -918,7 +928,7 @@ namespace DOL.GS.ServerProperties
 		/// The classic list-caster rule: half power regeneration below 50% power. Living Server 1.1.2: off by default, and it applies
 		/// to real players and GameBots alike when on (bots were exempt before).
 		/// </summary>
-		[ServerProperty("rates", "mana_regen_amount_halved_below_50_percent", "Halve power regeneration below 50% power for list casters (the classic rule). Applies to real players and gamebots alike. Off by default in the Living Server; set in the launcher's Living Server tab.", false)]
+		[ServerProperty("rates", "mana_regen_amount_halved_below_50_percent", "Halve power regeneration below 50% power for list casters (the classic rule). Applies to real players and gamebots alike. Off by default in the Living Server; set in the launcher's Settings tab (Pace and progress).", false)]
 		public static bool MANA_REGEN_AMOUNT_HALVED_BELOW_50_PERCENT;
 
 		/// <summary>
@@ -1663,6 +1673,21 @@ namespace DOL.GS.ServerProperties
 		/// </summary>
 		[ServerProperty("keeps", "tower_rp_base", "Base RP value of a tower", 0)] // Previously 500.
 		public static int TOWER_RP_BASE;
+
+		/// <summary>
+		/// Issue #924 (owner decision 130A): a shut keep gate seals its whole width on the navmesh, and a shut keep door the
+		/// navmesh has no door polygons for blocks the walks that pass it. Off restores the old door handling everywhere
+		/// (restart for the door polygons).
+		/// </summary>
+		[ServerProperty("keeps", "keep_gate_seal", "Shut keep gates block their whole width for NPC paths, and doors the navmesh does not know block walks through them (#924). Restart to change the door polygons.", true)]
+		public static bool KEEP_GATE_SEAL;
+
+		/// <summary>
+		/// Issue #924: keeps or doors left out of the keep gate seal, as KeepIDs or door ids separated by commas (for
+		/// example "52, 14078403"). Empty: every keep is sealed.
+		/// </summary>
+		[ServerProperty("keeps", "keep_gate_seal_off", "KeepIDs or door ids (comma separated) left out of the keep gate seal (#924). Restart to change the door polygons.", "")]
+		public static string KEEP_GATE_SEAL_OFF;
 
 		/// <summary>
 		/// The number of seconds from last kill the this lord is worth no RP
@@ -2422,7 +2447,8 @@ namespace DOL.GS.ServerProperties
 		[ServerProperty("classes", "volley_roof_check", "Enables roof obstruction checks for Volley", false)]
 		public static bool VOLLEY_ROOF_CHECK;
 
-		[ServerProperty("classes", "ground_target_snap_max_distance", "Max snap distance for ground-targets onto a walkable surface. Failed checks invalidate the ground target. (0 = disabled)", 32f)]
+		// #1049: the key is kept so stored values still apply; it now governs only where an Animist's pet is summoned.
+		[ServerProperty("classes", "ground_target_snap_max_distance", "Max distance to look for a walkable surface near the ground target when a player summons an Animist pet; no surface in reach fails the summon. Ground targets themselves are no longer moved. (0 = disabled)", 32f)]
 		public static float GROUND_TARGET_SNAP_MAX_DISTANCE;
 
 		#endregion
@@ -2654,7 +2680,7 @@ namespace DOL.GS.ServerProperties
 		/// <summary>
 		/// 1.2 work package 2 (assist): the group's crowd-control plan.
 		/// </summary>
-		[ServerProperty("bots", "rvr_bot_cc_plan", "Open-field RvR (1.2): a bot group's mezzers, stunners and rooters each hold one enemy that is not the kill target, from the charge on; the kill target is never mezzed, a resisted mez is cast again and the server's crowd-control immunity is respected. Human errors by skill tier: area damage sometimes breaks a mez, and a mezzed crowd controller is not covered for 2-4 s. Log: RVR_CC_ASSIGN. Needs rvr_bot_field_tactics.", true)]
+		[ServerProperty("bots", "rvr_bot_cc_plan", "Open-field RvR (1.2): a bot group's mezzers, stunners and rooters each hold one enemy that is not the kill target, from the charge on; the kill target is never mezzed, a resisted mez is cast again and the server's crowd-control immunity is respected. When a hold ends and the server refuses that kind again, the next controller chains it in the same moment: mez, then stun (an area stun first on a broken area mez), then root, and a chained root goes back to a mezzer once the mez immunity runs out. Human errors by skill tier: area damage sometimes breaks a mez, and a mezzed crowd controller is not covered for 2-4 s. Log: RVR_CC_ASSIGN (action=chain and requeue for the chain). Needs rvr_bot_field_tactics.", true)]
 		public static bool RVR_BOT_CC_PLAN;
 
 		/// <summary>
@@ -2728,6 +2754,30 @@ namespace DOL.GS.ServerProperties
 		/// </summary>
 		[ServerProperty("bots", "rvr_bot_stealth_openers", "Open-field RvR (1.2): A gamebot Infiltrator, Nightshade or Shadowblade still in stealth opens a fight with its own stealth style (Backstab, Perforate Artery and the like), once per target, and a soloer, duo or stealther opens only when the odds allow it: the target alone or weaker, no enemy group near it, its own health and power up (casual bots misjudge more often). A bot that is hit always fights back. Needs rvr_bot_field_tactics. Log: RVR_STEALTH_OPEN.", true)]
 		public static bool RVR_BOT_STEALTH_OPENERS;
+
+		/// <summary>
+		/// #600 step 4 (owner 106A): the keep-defence fight profile of the RvR group plan.
+		/// </summary>
+		[ServerProperty("bots", "rvr_bot_keep_defense_tactics", "RvR fight profiles (#600): Autonomous gamebots committed to defending their realm's keep, at that keep, fight with their group's plan: the assist train on the attackers in range, crowd control with immunity, interrupts and peel. They keep the posts the keep defence gave them (walls, gate, interior: no positioning moves) and fight on at the keep instead of retreating; a lone defender fights on too instead of bailing (owner 2026-12-02). The plan never calls a guard, door or lord. Companions and the player's group are not affected. Needs rvr_bot_field_tactics. Log: RVR_FIGHT_BOARD profile=KeepDefense, RVR_ASSIST_CALL, RVR_CC_ASSIGN.", true)]
+		public static bool RVR_BOT_KEEP_DEFENSE_TACTICS;
+
+		/// <summary>
+		/// #600 step 2 (owner 105A): the battleground fight profile of the RvR group plan.
+		/// </summary>
+		[ServerProperty("bots", "rvr_bot_battleground_tactics", "RvR fight profiles (#600): Autonomous gamebots in a battleground keep assault (gathering for the wave, holding at the keep rally, storming) fight with their group's plan, as in the open field: the assist train, crowd control with immunity, interrupts, peel, positioning, size-up and the retreat to their guards. The wave's gather hold still decides what they may fight (only what comes at the muster or what the rally saw), the storm keeps its own gate and lord targeting, and a stormer fights on instead of retreating. Companions and the player's group are not affected. Needs rvr_bot_field_tactics. Log: RVR_FIGHT_BOARD profile=Battleground, RVR_ASSIST_CALL, RVR_CC_ASSIGN.", true)]
+		public static bool RVR_BOT_BATTLEGROUND_TACTICS;
+
+		/// <summary>
+		/// #600 step 3 (owner 106A): the keep-attack fight profile of the RvR group plan.
+		/// </summary>
+		[ServerProperty("bots", "rvr_bot_keep_attack_tactics", "RvR fight profiles (#600): Autonomous gamebots committed to a siege, at the keep they attack, fight with their group's plan, as in the open field: the assist train on the defenders who come out, crowd control with immunity, interrupts, peel, positioning and realm actives. They fight on at the keep instead of retreating (no stance retreat, no size-up fall-back), never chase into the keep's guards, and the plan never calls a guard, door or lord. Siege engine operators, companions and the player's group are not affected. Needs rvr_bot_field_tactics. Log: RVR_FIGHT_BOARD profile=KeepAttack, RVR_ASSIST_CALL, RVR_CC_ASSIGN.", true)]
+		public static bool RVR_BOT_KEEP_ATTACK_TACTICS;
+
+		/// <summary>
+		/// #600 step 5 (owner 107A): the player's-group fight profile of the RvR group plan (RvrPlayerGroupProfile).
+		/// </summary>
+		[ServerProperty("bots", "rvr_bot_player_group_tactics", "RvR fight profiles (#600): Autonomous gamebots in a group with a real player fight with the group plan, with the player as main assist (owner 107A): they take his target while he attacks or casts at it, crowd-control and interrupt the others, and a player who stops attacking ends the call. They never pick a target of their own, never open a fight he did not start and take no stance of their own (no size-up fall-back, no stance retreat); a group order he gives owns their targets while it lasts. Peel, places and formation stay with the player's group (peel guards the player first). Companions (/spawn helpers, hired companions, /bot companions) are not affected. Needs rvr_bot_field_tactics. Log: RVR_FIGHT_BOARD profile=PlayerGroup, RVR_ASSIST_CALL, RVR_CC_ASSIGN.", true)]
+		public static bool RVR_BOT_PLAYER_GROUP_TACTICS;
 
 		/// <summary>
 		/// 1.2 work package 6 (roamers): the population split of RvR gamebots not in a siege (owner decision 2, 2026-11-16).
@@ -2929,7 +2979,7 @@ namespace DOL.GS.ServerProperties
 		[ServerProperty("bots", "bot_companion_rvr_engage", "Your group engages enemies on its own in RvR (#664): in the frontier, the battlegrounds and Darkness Falls, the bots in your group (your /spawn and /raid helpers, hired companions, /bot companions and the gamebots grouped with you) notice enemy bots the way gamebots do (line of sight, sooner when the enemy fights, casts or is close, one of them seeing it is all of them seeing it, a stealther only close up) and attack them without waiting for you: within 2,000 of you on /aggressive and 1,000 on /defensive, healers and casters first. They size the fight up first and don't open on an enemy force they would clearly lose to, but always defend. Keep guards and lords are left alone unless you attack them, and so is an enemy standing under its tower or keep guards or in a safe area. They never open a fight on an enemy you or a groupmate holds with a mez or root. A bot set to passive, /bot stay or /bot hold stays out, and your own target still comes first. PvE and autonomous gamebots outside your group are unchanged. Log: COMPANION_RVR_ENGAGE.", true)]
 		public static bool BOT_COMPANION_RVR_ENGAGE;
 		/// <summary>#667 step 1: the player's orders to his group in a fight (PlayerGroupOrders).</summary>
-		[ServerProperty("bots", "bot_group_orders", "Order your group in a fight (#667): type /order attack, /order assist, /order hold or /order regroup (a macro works too), or say the word alone in /group. Your /spawn and /raid helpers, hired companions, /bot companions and the gamebots in a group you lead obey: attack goes for your selected target now, assist fights only your fight and switches when you switch, hold only defends itself (as /hold, until the fight ends), and regroup breaks off and comes back to you. An order lasts until your next order or the end of the fight. One of them answers in /group, and warns you when an attack in RvR looks like a fight you would lose, but goes in anyway. A bot on /bot hold, /bot stay or passive keeps to that. Autonomous gamebots outside your group are unchanged. Log: GROUP_ORDER.", true)]
+		[ServerProperty("bots", "bot_group_orders", "Order your group in a fight (#667): type /order attack, /order assist, /order hold or /order regroup (a macro works too), or say the word alone in /group. Your /spawn and /raid helpers, hired companions, /bot companions and the gamebots in a group you lead obey: attack goes for your selected target now, assist fights only your fight and switches when you switch, hold only defends itself (as /hold, until the fight ends), and regroup breaks off and comes back to you. An order lasts until your next order or the end of the fight. One of them answers in /group, and warns you when an attack in RvR looks like a fight you would lose, but goes in anyway. A bot on /bot hold, /bot stay or passive keeps to that. Also /camp (or /order camp): they hold the spot you stand on, defend themselves, heal and fight what you bring back, until /follow, /camp off, /order follow, regroup or rally (#846); and /order rally: they come to you, and out of combat a bot that is stuck, more than 3000 away or in another region is brought to your side, never out of its own fight, with a 30-second cooldown (#898). Autonomous gamebots outside your group are unchanged. Log: GROUP_ORDER, GROUP_CAMP, GROUP_RALLY.", true)]
 		public static bool BOT_GROUP_ORDERS;
 
 		/// <summary>#665: the player's group spreads into the period backline in an RvR fight (CompanionRvrFormation).</summary>
@@ -3303,24 +3353,7 @@ namespace DOL.GS.ServerProperties
 							DbServerProperty serverProp = allProperties.Where(p => p.Key.Equals(att.Key, StringComparison.OrdinalIgnoreCase)).FirstOrDefault();
 							
 							if (serverProp == null)
-							{
-								// Init DB Object
-								serverProp = new DbServerProperty();
-								serverProp.Category = att.Category;
-								serverProp.Key = att.Key;
-								serverProp.Description = att.Description;
-								if (att.DefaultValue is double)
-								{
-									CultureInfo myCIintl = new CultureInfo("en-US", false);
-									IFormatProvider provider = myCIintl.NumberFormat;
-									serverProp.DefaultValue = ((double)att.DefaultValue).ToString(provider);
-								}
-								else
-								{
-									serverProp.DefaultValue = att.DefaultValue.ToString();
-								}
-								serverProp.Value = serverProp.DefaultValue;
-							}
+								serverProp = NewDefaultRow(att);
 							
 							result[att.Key] = new Tuple<ServerPropertyAttribute, FieldInfo, DbServerProperty>(att, fld, serverProp);
 						}
@@ -3331,6 +3364,45 @@ namespace DOL.GS.ServerProperties
 			}
 		}
 		
+		/// <summary>A new, not yet saved row for a property the database has no row for: its attribute's default.</summary>
+		public static DbServerProperty NewDefaultRow(ServerPropertyAttribute att)
+		{
+			var serverProp = new DbServerProperty();
+			serverProp.Category = att.Category;
+			serverProp.Key = att.Key;
+			serverProp.Description = att.Description;
+			if (att.DefaultValue is double)
+			{
+				CultureInfo myCIintl = new CultureInfo("en-US", false);
+				IFormatProvider provider = myCIintl.NumberFormat;
+				serverProp.DefaultValue = ((double)att.DefaultValue).ToString(provider);
+			}
+			else
+			{
+				serverProp.DefaultValue = att.DefaultValue.ToString();
+			}
+			serverProp.Value = serverProp.DefaultValue;
+			return serverProp;
+		}
+
+		/// <summary>The edition switch's key (classes / enable_sluaghbinder).</summary>
+		public const string EditionSwitchKey = "enable_sluaghbinder";
+
+		/// <summary>
+		/// #848 (owner decision 2A): the start-up warning for a world without the edition switch's row. Every release world
+		/// ships the row (False); without it the server falls back to the built-in default (True, kept so a 0.37b world that
+		/// lost the row keeps its class) and new players are offered the custom class. One WRN row, the first time the
+		/// row is missing (Load then saves it); behaviour is unchanged. Null for any other key or a row the database has.
+		/// <c>EDITION_SWITCH_DEFAULTED value=True key=enable_sluaghbinder</c>
+		/// </summary>
+		public static string EditionSwitchDefaultedRow(string key, DbServerProperty prop)
+		{
+			if (prop == null || prop.IsPersisted || !string.Equals(key, EditionSwitchKey, StringComparison.OrdinalIgnoreCase))
+				return null;
+			return $"EDITION_SWITCH_DEFAULTED value={prop.Value} key={EditionSwitchKey} (the world had no row for it: the server uses " +
+			       "its built-in default and new players are offered the custom class; a release world ships the row as False)";
+		}
+
 		/// <summary>
 		/// This method loads the property from the database and returns
 		/// the value of the property as strongly typed object based on the
@@ -3345,6 +3417,10 @@ namespace DOL.GS.ServerProperties
 			// Not Added to database...
 			if (!prop.IsPersisted)
 			{
+				string defaulted = EditionSwitchDefaultedRow(key, prop);
+				if (defaulted != null)
+					log.Warn(defaulted);
+
 				GameServer.Database.AddObject(prop);
 
 				if (log.IsDebugEnabled)
