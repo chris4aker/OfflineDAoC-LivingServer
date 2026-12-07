@@ -123,11 +123,12 @@ namespace DOL.GS
             }
         }
 
-        public bool IsRvR
+        public bool IsRvR => IsRvRZoneId(ID);
+
+        /// <summary>The zone IDs of the classic frontier zones, the battleground zones and the RvR dungeons (also read by GameBotDeathMessages, #1169).</summary>
+        public static bool IsRvRZoneId(ushort id)
         {
-            get
-            {
-                switch (ID)
+                switch (id)
                 {
                     case 11://forest sauvage
                     case 12://snowdonia
@@ -155,7 +156,6 @@ namespace DOL.GS
                     default:
                         return false;
                 }
-            }
         }
 
         public bool IsOF

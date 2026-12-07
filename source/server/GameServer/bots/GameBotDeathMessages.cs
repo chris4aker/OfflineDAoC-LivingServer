@@ -49,16 +49,21 @@ namespace DOL.GS
         public static bool IsAudience(eRealm viewer, eRealm victim, eRealm killer, bool playerLikeKiller, bool allRealms) =>
             viewer == victim || playerLikeKiller && viewer == killer || allRealms;
 
-        /// <summary>#1169: the viewer is where the war is (an RvR zone or region), or took part in the kill.</summary>
-        public static bool IsNearTheWar(bool viewerInRvr, bool tookPart) => viewerInRvr || tookPart;
+        /// <summary>
+        /// An RvR place: an RvR zone (the classic frontier zones, battleground zones, RvR dungeons), an RvR region (New
+        /// Frontiers, the battlegrounds, Darkness Falls), or a shared frontier dungeon the bots fight in (Summoner's Hall is
+        /// region 248 here, which neither flag lists; AutonomousDungeonPolicy).
+        /// </summary>
+        public static bool IsRvrPlace(ushort regionId, ushort zoneId) =>
+            Zone.IsRvRZoneId(zoneId) || Region.IsRvRRegionId(regionId) || AutonomousDungeonPolicy.IsSharedCombatDungeon(regionId);
 
-        /// <summary>An RvR zone (the classic frontier zones) or an RvR region (New Frontiers, battlegrounds, RvR dungeons).</summary>
+        /// <summary>The viewer stands in an RvR place (<see cref="IsRvrPlace"/>).</summary>
         public static bool IsInRvr(GameObject viewer) =>
-            viewer?.CurrentZone?.IsRvR == true || viewer?.CurrentRegion?.IsRvR == true;
+            viewer?.CurrentRegion != null && viewer.CurrentZone != null && IsRvrPlace(viewer.CurrentRegionID, viewer.CurrentZone.ID);
 
         /// <summary>
         /// The viewer made the kill, is grouped with the killer or the victim (a companion's player included), or hurt
-        /// the victim.
+        /// the victim, directly or through a pet.
         /// </summary>
         public static bool TookPart(GamePlayer viewer, GameLiving victim, GameLiving killer)
         {
@@ -69,7 +74,19 @@ namespace DOL.GS
             Group group = viewer.Group;
             if (group != null && (killer != null && group.IsInTheGroup(killer) || victim != null && group.IsInTheGroup(victim)))
                 return true;
-            return victim?.XPGainers is { } gainers && gainers.ContainsKey(viewer);
+            if (victim == null)
+                return false;
+            // Written under this lock by hits still landing on other threads (GameLiving.AddXPGainer).
+            lock (victim.XpGainersLock)
+            {
+                foreach (GameLiving gainer in victim.XPGainers.Keys)
+                {
+                    if (gainer == viewer || AutonomousBotRealmPointRewards.ResolveRootRewardOwner(gainer) == viewer)
+                        return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>A player or a gamebot (autonomous or companion): what passes for a player in a kill.</summary>
@@ -120,7 +137,8 @@ namespace DOL.GS
 
         /// <summary>
         /// Sends the classic line for an RvR kill of a gamebot or companion. Returns false (nothing sent) for a PvE or
-        /// same-realm death, or when the region's rate cap is used up; the caller then sends the plain "X dies!" line.
+        /// same-realm death, when no viewer is in an RvR place or took part (#1169), or when the region's rate cap is
+        /// used up; the caller then sends the plain "X dies!" line.
         /// </summary>
         internal static bool TryAnnounce(GameBot victim, GameObject killer)
         {
@@ -136,7 +154,7 @@ namespace DOL.GS
             foreach (GamePlayer viewer in ClientService.Instance.GetPlayersOfRegion(region))
             {
                 if (IsAudience(viewer.Realm, victim.Realm, living.Realm, playerLikeKiller, allRealms) &&
-                    IsNearTheWar(IsInRvr(viewer), TookPart(viewer, victim, living)))
+                    (IsInRvr(viewer) || TookPart(viewer, victim, living)))
                     (audience ??= new List<GamePlayer>()).Add(viewer);
             }
 
