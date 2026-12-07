@@ -41,6 +41,8 @@ or the wizard with another folder), or with the launcher's **Install into a new 
 | 2. Pre-release | `v1.2.x-rc.N`, a GitHub pre-release published by publish-release with `prerelease` on. Never Latest. | Testers only: the launcher's **Offer test builds (pre-releases)**, off by default | In a test folder: turn on **Offer test builds**, **Check for updates**, then **Install into a new test folder** or **Install here** ([CONTRIBUTING.md](CONTRIBUTING.md), "Test builds") |
 | 3. Full release | `v1.2.x`, Latest. Batched: cut only after an rc ran clean overnight. | Every player: launcher **Check for updates** and Setup | Players: automatic. Testers: the same in the test folder first |
 
+**Log mode (#1166).** A full release logs lean: the per-tick `RVR_` rows (about 87% of `server.log`) are dropped, and warnings, errors and the summaries stay. A tier-2 test build installed by the launcher logs everything; the server knows it from `runtime\updates\installed-test-build.txt` when the hash matches. A tier-1 dev build, a hand-made or agent test world, or a final build used for a test run logs lean unless `runtime\server\detailed-logs.on` exists, so create that empty file before such a run (`detailed-logs.off` forces lean). The server's first lines say which mode it is in: `LOG_MODE mode=lean|detailed reason=...`. Tools that read RvR rows (`rvr_hour.py`, `played_check_log.py`, `route_recovery_report.py`, `session_transcript.py --rvr-calls`) find almost none in a lean log.
+
 ### The rc checklist (tier 2)
 
 1. `main` is green, and the last push run's `update-contract` job passed (released launcher takes this build).

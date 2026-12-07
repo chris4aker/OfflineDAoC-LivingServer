@@ -73,7 +73,7 @@ EXCLUDED_NAMES = {"account.txt", "rvr-world.json", "bot-goals.json", "bot-world.
                   # DXVK stays in the developer's own install only (owner 2026-10-14)
                   "d3d9.dll", "dxvk.conf", "game.dll_d3d9.log",
                   # diagnostics switches (their code paths stay off without these files)
-                  "memory-census.on", "gc-snapshots.on", "gc-diagnostics.off",
+                  "memory-census.on", "gc-snapshots.on", "gc-diagnostics.off", "detailed-logs.on", "detailed-logs.off",
                   # Host for Friends' run state on the host's PC (Living Server 1.2): firewall scripts with local paths
                   "host-for-friends.json", "host-for-friends-firewall.cmd", "host-for-friends-firewall-remove.cmd"}
 EXCLUDED_SUFFIXES = (".log", ".dmp", ".gcdump", ".bak", ".sqlite3.db", ".sqlite3.db-wal", ".sqlite3.db-shm",

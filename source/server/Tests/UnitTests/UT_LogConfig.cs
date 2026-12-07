@@ -52,6 +52,53 @@ namespace DOL.UnitTests
             }
         }
 
+        /// <summary>#1166: lean drops the per-tick RvR rows everywhere; detailed and unset (an older server) keep them.</summary>
+        [TestCase("lean", false)]
+        [TestCase("detailed", true)]
+        [TestCase(null, true)]
+        [NonParallelizable]
+        public void LeanModeDropsThePerTickRvrRowsOnly(string mode, bool keepsRvrRows)
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "ls-logconfig-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            try
+            {
+                if (mode == null)
+                    GlobalDiagnosticsContext.Remove(DOL.GS.LivingLogMode.ContextKey);
+                else
+                    GlobalDiagnosticsContext.Set(DOL.GS.LivingLogMode.ContextKey, mode);
+
+                string xml = File.ReadAllText(ConfigPath).Replace("value=\"./logs\"", $"value=\"{folder.Replace('\\', '/')}\"");
+                using var factory = new LogFactory();
+                factory.Configuration = XmlLoggingConfiguration.CreateFromXmlString(xml, factory);
+                Logger rvr = factory.GetLogger("DOL.GS.RvrRecordRows");
+                rvr.Info("RVR_DECIDE t=1 bot=Probe");
+                factory.GetLogger("DOL.GS.RvrFightBoards").Info("RVR_FIGHT_BOARD group=7 leader=\"Probe\"");
+                factory.GetLogger("DOL.GS.AutonomousWorldBotController").Info("RVR_FRONTIER_DEPARTURE bot=Probe");
+                rvr.Info("RVR_HOUR kills=3");
+                rvr.Info("RVR_SIEGE_BEGIN keep=Probe");
+                rvr.Warn("RVR_DECIDE a warning still logs");
+                factory.GetLogger("DOL.GS.LivingRows").Info("RAID_ATTEMPT_END attempt=probe.1 outcome=killed");
+                factory.Flush();
+                factory.Shutdown();
+
+                string server = File.ReadAllText(Path.Combine(folder, "server.log"));
+                string detail = File.Exists(Path.Combine(folder, "detail.log")) ? File.ReadAllText(Path.Combine(folder, "detail.log")) : "";
+                Assert.That(server.Contains("RVR_DECIDE t=1"), Is.EqualTo(keepsRvrRows));
+                Assert.That(server.Contains("RVR_FIGHT_BOARD group=7"), Is.EqualTo(keepsRvrRows));
+                Assert.That(detail, Does.Contain("RVR_FRONTIER_DEPARTURE bot=Probe"), "a once-per-batch row stays (in detail.log)");
+                Assert.That(server, Does.Contain("RVR_HOUR kills=3"), "the hourly summary stays");
+                Assert.That(server, Does.Contain("RVR_SIEGE_BEGIN keep=Probe"), "siege rows stay");
+                Assert.That(server, Does.Contain("RAID_ATTEMPT_END attempt=probe.1"));
+                Assert.That(File.ReadAllText(Path.Combine(folder, "warn.log")), Does.Contain("RVR_DECIDE a warning still logs"));
+            }
+            finally
+            {
+                GlobalDiagnosticsContext.Remove(DOL.GS.LivingLogMode.ContextKey);
+                try { Directory.Delete(folder, true); } catch (IOException) { }
+            }
+        }
+
         [Test]
         public void AnOlderCopyIsReplacedOnceAndKeptAsABackup()
         {
@@ -64,7 +111,7 @@ namespace DOL.UnitTests
 
                 Assert.That(DOL.GS.GameServer.UpgradeLogConfig(file), Is.True);
                 Assert.That(File.ReadAllText(file.FullName), Does.Contain(DOL.GS.GameServer.LogConfigMarker));
-                Assert.That(File.ReadAllText(file.FullName + ".before-3"), Does.Contain("an old copy"));
+                Assert.That(File.ReadAllText(file.FullName + DOL.GS.GameServer.LogConfigBackupSuffix), Does.Contain("an old copy"));
                 Assert.That(DOL.GS.GameServer.UpgradeLogConfig(file), Is.False, "the current copy is left alone");
             }
             finally
