@@ -1,4 +1,4 @@
-using DOL.GS;
+﻿using DOL.GS;
 using DOL.GS.PacketHandler;
 using NUnit.Framework;
 
@@ -42,6 +42,21 @@ namespace DOL.UnitTests
         public void ThePlayerDeathAudience(eRealm viewer, bool playerLikeKiller, bool allRealms, bool expected) =>
             Assert.That(GameBotDeathMessages.IsAudience(viewer, eRealm.Hibernia, eRealm.Albion, playerLikeKiller, allRealms),
                 Is.EqualTo(expected));
+
+        // #1169 (owner decision A, 2026-12-07): only a viewer in an RvR zone, or one who took part, reads the line.
+        [TestCase(true, false, true, TestName = "in a frontier zone: reads it")]
+        [TestCase(false, true, true, TestName = "took part outside one: reads it")]
+        [TestCase(true, true, true, TestName = "both: reads it")]
+        [TestCase(false, false, false, TestName = "levelling in a home zone of the same region: does not")]
+        public void OnlyThoseNearTheWarReadIt(bool inRvr, bool tookPart, bool expected) =>
+            Assert.That(GameBotDeathMessages.IsNearTheWar(inRvr, tookPart), Is.EqualTo(expected));
+
+        [Test]
+        public void NoViewerIsNotInRvrAndTookNoPart()
+        {
+            Assert.That(GameBotDeathMessages.IsInRvr(null), Is.False);
+            Assert.That(GameBotDeathMessages.TookPart(null, null, null), Is.False);
+        }
 
         [Test]
         public void TheRegionCapAllowsABurstThenOneLinePerRefill()

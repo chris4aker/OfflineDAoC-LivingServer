@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using DOL.AI.Brain;
 using DOL.GS.Keeps;
 using DOL.GS.PacketHandler;
@@ -14,6 +14,10 @@ namespace DOL.GS
     /// gamebot, and every realm when <c>DEATH_MESSAGES_ALL_REALMS</c> is on. Each viewer reads the names through
     /// <see cref="AutonomousNameMask"/>. PvE deaths and same-realm deaths keep the plain "X dies!" line.
     /// Players' own deaths are unchanged (GamePlayer.Die).
+    /// #1169 (owner decision A, 2026-12-07): of that audience, only a viewer standing in an RvR zone (a classic frontier
+    /// zone, New Frontiers, a battleground or an RvR dungeon) or one who took part in the kill reads the line. With about
+    /// 3,300 bot RvR kills an hour, the region-wide line was a red line every 3 seconds for a player levelling in Camelot
+    /// Hills, whose region the classic Albion frontier shares.
     /// </summary>
     public static class GameBotDeathMessages
     {
@@ -44,6 +48,29 @@ namespace DOL.GS
         /// <summary>Who reads the line: the player death rule (GamePlayer.Die), with gamebots counted as players.</summary>
         public static bool IsAudience(eRealm viewer, eRealm victim, eRealm killer, bool playerLikeKiller, bool allRealms) =>
             viewer == victim || playerLikeKiller && viewer == killer || allRealms;
+
+        /// <summary>#1169: the viewer is where the war is (an RvR zone or region), or took part in the kill.</summary>
+        public static bool IsNearTheWar(bool viewerInRvr, bool tookPart) => viewerInRvr || tookPart;
+
+        /// <summary>An RvR zone (the classic frontier zones) or an RvR region (New Frontiers, battlegrounds, RvR dungeons).</summary>
+        public static bool IsInRvr(GameObject viewer) =>
+            viewer?.CurrentZone?.IsRvR == true || viewer?.CurrentRegion?.IsRvR == true;
+
+        /// <summary>
+        /// The viewer made the kill, is grouped with the killer or the victim (a companion's player included), or hurt
+        /// the victim.
+        /// </summary>
+        public static bool TookPart(GamePlayer viewer, GameLiving victim, GameLiving killer)
+        {
+            if (viewer == null)
+                return false;
+            if (viewer == killer)
+                return true;
+            Group group = viewer.Group;
+            if (group != null && (killer != null && group.IsInTheGroup(killer) || victim != null && group.IsInTheGroup(victim)))
+                return true;
+            return victim?.XPGainers is { } gainers && gainers.ContainsKey(viewer);
+        }
 
         /// <summary>A player or a gamebot (autonomous or companion): what passes for a player in a kill.</summary>
         public static bool IsPlayerLike(GameLiving living) => StandardMobBrain.IsPlayerLikeNaturalAggroTarget(living);
@@ -104,15 +131,21 @@ namespace DOL.GS
             if (RvrChannel(victim.Realm, living.Realm, playerLikeKiller || living is GameKeepGuard) is not { } channel)
                 return false;
 
-            if (!TryTakeLine(region.ID, GameLoop.GameLoopTime, living is GamePlayer))
-                return false;
-
             bool allRealms = Properties.DEATH_MESSAGES_ALL_REALMS;
+            List<GamePlayer> audience = null;
             foreach (GamePlayer viewer in ClientService.Instance.GetPlayersOfRegion(region))
             {
-                if (!IsAudience(viewer.Realm, victim.Realm, living.Realm, playerLikeKiller, allRealms))
-                    continue;
+                if (IsAudience(viewer.Realm, victim.Realm, living.Realm, playerLikeKiller, allRealms) &&
+                    IsNearTheWar(IsInRvr(viewer), TookPart(viewer, victim, living)))
+                    (audience ??= new List<GamePlayer>()).Add(viewer);
+            }
 
+            // #1169: no one near the war reads it, so no line is used up; nearby players get the local "X dies!" line.
+            if (audience == null || !TryTakeLine(region.ID, GameLoop.GameLoopTime, living is GamePlayer))
+                return false;
+
+            foreach (GamePlayer viewer in audience)
+            {
                 string language = viewer.Client?.Account?.Language;
                 string message = LanguageMgr.GetTranslation(language, "GamePlayer.Die.KilledBy",
                     AutonomousNameMask.NameFor(viewer, victim, 0, true, language),
