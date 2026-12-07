@@ -86,7 +86,7 @@ namespace DOL.UnitTests
                 string detail = File.Exists(Path.Combine(folder, "detail.log")) ? File.ReadAllText(Path.Combine(folder, "detail.log")) : "";
                 Assert.That(server.Contains("RVR_DECIDE t=1"), Is.EqualTo(keepsRvrRows));
                 Assert.That(server.Contains("RVR_FIGHT_BOARD group=7"), Is.EqualTo(keepsRvrRows));
-                Assert.That(detail.Contains("RVR_FRONTIER_DEPARTURE bot=Probe"), Is.EqualTo(keepsRvrRows), "the detail.log row too");
+                Assert.That(detail, Does.Contain("RVR_FRONTIER_DEPARTURE bot=Probe"), "a once-per-batch row stays (in detail.log)");
                 Assert.That(server, Does.Contain("RVR_HOUR kills=3"), "the hourly summary stays");
                 Assert.That(server, Does.Contain("RVR_SIEGE_BEGIN keep=Probe"), "siege rows stay");
                 Assert.That(server, Does.Contain("RAID_ATTEMPT_END attempt=probe.1"));
