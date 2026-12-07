@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<!-- living-server-logconfig 3 (audit 2026-11-13; 3: the session chat log, issue #475): the server replaces an older copy of this file at start, keeping a backup. -->
+<!-- living-server-logconfig 4 (audit 2026-11-13; 3: the session chat log, issue #475; 4: lean logs in a player install, issue #1166): the server replaces an older copy of this file at start, keeping a backup. -->
 <nlog xmlns="http://www.nlog-project.org/schemas/NLog.xsd" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" throwConfigExceptions="true" throwExceptions="true">
 	<variable name="logDirectory" value="./logs" />
 
@@ -100,6 +100,8 @@
 			archiveAboveSize="104857600"
 			archiveEvery="Day"
 			maxArchiveDays="30" />
+		<!-- #1166: where lean logs send the per-tick RvR rows (nowhere). -->
+		<target name="discard" xsi:type="Null" />
 	</targets>
 
 	<rules>
@@ -141,6 +143,15 @@
 		<logger name="DOL.GS.GameTimer"
 			maxlevel="Debug"
 			final="true" />
+
+		<!-- #1166: a player install (livingLogs=lean, set by the server at start: LivingLogMode) drops the per-tick RvR AI rows,
+		     about 87% of server.log. Test builds, detailed-logs.on and an older server (no value) keep them. Info and below only:
+		     a warning or an error with these names still logs. A matching row is written to the discard target (nothing) and goes no further; NLog skips a rule with no target. -->
+		<logger name="*" maxLevel="Info" writeTo="discard">
+			<filters defaultAction="Ignore">
+				<when condition="'${gdc:item=livingLogs}' == 'lean' and (starts-with('${message}','RVR_DECIDE ') or starts-with('${message}','RVR_NOTICE ') or starts-with('${message}','RVR_FIGHT_BOARD ') or starts-with('${message}','RVR_VOICE_EVENT ') or starts-with('${message}','RVR_CC_ASSIGN ') or starts-with('${message}','RVR_SPOT ') or starts-with('${message}','RVR_ENGAGE ') or starts-with('${message}','RVR_ASSIST_SWITCH ') or starts-with('${message}','RVR_STANCE ') or starts-with('${message}','RVR_CHASE ') or starts-with('${message}','RVR_ASSIST_CALL ') or starts-with('${message}','RVR_TELEPORT ') or starts-with('${message}','RVR_SIGHT_SIZE_UP ') or starts-with('${message}','RVR_PLAN ') or starts-with('${message}','RVR_STEALTH_TRAVEL ') or starts-with('${message}','RVR_REGROUP ') or starts-with('${message}','RVR_CONTACT_UNKNOWN ') or starts-with('${message}','RVR_BACKLINE ') or starts-with('${message}','RVR_SIZE_UP ') or starts-with('${message}','RVR_INTERRUPT ') or starts-with('${message}','RVR_PEEL ') or starts-with('${message}','RVR_KITE ') or starts-with('${message}','RVR_SIGHT_RESUME ') or starts-with('${message}','RVR_SIGHT_BACK_OFF '))" action="LogFinal" />
+			</filters>
+		</logger>
 
 		<!-- Routine bot lines go to detail.log only (they never reach server.log, warn.log or error.log at Info). -->
 		<logger name="*" minLevel="Debug" maxLevel="Info" writeTo="detailFile">

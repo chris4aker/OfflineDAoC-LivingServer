@@ -52,7 +52,7 @@ loki.process "game" {
   }
   stage.template {
     source   = "event_kept"
-    template = "{{ if eq .rawevent \"SERVER_WORK\" \"SERVER_STALL\" \"SERVER_MEMORY\" \"SERVER_GC_PAUSE\" \"AI_PROFILE\" \"AI_PROFILE_BUDGET\" \"AUTONOMOUS_BOT_DEATH\" \"AUTONOMOUS_DEATH_ROUTE_REPLAN\" \"BOT_SOLO_BAIL\" \"BOT_RETREAT_ENDED\" \"BOT_SKILL_MISTAKE\" \"AUTONOMOUS_XP_PROGRESS\" \"AUTONOMOUS_EQUIPMENT_UPGRADE\" \"AUTONOMOUS_EXCHANGE_SOLD\" \"RVR_BOT_KILLED\" \"RVR_SIEGE\" \"RVR_FIGHT_BOARD\" \"BG_WAVE_STATUS\" \"CRAFT_RECIPE_BROKEN\" \"BOT_SKILL_BUDGET\" }}{{ .rawevent }}{{ else }}other{{ end }}"
+    template = "{{ if eq .rawevent \"SERVER_WORK\" \"SERVER_STALL\" \"SERVER_MEMORY\" \"SERVER_GC_PAUSE\" \"AI_PROFILE\" \"AI_PROFILE_BUDGET\" \"AUTONOMOUS_BOT_DEATH\" \"AUTONOMOUS_DEATH_ROUTE_REPLAN\" \"BOT_SOLO_BAIL\" \"BOT_RETREAT_ENDED\" \"BOT_SKILL_MISTAKE\" \"AUTONOMOUS_XP_PROGRESS\" \"AUTONOMOUS_EQUIPMENT_UPGRADE\" \"AUTONOMOUS_EXCHANGE_SOLD\" \"RVR_BOT_KILLED\" \"RVR_SIEGE\" \"RVR_FIGHT_OPEN\" \"BG_WAVE_STATUS\" \"CRAFT_RECIPE_BROKEN\" \"BOT_SKILL_BUDGET\" }}{{ .rawevent }}{{ else }}other{{ end }}"
   }
   // Account and network rows never ship, not even sanitized (the same list as #628's row-policy.json exclude_rows).
   stage.drop {
