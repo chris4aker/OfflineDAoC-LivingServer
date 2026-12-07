@@ -10,7 +10,7 @@ rows marked **ships**, and removes the fields listed under *Dropped* (they could
 bot's, a guild's or an account's name, or free text). How a field is judged: `tools/grafana/privacy.py`;
 the reviewed exceptions: `tools/grafana/row-policy.json`.
 
-- Rows in code: **838**; pending (#625, not on main yet): **0**; shipped by the pipeline: **804**.
+- Rows in code: **839**; pending (#625, not on main yet): **0**; shipped by the pipeline: **805**.
 - *Frequency* is filled where the code or the policy states it; `-` means per event, not stated.
 - *Written in* names the files (search them for the marker); *Meaning* is the comment above the first writing site,
   cut to its first sentence.
@@ -495,6 +495,7 @@ the reviewed exceptions: `tools/grafana/row-policy.json`.
 | `LIVING_SERVER_REZ_SKIP` | server.log | **ships** | `bots/BotBrain.cs` | `bot`, `corpse`, `distance`, `line_of_sight`, `reason` | `bot`, `corpse` | - | - |
 | `LIVING_SESSION_START` | server.log | **ships** | `bots/autonomous/AutonomousLivingWorld.cs` | `away_minutes`, `realm` | - | - | - |
 | `LOG_CONFIG` | server.log | no: local file paths | `GameServer.cs` | - | - | - | - |
+| `LOG_MODE` | server.log | **ships** | `gameutils/LivingLogMode.cs` | `mode`, `reason` | - | - | The startup line. |
 | `LOOT_ITEMS_MISSING` | server.log | **ships** | `gameutils/LootMissingItems.cs` | `examples`, `items`, `note`, `rows`, `source`, `templates` | `examples`, `note` | - | - |
 | `LOREMASTER_SKIPPED` | server.log | **ships** | `lorechannels/Loremasters.cs` | `realm`, `reason` | - | - | - |
 | `LOREMASTER_SPAWNED` | server.log | **ships** | `lorechannels/Loremasters.cs` | `beside`, `name`, `region`, `x`, `y`, `z` | `name` | - | - |
