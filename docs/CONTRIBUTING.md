@@ -57,6 +57,8 @@ Only sessions linked to the owner's PC can read its logs or play-test. Work from
 A test build is a release candidate of the version in development, published as a GitHub **pre-release** with a tag
 such as `v1.2.3-rc.1` (issue #637). It is never marked Latest, so players on normal updates never see it.
 
+A test build installed by the launcher logs everything; a player install logs lean (#1166). For any other test run (a dev build, a hand-made test world, a final build), create an empty `runtime\server\detailed-logs.on` first, or the per-tick RvR rows are not written. See [RELEASE-TRAIN.md](RELEASE-TRAIN.md), "The three tiers".
+
 **Get one (testers):**
 1. In the launcher, beside **Check for updates**, turn on **Offer test builds (pre-releases)**. It is off by default
    and stored in `runtime\updates\update-settings.json`.
