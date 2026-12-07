@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using DOL.AI.Brain;
 using DOL.GS.Keeps;
 using DOL.GS.PacketHandler;

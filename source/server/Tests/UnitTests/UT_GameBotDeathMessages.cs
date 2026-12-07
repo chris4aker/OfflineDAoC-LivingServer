@@ -1,4 +1,4 @@
-﻿using DOL.GS;
+using DOL.GS;
 using DOL.GS.PacketHandler;
 using NUnit.Framework;
 
