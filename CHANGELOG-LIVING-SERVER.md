@@ -8,7 +8,7 @@ of its feature groups (bots remember you, grats, rezzes, alarms, nemeses, schedu
 language). From Beta 1.0 the whole add-on is the **Living Server** and that group is **Server life**.
 Older entries below keep the names they were written with.
 
-## 1.2.3 — 2026-12-08
+## 1.2.3 — 2026-12-09
 
 Uthgard's drop tables and the fixes from the owner's next PC check (owner, 2026-11-22). **Tests only** unless an entry says
 otherwise.
@@ -2297,6 +2297,7 @@ audit's tells 11 and 12; seen on 1.2.2 `868a82d`, the owner's game of 2026-11-23
   zone the first time a route fails, instead of failing three routes and going back to Tir na Nog. Players and companion
   bots are unchanged. Nothing on a fresh world puts a bot there (`tools/navmesh/side_ground_sweep.py`, a new read-only
   sweep over a navmesh set). No navmesh or route-data file changes.
+- **Gamebots and companions get the resists on their gear** (#1176, reported in #1175). Their armour's resists counted as 0, against both spells and melee, and their resist buffs had no player cap, because the server read them as monsters. They now follow your rules: resists from gear up to the usual cap, and resist buffs capped as yours are. Bots take less damage from spells and weapons than before, in RvR and in raids.
 
 **Tools**
 - **An edited base-docs text keeps updating installed copies** (#1030). The installer replaces Living Server's readme
@@ -2443,6 +2444,17 @@ audit's tells 11 and 12; seen on 1.2.2 `868a82d`, the owner's game of 2026-11-23
   the same corpse within 10 s). The server.log files of one run are read as one run across the daily and 100 MB
   archives, so an overnight run's hours, growth and joins carry across midnight. `docs/RC4-GM-TEST-PLAN.md` is the
   step-by-step plan for a test session driven from a GM character.
+- **Grafana Cloud kit: one privacy filter for local and Cloud** (#651, part of #647). The Cloud kit's logs now go
+  through the same generated, fail-closed row filter as the local stack (`tools/grafana/alloy/config.alloy`, #628), in
+  place of its own sanitizer, so both ship exactly the same rows. The log-derived gauges keep their names and come from
+  a separate numbers-only pipeline. The filter gains two labels the Cloud dashboards need, `level` and `instance`, and
+  the dashboards' log panels read `row`. The kit's settings use the local kit's names (`LOKI_*`, `OFFLINEDAOC_*`) plus
+  `PROM_*`; the old `GC_*` and `LS_*` names are still read for one more release. See docs/GRAFANA.md.
+- **Bots-online meter and the metrics interval fix** (#653; owner, 2026-11-26). With `MetricsEnabled` on in
+  serverconfig.xml (off by default: diagnostics), the server pushes a new OTLP gauge `daoc.online.bot.count`, by `type`
+  (`gamebot` or `companion`) and `realm`, numbers only; real players keep their own meters. The metrics interval is
+  read from the shipped `MetricsInterval` key as well as `MetricsExportInterval` (it always fell back to 60 s before),
+  and an unreadable value gives 60 s instead of stopping the server's start. See docs/GRAFANA.md.
 
 **Launcher**
 - **The launcher's settings are in one Settings tab, grouped by what you want to change** (#1084; owner, 2026-12-04: "don't
