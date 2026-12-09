@@ -4,7 +4,7 @@ using System.Globalization;
 namespace DAoCLivingServer.Launcher;
 
 /// <summary>
-/// The settings the old Options tab saved (XP rates, Make Me a GM, the two announcement switches, lean server memory) and the
+/// The settings the old Options tab saved (XP rates, Make Me a GM, the two announcement switches) and the
 /// loot rates of #1083 (item drops, coin drops). The Settings tab (#1084) edits them beside the Living Server settings and
 /// saves them with one SAVE SETTINGS; each one is written to the same table, key and value format as before.
 /// </summary>
@@ -15,7 +15,6 @@ public sealed record LauncherOptions
     public bool MakeMeGm { get; init; }
     public bool RvrAnnouncements { get; init; } = true;
     public bool PveAnnouncements { get; init; } = true;
-    public bool LeanMemory { get; init; }
     /// <summary>item_drop_rate (#1083): multiplies each random item roll on kills whose loot goes to a player or the player's group.</summary>
     public double ItemDropRate { get; init; } = 1;
     /// <summary>money_drop: the server's existing coin multiplier (ServerProperties.MONEY_DROP).</summary>
@@ -61,7 +60,6 @@ public sealed record LauncherOptions
             MakeMeGm = gm,
             RvrAnnouncements = ReadSwitch(connection, RvrAnnouncementsKey),
             PveAnnouncements = ReadSwitch(connection, PveAnnouncementsKey),
-            LeanMemory = LeanServerMemory.Read(connection),
             ItemDropRate = ReadRate(connection, ItemDropRateKey),
             CoinDropRate = ReadRate(connection, CoinDropRateKey),
         };
@@ -69,7 +67,7 @@ public sealed record LauncherOptions
 
     /// <summary>The parts of a save, as <see cref="SettingsSaveResult"/> names them.</summary>
     public const string XpRatesPart = "XP rates", AnnouncementsPart = "announcements", MakeMeGmPart = "Make me a GM",
-        LeanMemoryPart = "lean server memory", LootRatesPart = "loot rates";
+        LootRatesPart = "loot rates";
 
     private const string ItemDropDescription =
         "Item drop rate (#1083): multiplies the chance of each random item roll on kills whose loot goes to a real player or their group. Named, boss and guaranteed drops and gamebots' own kills are unchanged. Set in the launcher.";
@@ -84,7 +82,6 @@ public sealed record LauncherOptions
         if (previous is null || previous.RvrAnnouncements != RvrAnnouncements || previous.PveAnnouncements != PveAnnouncements)
             parts.Add(AnnouncementsPart);
         if (previous is null || previous.MakeMeGm != MakeMeGm) parts.Add(MakeMeGmPart);
-        if (previous is null || previous.LeanMemory != LeanMemory) parts.Add(LeanMemoryPart);
         if (previous is null || previous.ItemDropRate != ItemDropRate || previous.CoinDropRate != CoinDropRate) parts.Add(LootRatesPart);
         return parts;
     }
@@ -113,7 +110,7 @@ public sealed record LauncherOptions
 
     /// <summary>
     /// Writes what differs from <paramref name="previous"/> (everything when it is null), each to the same table, key and
-    /// value format as the Options tab did: the XP rates and announcements to ServerProperty, GM and lean memory to
+    /// value format as the Options tab did: the XP rates and announcements to ServerProperty, GM to
     /// offline_local_options (GM also sets the account's PrivLevel), the loot rates to ServerProperty in the XP rates' form.
     /// #1123: every check runs first and everything is written in one transaction, so a save writes all of it or nothing.
     /// </summary>
@@ -135,7 +132,6 @@ public sealed record LauncherOptions
         if (previous is null || previous.RvrAnnouncements != RvrAnnouncements || previous.PveAnnouncements != PveAnnouncements)
             AnnouncementRows(connection, transaction, RvrAnnouncements, PveAnnouncements);
         if (previous is null || previous.MakeMeGm != MakeMeGm) GmAccess.Write(connection, transaction, accountName, MakeMeGm);
-        if (previous is null || previous.LeanMemory != LeanMemory) LeanServerMemory.Persist(connection, LeanMemory, transaction);
         if (previous is null || previous.ItemDropRate != ItemDropRate)
             LootRateRow(connection, transaction, ItemDropRateKey, ItemDropRate, ItemDropDescription);
         if (previous is null || previous.CoinDropRate != CoinDropRate)
@@ -156,7 +152,6 @@ public sealed record LauncherOptions
                 XpRatesPart => after.PlayerXpRate == PlayerXpRate && after.BotXpRate == BotXpRate,
                 AnnouncementsPart => after.RvrAnnouncements == RvrAnnouncements && after.PveAnnouncements == PveAnnouncements,
                 MakeMeGmPart => after.MakeMeGm == MakeMeGm,
-                LeanMemoryPart => after.LeanMemory == LeanMemory,
                 LootRatesPart => after.ItemDropRate == ItemDropRate && after.CoinDropRate == CoinDropRate,
                 _ => true,
             };
@@ -350,7 +345,7 @@ public sealed record SettingsSaveResult(bool Saved, IReadOnlyList<string> SavedP
 
 /// <summary>
 /// #1123: the Settings tab's database save. The Living Server settings and the launcher options (XP rates, announcements,
-/// Make me a GM, lean memory, loot rates) are checked first, then written in one transaction and all read back before it
+/// Make me a GM, loot rates) are checked first, then written in one transaction and all read back before it
 /// commits, so a failure leaves the world as it was. The Bot Goals file is not in the database; the tab saves it after.
 /// </summary>
 public static class LauncherSettingsSave

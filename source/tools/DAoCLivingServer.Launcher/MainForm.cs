@@ -2031,7 +2031,7 @@ internal sealed partial class MainForm : Form
         bool rvrAnnouncements = ReadSwitch(connection, "rvr_battleground_announcements");
         bool pveAnnouncements = ReadSwitch(connection, "pve_realm_event_announcements");
         return new DashboardSnapshot(serverState, bots, groups, active, memoryMb, botAiDelay, playerXpRate, botXpRate, makeMeGm, ReadRvrWorld(),
-            rvrAnnouncements, pveAnnouncements, LeanServerMemory.Read(connection));
+            rvrAnnouncements, pveAnnouncements);
     }
 
     /// <summary>
@@ -3008,10 +3008,8 @@ internal sealed partial class MainForm : Form
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
             };
-            bool lean = false;
-            try { lean = LeanServerMemory.Read(_database); }
-            catch (Exception exception) when (exception is SQLiteException or IOException) { }
-            LeanServerMemory.Apply(startInfo.Environment, lean);
+            // #1167: the launcher no longer sets the garbage collector's variables (the "Lean server memory" option is gone);
+            // the server starts with the environment the launcher itself was started with.
             // #732: the game's own .NET (tools\dotnet), whether or not START OFFLINE DAOC.cmd opened this launcher.
             bool usedBundled = BundledDotnet.Apply(startInfo.Environment, _root) is not null;
             _serverProcess = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
@@ -3837,7 +3835,7 @@ internal sealed partial class MainForm : Form
     }
     private sealed record DashboardSnapshot(string ServerState, List<BotRow> Bots, List<GroupRow> Groups,
         int Active, double ServerMemoryMb, BotAiDelayReport? BotAiDelay, double PlayerXpRate, double BotXpRate, bool MakeMeGm = false, RvrWorldSnapshot? RvrWorld = null,
-        bool RvrAnnouncements = true, bool PveAnnouncements = true, bool LeanMemory = false);
+        bool RvrAnnouncements = true, bool PveAnnouncements = true);
 
     private sealed record LiveBotStatus(long BotId, int Level, string ZoneName, string Activity,
         string CurrentGoal, string TargetName, string TravelDestination, string ObjectiveProgress,

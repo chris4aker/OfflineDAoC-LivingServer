@@ -113,7 +113,7 @@ internal static class LauncherSettingsCatalog
         new("craft", "Crafting and economy", "Your crafting, the crafter bots and the Realm Exchange economy.",
             "Crafting works in the original game client. Only gamebots craft and trade as crafters; your /spawn helpers and hired companions never do."),
         new("rvr", "RvR and announcements", "Frontier calls, grudges, realm news and the keep reset."),
-        new("adv", "Advanced", "Account and test options, the Camelot Herald, and ALL OFF.",
+        new("adv", "Advanced", "GM access for your account, the Camelot Herald, and ALL OFF.",
             "Everything here is on by default; ALL OFF switches the optional features off, and the core living world stays on. Your /spawn helpers never change."),
     ];
 
@@ -160,7 +160,6 @@ internal static class LauncherSettingsCatalog
     [
         "bot_guild_share", "bot_guild_min_level", "bot_crafter_share_percent", "bot_crafter_exchange_listings", "bot_crafter_chat_rate",
         "economy_ledger_enabled",
-        // (#1127, owner 2026-12-05, A: lean server memory is no longer hidden; it is shown again under Advanced.)
     ];
 
     public static readonly IReadOnlyList<SettingInfo> Items = Build()
@@ -622,9 +621,7 @@ internal static class LauncherSettingsCatalog
             "Applies to the account in account.txt (this PC's player) at the next server start; friends' accounts never get it. " +
             "Monsters will not attack you with /gmstealth on.",
             o => o.MakeMeGm, (o, v) => o with { MakeMeGm = v }) with { Essential = true, Affects = You },
-        OT(LeanServerMemory.OptionKey, SettingStore.LocalOptions, "adv", "Lean server memory", "The server keeps less memory in reserve.",
-            "Test option, off by default. Gameplay is the same; it takes effect at START SERVER.",
-            o => o.LeanMemory, (o, v) => o with { LeanMemory = v }) with { Essential = true, Affects = "The server" },
+        // (#1167, owner 2026-12-07, 1A: the "Lean server memory" switch is gone. Its saved row is left alone and never read.)
         Act("action.herald", "adv", "Camelot Herald", "Writes the Herald news page and opens it.",
             "Server firsts, milestones, reputations and the realm's news, written from the world database (read only; fine while " +
             "the server runs), with the economy page beside it.", "CAMELOT HERALD", "Nothing (read only)"),
