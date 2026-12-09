@@ -1,11 +1,13 @@
 # Grafana Cloud kit
 
-Issue #647 (tracker); #649 (setup) and #652 (dashboards). Sends a Living Server's health, bots and world to **your own Grafana Cloud stack**:
-- `server.log` goes to Loki, sanitized: no chat, names, accounts, paths or IPs leave the PC. Account and network rows
-  are dropped, the line is rebuilt from its parsed parts (no stack traces), and every value with a letter becomes `~`
-  unless its key is a reviewed structural key (realm, zone, class, ...), each checked against the code that writes it;
-- log-derived metrics (AI tick percentiles, game-loop stages, memory, bots online by realm) and the server process's
-  CPU and memory go to Prometheus.
+Issue #647 (tracker); #649 (setup), #651 (one pipeline) and #652 (dashboards). Sends a Living Server's health, bots and world to **your own Grafana Cloud stack**:
+- `server.log` and `detail.log` go to Loki through the same generated, fail-closed row filter the local stack runs
+  (`tools/grafana/alloy/config.alloy`, #628; [docs/GRAFANA.md](../../../docs/GRAFANA.md)): only allowlisted rows ship,
+  minus every field that could carry a name or free text, with IP addresses blanked. No chat, names, accounts, paths or
+  IPs leave the PC. Labels: `job="offlinedaoc"`, `instance`, `log`, `level`, `row`, `realm`, `build`;
+- log-derived metrics (AI tick percentiles, game-loop stages, memory, bots online by realm, lines by level and event) and
+  the server process's CPU and memory go to Prometheus. The metrics side reads `server.log` on its own and sends
+  numbers only (`alloy/common/metrics-from-logs.alloy`).
 
 It works on **Ubuntu Linux** (native server or Wine) and **Windows 10/11**, with or without an existing Grafana Cloud
 account, and with or without an Alloy or Grafana Agent already installed. It is built to be run by an AI agent such as
@@ -29,7 +31,7 @@ are new and have run in tests and in a real Alloy on Linux, not yet on a Windows
 | `install.ps1`, `uninstall.ps1` | Windows: this kit's own Alloy for the current user, started at logon (no admin) |
 | `run-alloy.sh`, `run-alloy.ps1` | What the service or logon task runs |
 | `monitoring.env.example` | The settings; the install copies it to `monitoring.env` (gitignored) for you to fill in |
-| `alloy/common`, `alloy/linux`, `alloy/windows` | The Alloy pipeline; the install copies `common` plus your OS's folder |
+| `alloy/common`, `alloy/linux`, `alloy/windows` | The metrics side; the install copies `common` plus your OS's folder, and `../alloy/config.alloy` (the log filter, generated on main, #817) as `offlinedaoc-logs.alloy`. Run the install from an up-to-date main checkout |
 | `dashboards.py`, `dashboard_parts.py` | Generate the three ✦ dashboards (Overview, Server Health, Bots & World) into `dashboards/`, plus gcx resources in `dashboards/gcx/` (and the folder in `dashboards/gcx-folder/`); `--check` fails when they are stale (#652) |
 | `pins.json` | The pinned Alloy release and its SHA256, from the release's own `SHA256SUMS` |
 
@@ -40,4 +42,7 @@ Tests: `python3 -m unittest discover -s tools/grafana/cloud/tests` (in `tools/ch
 they also run the configs in a real Alloy, with Loki output swapped for `loki.echo`; with `pwsh` on PATH they parse and run
 the PowerShell scripts.
 
-#651 moves the log filter onto #628's generated fail-closed row filter once that lands.
+**Settings (#651):** the names are the local kit's (`LOKI_URL`, `LOKI_USERNAME`, `LOKI_PASSWORD`, `OFFLINEDAOC_LOGS`,
+`OFFLINEDAOC_TZ`) plus `PROM_URL`, `PROM_USERNAME`, `OFFLINEDAOC_INSTANCE`, `OFFLINEDAOC_JOB` and
+`OFFLINEDAOC_ALLOY_ADDR`. Kit 1's names (`GC_*`, `LS_*`) are still read for one more release: `run-alloy` and
+`--check-env` take an old name when its new name is empty, so an existing `monitoring.env` keeps working.

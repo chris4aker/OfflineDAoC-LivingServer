@@ -20,7 +20,10 @@ param(
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
 
-$RequiredKeys = @('GC_PROM_URL', 'GC_PROM_USER', 'GC_LOKI_URL', 'GC_LOKI_USER', 'GC_TOKEN', 'LS_LOG_DIR', 'LS_INSTANCE')
+$RequiredKeys = @('PROM_URL', 'PROM_USERNAME', 'LOKI_URL', 'LOKI_USERNAME', 'LOKI_PASSWORD', 'OFFLINEDAOC_LOGS', 'OFFLINEDAOC_INSTANCE')
+# Kit 1's names, still accepted for one release (#651): a required key is set when it or its old name is.
+$OldKey = @{ PROM_URL = 'GC_PROM_URL'; PROM_USERNAME = 'GC_PROM_USER'; LOKI_URL = 'GC_LOKI_URL'; LOKI_USERNAME = 'GC_LOKI_USER'
+    LOKI_PASSWORD = 'GC_TOKEN'; OFFLINEDAOC_LOGS = 'LS_LOG_DIR'; OFFLINEDAOC_INSTANCE = 'LS_INSTANCE' }
 $TaskName = 'LivingServerAlloy'
 if (-not $AddonHome) { $AddonHome = Join-Path $env:LOCALAPPDATA 'LivingServerMonitoring' }
 if (-not $EnvFile) { $EnvFile = Join-Path $AddonHome 'monitoring.env' }
@@ -32,7 +35,7 @@ function Get-MissingEnvKeys([string]$Path) {
         if ($line -match '^\s*([A-Z_][A-Z0-9_]*)=(.*)$') { $values[$Matches[1]] = $Matches[2].Trim().Trim('"') }
     }
     $missing = @()
-    foreach ($k in $RequiredKeys) { if (-not $values.ContainsKey($k) -or -not $values[$k]) { $missing += $k } }
+    foreach ($k in $RequiredKeys) { if (-not $values[$k] -and -not $values[$OldKey[$k]]) { $missing += $k } }
     return , $missing
 }
 

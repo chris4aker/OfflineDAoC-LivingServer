@@ -64,6 +64,9 @@ fi
 # 2. Configs (replaced on every run; they hold no secrets)
 run rm -f "$CONF_DIR"/*.alloy
 run cp "$KIT/alloy/common/"*.alloy "$KIT/alloy/linux/"*.alloy "$CONF_DIR/"
+# The logs: the generated fail-closed row filter, the same file the local stack runs (#628, #651). It is generated on
+# main (#817), so run the install from an up-to-date main checkout.
+run cp "$KIT/../alloy/config.alloy" "$CONF_DIR/offlinedaoc-logs.alloy"
 run install -m 0755 "$KIT/run-alloy.sh" "$ADDON_HOME/run-alloy.sh"
 
 # 3. Env file: created from the example once, never overwritten
@@ -73,10 +76,12 @@ if [ ! -f "$ENV_FILE" ]; then
 fi
 # The Alloy address: added once; changed only when --port is given (a rerun keeps the port it had).
 if [ "$dry" = 0 ]; then
-  if ! grep -q '^LS_ALLOY_ADDR=' "$ENV_FILE"; then
-    printf '\nLS_ALLOY_ADDR=127.0.0.1:%s\n' "$port" >> "$ENV_FILE"
+  # LS_ALLOY_ADDR is kit 1's name for it (still read for one release, #651).
+  if ! grep -qE '^(OFFLINEDAOC|LS)_ALLOY_ADDR=' "$ENV_FILE"; then
+    printf '\nOFFLINEDAOC_ALLOY_ADDR=127.0.0.1:%s\n' "$port" >> "$ENV_FILE"
   elif [ "$port_given" = 1 ]; then
-    sed -i "s/^LS_ALLOY_ADDR=.*/LS_ALLOY_ADDR=127.0.0.1:$port/" "$ENV_FILE"
+    sed -i -E '/^(OFFLINEDAOC|LS)_ALLOY_ADDR=/d' "$ENV_FILE"
+    printf 'OFFLINEDAOC_ALLOY_ADDR=127.0.0.1:%s\n' "$port" >> "$ENV_FILE"
   fi
 fi
 
