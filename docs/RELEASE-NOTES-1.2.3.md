@@ -48,8 +48,8 @@ The biggest Living Server update since 1.2. In short:
 - **Bot chat.** No more "dunno" as an answer: bots answer new-player questions, follow-ups, "where is that?" and class
   choices, and /faction reads as one conversation.
 - **A redesigned launcher** with one Settings tab, explanations for every setting, and a richer bot roster.
-- **Stability and memory.** Long sessions use far less memory, the server no longer stalls on bots' gear checks, and
-  several crashes that removed bots from the world are gone.
+- **Stability and memory.** Long sessions use less memory (see Known issues), the server no longer stalls on bots' gear
+  checks, and several crashes that removed bots from the world are gone.
 
 It plays on the **original game client**. Everything Living Server does is still described in the
 [1.2 release notes](https://github.com/chris4aker/OfflineDAoC-LivingServer/blob/main/docs/RELEASE-NOTES-1.2.md).
@@ -406,8 +406,8 @@ These work for your `/spawn` and `/raid` helpers, hired and `/bot` companions, a
 
 ### Stability and memory
 
-- **Long sessions use far less memory:** bots that take a break no longer stay in memory, and monsters bots fight over
-  no longer hold a system handle each.
+- **Long sessions use less memory:** bots that take a break no longer stay in memory, and monsters bots fight over no
+  longer hold a system handle each. Memory still grows slowly over a long session (see Known issues).
 - **No more server stalls from the bots' gear checks** or from bots picking their gear as they come online.
 - **Saves are safer:** a failed save is retried instead of lost, and trading can no longer deadlock.
 - **Timers no longer drift** over a long session.
