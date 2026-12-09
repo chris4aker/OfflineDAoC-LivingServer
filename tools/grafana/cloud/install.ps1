@@ -61,6 +61,9 @@ if ($haveIt) { Say "Alloy $($pins.version) already in $bin" } else {
 Step "copy configs to $conf" {
     Get-ChildItem -LiteralPath $conf -Filter '*.alloy' -ErrorAction SilentlyContinue | Remove-Item -Force
     Copy-Item (Join-Path $Kit 'alloy\common\*.alloy'), (Join-Path $Kit 'alloy\windows\*.alloy') $conf
+    # The logs: the generated fail-closed row filter, the same file the local stack runs (#628, #651). It is generated
+    # on main (#817), so run the install from an up-to-date main checkout.
+    Copy-Item (Join-Path $Kit '..\alloy\config.alloy') (Join-Path $conf 'offlinedaoc-logs.alloy')
     Copy-Item -Force (Join-Path $Kit 'run-alloy.ps1') (Join-Path $AddonHome 'run-alloy.ps1')
 }
 
@@ -68,15 +71,16 @@ Step "copy configs to $conf" {
 if (-not (Test-Path $envFile)) {
     Step "create $envFile (this user only)" {
         Copy-Item (Join-Path $Kit 'monitoring.env.example') $envFile
-        Add-Content -LiteralPath $envFile -Value "`r`nLS_ALLOY_ADDR=127.0.0.1:$Port"
+        Add-Content -LiteralPath $envFile -Value "`r`nOFFLINEDAOC_ALLOY_ADDR=127.0.0.1:$Port"
         & icacls $envFile /inheritance:r /grant:r "$($env:USERNAME):(R,W)" | Out-Null
     }
     Say "the player fills in $envFile (runbook step U2)"
 } elseif ($PSBoundParameters.ContainsKey('Port')) {
     # A rerun keeps its port unless -Port is given.
-    Step "set LS_ALLOY_ADDR=127.0.0.1:$Port in $envFile" {
-        $lines = @(Get-Content -LiteralPath $envFile | Where-Object { $_ -notmatch '^\s*LS_ALLOY_ADDR=' })
-        Set-Content -LiteralPath $envFile -Value ($lines + "LS_ALLOY_ADDR=127.0.0.1:$Port")
+    # LS_ALLOY_ADDR is kit 1's name for it (still read for one release, #651).
+    Step "set OFFLINEDAOC_ALLOY_ADDR=127.0.0.1:$Port in $envFile" {
+        $lines = @(Get-Content -LiteralPath $envFile | Where-Object { $_ -notmatch '^\s*(OFFLINEDAOC|LS)_ALLOY_ADDR=' })
+        Set-Content -LiteralPath $envFile -Value ($lines + "OFFLINEDAOC_ALLOY_ADDR=127.0.0.1:$Port")
     }
 }
 
