@@ -1278,7 +1278,7 @@
     },
     {
       "type": "logs",
-      "title": "WRN / ERR (names and free text blanked as ~)",
+      "title": "WRN / ERR rows (fields that could carry a name are dropped)",
       "description": "",
       "datasource": {
         "type": "loki",
@@ -1290,7 +1290,7 @@
             "type": "loki",
             "uid": "${ds_loki}"
           },
-          "expr": "{job=\"$job\", instance=~\"$instance\", level=~\"WRN|ERR\"}",
+          "expr": "{job=\"offlinedaoc\", instance=~\"$instance\", level=~\"WRN|ERR\"}",
           "refId": "A",
           "queryType": "range"
         }

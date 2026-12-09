@@ -75,7 +75,7 @@ namespace DOL.GS.PropertyCalc
             // A bot-owned servant has the same cap as a player-owned servant.
             // Do not change ordinary NPC or other bot-class calculations here.
             bool playerOwnedServant = living is NecromancerPet { Owner: GamePlayer or IGamePlayer };
-            buff = livingToCheck is GameNPC && !playerOwnedServant ? buff : Math.Min(buff, BuffBonusCap);
+            buff = UsesNpcResistRules(livingToCheck) && !playerOwnedServant ? buff : Math.Min(buff, BuffBonusCap);
             int debuff = Math.Abs(living.DebuffCategory[property]) + Math.Abs(living.SpecDebuffCategory[property]);
             buff -= debuff;
 
@@ -98,7 +98,7 @@ namespace DOL.GS.PropertyCalc
             else
                 livingToCheck = living;
 
-            if (livingToCheck is GameNPC && living is not NecromancerPet { Owner: GamePlayer or IGamePlayer })
+            if (UsesNpcResistRules(livingToCheck) && living is not NecromancerPet { Owner: GamePlayer or IGamePlayer })
                 return 0;
 
             int itemBonus = livingToCheck.ItemBonus[property];
@@ -109,6 +109,13 @@ namespace DOL.GS.PropertyCalc
 
             return Math.Min(itemBonus, itemBonusCap + itemBonusCapIncrease);
         }
+
+        /// <summary>
+        /// A monster's resist rules: no resists from items and no player cap on resist buffs. A gamebot or companion
+        /// (IGamePlayer) is a GameNPC but wears a player's gear, so it takes the player's rules (#1176: a level 50 bot's
+        /// 26% from armour counted as 0). The constitution layer is a separate decision (#506) and keeps reading GameNPC.
+        /// </summary>
+        public static bool UsesNpcResistRules(GameLiving living) => living is GameNPC && living is not IGamePlayer;
 
         /// <summary>
         /// Returns the resist cap increase for the given living and the given

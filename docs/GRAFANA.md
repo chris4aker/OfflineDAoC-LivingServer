@@ -31,9 +31,11 @@ AGENTS.md, "Protect player data", applies. Shipping is opt-in, it goes to your o
   - `tools/grafana/row-policy.json` holds the reviewed exceptions, each with its reason.
 - **Few labels.** The labels are:
   - `job` (`offlinedaoc`) and `log` (`server` or `detail`);
+  - `level`, the line's `INF`, `WRN`, `ERR` or `DBG` (#651);
   - `row`, the marker (a few hundred values at most);
   - `realm` (`Albion`, `Midgard`, `Hibernia` or `other`);
-  - `build`, from `OFFLINEDAOC_BUILD`.
+  - `build`, from `OFFLINEDAOC_BUILD`, and `instance`, from `OFFLINEDAOC_INSTANCE` (a short name you pick for the PC;
+    default `local`; #651).
 
   Everything else stays in the line for `| logfmt`. The file-path label is dropped, because on Windows it holds your
   user folder's name.
@@ -85,6 +87,23 @@ Point Alloy at your stack. The config reads `LOKI_URL`, `LOKI_USERNAME` and `LOK
 OFFLINEDAOC_LOGS=/path/to/runtime/server/logs LOKI_URL=https://logs-prod-XXX.grafana.net/loki/api/v1/push \
 LOKI_USERNAME=<user id> LOKI_PASSWORD=<access policy token with logs:write> alloy run tools/grafana/alloy/config.alloy
 ```
+
+For a lasting setup with metrics and the three ✦ dashboards, use the Grafana Cloud kit
+([tools/grafana/cloud/README.md](../tools/grafana/cloud/README.md), #647). Since #651 its logs go through this same
+generated filter (the install copies `config.alloy` as `offlinedaoc-logs.alloy`), so local and Cloud ship exactly the
+same rows. Its metrics side reads `server.log` on its own and sends numbers only (`metrics-from-logs.alloy`); nothing
+from it is sent as a log. Its settings use the names above plus `PROM_URL`, `PROM_USERNAME`, `OFFLINEDAOC_INSTANCE` and
+`OFFLINEDAOC_JOB`; kit 1's `GC_*` and `LS_*` names are still read for one more release.
+
+**Free-tier budget (#651).** Grafana Cloud's free tier allows 10,000 active series and 50 GB of logs a month.
+- Series per PC, from the configs: `lines_total` by level and event (3 levels x 21 kept events, at most 63); the AI tick
+  gauges (7); 3 per game-loop stage (`SERVER_WORK`); memory (4); bots online (4); the process metrics (Ubuntu 5 kinds,
+  Windows 6, a few series each). Well under 200 series in all, so a few PCs fit easily.
+- Logs: the row filter ships only allowlisted rows, most of them sampled or capped by the server (for example
+  `GROUP_ENDED`, at most 30 a minute). The volume depends on the bot count and the switches; the live check below
+  measures it.
+- Owed: a 10-minute live Cloud run with 0 failed samples, reporting the series count and the log bytes sent
+  (`loki_write_sent_bytes_total`), on a PC with a stack. Until then these numbers are from the configs, tests only.
 
 ## Windows portable (owner PC)
 
@@ -176,6 +195,30 @@ gcx logs metrics 'max(max_over_time({row="SERVER_STALL"} | logfmt | unwrap worst
 
 Add `-d offlinedaoc-loki` when your context has no default Loki data source. The rows write booleans as `1` and `0`,
 so the filter is `answered="1"`, not `"true"`.
+
+## Game-side meters (OTLP, off by default)
+
+Issue #653. Besides the log rows, the server can push OpenTelemetry meters to an OTLP endpoint. This is diagnostics, so it
+is **off by default** and no launcher switch turns it on. Turn it on by hand in `runtime/server/config/serverconfig.xml`:
+
+```xml
+<MetricsEnabled>true</MetricsEnabled>
+<MetricsInterval>60s</MetricsInterval>            <!-- 10s, 2m, 1h; MetricsExportInterval is read too -->
+<OtlpEndpoint>http://localhost:4317</OtlpEndpoint>
+```
+
+- **Interval:** `MetricsInterval` (the shipped key) wins; `MetricsExportInterval`, the key the code used to read, is
+  still accepted. Missing, unreadable or under one second gives 60 s.
+- **`daoc.online.bot.count`:** bots online, numbers only, with two attributes:
+  - `type`: `gamebot` (autonomous gamebots, the Epic Special Forces and the No Lifers' buffbots) or `companion`
+    (hired companions, `/bot` companions, and the `/spawn` and `/raid` helpers);
+  - `realm`: `Albion`, `Midgard`, `Hibernia` (always sent, zero included), or `other` for a bot with no realm.
+
+  Real players are never counted in it; they keep `daoc.online.player.count.total` and `.by.class`. Unlike the
+  `BOT_SKILL_BUDGET` gauge (every 5 minutes, gamebots only), it is read from the bot registries on each export.
+- **Getting it into Grafana:** the kit's Alloy configs (`tools/grafana/alloy/`, `tools/grafana/cloud/alloy/`) have no
+  OTLP receiver yet, so no kit dashboard charts these meters. Point `OtlpEndpoint` at your own OpenTelemetry collector
+  or Alloy `otelcol.receiver.otlp` until the kit gets one (#651).
 
 ## When a row changes
 
