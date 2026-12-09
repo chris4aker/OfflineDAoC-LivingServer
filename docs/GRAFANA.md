@@ -31,9 +31,11 @@ AGENTS.md, "Protect player data", applies. Shipping is opt-in, it goes to your o
   - `tools/grafana/row-policy.json` holds the reviewed exceptions, each with its reason.
 - **Few labels.** The labels are:
   - `job` (`offlinedaoc`) and `log` (`server` or `detail`);
+  - `level`, the line's `INF`, `WRN`, `ERR` or `DBG` (#651);
   - `row`, the marker (a few hundred values at most);
   - `realm` (`Albion`, `Midgard`, `Hibernia` or `other`);
-  - `build`, from `OFFLINEDAOC_BUILD`.
+  - `build`, from `OFFLINEDAOC_BUILD`, and `instance`, from `OFFLINEDAOC_INSTANCE` (a short name you pick for the PC;
+    default `local`; #651).
 
   Everything else stays in the line for `| logfmt`. The file-path label is dropped, because on Windows it holds your
   user folder's name.
@@ -85,6 +87,23 @@ Point Alloy at your stack. The config reads `LOKI_URL`, `LOKI_USERNAME` and `LOK
 OFFLINEDAOC_LOGS=/path/to/runtime/server/logs LOKI_URL=https://logs-prod-XXX.grafana.net/loki/api/v1/push \
 LOKI_USERNAME=<user id> LOKI_PASSWORD=<access policy token with logs:write> alloy run tools/grafana/alloy/config.alloy
 ```
+
+For a lasting setup with metrics and the three ✦ dashboards, use the Grafana Cloud kit
+([tools/grafana/cloud/README.md](../tools/grafana/cloud/README.md), #647). Since #651 its logs go through this same
+generated filter (the install copies `config.alloy` as `offlinedaoc-logs.alloy`), so local and Cloud ship exactly the
+same rows. Its metrics side reads `server.log` on its own and sends numbers only (`metrics-from-logs.alloy`); nothing
+from it is sent as a log. Its settings use the names above plus `PROM_URL`, `PROM_USERNAME`, `OFFLINEDAOC_INSTANCE` and
+`OFFLINEDAOC_JOB`; kit 1's `GC_*` and `LS_*` names are still read for one more release.
+
+**Free-tier budget (#651).** Grafana Cloud's free tier allows 10,000 active series and 50 GB of logs a month.
+- Series per PC, from the configs: `lines_total` by level and event (3 levels x 21 kept events, at most 63); the AI tick
+  gauges (7); 3 per game-loop stage (`SERVER_WORK`); memory (4); bots online (4); the process metrics (Ubuntu 5 kinds,
+  Windows 6, a few series each). Well under 200 series in all, so a few PCs fit easily.
+- Logs: the row filter ships only allowlisted rows, most of them sampled or capped by the server (for example
+  `GROUP_ENDED`, at most 30 a minute). The volume depends on the bot count and the switches; the live check below
+  measures it.
+- Owed: a 10-minute live Cloud run with 0 failed samples, reporting the series count and the log bytes sent
+  (`loki_write_sent_bytes_total`), on a PC with a stack. Until then these numbers are from the configs, tests only.
 
 ## Windows portable (owner PC)
 

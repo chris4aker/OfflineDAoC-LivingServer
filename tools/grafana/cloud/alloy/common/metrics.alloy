@@ -1,9 +1,11 @@
-// Metrics side (issue #649): Alloy's own /metrics carries the log-derived gauges (loki_process_custom_*), so Alloy
-// scrapes itself and sends them on with the process metrics. LS_ALLOY_ADDR must be the address Alloy listens on
-// (the install scripts pass the same value to --server.http.listen-addr).
+// Metrics side (issues #649, #651): Alloy's own /metrics carries the log-derived gauges (loki_process_custom_*, from
+// metrics-from-logs.alloy), so Alloy scrapes itself and sends them on with the process metrics. OFFLINEDAOC_ALLOY_ADDR
+// must be the address Alloy listens on (run-alloy passes the same value to --server.http.listen-addr).
+// Environment: PROM_URL, PROM_USERNAME, PROM_PASSWORD (run-alloy sets it to LOKI_PASSWORD when empty: one Cloud token
+// with metrics:write and logs:write), OFFLINEDAOC_INSTANCE, OFFLINEDAOC_JOB (optional, default livingserver).
 
 prometheus.scrape "self" {
-  targets         = [{"__address__" = coalesce(sys.env("LS_ALLOY_ADDR"), "127.0.0.1:12347")}]
+  targets         = [{"__address__" = coalesce(sys.env("OFFLINEDAOC_ALLOY_ADDR"), "127.0.0.1:12347")}]
   forward_to      = [prometheus.relabel.self.receiver]
   scrape_interval = "30s"
 }
@@ -24,21 +26,21 @@ prometheus.relabel "self" {
 prometheus.relabel "common" {
   rule {
     target_label = "instance"
-    replacement  = sys.env("LS_INSTANCE")
+    replacement  = sys.env("OFFLINEDAOC_INSTANCE")
   }
   rule {
     target_label = "job"
-    replacement  = coalesce(sys.env("LS_JOB"), "livingserver")
+    replacement  = coalesce(sys.env("OFFLINEDAOC_JOB"), "livingserver")
   }
   forward_to = [prometheus.remote_write.cloud.receiver]
 }
 
 prometheus.remote_write "cloud" {
   endpoint {
-    url = sys.env("GC_PROM_URL")
+    url = sys.env("PROM_URL")
     basic_auth {
-      username = sys.env("GC_PROM_USER")
-      password = sys.env("GC_TOKEN")
+      username = sys.env("PROM_USERNAME")
+      password = sys.env("PROM_PASSWORD")
     }
   }
 }

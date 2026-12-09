@@ -43,7 +43,7 @@ Command forms below: Ubuntu first, then Windows. `PS>` means
 | U3 gcx access | player | | | `gcx config check` passes |
 | A4 Dashboards | agent | `gcx resources push -p tools/grafana/cloud/dashboards/gcx` | same | three dashboards read back |
 | U4 Start the server | player | | | |
-| A5 Verify | agent | `curl` + gcx queries | `Invoke-WebRequest` + gcx | data under `instance=<LS_INSTANCE>` |
+| A5 Verify | agent | `curl` + gcx queries | `Invoke-WebRequest` + gcx | data under `instance=<OFFLINEDAOC_INSTANCE>` |
 
 ---
 
@@ -95,7 +95,7 @@ It downloads Alloy (cached in the kit's `downloads/`), refuses it unless the SHA
 configs, creates `monitoring.env` from the example (mode 600 / this user only), registers the service or logon start,
 and **doesn't start** Alloy until the env file is complete. Add `--dry-run` / `-DryRun` to show the plan first.
 **Check:** the output ends with `done.`; the env file exists.
-Then fill in what you know: in `monitoring.env` set `LS_LOG_DIR=<logs_dirs[0]>` and `LS_INSTANCE=<short name>`
+Then fill in what you know: in `monitoring.env` set `OFFLINEDAOC_LOGS=<logs_dirs[0]>` and `OFFLINEDAOC_INSTANCE=<short name>`
 (ask, or propose `living-server-1`). Edit only those two lines.
 
 ## U2 [USER] Token and settings
@@ -144,9 +144,9 @@ Show USER-ACTIONS.md U4. Game data only exists while the server runs.
 About 2 minutes after the server starts:
 1. `http://127.0.0.1:<port>/metrics`: `prometheus_remote_storage_samples_total` rising,
    `prometheus_remote_storage_samples_failed_total` 0, `loki_write_sent_entries_total` rising.
-2. With gcx, metrics: `loki_process_custom_lines_total{instance="<LS_INSTANCE>"}` has data; while the server runs,
-   `loki_process_custom_bots_online{instance="<LS_INSTANCE>"}` too (Ubuntu also `namedprocess_namegroup_num_procs`).
-3. With gcx, logs: `{job="livingserver", instance="<LS_INSTANCE>"}` has lines from the last 10 minutes; spot-check
+2. With gcx, metrics: `loki_process_custom_lines_total{instance="<OFFLINEDAOC_INSTANCE>"}` has data; while the server runs,
+   `loki_process_custom_bots_online{instance="<OFFLINEDAOC_INSTANCE>"}` too (Ubuntu also `namedprocess_namegroup_num_procs`).
+3. With gcx, logs: `{job="offlinedaoc", instance="<OFFLINEDAOC_INSTANCE>"}` has lines from the last 10 minutes; spot-check
    that names show as `~`.
 4. Report each check as **live** or **not run**, and the dashboard links.
 
@@ -164,7 +164,7 @@ About 2 minutes after the server starts:
 | port in use | another program, or an older hand-run copy of this pipeline (#658) | rerun install with `--port <free_port>`; stop the old copy only with a yes |
 | `samples_failed_total` rising, HTTP 401/403 in the log | wrong user ID or token, or missing write scope | recheck U2 (each URL with its own user ID; scopes metrics:write and logs:write) |
 | gcx push 403 "access denied to folder" | service account can't create or write the folder | U3 step 3 (create the folder, give the service account Edit) |
-| tiles say "No data: collector off" | collector not sending, or the dashboards' `job`/`instance` doesn't match | A5 step 1; set the dashboard's Job to `livingserver` and Server to `<LS_INSTANCE>` |
+| tiles say "No data: collector off" | collector not sending, or the dashboards' `job`/`instance` doesn't match | A5 step 1; set the dashboard's Job to `livingserver` and Server to `<OFFLINEDAOC_INSTANCE>` |
 | tiles say "Server stopped" | the server is off | normal; start it (U4) |
 | Windows: process tiles empty while running | known gap (#656) | logs and log-derived tiles still work |
 | host panels empty | no node_exporter on the PC (#657) | known gap |
