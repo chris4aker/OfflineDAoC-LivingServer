@@ -202,6 +202,13 @@ public static partial class BotFightDanger
                     side.Add(Head(member));
         }
         side.Add(Head(bot));
+        // whoever is hitting the bot's side counts too, whatever it has targeted now (an area caster, an assassin that
+        // struck and turned away)
+        foreach (RvrCombatant member in side)
+            if (member.Living?.attackComponent?.AttackerTracker?.Attackers is { } attackers)
+                foreach (GameLiving attacker in attackers)
+                    if (attacker != null && attacker.Realm != bot.Realm)
+                        Enemy(attacker);
 
         // open-field RvR: the enemies in view on the group's own board (what the size-up counts), when it has one
         RvrFightBoard field = RvrFightBoards.Peek(bot);

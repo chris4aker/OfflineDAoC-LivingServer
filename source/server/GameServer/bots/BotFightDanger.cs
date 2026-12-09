@@ -63,10 +63,10 @@ public readonly record struct BotFightDangerRead(bool Dangerous, BotFightDangerR
 /// #1070 (FarmVibes' report: a green add ran into a full group and both Berserkers went berserk): a bot spends a long
 /// cooldown only in a dangerous fight. Two states, no middle tier, and no roll: the same facts always give the same answer.
 ///
-/// A long cooldown is a reuse of 2 minutes or more: Berserk, Stag, the realm ability actives and any spell with such a
-/// recast. A fight is dangerous when any line of <see cref="Read"/> holds. Ignore Pain, Second Wind and Purge keep their own
-/// triggers (owner decision D, 2026-12-09), and First Aid is used outside a fight. Companions and autonomous gamebots
-/// both, in PvE and RvR; never the player's own character.
+/// A long cooldown is a reuse of 2 minutes or more: Berserk, Stag, any spell with such a recast, and a realm ability
+/// active that has no trigger of its own (<see cref="KeepsOwnTrigger"/>: Ignore Pain, Second Wind and Purge by owner
+/// decision D, 2026-12-09; First Aid; and for now the open-field fight plan's six). A fight is dangerous when any line of
+/// <see cref="Read"/> holds. Companions and autonomous gamebots both, in PvE and RvR; never the player's own character.
 ///
 /// This file is the pure part. BotFightDanger.World.cs reads the game into <see cref="BotFightFacts"/>, at most once a
 /// second per bot, so a fight that turns dangerous releases the cooldowns on the next look.
@@ -99,13 +99,24 @@ public static partial class BotFightDanger
     public static bool IsLongCooldown(long reuseMilliseconds) => reuseMilliseconds >= LongCooldownMilliseconds;
 
     /// <summary>
-    /// The realm actives that never wait for a dangerous fight: the emergency self-saves of owner decision D (Ignore Pain,
-    /// Second Wind, Purge), each on its own trigger, and First Aid, which a bot uses only out of combat. Pure.
+    /// The realm actives that do not wait for a dangerous fight. Pure.
+    /// <list type="bullet">
+    /// <item>The emergency self-saves of owner decision D (Ignore Pain, Second Wind, Purge), each on its own trigger.</item>
+    /// <item>First Aid, which a bot uses only out of combat.</item>
+    /// <item>The open-field fight plan's six (<see cref="RvrRealmActives.Keys"/>: Speed of Sound, Mastery of Concentration,
+    /// Bunker of Faith, Perfect Recovery, Vanish, True Sight), for now. Each fires on its own read of the RvR fight board (the
+    /// engage, two interrupts, a death, a retreat from a lost fight, an assassin's strike), decided under #531 and owner
+    /// answer 71A. Putting #1070's lines on top held True Sight against a lone assassin and Vanish on a retreat from one
+    /// enemy, and would hold Speed of Sound on an even engage, against docs/rvr-audit-1.2.3/reference.md 3.2. That
+    /// conflict is asked of the owner on #1070; until it is answered they keep their triggers.</item>
+    /// </list>
+    /// Any other active on a long reuse waits for a dangerous fight.
     /// </summary>
     public static bool KeepsOwnTrigger(string abilityKey) => abilityKey is
         AutonomousBotRealmAbilities.IgnorePain or AutonomousBotRealmAbilities.IgnorePainTank or
         AutonomousBotRealmAbilities.SecondWind or AutonomousBotRealmAbilities.Purge or
-        AutonomousBotRealmAbilities.PurgeReduced or AutonomousBotRealmAbilities.FirstAid;
+        AutonomousBotRealmAbilities.PurgeReduced or AutonomousBotRealmAbilities.FirstAid ||
+        abilityKey != null && RvrRealmActives.Handles(abilityKey);
 
     /// <summary>The con of an enemy to the bot (the con table both the players and the camp planner read). Pure.</summary>
     public static ConColor ConOf(int botLevel, int enemyLevel) => AutonomousPveBossDanger.ConTo(botLevel, enemyLevel);

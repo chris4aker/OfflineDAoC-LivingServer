@@ -195,7 +195,7 @@ namespace DOL.UnitTests
         // ---- self-saves, companions, the switch -------------------------------------------------------------------------
 
         [Test]
-        public void EmergencySelfSavesKeepTheirOwnTriggers()
+        public void SelfSavesAndTheFightPlansActivesKeepTheirOwnTriggers()
         {
             BotFightDangerRead calm = Read(Facts(50, 8, [Head(40)]));
             Assert.Multiple(() =>
@@ -207,11 +207,18 @@ namespace DOL.UnitTests
                     Assert.That(D.KeepsOwnTrigger(key), Is.True, key);
                     Assert.That(D.Allows(1_800_000, D.KeepsOwnTrigger(key), calm), Is.True, key + " needs no dangerous fight");
                 }
+                // the open-field fight plan's six keep their own triggers until the owner answers the question on #1070
                 foreach (string key in RvrRealmActives.Keys)
                 {
-                    Assert.That(D.KeepsOwnTrigger(key), Is.False, key);
-                    Assert.That(D.Allows(900_000, D.KeepsOwnTrigger(key), calm), Is.False, key + " waits for a dangerous fight");
+                    Assert.That(D.KeepsOwnTrigger(key), Is.True, key);
+                    Assert.That(D.Allows(900_000, D.KeepsOwnTrigger(key), calm), Is.True, key);
                 }
+                Assert.That(RvrRealmActives.Keys, Has.Length.EqualTo(6));
+                // every active a bot can use today is accounted for; any other active on a long reuse waits
+                foreach (string key in AutonomousBotRealmAbilities.UsableActives)
+                    Assert.That(D.KeepsOwnTrigger(key), Is.True, key);
+                Assert.That(D.KeepsOwnTrigger("AtlasOF_RagingPower") || D.KeepsOwnTrigger("AtlasOF_SomeNewActive"), Is.False);
+                Assert.That(D.Allows(900_000, D.KeepsOwnTrigger("AtlasOF_RagingPower"), calm), Is.False, "an active without a trigger of its own waits");
                 Assert.That(D.KeepsOwnTrigger(Abilities.Berserk) || D.KeepsOwnTrigger(Abilities.Stag) || D.KeepsOwnTrigger(null), Is.False);
             });
         }
@@ -343,7 +350,6 @@ namespace DOL.UnitTests
         {
             string actives = Find(Path.Combine("GameServer", "bots", "autonomous", "AutonomousBotRealmAbilities.cs"));
             string use = Between(actives, "public static void UseActives(GameBot bot)", "internal static string ShortName(");
-            string retreat = Find(Path.Combine("GameServer", "bots", "autonomous", "RvrRealmActives.cs"));
             Assert.Multiple(() =>
             {
                 int own = use.IndexOf("!Wanted(bot, ability.KeyName)) continue;", StringComparison.Ordinal);
@@ -353,8 +359,6 @@ namespace DOL.UnitTests
                 Assert.That(danger, Is.InRange(own, execute), "its own trigger first, then the danger check, then the use");
                 Assert.That(use, Does.Contain("bool ownTrigger = BotFightDanger.KeepsOwnTrigger(ability.KeyName);"));
                 Assert.That(use, Does.Contain("long reuse = ability.GetReUseDelay(ability.Level) * 1000L;"));
-                Assert.That(retreat, Does.Contain("if (!VanishWanted(true, since, bot.IsStealthed) || HeldForDanger(bot, vanish) || !Execute(bot, vanish))"));
-                Assert.That(retreat, Does.Contain("HeldForDanger(bot, sos) || !Execute(bot, sos))"));
             });
         }
 
