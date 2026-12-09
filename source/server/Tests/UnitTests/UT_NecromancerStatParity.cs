@@ -184,6 +184,38 @@ namespace DOL.UnitTests
                 Is.EqualTo(calculator.CalcValue(pair.BotPet, eProperty.CriticalDebuffHitChance)));
         }
 
+        // #1176: a gamebot wears a player's gear, so its resists follow the player's rules: items up to level/2 + 1 and
+        // resist buffs capped at 24. A plain monster keeps the monster rules.
+        [TestCase(20)]
+        [TestCase(50)]
+        public void GameBot_ItemAndBuffResistsMatchAnEqualPlayer(int level)
+        {
+            TestPlayer player = Actor<TestPlayer>();
+            player.Level = (byte)level;
+            TestBot bot = Actor<TestBot>();
+            bot.Level = (byte)level;
+            TestNpc monster = Actor<TestNpc>();
+            monster.Level = (byte)level;
+            foreach (GameLiving living in new GameLiving[] { player, bot, monster })
+            {
+                living.ItemBonus[eProperty.Resist_Body] = 40;
+                living.BaseBuffBonusCategory[eProperty.Resist_Body] = 40;
+            }
+
+            ResistCalculator calculator = new();
+            Assert.Multiple(() =>
+            {
+                Assert.That(calculator.CalcValueFromItems(bot, eProperty.Resist_Body), Is.EqualTo(level / 2 + 1), "bot gear counts, capped");
+                Assert.That(calculator.CalcValueFromItems(bot, eProperty.Resist_Body),
+                    Is.EqualTo(calculator.CalcValueFromItems(player, eProperty.Resist_Body)), "bot item resists = player's");
+                Assert.That(calculator.CalcValueFromBuffs(bot, eProperty.Resist_Body), Is.EqualTo(ResistCalculator.BuffBonusCap), "bot buffs capped");
+                Assert.That(calculator.CalcValueFromBuffs(bot, eProperty.Resist_Body),
+                    Is.EqualTo(calculator.CalcValueFromBuffs(player, eProperty.Resist_Body)), "bot buff resists = player's");
+                Assert.That(calculator.CalcValueFromItems(monster, eProperty.Resist_Body), Is.Zero, "a monster has no gear resists");
+                Assert.That(calculator.CalcValueFromBuffs(monster, eProperty.Resist_Body), Is.EqualTo(40), "a monster's buffs are uncapped");
+            });
+        }
+
         [Test]
         public void NecromancerPet_WithOrdinaryNpcOwnerDoesNotInheritOwnerItemResists()
         {
