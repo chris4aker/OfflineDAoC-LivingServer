@@ -4645,6 +4645,9 @@ namespace DOL.AI.Brain
                                 if (Body.IsWithinRadius(Body.TargetObject, Body.MeleeAttackRange) &&
                                     GameServer.ServerRules.IsAllowedToAttack(Body, target, true))
                                 {
+                                    // #1070: a long cooldown is kept for a dangerous fight (asked again every think)
+                                    if (BotFightDanger.Holds(BotBody, "Berserk", BerserkAbilityHandler.REUSE_TIMER))
+                                        break;
                                     var berserk = new BerserkECSGameEffect(
                                         new ECSGameEffectInitParams(Body, BerserkAbilityHandler.DURATION, 1));
 
@@ -4652,7 +4655,10 @@ namespace DOL.AI.Brain
                                     // the reuse timer after the frenzy was accepted by the effect
                                     // service, otherwise bots silently waste Berserk every seven minutes.
                                     if (berserk.Start())
-                                        Body.DisableSkill(ab, 420000);
+                                    {
+                                        Body.DisableSkill(ab, BerserkAbilityHandler.REUSE_TIMER);
+                                        BotFightDanger.NoteUsed(BotBody, "Berserk", BerserkAbilityHandler.REUSE_TIMER);
+                                    }
                                 }
                             }
                             break;
@@ -4669,9 +4675,15 @@ namespace DOL.AI.Brain
                                     // the old code multiplied them again: a 41-hour reuse), and the effect is started:
                                     // building it does not activate it, so a bot's Stag never took effect.
                                     (int duration, int reuse) = BotStagTiming;
+                                    // #1070: a long cooldown is kept for a dangerous fight (asked again every think)
+                                    if (BotFightDanger.Holds(BotBody, "Stag", reuse))
+                                        break;
                                     var stag = new StagECSGameEffect(new ECSGameEffectInitParams(Body, duration, 1), ab.Level);
                                     if (stag.Start())
+                                    {
                                         Body.DisableSkill(ab, reuse);
+                                        BotFightDanger.NoteUsed(BotBody, "Stag", reuse);
+                                    }
                                 }
                             }
                             break;

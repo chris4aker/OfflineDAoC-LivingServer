@@ -148,6 +148,8 @@ namespace DOL.GS
         private Point3D _stableRouteLastPosition;
         private ECSGameTimer _deathRecoveryTimer;
         private long _deathTick;
+        /// <summary>The game time this bot last died (0: never). #1070 reads it for "a member died in the last 30 s".</summary>
+        internal long LastDeathTick => _deathTick;
         /// <summary>Autonomous gamebots only: what killed this bot last, and where (AutonomousDeathDiagnostics, #537).</summary>
         public AutonomousDeathBlame.Killer? LastAutonomousKiller { get; set; }
         private ushort _deathRegionId;
@@ -3591,6 +3593,9 @@ namespace DOL.GS
         public override bool CastSpell(Spell spell, SpellLine line, ISpellCastingAbilityHandler spellCastingAbilityHandler = null, bool checkLos = true)
         {
             if (CompanionFollowPolicy.DeferBuff(this, spell)) return false;
+            // #1070: a spell with a recast of 2 minutes or more is kept for a dangerous fight (the final boundary; the
+            // spell pickers already see it as not ready, GetSkillDisabledDuration below).
+            if (BotFightDanger.HoldsSpell(this, spell)) return false;
             // A hired companion's AI Options (CompanionSpellOptions165; false for every other bot).
             if (CompanionSpellOptions165.Blocks(this, spell)) return false;
             // Darkness Falls (1.2): no pet or turret near a fighting prince who eats it (autonomous gamebots only).
@@ -3646,6 +3651,8 @@ namespace DOL.GS
                 SetSeatedForClients(false);
             bool started = base.CastSpell(spell, line, spellCastingAbilityHandler, checkLos);
             CabalistRestDiagnostics.Attempt(this, spell, started);
+            if (started && InCombat && BotFightDanger.IsLongCooldown(spell.RecastDelay))
+                BotFightDanger.NoteUsed(this, "Spell", spell.RecastDelay, false, spell.ID);
             if (started && CharacterClass?.ID == (int)eCharacterClass.Animist)
                 AnimistSingleTargetPolicy.CastOwnerSpell(this, spell);
             return started;
@@ -3654,6 +3661,17 @@ namespace DOL.GS
         public override bool CastSpell(Spell spell, SpellLine line, bool checkLos)
         {
             return CastSpell(spell, line, null, checkLos);
+        }
+
+        /// <summary>
+        /// #1070: a spell on a long recast (2 minutes or more) that is ready reads as not ready while the bot is in a fight
+        /// that is not dangerous (BotFightDanger.HoldsSpell), so every spell picker passes it over and picks another, as it
+        /// does for a spell on its timer. Abilities and every other spell are answered as before.
+        /// </summary>
+        public override int GetSkillDisabledDuration(Skill skill)
+        {
+            int left = base.GetSkillDisabledDuration(skill);
+            return left == 0 && skill is Spell spell && BotFightDanger.HoldsSpell(this, spell) ? BotFightDanger.HeldSpellMilliseconds : left;
         }
 
         public override void StartAttack(GameObject target)

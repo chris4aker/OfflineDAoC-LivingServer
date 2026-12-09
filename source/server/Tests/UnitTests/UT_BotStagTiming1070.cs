@@ -36,15 +36,17 @@ namespace DOL.UnitTests
             string brain = Find(Path.Combine("GameServer", "bots", "BotBrain.cs"));
             int stag = brain.IndexOf("case Abilities.Stag:", System.StringComparison.Ordinal);
             Assert.That(stag, Is.GreaterThan(0));
-            string body = brain.Substring(stag, brain.IndexOf("break;", stag, System.StringComparison.Ordinal) - stag);
+            string body = brain.Substring(stag, brain.IndexOf("#endregion", stag, System.StringComparison.Ordinal) - stag);
             Assert.Multiple(() =>
             {
                 Assert.That(body, Does.Not.Contain("DURATION * 1000"), "the duration is already milliseconds");
                 Assert.That(body, Does.Not.Contain("DURATION * 5000"), "the reuse is the handler's, not 5,000 times the duration");
                 Assert.That(body, Does.Contain("(int duration, int reuse) = BotStagTiming;"));
                 Assert.That(body, Does.Contain("new ECSGameEffectInitParams(Body, duration, 1)"));
-                Assert.That(body, Does.Contain("if (stag.Start())\n                                        Body.DisableSkill(ab, reuse);"),
+                Assert.That(body.IndexOf("if (stag.Start())", System.StringComparison.Ordinal),
+                    Is.InRange(1, body.IndexOf("Body.DisableSkill(ab, reuse);", System.StringComparison.Ordinal)),
                     "the timer starts only when the effect did");
+                Assert.That(body.Split("Body.DisableSkill(").Length - 1, Is.EqualTo(1), "and nowhere else");
             });
         }
 

@@ -62,6 +62,7 @@
   "bot_living_storylines": "True",
   "bot_living_tale_raids": "True",
   "bot_living_tales": "True",
+  "bot_long_cooldowns_dangerous_only": "True",
   "bot_luxury_spending": "True",
   "bot_move_sit_and_walls": "True",
   "bot_move_stick_line": "True",

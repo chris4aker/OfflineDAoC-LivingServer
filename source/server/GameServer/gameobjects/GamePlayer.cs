@@ -6238,6 +6238,10 @@ namespace DOL.GS
         /// <param name="duration">duration of disable in milliseconds</param>
         public override void DisableSkill(Skill skill, int duration)
         {
+            // #1070 (owner decision E): the player's companions treat the fight as dangerous when their player uses a long
+            // cooldown. A note for the bots only; nothing about the player changes.
+            BotFightDanger.NotePlayerSkillTimer(this, duration);
+
             if ((ePrivLevel) Client.Account.PrivLevel >= ePrivLevel.GM)
                 return;
 

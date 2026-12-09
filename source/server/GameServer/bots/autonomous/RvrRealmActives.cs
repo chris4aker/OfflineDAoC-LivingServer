@@ -280,9 +280,11 @@ public static class RvrRealmActives
             bot.GetAbility(Vanish) is not TimedRealmAbility vanish || bot.GetSkillDisabledDuration(vanish) > 0)
             return false;
         long since = bot.LastAttackedByEnemyTickPvP > 0 ? GameLoop.GameLoopTime - bot.LastAttackedByEnemyTickPvP : -1;
-        if (!VanishWanted(true, since, bot.IsStealthed) || !Execute(bot, vanish))
+        // #1070: Vanish is on a long reuse, so the fight it runs from must read as dangerous
+        if (!VanishWanted(true, since, bot.IsStealthed) || HeldForDanger(bot, vanish) || !Execute(bot, vanish))
             return false;
         AutonomousBotRealmAbilities.LogUse(bot, vanish);
+        BotFightDanger.NoteUsed(bot, AutonomousBotRealmAbilities.ShortName(vanish), ReuseMilliseconds(vanish));
         return true;
     }
 
@@ -306,12 +308,20 @@ public static class RvrRealmActives
             bot.GetAbility(SpeedOfSound) is not TimedRealmAbility sos || bot.GetSkillDisabledDuration(sos) > 0)
             return false;
         long since = bot.LastAttackedByEnemyTickPvP > 0 ? GameLoop.GameLoopTime - bot.LastAttackedByEnemyTickPvP : -1;
+        // #1070: as Vanish above
         if (!SpeedOfSoundOnRunWanted(true, since, bot.effectListComponent.ContainsEffectForEffectType(eEffect.SpeedOfSound)) ||
-            !Execute(bot, sos))
+            HeldForDanger(bot, sos) || !Execute(bot, sos))
             return false;
         AutonomousBotRealmAbilities.LogUse(bot, sos);
+        BotFightDanger.NoteUsed(bot, AutonomousBotRealmAbilities.ShortName(sos), ReuseMilliseconds(sos));
         return true;
     }
+
+    private static long ReuseMilliseconds(TimedRealmAbility ability) => ability.GetReUseDelay(ability.Level) * 1000L;
+
+    /// <summary>#1070: a retreat active on a long reuse is held unless the bot's fight reads as dangerous (BotFightDanger).</summary>
+    private static bool HeldForDanger(GameBot bot, TimedRealmAbility ability) =>
+        BotFightDanger.Holds(bot, AutonomousBotRealmAbilities.ShortName(ability), ReuseMilliseconds(ability));
 
     // ---- doing it ------------------------------------------------------------------------------------------------------
 

@@ -447,6 +447,20 @@ public class SocialExpansionSettingsTests
         Assert.That(problems, Is.Empty);
     }
 
+    [Test] public void LongCooldownsDangerousOnlyIsOnByDefaultSavedReadAndLeftAloneByAllOff()
+    {
+        // #1070: bot_long_cooldowns_dangerous_only, a bot combat rule like bot_critical_shot_opener, on by default and in
+        // Setup; no checkbox, so the tab keeps what it read, and ALL OFF leaves it as it is.
+        var d = SocialExpansionSettings.Defaults;
+        Assert.That(d.LongCooldownsDangerousOnly && SocialExpansionSettings.Recommended.LongCooldownsDangerousOnly, Is.True);
+        Assert.That(d.AllOff().LongCooldownsDangerousOnly, Is.True);
+        (d with { LongCooldownsDangerousOnly = false }).Save(_database, d, () => _stopped);
+        Assert.That(Rows()["bot_long_cooldowns_dangerous_only"], Is.EqualTo("False"));
+        var problems = new List<string>();
+        Assert.That(SocialExpansionSettings.Load(_database, problems).LongCooldownsDangerousOnly, Is.False);
+        Assert.That(problems, Is.Empty);
+    }
+
     [Test] public void CriticalShotOpenerIsOnByDefaultSavedReadAndLeftAloneByAllOff()
     {
         // #569 step 8: bot_critical_shot_opener, a bot combat rule like bot_leader_focus, on by default and in Setup; no

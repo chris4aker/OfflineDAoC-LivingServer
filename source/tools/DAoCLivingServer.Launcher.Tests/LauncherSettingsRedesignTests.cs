@@ -125,11 +125,12 @@ public class LauncherSettingsRedesignTests
         ("bot-goals.json", "bot-goals.json", "Json"),
     ];
 
-    /// <summary>New in #1083: written to ServerProperty in the XP rates' form.</summary>
+    /// <summary>New in #1083: written to ServerProperty in the XP rates' form. New in #1070: the long-cooldown switch (kept as read).</summary>
     private static readonly (string Store, string Key, string Format)[] NewKeys =
     [
         ("ServerProperty", "item_drop_rate", "Rate"),
         ("ServerProperty", "money_drop", "Rate"),
+        ("ServerProperty", "bot_long_cooldowns_dangerous_only", "Bool"),
     ];
 
     /// <summary>The Living Server keys the old tab had no control for (saved back as read); pinned so no control is lost to it.</summary>
@@ -137,7 +138,7 @@ public class LauncherSettingsRedesignTests
     [
         "bot_rvr_sight_size_up", "rvr_board_from_contacts", "bot_healer_period_rules", "bot_weapon_set_rules", "bot_hunting_grounds",
         "bot_leader_focus", "bot_companion_rvr_engage", "bot_group_orders", "bot_companion_rvr_formation", "bot_party_main_assist",
-        "bot_critical_shot_opener", "bot_party_puller_camp_turn", "raid_learns_from_raiders", "bot_bard_fills_healer_slot",
+        "bot_critical_shot_opener", "bot_long_cooldowns_dangerous_only", "bot_party_puller_camp_turn", "raid_learns_from_raiders", "bot_bard_fills_healer_slot",
         "bot_morgana_quest_help", "population_newcomers", "population_newcomer_floor", "population_newcomer_per_hour", "population_retire",
     ];
 
@@ -236,7 +237,7 @@ public class LauncherSettingsRedesignTests
         foreach (var (store, key, _) in before)
             Assert.That(after, Does.Contain((store, key)), $"{key} ({store}) is no longer written");
         var added = after.Except(before.Select(k => (k.Item1, k.Item2))).ToList();
-        Assert.That(added, Is.EquivalentTo(NewKeys.Select(k => (k.Store, k.Key))), "only the two loot rates are new");
+        Assert.That(added, Is.EquivalentTo(NewKeys.Select(k => (k.Store, k.Key))), "only the two loot rates and #1070's long-cooldown switch are new");
         // Every catalog setting with a key is one of the written keys (no control writes nowhere).
         foreach (SettingInfo item in LauncherSettingsCatalog.Items.Where(item => item.Key != ""))
             Assert.That(after, Does.Contain((item.Store, item.Key)), item.Id + " has a control but no save writes it");
