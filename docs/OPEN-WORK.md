@@ -17,16 +17,18 @@ A fix counts as working only once it is seen in a log from the owner's PC. Until
 `tests-only`), and every result names the build it came from. Player-facing status is in
 [KNOWN-ISSUES.md](KNOWN-ISSUES.md); every change is in [CHANGELOG-LIVING-SERVER.md](../CHANGELOG-LIVING-SERVER.md).
 
-**Status on 2026-11-26:**
-- **1.2.2** is the latest full release (2026-11-23, [RELEASE-NOTES-1.2.2.md](RELEASE-NOTES-1.2.2.md)).
-- **1.2.3** is in release candidates: `v1.2.3-rc.2` was published as a pre-release on 2026-11-26 ([#709](https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/709)); the merges
-  for rc.3 are going into `main`. 1.2.3 is now the polish release, with no deadline (owner, 2026-11-26).
-- **Where work goes** (owner, 2026-11-26 22:38, on #738): everything merged since rc.2 ships in 1.2.3, and rc.3 and the
-  final 1.2.3 are built from `main`. 1.2.4 work goes to `main` too: there is no `integration/1.2.4` branch, and the
-  milestone says which release an item belongs to.
-- **1.2.4** carries on after it: epic encounters and raids, the alt roster, the held upstream ports and the risky
-  navigation work, with no single headline. **1.2.5** holds only the keep patrols the owner is holding. Every open issue
-  has a milestone; the plan and build order are on [#738](https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/738).
+**Status on 2026-12-09:**
+- **1.2.3** is the latest full release (2026-12-09, [RELEASE-NOTES-1.2.3.md](RELEASE-NOTES-1.2.3.md)). Its milestone is
+  closed; the 8 issues it left open moved to 1.3.
+- **1.3** is the next release (owner, 2026-12-09; it was planned as 1.2.4, and the
+  [milestone](https://github.com/chris4aker/OfflineDAoC-LivingServer/milestone/2) was renamed). The plan, the owner's
+  decisions and the build order are on [#1179](https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/1179): server memory and performance first, then RvR and tactics, the
+  epic encounters and bot chat. Everything that was in 1.2.4 stays in scope. Raids are done when their mechanics are
+  seen working; fair losses are allowed.
+- **Where work goes:** 1.3 work goes to `main`; the milestone says which release an item belongs to. **1.2.5** holds
+  only the keep patrols the owner is holding.
+- The sections below were written during the 1.2.3 candidates: where they say 1.2.4, read 1.3, and the issue itself is
+  always the current word.
 - **Done since 1.2** (closed; what shipped is in each issue's last comment and in the changelog): [#396](https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/396), [#397](https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/397),
   [#399](https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/399)-[#409](https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/409), [#411](https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/411), [#413](https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/413), [#415](https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/415)-[#424](https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/424), [#437](https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/437), [#438](https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/438), [#473](https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/473), [#475](https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/475), [#477](https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/477), [#478](https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/478), [#482](https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/482),
   [#485](https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/485), [#487](https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/487), [#491](https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/491), [#505](https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/505), [#519](https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/519), [#521](https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/521), [#522](https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/522), [#525](https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/525), [#535](https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/535)-[#539](https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/539), [#574](https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/574), [#598](https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/598), [#725](https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/725), [#732](https://github.com/chris4aker/OfflineDAoC-LivingServer/issues/732). Most of them
