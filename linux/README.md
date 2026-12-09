@@ -46,7 +46,9 @@ The icon (`icons/`, an original sword-and-shield drawing with no game art) is dr
 `icons/hicolor/scalable/apps/offline-daoc-living-server.svg`; after editing it, `python3 linux/icons/render_icons.py`
 renders the PNG sizes.
 
-Server memory is set by the launcher's **Lean server memory** option, not by this script.
+Neither this script nor the launcher sets the server's garbage collector variables (the launcher's **Lean server memory**
+option was removed in 1.3). If you export `DOTNET_GCHeapCount` or `DOTNET_GCConserveMemory` yourself before starting, the server
+starts with them, and its log's `SERVER_MEMORY_DIAGNOSTICS started` line shows the values in force.
 
 Logs go to `runtime/logs/linux-launcher.log` and `runtime/logs/linux-fullscreen.log` in the game folder. Both are
 appended to, not started over, each time the launcher opens.

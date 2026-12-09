@@ -2,21 +2,17 @@ using NUnit.Framework;
 using DAoCLivingServer.Launcher;
 
 /// <summary>
-/// #1127 (owner, 2026-12-05: A and A): no launcher or server text points at a tab that is gone or a switch that is hidden;
-/// lean server memory is shown again under Advanced and saves the same key and format as before #1084.
+/// #1127 (owner, 2026-12-05: A and A): no launcher or server text points at a tab that is gone or a switch that is hidden.
+/// (It also showed lean server memory again under Advanced; #1167 removed that option.)
 /// </summary>
 [TestFixture]
 public sealed class LauncherText1127Tests
 {
     [Test]
-    public void LeanServerMemoryIsShownUnderAdvancedWithItsOldKey()
+    public void TheLedgerStaysHidden()
     {
-        Assert.That(LauncherSettingsCatalog.HiddenKeys, Does.Not.Contain(LeanServerMemory.OptionKey));
+        // Lean server memory, shown again by #1127, was removed by #1167 (LeanServerMemoryRemoved1167Tests).
         Assert.That(LauncherSettingsCatalog.HiddenKeys, Does.Contain("economy_ledger_enabled"), "the ledger stays hidden");
-        SettingInfo lean = LauncherSettingsCatalog.Items.Single(item => item.Key == LeanServerMemory.OptionKey);
-        Assert.That((lean.Section, lean.Shown, lean.Hidden, lean.Store), Is.EqualTo(("adv", true, false, SettingStore.LocalOptions)));
-        Assert.That(lean.Label, Is.EqualTo("Lean server memory"));
-        Assert.That(LauncherSettingsCatalog.WrittenKeys(), Does.Contain((SettingStore.LocalOptions, "LeanServerMemory")));
     }
 
     [Test]

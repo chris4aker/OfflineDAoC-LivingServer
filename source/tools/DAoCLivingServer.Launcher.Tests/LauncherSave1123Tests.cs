@@ -114,7 +114,7 @@ public sealed class LauncherSave1123Tests
     public void Make_me_a_GM_without_an_account_writes_nothing_and_says_why()
     {
         var social = SocialExpansionSettings.Defaults with { ChatRate = 1 };
-        var options = Changed with { MakeMeGm = true, LeanMemory = true };
+        var options = Changed with { MakeMeGm = true };
         var before = Rows();
 
         SettingsSaveResult result = LauncherSettingsSave.SaveDatabase(_database, social, SocialExpansionSettings.Defaults, null,
@@ -126,7 +126,7 @@ public sealed class LauncherSave1123Tests
         Assert.That(result.SavedParts, Is.Empty);
         Assert.That(result.Message, Does.StartWith("Nothing was saved (Make me a GM: Your local account must exist"));
         Assert.That(Rows(), Is.EquivalentTo(before), "no Living Server, XP, announcement or loot row was written");
-        Assert.That(Count("SELECT count(*) FROM sqlite_master WHERE name='offline_local_options'"), Is.Zero, "nor GM or lean memory");
+        Assert.That(Count("SELECT count(*) FROM sqlite_master WHERE name='offline_local_options'"), Is.Zero, "nor GM access");
 
         // No account in account.txt at all: the same, with its own reason.
         result = LauncherSettingsSave.SaveDatabase(_database, social, SocialExpansionSettings.Defaults, null, options, LauncherOptions.Defaults,
@@ -139,7 +139,7 @@ public sealed class LauncherSave1123Tests
         result = LauncherSettingsSave.SaveDatabase(_database, social, SocialExpansionSettings.Defaults, null, options, LauncherOptions.Defaults,
             () => "offline", () => true);
         Assert.That(result.Saved, Is.True, result.Message);
-        Assert.That(result.SavedParts, Does.Contain(LauncherOptions.MakeMeGmPart).And.Contain(LauncherOptions.LeanMemoryPart));
+        Assert.That(result.SavedParts, Does.Contain(LauncherOptions.MakeMeGmPart));
         Assert.That(Count("SELECT PrivLevel FROM Account WHERE Name='offline'"), Is.EqualTo(2));
         Assert.That(Rows()["xp_rate"].Value, Is.EqualTo("2"));
     }
