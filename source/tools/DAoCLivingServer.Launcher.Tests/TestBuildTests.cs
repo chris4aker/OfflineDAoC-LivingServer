@@ -384,6 +384,171 @@ public class TestFolderInstallTests
         Assert.That(Directory.Exists(Path.Combine(_game, "LivingServer-1.2.3")), Is.False, "nothing staged in the current install");
     }
 
+    // #1148: an updated install's server, libraries and launcher are a fork build that INSTALL.cmd knows only by its
+    // install records (fork-build-common.ps1 Get-InstallRecords; install-server-build.ps1 step 4). The records written
+    // here are shaped as install-server-build.ps1 writes them (ConvertTo-Json, UTF-8 with a byte order mark).
+    private const string Rc5Record = "runtime/server/deployment-backups/fork-build-20261201-101500/install-record.json";
+    private const string Rc6Record = "runtime/server/deployment-backups/fork-build-20261204-195000/install-record.json";
+
+    private void PutForkBuildInstall()
+    {
+        foreach (string folder in new[] { "runtime/server", "runtime/server/lib", "runtime/server/win-x64" })
+        {
+            Put(folder + "/GameServer.dll", "rc.6 GameServer");
+            Put(folder + "/CoreServer.dll", "rc.6 CoreServer");
+        }
+        Put("runtime/DAoCLivingServer.dll", "rc.6 launcher");
+        Put("PACKAGE MANIFEST.sha256", "released manifest");
+        string Hash(string text) => PackageDigest.FileSha256(WriteTemp(text));
+        string Record(string build, string oldDll, string newDll, string oldCore, string newCore, string oldLauncher, string newLauncher) =>
+            "\uFEFF" + System.Text.Json.JsonSerializer.Serialize(new
+            {
+                BuildName = build, BaseRelease = "0.37", Commit = "abc", Installed = "2026-12-04T19:50:00", GameFolder = @"C:\Games\LivingServer1.2.3-rc5",
+                Folders = new[] { "runtime/server", "runtime/server/lib", "runtime/server/win-x64" }
+                    .Select(f => new { Folder = f, OldDll = Hash(oldDll), NewDll = Hash(newDll), OldPdb = "", NewPdb = "" }).ToArray(),
+                CoreFiles = new[] { "runtime/server", "runtime/server/lib", "runtime/server/win-x64" }
+                    .Select(f => new { Folder = f, Name = "CoreServer.dll", OldHash = Hash(oldCore), NewHash = Hash(newCore), OldPdb = false }).ToArray(),
+                LauncherFolders = new[] { new { Folder = "runtime", NewDll = Hash(newLauncher), Files = new[] { new { Name = "DAoCLivingServer.dll", OldHash = Hash(oldLauncher), NewHash = Hash(newLauncher) } } } },
+                ContentFiles = Array.Empty<object>(),
+            }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+        Put(Rc5Record, Record("rc.5", "released GameServer", "rc.5 GameServer", "released CoreServer", "rc.5 CoreServer", "released launcher", "rc.5 launcher"));
+        Put(Rc6Record, Record("rc.6", "rc.5 GameServer", "rc.6 GameServer", "rc.5 CoreServer", "rc.6 CoreServer", "rc.5 launcher", "rc.6 launcher"));
+        // The backups the records describe, and the other things the deployment backups folder holds: never copied.
+        Put("runtime/server/deployment-backups/fork-build-20261204-195000/runtime_server/GameServer.dll", "rc.5 GameServer");
+        Put("runtime/server/deployment-backups/fork-build-20261204-195000/data/opendaoc.sqlite3.db", "a played world");
+        Put("runtime/server/deployment-backups/fork-build-20261201-101500/" + TestFolderInstall.RolledBackMarker, "rolled back");
+        Put("runtime/server/deployment-backups/fork-build-20261130-090000/runtime_server/GameServer.dll", "no record: a failed install");
+        Put("runtime/server/deployment-backups/setup-before-update-20261130-080000/install-record.json", "{}");
+    }
+
+    private string WriteTemp(string text)
+    {
+        string path = Path.Combine(_root, "hash-" + Guid.NewGuid().ToString("N"));
+        File.WriteAllText(path, text);
+        return path;
+    }
+
+    // ConvertTo-Json writes a one-item list as the item itself.
+    private static List<System.Text.Json.JsonElement> Items(System.Text.Json.JsonElement record, string name)
+    {
+        if (!record.TryGetProperty(name, out System.Text.Json.JsonElement v) || v.ValueKind == System.Text.Json.JsonValueKind.Null)
+            return [];
+        return v.ValueKind == System.Text.Json.JsonValueKind.Array ? v.EnumerateArray().ToList() : [v];
+    }
+
+    /// <summary>
+    /// install-server-build.ps1's step 4 for a folder: every GameServer.dll, server library and launcher it would
+    /// call "unknown" (neither this build, nor the released file, nor a fork build of an install record), so it would
+    /// refuse and change nothing.
+    /// </summary>
+    private static List<string> UnknownToInstaller(string game)
+    {
+        var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string relative in TestFolderInstall.InstallRecordPlan(game))
+        {
+            string text = File.ReadAllText(Path.Combine(game, relative)).TrimStart('\uFEFF');
+            using var record = System.Text.Json.JsonDocument.Parse(text);
+            foreach (var e in Items(record.RootElement, "Folders")) known.Add(e.GetProperty("NewDll").GetString()!);
+            foreach (var e in Items(record.RootElement, "CoreFiles")) known.Add(e.GetProperty("NewHash").GetString()!);
+            foreach (var e in Items(record.RootElement, "LauncherFolders")) known.Add(e.GetProperty("NewDll").GetString()!);
+        }
+        var unknown = new List<string>();
+        foreach (string file in new[]
+                 {
+                     "runtime/server/GameServer.dll", "runtime/server/lib/GameServer.dll", "runtime/server/win-x64/GameServer.dll",
+                     "runtime/server/CoreServer.dll", "runtime/server/lib/CoreServer.dll", "runtime/server/win-x64/CoreServer.dll",
+                     "runtime/DAoCLivingServer.dll",
+                 })
+        {
+            string path = Path.Combine(game, file.Replace('/', Path.DirectorySeparatorChar));
+            if (File.Exists(path) && !known.Contains(PackageDigest.FileSha256(path)))
+                unknown.Add(file);
+        }
+        return unknown;
+    }
+
+    [Test]
+    public void ATestFolderFromAnUpdatedInstallKeepsTheRecordsOfItsForkBuild()
+    {
+        PutForkBuildInstall();
+        Assert.That(UnknownToInstaller(_game), Is.Empty, "the fixture: the current install knows its own fork build");
+        Assert.That(TestFolderInstall.InstallRecordPlan(_game), Is.EqualTo(new[] { Rc5Record, Rc6Record }),
+            "only fork-build-* folders' records, in name order");
+        MakeWorld(Path.Combine(_game, "runtime", "data", "opendaoc.sqlite3.db"));
+        byte[] package = UpdateFixtures.Package("1.2.3");
+        ReleaseInfo release = ReleaseInfo.Parse(UpdateFixtures.ReleaseJson("v1.2.3-rc.7", package, prerelease: true))!;
+        TestFolderInstall.Create(_game, "OfflineDAoC-test", release, new FakeReleaseWeb { File = package }, () => false, null, null, CancellationToken.None);
+        string test = Path.Combine(_root, "OfflineDAoC-test");
+
+        // The copied rc.6 files are a fork build INSTALL.cmd knows there, as in the current install.
+        Assert.That(File.Exists(Path.Combine(test, "runtime", "server", "GameServer.dll")), Is.True);
+        Assert.That(UnknownToInstaller(test), Is.Empty, "INSTALL.cmd would call these unknown and install nothing (#1148)");
+        foreach (string record in new[] { Rc5Record, Rc6Record })
+        {
+            string carried = Path.Combine(test, record.Replace('/', Path.DirectorySeparatorChar));
+            Assert.That(File.ReadAllBytes(carried), Is.EqualTo(File.ReadAllBytes(Path.Combine(_game, record.Replace('/', Path.DirectorySeparatorChar)))), record);
+            // Marked rolled back: a rollback in the test folder never looks for the backups that stayed behind.
+            Assert.That(File.ReadAllText(Path.Combine(Path.GetDirectoryName(carried)!, TestFolderInstall.RolledBackMarker)),
+                Does.Contain("Carried from " + _game), record);
+        }
+        // Only the records: no backup, no played world, no other folder of the deployment backups.
+        string[] carriedFiles = Directory.EnumerateFiles(Path.Combine(test, "runtime", "server", "deployment-backups"), "*", SearchOption.AllDirectories)
+            .Select(f => Path.GetRelativePath(test, f).Replace('\\', '/')).OrderBy(f => f, StringComparer.Ordinal).ToArray();
+        Assert.That(carriedFiles, Is.EqualTo(new[]
+        {
+            Rc5Record, "runtime/server/deployment-backups/fork-build-20261201-101500/" + TestFolderInstall.RolledBackMarker,
+            Rc6Record, "runtime/server/deployment-backups/fork-build-20261204-195000/" + TestFolderInstall.RolledBackMarker,
+        }));
+        Assert.That(File.ReadAllText(Path.Combine(_game, "runtime/server/deployment-backups/fork-build-20261201-101500/" + TestFolderInstall.RolledBackMarker)),
+            Is.EqualTo("rolled back"), "the current install is only read");
+        Assert.That(File.Exists(Path.Combine(_game, "runtime/server/deployment-backups/fork-build-20261204-195000/" + TestFolderInstall.RolledBackMarker)), Is.False);
+    }
+
+    [Test]
+    public void AnInstallWithoutForkBuildRecordsCarriesNone()
+    {
+        Put("runtime/server/GameServer.dll", "released GameServer");
+        Assert.That(TestFolderInstall.InstallRecordPlan(_game), Is.Empty);
+        string target = Path.Combine(_root, "OfflineDAoC-test");
+        Assert.That(TestFolderInstall.CarryInstallRecords(_game, target), Is.EqualTo(0));
+        Assert.That(Directory.Exists(Path.Combine(target, "runtime", "server", "deployment-backups")), Is.False);
+    }
+
+    [Test]
+    public void TheInstallScriptsReadTheCarriedRecordsAsRolledBackForkBuilds()
+    {
+        if (!OperatingSystem.IsWindows())
+            Assert.Ignore("Windows PowerShell runs only on Windows.");
+        string? repo = TestContext.CurrentContext.TestDirectory;
+        while (repo != null && !File.Exists(Path.Combine(repo, "tools", "fork-build", "fork-build-common.ps1")))
+            repo = Path.GetDirectoryName(repo);
+        if (repo == null)
+            Assert.Ignore("Not run from the repository.");
+        PutForkBuildInstall();
+        string target = Path.Combine(_root, "OfflineDAoC-test");
+        Assert.That(TestFolderInstall.CarryInstallRecords(_game, target), Is.EqualTo(2));
+        string common = Path.Combine(repo, "tools", "fork-build", "fork-build-common.ps1");
+        string script = $". '{common.Replace("'", "''")}'; Get-InstallRecords '{target.Replace("'", "''")}' | " +
+                        "ForEach-Object { \"$($_.BuildName) rolledback=$($_.RolledBack) dll=$($_.Folders[0].NewDll)\" }";
+        var start = new System.Diagnostics.ProcessStartInfo("powershell.exe")
+        {
+            RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false,
+        };
+        foreach (string a in new[] { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script })
+            start.ArgumentList.Add(a);
+        using var process = System.Diagnostics.Process.Start(start)!;
+        string output = process.StandardOutput.ReadToEnd();
+        string errors = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        Assert.That(process.ExitCode, Is.EqualTo(0), errors);
+        string rc6 = PackageDigest.FileSha256(Path.Combine(_game, "runtime", "server", "GameServer.dll"));
+        Assert.That(output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), Is.EqualTo(new[]
+        {
+            $"rc.5 rolledback=True dll={PackageDigest.FileSha256(WriteTemp("rc.5 GameServer"))}",
+            $"rc.6 rolledback=True dll={rc6}",
+        }), errors);
+    }
+
     [Test]
     public void AFailedTestFolderIsDeleted()
     {

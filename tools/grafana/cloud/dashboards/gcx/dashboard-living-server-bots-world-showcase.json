@@ -87,7 +87,7 @@
           "name": "event",
           "label": "Event",
           "type": "custom",
-          "query": "AUTONOMOUS_BOT_DEATH,AUTONOMOUS_DEATH_ROUTE_REPLAN,BOT_SOLO_BAIL,BOT_RETREAT_ENDED,BOT_SKILL_MISTAKE,AUTONOMOUS_XP_PROGRESS,AUTONOMOUS_EQUIPMENT_UPGRADE,AUTONOMOUS_EXCHANGE_SOLD,RVR_BOT_KILLED,RVR_SIEGE,RVR_FIGHT_BOARD,BG_WAVE_STATUS,CRAFT_RECIPE_BROKEN,other",
+          "query": "AUTONOMOUS_BOT_DEATH,AUTONOMOUS_DEATH_ROUTE_REPLAN,BOT_SOLO_BAIL,BOT_RETREAT_ENDED,BOT_SKILL_MISTAKE,AUTONOMOUS_XP_PROGRESS,AUTONOMOUS_EQUIPMENT_UPGRADE,AUTONOMOUS_EXCHANGE_SOLD,RVR_BOT_KILLED,RVR_SIEGE,RVR_FIGHT_OPEN,BG_WAVE_STATUS,CRAFT_RECIPE_BROKEN,other",
           "includeAll": true,
           "multi": true,
           "allValue": ".+",
@@ -1425,8 +1425,8 @@
       },
       {
         "type": "timeseries",
-        "title": "Fight boards",
-        "description": "RVR_FIGHT_BOARD per hour",
+        "title": "Fights opened",
+        "description": "RVR_FIGHT_OPEN per hour",
         "datasource": {
           "type": "prometheus",
           "uid": "${ds_prom}"
@@ -1437,8 +1437,8 @@
               "type": "prometheus",
               "uid": "${ds_prom}"
             },
-            "expr": "sum(increase(loki_process_custom_lines_total{job=\"$job\", instance=~\"$instance\", event=\"RVR_FIGHT_BOARD\"}[1h]))",
-            "legendFormat": "Fight boards",
+            "expr": "sum(increase(loki_process_custom_lines_total{job=\"$job\", instance=~\"$instance\", event=\"RVR_FIGHT_OPEN\"}[1h]))",
+            "legendFormat": "Fights opened",
             "refId": "A"
           }
         ],
@@ -1480,7 +1480,7 @@
             {
               "matcher": {
                 "id": "byName",
-                "options": "Fight boards"
+                "options": "Fights opened"
               },
               "properties": [
                 {

@@ -294,15 +294,15 @@ namespace DOL.UnitTests
             var known = new List<B.BuffCandidate>
             {
                 new(1, "saf", eSpellType.SpecArmorFactorBuff, eSpellTarget.REALM, 10, 40, false),
-                new(2, "ds", eSpellType.DamageShield, eSpellTarget.REALM, 0, 40, true),
+                new(2, "hreg", eSpellType.HealthRegenBuff, eSpellTarget.REALM, 0, 40, true),
                 new(3, "str", eSpellType.StrengthBuff, eSpellTarget.REALM, 0, 40, true),
                 new(4, "da", eSpellType.DamageAdd, eSpellTarget.REALM, 10, 40, false),
             };
             IReadOnlyList<B.BuffCandidate> everything = B.PlanBuffs(known, true, true, 100);
-            Assert.That(everything.Select(spell => spell.Type), Does.Contain(eSpellType.DamageShield), "damage shield stays on by default");
+            Assert.That(everything.Select(spell => spell.Type), Does.Contain(eSpellType.HealthRegenBuff), "health regen stays on by default (#1153: damage shields are out of the plan)");
 
-            IReadOnlyList<B.BuffCandidate> plan = B.PlanBuffs(known, true, true, 100, [eSpellType.DamageShield]);
-            Assert.That(plan.Select(spell => spell.Type), Does.Not.Contain(eSpellType.DamageShield));
+            IReadOnlyList<B.BuffCandidate> plan = B.PlanBuffs(known, true, true, 100, [eSpellType.HealthRegenBuff]);
+            Assert.That(plan.Select(spell => spell.Type), Does.Not.Contain(eSpellType.HealthRegenBuff));
             Assert.That(plan.Select(spell => spell.Type),
                 Is.EquivalentTo(new[] { eSpellType.SpecArmorFactorBuff, eSpellType.StrengthBuff, eSpellType.DamageAdd }));
 
@@ -312,9 +312,9 @@ namespace DOL.UnitTests
 
             // The refresh loop's per-spell check, for a target that refuses.
             GamePlayer refuser = Player();
-            R.Refuse(refuser, [eSpellType.DamageShield], "test");
-            Assert.That(B.PlanBuffs(known, true, true, 100, R.Of(refuser)).Any(spell => spell.Type == eSpellType.DamageShield), Is.False);
-            Assert.That(R.Refuses((GameLiving)refuser, eSpellType.DamageShield), Is.True);
+            R.Refuse(refuser, [eSpellType.HealthRegenBuff], "test");
+            Assert.That(B.PlanBuffs(known, true, true, 100, R.Of(refuser)).Any(spell => spell.Type == eSpellType.HealthRegenBuff), Is.False);
+            Assert.That(R.Refuses((GameLiving)refuser, eSpellType.HealthRegenBuff), Is.True);
         }
 
         #endregion

@@ -43,6 +43,29 @@ namespace DOL.UnitTests
             Assert.That(GameBotDeathMessages.IsAudience(viewer, eRealm.Hibernia, eRealm.Albion, playerLikeKiller, allRealms),
                 Is.EqualTo(expected));
 
+        // #1169 (owner decision A, 2026-12-07): only a viewer in an RvR place, or one who took part, reads the line.
+        [TestCase((ushort)1, (ushort)0, false, TestName = "Camelot Hills (home zone of the frontier's region): no")]
+        [TestCase((ushort)100, (ushort)100, false, TestName = "Midgard home zone: no")]
+        [TestCase((ushort)200, (ushort)200, false, TestName = "Hibernia home zone: no")]
+        [TestCase((ushort)1, (ushort)11, true, TestName = "Forest Sauvage")]
+        [TestCase((ushort)1, (ushort)14, true, TestName = "Pennine Mountains")]
+        [TestCase((ushort)100, (ushort)111, true, TestName = "Uppland")]
+        [TestCase((ushort)200, (ushort)210, true, TestName = "Mount Collory")]
+        [TestCase((ushort)163, (ushort)0, true, TestName = "New Frontiers")]
+        [TestCase((ushort)248, (ushort)248, true, TestName = "Summoner's Hall (region 248)")]
+        [TestCase((ushort)249, (ushort)249, true, TestName = "Darkness Falls")]
+        [TestCase((ushort)238, (ushort)238, true, TestName = "a battleground")]
+        [TestCase((ushort)246, (ushort)246, true, TestName = "Dodens Gruva")]
+        public void OnlyRvrPlacesShowEveryBotKill(ushort region, ushort zone, bool expected) =>
+            Assert.That(GameBotDeathMessages.IsRvrPlace(region, zone), Is.EqualTo(expected));
+
+        [Test]
+        public void NoViewerIsNotInRvrAndTookNoPart()
+        {
+            Assert.That(GameBotDeathMessages.IsInRvr(null), Is.False);
+            Assert.That(GameBotDeathMessages.TookPart(null, null, null), Is.False);
+        }
+
         [Test]
         public void TheRegionCapAllowsABurstThenOneLinePerRefill()
         {

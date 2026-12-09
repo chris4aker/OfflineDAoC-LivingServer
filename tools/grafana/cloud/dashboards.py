@@ -326,7 +326,7 @@ def bots_world():
                                  ("BOT_RETREAT_ENDED", "Retreats ended", "#8F3BB8"),
                                  ("BOT_SOLO_BAIL", "Solo bails", "#5794F2")]),
         ("⚔️ RvR & battlegrounds", [("RVR_BOT_KILLED", "RvR kills", ALB), ("RVR_SIEGE", "Sieges", GOLD),
-                                    ("RVR_FIGHT_BOARD", "Fight boards", MID), ("BG_WAVE_STATUS", "BG waves", HIB)]),
+                                    ("RVR_FIGHT_OPEN", "Fights opened", MID), ("BG_WAVE_STATUS", "BG waves", HIB)]),
         ("📈 Progress & economy", [("AUTONOMOUS_XP_PROGRESS", "XP progress", HIB),
                                   ("AUTONOMOUS_EQUIPMENT_UPGRADE", "Gear upgrades", GOLD),
                                   ("AUTONOMOUS_EXCHANGE_SOLD", "Exchange sales", "#5794F2"),
