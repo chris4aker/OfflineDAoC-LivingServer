@@ -1,7 +1,7 @@
 # DAoC - Living Server — instructions for AI assistants and developers
 
 Read this first, then [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). Working from another account: also
-[docs/CONTRIBUTING.md](docs/CONTRIBUTING.md). Open work, with an issue for each item, is in [docs/OPEN-WORK.md](docs/OPEN-WORK.md). This file is also loaded by
+[docs/CONTRIBUTING.md](docs/CONTRIBUTING.md). Open work, with an issue for each item, is in [docs/OPEN-WORK.md](docs/OPEN-WORK.md). Who orchestrates, who builds and who reviews, and what a brief must contain: [docs/AGENT-ROLES.md](docs/AGENT-ROLES.md). This file is also loaded by
 Claude Code as `CLAUDE.md`.
 
 ## What this is
@@ -150,6 +150,15 @@ In a playable folder:
   - **OPEN-WORK.md:** a pull request edits it only to add or remove its own line; anything more goes on the issue.
   - Fill in the pull request template (`.github/pull_request_template.md`): issue link, period sources, owner
     decisions, tests vs in-game, reruns owed.
+- **Roles: the orchestrator directs, separate agents build and review** (owner, 2026-12-09: "Fable for orchestration,
+  Sonnet for building and reviews"). The owner's main session sets the direction, the roadmap and the questions for the
+  owner, and writes a brief for every build and every review; it does not build or review itself unless the owner asks.
+  - A builder or reviewer works from its brief and this file. When a gameplay rule, number, default or wording is open,
+    it does not decide: it uses the issue's proposed value as a named, tested constant, or leaves that part unbuilt, and
+    reports the question.
+  - A reviewer is never the agent that built the pull request.
+  - [docs/AGENT-ROLES.md](docs/AGENT-ROLES.md) has what each role does, what every brief contains, what to do when
+    stuck, the review checklist and the report format.
 - **Triage labels and milestone** (owner, 2026-11-25, #615). Every open issue of the release carries its milestone
   (`1.3` now) and the labels that fit:
   - `needs-owner`: waits on an owner decision; ask before building that part.
