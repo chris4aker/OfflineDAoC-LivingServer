@@ -312,11 +312,12 @@ namespace DOL.GS
 
         #region Properties
 
-        public virtual bool IsRvR
+        public virtual bool IsRvR => IsRvRRegionId(m_regionData.Id);
+
+        /// <summary>The RvR region IDs: New Frontiers, the battlegrounds and the RvR dungeons (also read by GameBotDeathMessages, #1169).</summary>
+        public static bool IsRvRRegionId(ushort id)
         {
-            get
-            {
-                switch (m_regionData.Id)
+                switch (id)
                 {
                     case 163://new frontiers
                     case 165: //cathal valley
@@ -337,7 +338,6 @@ namespace DOL.GS
                     default:
                         return false;
                 }
-            }
         }
 
         public virtual bool IsFrontier

@@ -257,13 +257,16 @@ namespace DOL.GS
 		/// </summary>
 		/// <param name="config"></param>
 		/// <summary>The line in the shipped logconfig.xml that marks the current version (audit 2026-11-13).</summary>
-		public const string LogConfigMarker = "living-server-logconfig 3";
+		public const string LogConfigMarker = "living-server-logconfig 4";
+
+		/// <summary>The backup an older copy is kept as when <see cref="UpgradeLogConfig"/> replaces it.</summary>
+		public const string LogConfigBackupSuffix = ".before-4";
 
 		/// <summary>
 		/// The log settings are written once, so an install kept the old ones forever. An older copy (without
 		/// <see cref="LogConfigMarker"/>) is kept as logconfig.xml.before-3 and replaced with the shipped one: three days of
 		/// logs, routine bot lines in their own two-day file, and a limit on every file (audit 2026-11-13: 2-3 GB); from 3, the
-		/// session chat log (logs/session-chat.log, issue #475).
+		/// session chat log (logs/session-chat.log, issue #475); from 4, lean logs in a player install (#1166, <see cref="LivingLogMode"/>).
 		/// The logger isn't up yet, so the result goes to the console.
 		/// </summary>
 		public static bool UpgradeLogConfig(FileInfo logConfig)
@@ -273,7 +276,7 @@ namespace DOL.GS
 				if (File.ReadAllText(logConfig.FullName).Contains(LogConfigMarker, StringComparison.Ordinal))
 					return false;
 
-				string backup = logConfig.FullName + ".before-3";
+				string backup = logConfig.FullName + LogConfigBackupSuffix;
 				if (!File.Exists(backup))
 					File.Copy(logConfig.FullName, backup);
 				ResourceUtil.ExtractResource("logconfig.xml", logConfig.FullName);
@@ -300,11 +303,15 @@ namespace DOL.GS
 			else
 				UpgradeLogConfig(logConfig);
 
+			// #1166: lean or detailed logs, set before the rules first run (the startup line follows once logging is up).
+			LivingLogMode.Decision logMode = LivingLogMode.Apply(config.RootDirectory);
+
 			if (!LoggerManager.Initialize(logConfig.FullName))
 				return;
 
 			//Create the instance
 			m_instance = new GameServer(config);
+			log.Info(LivingLogMode.Describe(logMode));
 		}
 		#endregion
 
@@ -338,7 +345,8 @@ namespace DOL.GS
 
 				// -----------------------------------------------------------
 				// Init Metrics
-				if (!InitComponent(InitMetrics(), "Setup Metric Server"))
+				// #873: the line names the outcome (on, off, or failed and off), since a failure no longer stops the start.
+				if (!InitComponent(InitMetrics(out string metricsState), $"Setup Metric Server ({metricsState})"))
 					return false;
 
 				// -----------------------------------------------------------
@@ -411,6 +419,11 @@ namespace DOL.GS
 
 				//Init the mail manager
 				InitComponent(MailMgr.Init(), "Mail Manager Initialization");
+
+				//---------------------------------------------------------------
+				//One-time addition of the battleground spawn keep guards the world lacks (#866); before the world reads its
+				//mobs. Never stops the start.
+				InitComponent(BattlegroundPortalGuards.Run(), "Battleground spawn keep guards");
 
 				//---------------------------------------------------------------
 				//Try to initialize the WorldMgr in early state
@@ -632,23 +645,10 @@ namespace DOL.GS
 		/// Setup Metrics, this includes running a dedicated Kestrel Server for prometheus endpoints
 		/// and also starting the MetricsCollector
 		/// </summary>
-		private static bool InitMetrics()
+		private static bool InitMetrics(out string state)
 		{
-			try
-			{
-				if (!Instance.Configuration.MetricsEnabled)
-					return true;
-
-				MeterRegistry.RegisterMeterProviders();
-				return true;
-			}
-			catch (Exception e)
-			{
-				if (log.IsErrorEnabled)
-					log.Error(e);
-
-				return false;
-			}
+			// A lambda, so a missing OpenTelemetry assembly fails when RegisterMeterProviders is compiled, inside MetricsStart's catch.
+			return MetricsStart.Start(Instance.Configuration.MetricsEnabled, () => MeterRegistry.RegisterMeterProviders(), out state);
 		}
 
 		private static bool InitDiscordClientManager()

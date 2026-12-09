@@ -34,7 +34,7 @@ KEPT_BOT_EVENTS = [
     ("AUTONOMOUS_EXCHANGE_SOLD", "Exchange sales"),
     ("RVR_BOT_KILLED", "RvR bot kills"),
     ("RVR_SIEGE", "RvR sieges"),
-    ("RVR_FIGHT_BOARD", "RvR fight boards"),
+    ("RVR_FIGHT_OPEN", "RvR fights opened"),
     ("BG_WAVE_STATUS", "Battleground waves"),
     ("CRAFT_RECIPE_BROKEN", "Broken craft recipes"),
 ]

@@ -51,6 +51,8 @@ namespace DOL.GS.ServerProperties
 	///   reached an installer world. Once, the rows of Setup's own write (strictly identified, <see cref="PlanSetupRepair"/>;
 	///   any doubt leaves the world alone) get their DefaultValue back: a row holding the current default is marked
 	///   untouched, and a row holding an earlier shipped default (this table's history) moves to the current default. "1.2.3.3" because worlds that ran an earlier 1.2.3 build have already recorded "1.2.3.2".
+	/// - 1.2.3, the suggested XP ranges by default (#1144, owner 2026-12-05, A): xp_rate_by_level and bot_xp_rate_by_level
+	///   move from the untouched empty default to the suggested ranges. "1.2.3.4" because rc.7 worlds recorded "1.2.3.3".
 	/// A key can change in more than one build. The changes are applied in order, each one seeing the rows as the earlier
 	/// ones left them, so a world that skipped builds ends on the newest default (a 1.1.4 world's untouched off schedule
 	/// goes off -> clock -> off and so stays off).
@@ -60,7 +62,7 @@ namespace DOL.GS.ServerProperties
 		private static readonly Logging.Logger log = Logging.LoggerManager.Create(MethodBase.GetCurrentMethod().DeclaringType);
 
 		/// <summary>The newest build with a changed default (the highest <see cref="Change.Since"/>).</summary>
-		public const string Version = "1.2.3.3";
+		public const string Version = "1.2.3.4";
 
 		/// <summary>One changed default: since which build, the setting, and its old and new default as the server stores them.</summary>
 		public sealed record Change(string Since, string Key, string OldDefault, string NewDefault);
@@ -117,6 +119,12 @@ namespace DOL.GS.ServerProperties
 			// never under 100% of the period size (owner decision 2A, 2026-12-01).
 			new("1.2.3.1", "realm_raid_win_trim_percent", "10", "5"),
 			new("1.2.3.1", "realm_raid_smallest_size_percent", "70", "100"),
+			// 1.2.3, the suggested XP ranges by default (#1144, owner 2026-12-05, decision A): a world whose rows still hold the
+			// untouched empty default moves once; a range the player set is kept. A launcher save that cleared the ranges to
+			// empty can't be told from an untouched row and moves once too (as 1.2.0.1). After SetupRepairSince, so Setup's rows
+			// (already at these ranges) are never touched.
+			new("1.2.3.4", SetupPlayerXpKey, "", SetupPlayerXp),
+			new("1.2.3.4", SetupBotXpKey, "", SetupBotXp),
 		];
 
 		/// <summary>
