@@ -12,6 +12,15 @@ namespace DOL.Logging
         private static LogEntryQueueProcessor _queueProcessor;
         private static bool _initialized;
 
+        /// <summary>
+        /// Sets a value the log configuration can read as <c>${gdc:item=key}</c> (for example the log mode, #1166). It can be
+        /// set before <see cref="Initialize"/>, and the rules read it for every line.
+        /// </summary>
+        public static void SetGlobalContext(string key, string value)
+        {
+            NLog.GlobalDiagnosticsContext.Set(key, value);
+        }
+
         public static bool Initialize(string configurationFilePath)
         {
             return InitializeWithExplicitLibrary(configurationFilePath, GuessLibraryFromFile());

@@ -201,22 +201,38 @@ internal sealed partial class MainForm
             }
             else if (asked)
             {
-                SetUpdateStatus(problem != null
-                    ? "Couldn't reach GitHub (" + problem + "). Try again later."
-                    : $"You have the newest Living Server ({installed.DisplayName}).", problem != null ? DaocTheme.Danger : DaocTheme.Muted);
+                ShowNothingOffered(UpdateCheckNotice.NothingOffered(installed, problem, Updater.Settings.OfferTestBuilds));
             }
         }
         catch (Exception e)
         {
             Updater.Log.Write("Update check failed: " + e.Message);
             if (asked)
-                SetUpdateStatus("Couldn't check for updates: " + e.Message, DaocTheme.Danger);
+                ShowNothingOffered(UpdateCheckNotice.CheckFailed(installed, e.Message));
         }
         finally
         {
             _checkUpdatesLink.Enabled = true;
         }
     }
+
+    /// <summary>
+    /// An asked check found nothing to offer (issue #795): the status line, plus a message box, so the click visibly
+    /// answers. A plain MessageBox, as it renders the same on Windows and under Wine.
+    /// </summary>
+    private void ShowNothingOffered(UpdateCheckNotice notice)
+    {
+        SetUpdateStatus(notice.StatusLine, notice.IsProblem ? DaocTheme.Danger : DaocTheme.Muted);
+        Updater.Log.Write("Told the player: " + notice.Text.Replace(Environment.NewLine, " "));
+        if (IsDisposed || !IsHandleCreated)
+            return;
+        _noticeBox(this, notice);
+    }
+
+    /// <summary>Shows an asked check's answer. UpdateCheckWiringTests puts a recorder here, so a test sees the box open.</summary>
+    private Action<IWin32Window, UpdateCheckNotice> _noticeBox = static (owner, notice) =>
+        MessageBox.Show(owner, notice.Text, notice.Caption, MessageBoxButtons.OK,
+            notice.IsProblem ? MessageBoxIcon.Warning : MessageBoxIcon.Information);
 
     private void OfferUpdate(ReleaseInfo release)
     {

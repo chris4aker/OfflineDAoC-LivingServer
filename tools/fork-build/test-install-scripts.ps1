@@ -17,10 +17,13 @@ function RunIn([string]$dir, [string]$scriptName, [string[]]$arguments) {
     $out = & $shell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dir $scriptName) @arguments 2>&1 | Out-String
     return [pscustomobject]@{ Code = $LASTEXITCODE; Output = $out }
 }
+# OpenTelemetry (#873) ships in core\ too; the release has it beside the exe and in win-x64, not in lib.
+$otelFiles = @('OpenTelemetry.dll', 'OpenTelemetry.Api.dll', 'OpenTelemetry.Api.ProviderBuilderExtensions.dll', 'OpenTelemetry.Exporter.Console.dll',
+    'OpenTelemetry.Exporter.OpenTelemetryProtocol.dll', 'OpenTelemetry.Extensions.Hosting.dll', 'OpenTelemetry.Instrumentation.Runtime.dll')
 $coreLayout = @{
-    'runtime/server' = @('CoreBase.dll', 'CoreBase.pdb', 'CoreDatabase.dll', 'CoreDatabase.pdb', 'CoreServer.dll', 'CoreServer.pdb')
+    'runtime/server' = @('CoreBase.dll', 'CoreBase.pdb', 'CoreDatabase.dll', 'CoreDatabase.pdb', 'CoreServer.dll', 'CoreServer.pdb') + $otelFiles
     'runtime/server/lib' = @('CoreBase.dll', 'CoreBase.pdb', 'CoreDatabase.dll', 'CoreDatabase.pdb')
-    'runtime/server/win-x64' = @('CoreBase.dll', 'CoreDatabase.dll', 'CoreServer.dll')
+    'runtime/server/win-x64' = @('CoreBase.dll', 'CoreDatabase.dll', 'CoreServer.dll') + $otelFiles
 }
 # The released launcher (OfflineDAoC.*), and what a build installs from 1.2.3 (#641): DAoCLivingServer.* and an
 # OfflineDAoC.exe that is a copy of its apphost.

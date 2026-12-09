@@ -146,13 +146,13 @@ public static class NoLiferBuffBots
     /// <summary>
     /// The order a buffbot buffs in: armour and the big spec buffs first, then the base stat buffs, then the rest. 2003
     /// buffbots ran spec AF, str/con and dex/qui on everyone, plus the base buffs, acuity for casters and haste and the
-    /// damage add for melee.
+    /// damage add for melee. No damage shield (#1153): its damage breaks a root on whatever hits the main.
     /// </summary>
     public static readonly eSpellType[] Priority =
     [
         eSpellType.SpecArmorFactorBuff, eSpellType.StrengthConstitutionBuff, eSpellType.DexterityQuicknessBuff,
         eSpellType.BaseArmorFactorBuff, eSpellType.StrengthBuff, eSpellType.ConstitutionBuff, eSpellType.DexterityBuff,
-        eSpellType.AcuityBuff, eSpellType.CombatSpeedBuff, eSpellType.DamageAdd, eSpellType.DamageShield,
+        eSpellType.AcuityBuff, eSpellType.CombatSpeedBuff, eSpellType.DamageAdd,
         eSpellType.HealthRegenBuff, eSpellType.EnduranceRegenBuff,
     ];
 
