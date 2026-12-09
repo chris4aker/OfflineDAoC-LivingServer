@@ -246,6 +246,18 @@ class Configs(unittest.TestCase):
         for script in ("install.sh", "install.ps1"):
             self.assertRegex((KIT / script).read_text(), r"alloy.config\.alloy.*offlinedaoc-logs\.alloy", script)
 
+    def test_metrics_side_counts_every_event_the_dashboards_ask_for(self):
+        # #651 review: a dashboard event missing from event_kept is counted as "other" and its tile stays empty.
+        import re
+        sys.path.insert(0, str(KIT))
+        from dashboard_parts import KEPT_BOT_EVENTS
+        alloy = (KIT / "alloy" / "common" / "metrics-from-logs.alloy").read_text()
+        kept = set(re.findall(r'\\"([A-Z][A-Z0-9_]+)\\"', alloy))
+        wanted = {name for name, _ in KEPT_BOT_EVENTS}
+        for path in (KIT / "dashboards").glob("*.json"):
+            wanted |= set(re.findall(r'event=\\"([A-Z][A-Z0-9_]+)\\"', path.read_text()))
+        self.assertEqual(sorted(wanted - kept), [], "events the dashboards ask for but the metrics side drops")
+
     def test_filename_label_dropped(self):
         logs = (KIT / "alloy" / "common" / "metrics-from-logs.alloy").read_text()
         self.assertIn('stage.label_drop {\n    values = ["filename"]', logs)
