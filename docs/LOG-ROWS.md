@@ -10,7 +10,7 @@ rows marked **ships**, and removes the fields listed under *Dropped* (they could
 bot's, a guild's or an account's name, or free text). How a field is judged: `tools/grafana/privacy.py`;
 the reviewed exceptions: `tools/grafana/row-policy.json`.
 
-- Rows in code: **839**; pending (#625, not on main yet): **0**; shipped by the pipeline: **805**.
+- Rows in code: **841**; pending (#625, not on main yet): **0**; shipped by the pipeline: **807**.
 - *Frequency* is filled where the code or the policy states it; `-` means per event, not stated.
 - *Written in* names the files (search them for the marker); *Meaning* is the comment above the first writing site,
   cut to its first sentence.
@@ -722,6 +722,8 @@ the reviewed exceptions: `tools/grafana/row-policy.json`.
 | `RVR_DEFENSE_MUSTER_EXTENDED` | server.log | **ships** | `bots/autonomous/AutonomousRvrEventLayer.cs` | `cap`, `minutes`, `mustered`, `target` | - | - | - |
 | `RVR_DEFENSE_POST_RETRY` | server.log | **ships** | `bots/autonomous/AutonomousWorldBotController.DefensivePost.cs` | `bot`, `from`, `keep`, `queries` | `bot` | - | - |
 | `RVR_DOOR_REPAIR` | server.log | **ships** | `bots/autonomous/AutonomousWorldBotController.DoorRepair.cs` | `action`, `bot`, `door`, `doorHp`, `keep`, `reason` | `bot` | - | - |
+| `RVR_ENEMY_BUILD` | server.log | **ships** | `bots/autonomous/RvrEnemyBuild.cs` | `also`, `archers`, `bombers`, `build`, `confidence`, `enemyRealm`, `fight`, `group`, `heads`, `healers`, `melee`, `ourHeads`, `ours`, `petClasses`, `pets`, `ranged`, `realm`, `reason`, `region`, `remembered`, `seenBolts`, `seenBombing`, `seenStrikes`, `singers`, `skill`, `stealthers`, `support`, `tanks`, `unlogged`, `was` | - | - | - |
+| `RVR_ENEMY_BUILD_FAILED` | server.log | **ships** | `bots/autonomous/RvrEngagementRuntime.cs` | `failures` | - | - | The read threw and was dropped; |
 | `RVR_ENGAGE` | server.log | **ships** | `bots/autonomous/RvrRecord.World.cs` | `bot`, `distance`, `fight`, `group`, `id`, `list`, `player`, `realm`, `region`, `t`, `target`, `targetKind`, `visible` | `bot`, `player` | - | - |
 | `RVR_EVENT_ENDED` | server.log | **ships** | `bots/autonomous/AutonomousRvrEventLayer.cs` | `attackers`, `defenders`, `kind`, `marched`, `target`, `thin`, `thirdRealm` | - | - | - |
 | `RVR_EVENT_OPENED` | server.log | **ships** | `bots/autonomous/AutonomousRvrEventLayer.cs` | `attacker`, `defender`, `defendersNear`, `kind`, `name`, `relic`, `size`, `target`, `warband` | `name` | - | - |
