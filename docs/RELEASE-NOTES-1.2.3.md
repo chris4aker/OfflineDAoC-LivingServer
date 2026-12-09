@@ -216,6 +216,9 @@ These work for your `/spawn` and `/raid` helpers, hired and `/bot` companions, a
 - **One set of stealth rules.** Enemy gamebots no longer uncover you like monsters do; they find a stealther by sight
   and chance, as players do, and bot stealthers pay the player's costs. See Hidden against archers is at its 1.62
   strength. Training dummies no longer uncover stealthers.
+- **Gamebots and companions get the resists on their gear.** Their armour's resists used to count for nothing and
+  their resist buffs had no cap; both now follow your rules, so bots take less damage from spells and weapons, in RvR
+  and in raids.
 - **Vanish and True Sight follow the 1.65 rules** for players and gamebots alike.
 - **Stealther bots travel hidden** and open from stealth like players, and run when their edge is gone.
 
