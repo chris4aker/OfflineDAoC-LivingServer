@@ -4624,6 +4624,9 @@ namespace DOL.AI.Brain
             return false;
         }
 
+        /// <summary>#1070: a bot's Stag lasts and recharges as a player's does (the handler's 30 s and 15 minutes), in milliseconds.</summary>
+        public static (int Duration, int Reuse) BotStagTiming => (StagAbilityHandler.DURATION, StagAbilityHandler.REUSE_TIMER);
+
         public void CheckOffensiveAbilities()
         {
             if (Body.AbilityCount <= 0)
@@ -4662,8 +4665,13 @@ namespace DOL.AI.Brain
                                 if (Body.IsWithinRadius(Body.TargetObject, Body.MeleeAttackRange) &&
                                     GameServer.ServerRules.IsAllowedToAttack(Body, target, true))
                                 {
-                                    new StagECSGameEffect(new ECSGameEffectInitParams(Body, StagAbilityHandler.DURATION * 1000, 1), ab.Level);
-                                    Body.DisableSkill(ab, StagAbilityHandler.DURATION * 5000);
+                                    // #1070: the handler's own times, as a player gets (both are already milliseconds;
+                                    // the old code multiplied them again: a 41-hour reuse), and the effect is started:
+                                    // building it does not activate it, so a bot's Stag never took effect.
+                                    (int duration, int reuse) = BotStagTiming;
+                                    var stag = new StagECSGameEffect(new ECSGameEffectInitParams(Body, duration, 1), ab.Level);
+                                    if (stag.Start())
+                                        Body.DisableSkill(ab, reuse);
                                 }
                             }
                             break;
