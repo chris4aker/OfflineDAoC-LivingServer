@@ -426,6 +426,11 @@ namespace DOL.GS
 				InitComponent(BattlegroundPortalGuards.Run(), "Battleground spawn keep guards");
 
 				//---------------------------------------------------------------
+				//One-time addition of the battleground spawn keep archers (#1150); before the world reads its mobs. Never
+				//stops the start.
+				InitComponent(BattlegroundPortalArchers.Run(), "Battleground spawn keep archers");
+
+				//---------------------------------------------------------------
 				//Try to initialize the WorldMgr in early state
 				RegionData[] regionsData;
 				if (!InitComponent(WorldMgr.EarlyInit(out regionsData), "World Manager PreInitialization"))
