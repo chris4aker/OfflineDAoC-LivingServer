@@ -138,7 +138,8 @@ namespace DOL.GS
             catch (Exception exception) { Log.Warn("GC event listener could not start; SERVER_GC_PAUSE lines are off", exception); }
             Log.Info($"SERVER_MEMORY_DIAGNOSTICS started allocationSampling={_detailed} heapSnapshots={_detailed && GcdumpPath() != null && File.Exists(Path.Combine(AppContext.BaseDirectory, SnapshotEnableFileName))} " +
                 $"serverGc={System.Runtime.GCSettings.IsServerGC} latency={System.Runtime.GCSettings.LatencyMode} " +
-                // The launcher's "Lean server memory" option sets these two (Living Server 1.2); "default" when unset.
+                // The garbage collector's two variables as the server was started with them; "default" when unset. The launcher
+                // set them with its "Lean server memory" option in 1.2-1.2.3 and no longer does (#1167).
                 $"gcHeapCount={Environment.GetEnvironmentVariable("DOTNET_GCHeapCount") ?? "default"} " +
                 $"gcConserveMemory={Environment.GetEnvironmentVariable("DOTNET_GCConserveMemory") ?? "default"}");
         }

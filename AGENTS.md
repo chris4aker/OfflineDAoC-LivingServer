@@ -8,7 +8,7 @@ Claude Code as `CLAUDE.md`.
 
 DAoC - Living Server is a single-player DAoC server (built on OpenDAoC, .NET 10, SQLite) with autonomous
 gamebots, companion bots and a Windows launcher. It is its own repository, owned by the project owner, not a fork.
-Releases are numbered **1.x** (1.2.2 is out, 1.2.3 is in release candidates) and ship one edition: the classic classes on the
+Releases are numbered **1.x** (1.2.3 is out, 1.3 is next: #1179) and ship one edition: the classic classes on the
 **original game client**. The product is **DAoC - Living Server** (owner, 2026-11-25, #641): from 1.2.3 the files are
 `DAoC-LivingServer-Setup-<version>.exe`, `DAoC-LivingServer-<version>.zip` (plus a copy as
 `OfflineDAoC-LivingServer-<version>.zip` for 1.2.x launchers) and the launcher `DAoCLivingServer.exe` (with
@@ -151,7 +151,7 @@ In a playable folder:
   - Fill in the pull request template (`.github/pull_request_template.md`): issue link, period sources, owner
     decisions, tests vs in-game, reruns owed.
 - **Triage labels and milestone** (owner, 2026-11-25, #615). Every open issue of the release carries its milestone
-  (`1.2.3` now) and the labels that fit:
+  (`1.3` now) and the labels that fit:
   - `needs-owner`: waits on an owner decision; ask before building that part.
   - `needs-PC`: needs a check on the owner's PC (a log, a playtest) before it counts as working.
   - `tests-only`: built and green in tests, not yet seen in a PC log (the "tests only" of "Be honest in reports").
