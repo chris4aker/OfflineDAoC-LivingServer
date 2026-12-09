@@ -11,7 +11,7 @@ Before publishing:
 - **Voice (AGENTS.md, "Be honest in reports"):** the text below the line says what changed for players, clearly and
   confidently, with no testing-status framing and no word on where or by whom a change was checked.
 - **Fragments merged after this draft:** add their player-facing changes to the matching section.
-- **Known issues:** the section below the line is a placeholder; fill it in (or remove the TODO comment) before publishing.
+- **Known issues:** filled in (memory growth, the Prydwen Keep courtyard frame rate); update them if anything changes before publishing.
 - **Build name:** `ForkBuildInfo.BuildName` must read `1.2.3` and the changelog heading `## 1.2.3 — <date>`
   (`tools/release/check_versions.py --tag v1.2.3` checks both).
 - **Files table:** the Setup row must keep exactly `(filled in when the exe is built)` and the zip row exactly
@@ -140,7 +140,9 @@ These work for your `/spawn` and `/raid` helpers, hired and `/bot` companions, a
   concentration runs short, tanks before casters, players before pets, and nothing wasted on classes or pets that can't
   use it. Hired buffers have a new **Buff priority** option in `/hire options`.
 - **Companions cast the spells of the lines they trained,** up to the points they put in, as a player does.
-- **Enchanters, Cabalists and Spiritmasters cast their damage shields again.**
+- **Enchanters, Cabalists and Spiritmasters cast their damage shields again,** on pets. Bot buffers no longer put damage
+  shields on you, your groupmates or themselves, so a shield no longer breaks the root or snare on the add your group is
+  holding.
 - **Runemaster and Theurgist companions keep the group's bladeturn up in a fight,** and a gamebot Runemaster in your
   group does too. Hired Runemasters have a new **Group bladeturn** option.
 - **Tanks trained in shields fight with sword and board,** and a bot carrying two weapon sets uses the one it trained.
@@ -228,7 +230,8 @@ These work for your `/spawn` and `/raid` helpers, hired and `/bot` companions, a
   chasing a runner after a few seconds, and lone bots size up a fight before they start it and stop pacing in front of
   the same enemies.
 - **After the kill:** a killer moves on instead of camping your corpse, and may taunt, gesture or bow over it now and then.
-- **Bot RvR kills read like player kills** ("X was just killed by Y." across the region).
+- **Bot RvR kills read like player kills** ("X was just killed by Y."), shown while you are in the frontier, a
+  battleground or an RvR dungeon, or when you took part in the kill. Levelling at home stays quiet.
 - **Fight calls:** gamebots in your group call what they really see ("inc 4 mids mmg", "im mezzed", "rez pls", "rp"),
   a bot leader calls its target by class, and /faction incs name only what a bot saw. A nearby gamebot battlegroup may
   invite you to its chat group to hear its calls.
@@ -266,6 +269,8 @@ These work for your `/spawn` and `/raid` helpers, hired and `/bot` companions, a
   fight as one battlegroup at the keep, wait until their wave is strong enough, and fight people before engines.
 - **Keep storms clear the gate again** and close in on the gate guard they call.
 - **Keep archers on the walls fight enemy bots at the gate.** Hunters, scouts and rangers standing on a keep wall now open fire on enemy bots below at the gate, as the guards on the ground always did. A guard on the same level still can't see a bot through a wall, and nothing changes for players.
+- **Battleground spawn keeps are guarded** in Abermenai, Murdaigean and Caledonia, as Thidranki's are, so an enemy can't
+  farm a realm at its own spawn.
 - **Gamebots that out-level a battleground stay until they die,** and bots leave cleanly instead of looping at the entry.
 
 **Relics**
@@ -383,6 +388,9 @@ These work for your `/spawn` and `/raid` helpers, hired and `/bot` companions, a
   gold, realm points, friends and nemesis.
 - **The living world is always on:** bot voices, memory, guilds, crafters, personalities and the rest no longer have
   switches. If you had turned any off, your world turns it back on once.
+- **The suggested experience rates are the default for every world:** yours ×3 at 1-19, ×5 at 20-34 and ×12 at 35-50,
+  bots half that. A world that never changed its rates moves to them once.
+- **"Check for updates" always answers,** including "No newer version was found" when you are up to date.
 - **An Endurance rate** setting in the regeneration card, and endurance regeneration works again on worlds where it was
   stuck at nothing.
 - **Worlds installed with Setup follow new defaults again,** for settings you never changed.
@@ -406,6 +414,7 @@ These work for your `/spawn` and `/raid` helpers, hired and `/bot` companions, a
 - **Bots no longer drop out of the world** when a group disbands mid-thought, a Savage's target dies mid-buff, or a
   monster turns to a hidden bot.
 - **A damaged navigation file is refused** instead of crashing the server.
+- **Much smaller logs:** the server writes a few hundred MB of logs a day instead of about 2.5 GB.
 
 ### Commands
 
@@ -414,8 +423,11 @@ These work for your `/spawn` and `/raid` helpers, hired and `/bot` companions, a
 
 ## Known issues
 
-<!-- TODO: fill in the known issues of 1.2.3 before publishing (none of the 1.2.3 changelog entries state one), or update docs/KNOWN-ISSUES.md and link it here. -->
-
+- **Memory grows over a long session.** The server's memory keeps climbing slowly while it runs. Restart the server
+  every day or two (**STOP SERVER**, then **START SERVER**; you don't need to close the game). If you leave your PC
+  running for days, a full restart now and then also helps.
+- **Low frame rate in the Prydwen Keep courtyard.** The frame rate drops in the courtyard, worst with the bindstone and
+  the pack horse in view. It's fine inside the keep and everywhere else.
 - Everything else:
   [docs/KNOWN-ISSUES.md](https://github.com/chris4aker/OfflineDAoC-LivingServer/blob/main/docs/KNOWN-ISSUES.md). Every
   change: [CHANGELOG-LIVING-SERVER.md](https://github.com/chris4aker/OfflineDAoC-LivingServer/blob/main/CHANGELOG-LIVING-SERVER.md).

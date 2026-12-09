@@ -1,11 +1,13 @@
-# Living Server 1.2.2: known issues
+# Living Server 1.2.3: known issues
 
-What to expect, known problems and what to do about them. What changed in 1.2.2 is in
-[RELEASE-NOTES-1.2.2.md](RELEASE-NOTES-1.2.2.md), and 1.2.1's changes are in [RELEASE-NOTES-1.2.1.md](RELEASE-NOTES-1.2.1.md).
+What to expect, known problems and what to do about them. What changed in 1.2.3 is in
+[RELEASE-NOTES-1.2.3.md](RELEASE-NOTES-1.2.3.md), 1.2.2's changes are in [RELEASE-NOTES-1.2.2.md](RELEASE-NOTES-1.2.2.md),
+and 1.2.1's are in [RELEASE-NOTES-1.2.1.md](RELEASE-NOTES-1.2.1.md).
 Everything Living Server does is in [RELEASE-NOTES-1.2.md](RELEASE-NOTES-1.2.md), and every change is in
 [CHANGELOG-LIVING-SERVER.md](../CHANGELOG-LIVING-SERVER.md).
 
-**Coming next:** Uthgard's drop tables in **1.2.3**, and German and French (a language selector) in **1.3**.
+**Coming next:** smoother memory over long sessions and the Prydwen Keep frame rate in **1.2.3.1**, and German and
+French (a language selector) in **1.3**.
 
 **If dead bots look wrong in the original client,** turn off **Bots fall when they die** (`bot_death_animation`) in
 the Living Server tab. Dead bots then behave as they did in 1.2.
@@ -101,14 +103,17 @@ Bot raids fight the bosses by the bosses' own rules, and the bots don't win ever
 ## The server
 
 - **A very busy server can pause for a few seconds,** most often as raids end.
-- **Very long sessions:** Windows handles grow slowly, by about 1,700 an hour with 600 bots a realm. Restarting the
-  server now and then clears them. The server's own memory stays flat.
+- **Memory grows over a long session.** The server's memory and its Windows handles keep climbing slowly while it
+  runs. Restart the server every day or two (**STOP SERVER**, then **START SERVER**; the game can stay open). If you
+  leave your PC running for days, a full restart now and then also helps.
+- **Low frame rate in the Prydwen Keep courtyard** (Albion), worst with the bindstone and the pack horse in view. It's
+  fine inside the keep and everywhere else.
 - **Harmless lines at startup:** one warning that counts the stock world's missing merchant item templates, and one
   `LOOT_ITEMS_MISSING` line per loot source. Neither affects play.
 - **No endurance (or health) regeneration at all, even sitting with Tireless or an endurance song:** the world's
   `endurance_regen_amount_modifier` (or `health_regen_amount_modifier`) row holds a value the server can't read, and up to
   1.2.2 that counts as 0. Fixed in **1.2.3**, which uses the default instead and puts an endurance rate in the launcher's
-  Living Server tab. Until then, set the row's Value to `1` with the server stopped.
+  settings. On 1.2.2, set the row's Value to `1` with the server stopped.
 
 ## The older new-client edition
 
