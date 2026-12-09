@@ -96,8 +96,8 @@ public class BotMeterProvider : IMeterProvider
             .Concat(AutonomousBotRegistry.HiredSnapshot())
             .Concat(BotManager.ActiveBotsSnapshot())
             .Concat(ClientService.Instance.GetPlayers()
-                .Where(player => player?.Group != null)
-                .SelectMany(player => player.Group.GetMembersInTheGroup().OfType<GameBot>()));
+                // Group read once: a player leaving between two reads would throw on the export thread.
+                .SelectMany(player => player?.Group is { } group ? group.GetMembersInTheGroup().OfType<GameBot>() : []));
         foreach (GameBot bot in sources)
             if (bot?.ObjectState == GameObject.eObjectState.Active && seen.Add(bot))
                 yield return bot;
