@@ -17,7 +17,7 @@
 
 ### Where Legends Wake and the Realms are Alive. Offline. Never alone.
 
-**1.2.2 is out.**
+**1.2.3 is out.**
 
 ![Living Server](tools/installer/src/Assets/hero.jpg)
 
@@ -31,9 +31,9 @@ hours, join guilds, remember you, craft and trade, call their own raids, take ea
 It is maintained by [chris4aker](https://github.com/chris4aker) and built on earlier open-source work
 ([credits](CREDITS.md)).
 
-> **[Download Living Server 1.2.2](https://github.com/chris4aker/OfflineDAoC-LivingServer/releases/latest)**: one Setup
+> **[Download Living Server 1.2.3](https://github.com/chris4aker/OfflineDAoC-LivingServer/releases/latest)**: one Setup
 > installs the base game files and Living Server from nothing, or adds Living Server to the game you have.
-> [What's new in 1.2.2](docs/RELEASE-NOTES-1.2.2.md) · [1.2.1](docs/RELEASE-NOTES-1.2.1.md) · [All of 1.2](docs/RELEASE-NOTES-1.2.md) · [Known issues](docs/KNOWN-ISSUES.md)
+> [What's new in 1.2.3](docs/RELEASE-NOTES-1.2.3.md) · [1.2.2](docs/RELEASE-NOTES-1.2.2.md) · [1.2.1](docs/RELEASE-NOTES-1.2.1.md) · [All of 1.2](docs/RELEASE-NOTES-1.2.md) · [Known issues](docs/KNOWN-ISSUES.md)
 
 Formerly the **Social Expansion**. Install over any earlier build and keep everything.
 
@@ -133,7 +133,7 @@ last test build the owner ran. See [the 1.2 notes](docs/RELEASE-NOTES-1.2.md#3-s
 ## Install
 
 **With Setup.**
-1. Download `LivingServer-Setup-1.2.2.exe` from the [release](https://github.com/chris4aker/OfflineDAoC-LivingServer/releases/latest)
+1. Download `DAoC-LivingServer-Setup-1.2.3.exe` from the [release](https://github.com/chris4aker/OfflineDAoC-LivingServer/releases/latest)
    and run it. No game yet? It downloads the base game files from the project's own copy, several parts at once, and
    checks every file. New installs go to `C:\Games\LivingServer`. Have the game? It adds Living Server where it is.
 2. Windows SmartScreen may say "Windows protected your PC", because the exe isn't code-signed. Click **More info**, then
@@ -145,7 +145,7 @@ and the launcher `DAoCLivingServer.exe`. An existing game keeps its folder and i
 launcher, and keeps updating.
 
 **By hand.** Have the base game ([its files](https://github.com/chris4aker/OfflineDAoC-base-files/releases/tag/v0.37)),
-unzip `OfflineDAoC-LivingServer-1.2.2.zip` into your game folder, close the game and server, and run `INSTALL.cmd`.
+unzip `DAoC-LivingServer-1.2.3.zip` into your game folder, close the game and server, and run `INSTALL.cmd`.
 
 **On an older base game (0.36)?** Setup brings it up to date, keeping your saves, then adds Living Server (**tests only**: not yet run on the owner's PC). On 0.36 with the Social Expansion, run `PREPARE-FOR-UPDATE.cmd` from this package first.
 
@@ -162,7 +162,7 @@ unzip `OfflineDAoC-LivingServer-1.2.2.zip` into your game folder, close the game
    adds 10, Ctrl adds 100). Raids need level 50s; a realm needs 8 bots of level 5 or higher before it forms a guild.
 2. **START SERVER**, then **ENTER REALM**. Your local account is made the first time.
 3. Stand in your capital in the evening with /faction open. Type `/lfg`. Ask a bot something.
-4. `runtime\server\logs\server.log` has a `FORK_BUILD name=1.2.2` line listing what's on.
+4. `runtime\server\logs\server.log` has a `FORK_BUILD name=1.2.3` line listing what's on.
 
 ## Handy commands
 

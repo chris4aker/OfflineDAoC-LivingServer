@@ -8,7 +8,7 @@ of its feature groups (bots remember you, grats, rezzes, alarms, nemeses, schedu
 language). From Beta 1.0 the whole add-on is the **Living Server** and that group is **Server life**.
 Older entries below keep the names they were written with.
 
-## 1.2.3 (in development)
+## 1.2.3 — 2026-12-09
 
 Uthgard's drop tables and the fixes from the owner's next PC check (owner, 2026-11-22). **Tests only** unless an entry says
 otherwise.
@@ -81,6 +81,80 @@ of OpenDAoC-Core, ported by hand onto our tree; `UT_UpstreamCombatPort123`). **T
   raid is built; the bots keep away from him as before.
 - **Morgana stays a quest host** (#414). She is not a fight in the period either ("Do not attack Morgana": the Albion
   level 50 epic, a fight for one group). No raid.
+- **A return wave reaches the muster sooner** (#1002; tests only). While the raid waits at its muster for a return wave, the
+  wave no longer stops for monsters that stand off its walk and don't attack it; monsters on its walk are still cleared before
+  it goes on. Krondon, rc.5: after Krevo Ricik's wipe the muster stood at 0-1 of 45 for 15 minutes while the wave of 30 fought
+  24 respawns on its 43,000-unit walk back. The muster's need is unchanged. The wave's fighting line now says whether the
+  monster was on its walk (`onWalk=`, `mustering=`), and the final muster line how many raiders walk in a wave (`wave=`).
+  `UT_RaidMusterWave1002`.
+- **`/epictest` play tests gather like forced raids** (#412, owner decision A, 2026-12-03; tests only). A play test's raid
+  leaves its hub and goes in from its staging by the forced-raid rule: everyone it needs, or 70% after 15 minutes, or half
+  (at least 24) after 30, counted from when it left the hub. Before, it waited on the automatic raid's 75-minute late start
+  while its status line promised the forced rule (rc.5: Caer Sidi held at 79 of 80 for an hour). The status line and the
+  start notice now state the rule. A play test's battle keeps the automatic stall clock. `UT_PlaytestGathering412`.
+- **The Parthanan farms' Amalgamate Parthanan rises again** (#565, package X4 step 4b;
+  tests only). The world's three farm controllers (Connacht, Lough Derg, Lough Gur) are rows of a class
+  the server didn't have, so they loaded as plain NPCs and the boss never spawned. The rewritten farm runs them: 60-120
+  parthanan kills start the sacrifice, the parthanans near the controller walk in and die, the Amalgamate Parthanan
+  (level 26) rises immune until five have, then fights with the farm hidden; its death starts the next cycle. Each
+  farm keeps its own count behind one lock (the old code shared static counters between threads). The boss keeps its
+  old immunities: magic, archery and ranged attacks by NPCs, and unarmed blows do nothing; the magic-only
+  rule is one switch, `AmalgamateParthananDamage.UseUpstreamRule`, for the owner. Kills by players, companions and
+  gamebots all count; the boss is not a gamebot raid goal. `UT_ParthananFarm`.
+- Raiders who can't find a safe way around the boss to their staging post now try the raid's other posts. After about
+  a minute, they walk in the ordinary way when the boss leaves passers-by alone, like the Glacier Giant. Before this
+  fix, they stood and retried for 20 minutes until the rally failed (#767).
+- A raider stuck on the way to a rally is no longer exempt from the stuck check. After 15 minutes without moving, it
+  is recovered like any stuck bot and keeps its place in the raid.
+- **A lost fight on Myrddraxis's heads now counts** (#768; owner, 2026-11-27). Bosses whose adds must die first, in order
+  (Myrddraxis's heads, Aroon's Scaiths, Xaga's Beatha and Tine, Scurceol Hyrde's orbs), are judged on those adds too, with
+  the same rule as the boss himself: worn below 70% and back to full is a reset or a wipe. A raid beaten on the heads
+  now uses one of its two tries and calls the Special Forces, instead of pulling again until its four hours run out. No
+  boss changed.
+- **Myrddraxis's breaths, written down right** (#775): the encounter notes now give the real rule for when the raid steps out of Myrddraxis's breaths (from 6% above each breath until 9 seconds after it; his paired breaths at 80/75% and 25/20% are one window). The fight itself is unchanged.
+- **Raid tanks Protect the healer the boss is turning to** (#828 step 3; owner Q131 = B). In a gamebot raid, a tank with Protect now puts it on the raid healer the boss is attacking, whatever party that healer is in. If the boss is attacking someone else, it protects the raid healer nearest him. Before, a tank protected its own party's first healer, wherever the boss was. Any healer in the raid counts: gamebots, companions, bots in a player's group and players' own healers. The boss's main tank takes the healer he is attacking when it is in reach, so that healer's threat goes to the tank holding the boss, and the other tanks leave that healer to it. A healer another tank already protects is skipped, so a second tank covers the next one; if two tanks put Protect on the same healer at once, one moves on. A tank whose party has no healer now covers the raid's. Unlike a player's Protect, a gamebot tank's reaches beyond its own party in a raid. A boss's own tactic comes first: a tank the tactic keeps off the boss (for example Spindler Broodmother's add party) puts no Protect on, so the boss isn't pulled onto it, and bosses with their own taunt plan (Legion, Lord Gildas, the Soul Reckoner, King Tuscar and Queen Kula, and the catalog's taunt bosses) keep the usual peel. Guard and Intercept are unchanged. Only gamebot tanks in gamebot raids change: companions, a gamebot tank in a player's group and players keep their usual peel. No boss changed.
+- **Raid tanks hold the boss for the whole raid** (#828 step 2; owner 128A). In a gamebot raid every raid boss now gets a main tank and an off-tank from the raid's tanks, and both fight him. When he turns to a healer or anyone else who isn't a tank, the nearest raid tank taunts him back, whatever party it is in. Before, a tank only taunted for its own party. The main tank also takes him back from another tank, and the off-tank takes over when the main tank falls. A boss's own tactic still comes first: a tank it sends elsewhere or keeps off him (a cold weapon or cold armor on Kvasir, melee under the Air primal, Spindler Broodmother's add party) is never picked, and the next tank takes the job. Bosses with their own taunt plan keep it (Legion, Lord Gildas, the Soul Reckoner, King Tuscar and Queen Kula, and the catalog's taunt bosses). Only gamebot raids change: companions, a player's own group and players are never moved. No boss changed. `EPIC_TACTIC_TAUNT` gains `rule=` (`boss`, `raid-main`, `raid-off`, `raid-near`).
+- **Raid healers stop piling heals on a tank who is already being healed** (#828 step 4). In a gamebot raid or an epic fight, a healer about to cast a big or efficient heal on a tank (including a group heal it turns into a single heal for a raider in another party) at half health or more now waits when another healer's heal is already landing on him and brings him to 80%. It heals the most hurt other raider under 80% instead, or saves its power that turn. A tank under half health still gets every heal. Less overhealing saves the healers' power, and a little of their healing threat. Instant heals, heals over time, group heals, cures and resurrection are unchanged, and so are raiders a boss mechanic has thrown, jailed or marked. Only gamebot raids change: companions, a player's own group and players heal as before. No boss and no heal amount changed. The raid's power row `RAID_HEALER_POWER` also counts these held heals (`tankHeld=`).
+- **Raid logs say how a raid recovered and how long its tanks held a boss at low health** (#828 step 5, #644). Logging and tools only: no boss, tactic, heal or raid size changed. Each raid attempt's end row now counts the raiders rezzed during it (`RAID_ATTEMPT_END rezzed=`), and the pull after a wipe, reset or lost skirmish writes `RAID_RECOVERY`: how many of the last attempt's dead were rezzed, released or still dead at the pull, and when the last rez came. A boss fought on the walk into another dungeon (Aidon on the way to Summoner's Hall) now logs that dungeon's period size. With the raid diagnostics switch on, the role totals also give the time the boss held each role's raiders under 40% health (`lowMs=`). The new `source/tools/raid_tanking_report.py` compares a run's raid tanking (who the boss turned to and why, taunts, overheal, tank deaths, time under 40%, held heals) with an earlier run or with rc.2's figures.
+- **Dungeon realm raids no longer stall one or two raiders short of a muster** (#843; owner decision 2A, 2026-11-29). Krondon's raid could kill its first named bosses and then wait at the next muster at 47-49 of the 50 it needed, until it timed out. A muster that stands at 90% or more of its target for ten minutes now goes in short (45 of 50), and the server log notes it as `REALM_EXPEDITION_SHORT_MUSTER_START`. A muster below 90% waits and is set aside as before. While the raid holds at a muster, a party with no free post now walks to the muster point. Before, it waited at its post from the last fight, where the muster didn't count it.
+- **Myrddraxis: a lost fight on his heads now counts** (#849). When the raid fought Myrddraxis's heads, the raiders who died there and how low the heads went were not recorded, so a fight in which the whole raid died ended as a "break-off": no try was used, the Epic Special Forces were never called, and the raid pulled again until it timed out. Such a fight now counts as one of the raid's two tries, as the rule for his heads already intended. Myrddraxis himself is unchanged.
+- **Returning raiders wait when a boss fight has stalled** (#850). If a raid has not brought its boss to a new low for five minutes, raiders coming back from a release wait at the muster point instead of walking in to die one wave at a time. They walk in again as soon as the boss reaches a new low. A fight that keeps wearing the boss down is unchanged, and returning raiders still join it. A boss that heals itself as part of its fight, such as Grand Summoner Govannon turning demon, starts a fresh count rather than causing a wait.
+- **Raids no longer feed a boss that has been dragged out of its room** (#850). When a raid boss is drawn past its leash it can't be hurt and heals back to full. The raid's try now ends when that happens, and the raid regroups at its muster point. While the boss is out there, raiders coming back from a release wait at the way in or at the muster point instead of walking to it one wave at a time. Summoner Roesia could hold one try open for over an hour this way. Fights inside a boss's room are unchanged: returning raiders still join them.
+- **Legion no longer gets pulled with the Chamberlain** (#851). The raid now walks to the Chamberlain from the same spot where it fights him, 1,400 from Legion and outside his aggro, from the very first step of the route. Before, the way in was planned from the Chamberlain's own place, which is inside Legion's reach.
+- **Legion: the Chamberlain is fought on his own** (#851). He stands inside Legion's aggro, so the raid that walked up to him pulled Legion too. Now the raid fights him at Legion's raid side, well out of Legion's reach. Its casters and archers draw him out, and the melee and pets wait there until he comes. Legion and the Chamberlain are unchanged.
+- **A boss fought on the way to a raid dungeon holds returning raiders too** (#852; tests only). Aidon the Archwizard, met
+  in the Hall of the Corrupt on the walk to Summoner's Hall, now gets the same rule as Summoner Roesia (#850): when his
+  boss stands outside his tether, or the attempt has made no new low on him for five minutes, raiders coming back from a
+  release wait at the muster instead of walking into him one by one, so a lost attempt ends instead of running on (rc.5:
+  one attempt ran 38 minutes with 526 deaths). `UT_RaidGateReturners852`.
+- **The raid auto-size steers each raid toward about two wins in three** (#858; owner, 2026-11-29 and 2026-12-01). Each
+  raid row keeps one size, starting at 125% of its period size and carried on in the world's raid ledger, so it
+  survives a restart. A win trims it 5 points, a loss (a defeat, or a time-out after a wipe) adds 10, and a win that
+  needed the Epic Special Forces adds 5. A time-out without a wipe, a raid under strength, a failed rally or a restart
+  leaves it where it is. It never goes below the period size (it could go down to 70%) or above twice it or 300 bots.
+  Until now a win trimmed 10 points and a loss added 20.3. The period sizes themselves are unchanged. New settings
+  `realm_raid_loss_add_percent` (10) and `realm_raid_special_forces_win_add_percent` (5); `realm_raid_win_trim_percent`
+  is now 5 and `realm_raid_smallest_size_percent` 100, and worlds still on the old defaults move once. Each raid's end
+  writes a `REALM_RAID_AUTOSIZE` row: the raid, the size before and after, the reason and the win rate over its last
+  six attempts.
+- **Raids keep their healers in power** (#860 item 6; owner decision 90A, 2026-12-01). In realm raids, warbands, a
+  player's companion raid and the epic encounters:
+  - Minstrels and Bards switch to their power-regeneration song while a healer of their party is short of power. Skalds
+    have no power chant in the era lines.
+  - Necromancers send their Deathsight Gift through the servant to the raid healer lowest on power (under 60%). Each
+    keeps 30% of its own power.
+  - A healer under 30% power heals only raiders under 50% health until its power is back to 50%.
+  - New log row `RAID_HEALER_POWER`, once a minute per region: Gifts and their power, givers, receivers, power songs
+    started, healers entering triage, and heals held. No boss and no raid size changed. `UT_RaidHealerPower860`.
+    **Tests only.**
+- **Summoner Roesia is held by the raid's tanks** (#860). Her own taunt rule kept her out of the raid tanking every other
+  raid boss gets (a main tank and an off-tank, the nearest tank taunting her back off a healer, protect), so her tanks
+  held her for only seconds and she spent the fight on the healers. She now gets the same raid tanking as Summoner
+  Cunovinda. She is unchanged.
+- **Jailer Vifil's rescue team now reaches the jail** (#860). The party sent down the tunnel for his two guardians kept
+  following Vifil from the fight, so it stood at his side instead of walking; members far from the fight were sent too,
+  and a member that died on the way was steered again after its release. The team now leaves the fight for the tunnel,
+  only the members at the fight go, and a fallen member's errand ends. Vifil, his jail and his guardians are unchanged.
 **From OpenDAoC upstream: NPC AI, pathing, keeps and world (port package P4)**
 
 Ported by hand from OpenDAoC-Core (GPL-3.0; Baptiste Marie, Joe Judge, TTom03) and DOLSharp (GPL-2.0-or-later;
@@ -254,6 +328,68 @@ DigitalBox98 and the DOL team), keeping the Living Server bot rules. `UT_Upstrea
     on with a thread, and lines to the player and realm events still go (`AutonomousChatExchange.JustSpoke`, held "hog").
   - "almost 6" was a bot's own level opener. Every level opener now says what it counts ("2 bubs to 6"), and "almost 6, 2
     bubs left" only with three bubbles or fewer (`AutonomousChatFieldTalk.LevelProgress`).
+- **Your hired companion and your groupmates answer like the bots in /faction** (realism 2b, #479, step 1; tests only).
+  Before, a hired companion in /say answered every line by its kind alone: "where is the cleric trainer?", "can someone rez
+  me", "add!" and "back" all drew "sure Wynn", "ok" or "Point me at the next one", while the same companion knew the answer
+  in /group. In /group, "im at the bridge", "omw", "be there in 5", "oom", "need to rest", "med break" and "rdy" drew
+  nothing, a quick second question was dropped by a 5 s cooldown, a long answer had no time cap (a median 14.5 s; the
+  knowledge and "come here" answers typed at a flat 40 wpm), and a companion typed any answer in 1-2 s. Now both take one party reply path (`AutonomousChatReplyPath.Party`, which the
+  question bench runs too): where you say you are or that you are coming (a groupmate beside you says "k", one in your
+  region says it is coming, one in another region says where it is and asks you to come), a pause or "rdy" (it meds too only
+  when its own power is low, and says "sec" when it isn't ready), the knowledge lookup, a warning, "come here", then the
+  reply corpus and the reply budget. A Formal companion keeps its own lines, and every companion keeps "be quiet", "you can
+  talk" and "how are you"; its own lines stay only for a plain statement where they are true of a companion ("lead on, im
+  behind u" to "lets go"). The screen now runs before a companion answers. When a /say line is meant for your companion (it names
+  the companion, or the companion is talking with you and the line goes on), the gamebots nearby leave it to the companion;
+  calls to anyone, help and rez calls and guild requests stay with them, and a formal companion never takes a line from
+  them. A question or a line naming a groupmate is never lost to the /group cooldown.
+  The group's conversation now holds your /group line whatever answers it and every groupmate's line, so "how do i get
+  there" after a groupmate names a place, or after an answered "where is spindelhalla?", has its place. One typing delay
+  (`AutonomousChatArbiter.AnswerDelayMs`) serves /faction, /say, /group and companions: the bot's own typing speed, a short
+  known fact faster, and at most 12 s for a line said to the bot, in its group or to a companion. A warning in /group ("adds!") is still
+  answered at half that delay, even by a groupmate already fighting.
+- **Follow-ups keep their subject** (realism 2c, #480, step 1; tests only). Bots now finish a short follow-up from what the
+  conversation is about before they read it, in /faction, /say, tells, /group and with your hired companion:
+  - After you talk about a place, "what lvl is it?", "where?", "how far is that?", "what zone is that in?" and "ok how do
+    i find it" ask about that place. "is it good xp?", "is it hard?" and "can i solo it?" ask whether it suits your level.
+    Before, these got silence, the bot's own level ("32" by tell) or a lore line about the barrows.
+  - After you name a class, "who trains them?", "what spec for one?", "what armor do they wear?" and "are they good
+    solo?" ask about that class. Before, the answer was for your own class ("your armsman
+    trainer").
+  - After you name an item, "who sells them?", "where do i get one?" and "who makes those?" ask about that item, and "who
+    makes ..." gets the same crafter-or-exchange answer as "who sells ...".
+  - "anyone?", "hello??", "nobody knows?", "so no one can help", "bump" and a bare "?" ask your last question again if
+    nobody answered it (from 15 seconds to 3 minutes after you asked).
+  - "sorry i meant spindelhalla not varulvhamn. what lvl" asks about Spindelhalla. "i meant X" and "i said 12 not 21" ask
+    your last question again with the correction in it. The conversation now remembers what you meant, not the word you
+    took back.
+- **Calls stay serious** (#481): a gamebot's battle call never goes out with a laugh or an emoticon on it ("inc lol" is held back). Every other bot line is checked the same way behind the scenes, so the next steps can tidy the rest of bot chat.
+- **What a new player asks gets an answer, from one lookup** (realism 2e, #482; tests only). Before, "where do i go first",
+  "what does blue con mean", "how do i send a tell", "i died, now what", "how do i get my constitution back", "how do i respec",
+  "how do i hire a companion" and "whats the realm exchange" drew silence, and some questions drew a confident answer to
+  another question ("can i salvage dropped armor" -> "blademasters wear reinforced", "how do i stop getting group invites" ->
+  "/invite their name", "how many rps to hit rr3?" -> "gz!! nice", "stuck on the last epic step" -> "/stuck"). Now the
+  knowledge lookup (`AutonomousChatLookup`) reads a question once, with typos and period shorthand folded ("wher do i trian",
+  "ne1 no where 2 xp @ 20", "any1 kno wher the wepon merchent is"), decides what it is about and asks only that subject's
+  providers, so precedence is by question type and an answer about another subject is not said. Every answer carries its
+  source. Providers: the class tree (the class choice at 5 in the words players use: "trainer wont train me past 5", "stuck
+  at 5", "what can a mystic turn into", "can a mage be a necromancer"), con colours, the death rules (no loss before
+  `pve_exp_loss_level`, none in RvR, /release, /pray, the healer for lost con), realm ranks from the server's table, relics
+  (`relic_owning_bonus`) and keeps, the battlegrounds by level, where to hunt at a level (leaving out the zone the player is
+  done with), the dragons by name, a named place's levels whatever the wording, and a written guide
+  (`data/chat/game_guide.json`, each line with its source) for respecs, salvage, spellcraft, pets, stealth, buffs, guilds,
+  groups, money, item terms, typing how-tos, binding, the vault, kill tasks, realm abilities, crafting, what to do at 50, and
+  Living Server's own features (/hire, how many companions, the Realm Exchange and /tc, /spawn, /raid, /invites, /stables,
+  /lswhy, the realm raids, the launcher's bot buttons). "can i do muire tomb at 11" no longer says "fine" two levels under its
+  range. `UT_ChatKnowledgeLookup`. Bench (this branch, local Release build, on #585 and
+  origin/main): fresh lines 216 of 262 good (82.4%, was 157, 59.9%), holdout 59 of 78 (75.6%, was 34, 43.6%), the code set
+  490 of 527 (93.0%, was 89.8%), the whole bench 706 of 789 (89.5%, was 79.8%); wrong answers in the fresh lines 4 to 0,
+  silence where an answer was due 100 to 56; non-answers stay 0. The ratchet is tightened to these numbers. A bot thanked for a rez or heals it can't give says it
+  wasn't it ("wasnt me, but glad ur up") instead of leaving the thanks unanswered. Bots answering each other in
+  /faction again leave unsaid a line that opens on "dunno" ("dunno, check lfg"), as before #478.
+- **"brb" means brb** (#486): when a gamebot in your group says "brb" or "afk", it really steps away. It stays on follow, the way a player on /follow did when away from the keyboard, but it takes no pulls, starts no fights and casts nothing, for the time it named ("afk 5" is five minutes) or for half a minute to three minutes, until it says "back". A fight in your group, or anything hitting it, brings it back at once. Companions are never affected, and a player typing "brb" never stops a bot.
+- **Bot /lfg asks are only said when someone can read them, and only say what is true** (#853). A bot party's "lf 1 more" goes out only with a player of its realm online, and only if the seat is still open when the line is due; the search for a new member goes on either way. "Just lost ours" is said only when a member really left, "all night" and "long session" only after a long evening, "rest of the group is set" and "one spot open" only with one seat left, "still lf" only after an earlier ask and "we are at" only at the camp. The ask names the camp the party hunts, never the town the leader stands in, and "we are down in" names the dungeon. Because unheard asks no longer use up the lines, /lfg keeps its variety instead of falling back to one plain line.
+- **Battleground assault notices are no longer repeated every few minutes** (#853). A bots-only assault on an unclaimed battleground keep is announced again for the same realm only after 30 minutes. Sieges of held keeps, assaults with a player in them and captures are announced as before.
 
 
 **Companion helpers**
@@ -295,6 +431,18 @@ DigitalBox98 and the DOL team), keeping the Living Server bot rules. `UT_Upstrea
   bots' share of /faction (50%), "how much u paying?" in /trade (25 an hour), answers that open with the asker's name
   (27%), fight calls that end on a laugh (9%) and your party lines left unanswered (5.5 of 20). None of these may get
   worse. No bot behaviour changed. **Tests only.**
+- **Bot buffers no longer put damage shields on players or groupmates** (#1153, from #879; waits on the owner's call on #919 / 98A). A damage shield's hits are spell damage, and spell damage breaks root and snare, so a shielded tank freed the add the group had rooted. Companions, gamebots and No Lifer buffbots now leave the shield off every character, themselves included. Pets still take them, and the Cabalist, Enchanter and Spiritmaster pet focus shield works as before. Tests only.
+- **A /spawn helper no longer gets a second neck item** (#541; tests only). `SetJewelryROG` now skips a jewelry slot
+  (the neck, cloak, waist or jewelry slot, or a full ring or bracer pair) that an earlier equip step already filled,
+  so spawning a helper from the whisper menu stops logging `Inventory.AddItem -> Destination slot is not empty (29)`.
+  `UT_CompanionEquipmentDispatch.JewelryNeverAddsIntoAFilledSlot`.
+- **`/spawn` helpers level up with you** (#571 step 6; tests only). Helpers earn
+  no experience, so before this a helper spawned at 20 stayed 20 until you respawned it. The only catch-up was the one-time
+  endgame kit when you reached 50. Now, after you ding, each helper in your group catches up to your level once it is out
+  of combat. Its stats, specializations, spells, styles, equipment (rolled in the same band as at spawn, never below
+  what it wore) and pet are brought up to date, and you see "<name> is now level N, matching you." Helpers never level
+  down. The endgame kit at 50 is unchanged. Hired and `/bot` companions, gamebots and the Epic Special Forces keep their
+  own levels. Log: `COMPANION_LEVEL_SYNC`. `UT_CompanionLevelSync`.
 **The server**
 - **Much less garbage from the bots' gear checks, and no Windows handle kept per stat table** (#540, against the
   owner's 1.2.2 session on `868a82d`, 2026-11-24: 49 `SERVER_STALL` lines in 5 hours, every one a blocking gen-2
@@ -345,6 +493,126 @@ DigitalBox98 and the DOL team), keeping the Living Server bot rules. `UT_Upstrea
   rate; `release-server-settings.json` ships 1). An unreadable, 0 or below-1 row is reported and repaired by SAVE
   SETTINGS (below 1 a standing character's rounded-down tick is nothing). The tab's notes for an unreadable number or
   switch now show the server's default, which is what the server uses from 1.2.3. **Tests only.**
+- **Bots coming online no longer stall the server while they pick their gear** (#1047). The gear generator read the item
+  table again for every piece of every bot; it now keeps each list it reads, and forgets them when a GM saves, updates
+  or reloads item templates. A bot's cloak colour is now rolled on its own cloak instead of on the shared item template.
+- **An item drop rate setting** (#1083; owner decisions 1A, 2B, 3A, 2026-12-04). The new server setting `item_drop_rate`
+  (category rates, default 1) multiplies the chance of every random item drop, capped at 100%: 0.25, 0.5, 0.75, 1, 1.5
+  or 2 (other values go to the nearest step). Low chances scale exactly: a 1% drop at 0.25 drops a quarter as often.
+  It covers loot-table items, generated items, Atlantean Glass, Aurulite, dragon scales, Glowing Dreaded Seals and
+  random world drops. It applies when the loot goes to you or your group (whoever did the most damage, not who landed
+  the last hit), gamebots and companions in your group included. A gamebot's own loot, and a bot expedition's raid loot,
+  keep the normal rate, so gamebots still earn their armor and the Realm Exchange keeps its supply. Unchanged: fixed
+  drops, named monsters, epic and raid bosses (dragons included), one-time and timed drops, keep lords' seals, lore
+  books (one copy, with a cooldown), and coin and money chests (`money_drop` has its own setting). No monster changes.
+  At 1 every drop is as before. **Tests only.**
+- **Each gamebot's personality and skill tier are saved where the launcher can read them** (#1084). The server keeps one
+  row per autonomous gamebot in a new table, `offline_bot_roster_profile`: `BotId`, `PersonalityType`,
+  `PersonalityTraits` (curiosity, risk, sociability, patience, chattiness, 0-9, as "c,r,s,p,ch"), `SkillTier` (Casual,
+  Average or Veteran) and `UpdatedUtc`. It is written from the bot's status save, only when a value changes, so the
+  launcher's roster never copies the server's formulas. A gamebot has no row until it is next saved; companions have
+  none. `offline_world_bots` is unchanged. Nothing in play changes.
+- **Player and GM command fixes** (#563, ledger package X2; tests only):
+  - `/bonuses`: the first resist figure is the primary layer (items, buffs, race) instead of counting the secondary
+    layer twice, and the power pool and flat power bonuses are cut at the caps the server applies (`c9c597a78`,
+    `0db2d9d9e`).
+  - Items in the quiver can be dragged onto the ground, like backpack items (`b28922b5e`, `117370277`).
+  - `/stuck` says that you will be moved to your last safe point when you exit, and a refused quit no longer leaves that
+    move armed for a later ordinary quit (`74587b664`).
+  - `/stats` shows realm points per hour as a whole number (`e845e011f`).
+  - `/targetstats` no longer uses up a damage-variance roll of the target each time it runs, and shows a player's shield
+    attack (`87ff8bafe`, `f0aaa1ea2`).
+  - Names that start with "Sapph" (Sapphire, Sapphira) are allowed; "sapphic" is still refused (`a8c4f88a0`).
+  - GM and admin accounts are not moved away from a keep or out of a battleground at login (`c0f4c72bb`).
+  - GM `/door` on a keep or relic door no longer crashes: `info`, `heal` and `kill` work there, and the other
+    subcommands, which belong to the keep, say so (`3f0f163a3`).
+  - GM `/ngg` reads its item models the first time it is used instead of at every server start (`f449b8769`; the
+    command stays on).
+  - Admin `/fixnpcspawn`: a stricter on-mesh test, the nearer of floor and roof, a `visible` scope, larger default snap
+    distances, and scripted NPCs listed but never moved (`1a3b12ba7`, `ec9cfe94d`, `9ff5d3c7e`, `29a935897`,
+    `b2770fa85`). Gamebots, companion bots and pets are never touched by it.
+  - `UT_UpstreamCommandPorts`.
+- **Quest journal: no more doubled or lost quests when two quest steps happen at once** (#565, package X4 step 1;
+  tests only). The active quest list is now one
+  dictionary behind one lock, with lookups by data quest ID and scripted quest class: the 25-quest limit, the
+  "already on it" check, the free journal slot and the add are one step, so two quest starts at once can't both get in
+  or share a slot, and the journal update moves quests waiting past slot 25 under the same lock. Finishing or
+  abandoning a quest that wasn't in the list no longer blanks journal slot 0. Joining a group on a mission shows the
+  mission's text at once; leaving a group resends the journal only when it had a mission. Players only (gamebots and
+  companions hold no quests). `UT_QuestListLocking`.
+- **Daily, weekly and monthly quests reset on time, even when the server was off at midnight** (#565, package X4
+  step 2; tests only). One `RolloverSchedulerService` replaces the three quest services: hourly, daily (midnight),
+  weekly (Monday) and monthly (the 1st) rollovers by the server's clock, saved in the new `ScheduledRollovers` table
+  (made at start, seeded once from the old `TaskRefreshIntervals` rows), with a rollover missed while the server was off
+  run once at start. The old weekly check (`DayOfYear + 7`) reset 8 days after the last
+  reset, not on Monday. A player who was offline at the rollover gets the quests back at login, in
+  place of the old unindexed delete over every character's quests; a zone change doesn't count as a login (otherwise the
+  finished dailies would reset again at every zone change after a midnight, so they could be repeated on demand). A callback that fails is logged and the others
+  still run. Anything timed can subscribe (the house rent service of #562 is meant to). `ScheduledRollovers` is run
+  state: the release world ships it empty (`progress-policy.json` ClearTables). Players only. `UT_RolloverSchedule`.
+- **Living Server rows, set A** (#625; owner, 2026-11-25: "yes build all of A and B now before the candidate final release
+  for testing"). New server-log rows, logging only, on by default, low-volume and without any player or account name:
+  `BG_POPULATION` (every 5 minutes per battleground and realm: gamebots there on the battleground goal or passing
+  through, travelling, the goal shares' expected headcount, companions and the player; checks #610), `CAST_INTERRUPT`
+  (a sampled cast an attacker's interrupt timer touched, at #596's half-cast decision: caster kind, spell type, time
+  left, kept or lost), `CC_BREAK` (each break of a mez or breakable root: breaker kind, ally or enemy of the caster,
+  time since it landed; checks #621), `BG_TARGET_PICK` and `BG_RALLY_RESPONSE` (sampled battleground picks and the time
+  from a rally contact to each rallied bot's engage; #621) and `PLAYER_LINE_OUTCOME` (each line the player types to
+  bots: answered within 30 s, latency, reply kind, answering bots). Each row has a budget a minute (drops counted in
+  `RVR_HOUR`); sampling rates are the server properties `living_rows.cast_interrupt_sample_every` and
+  `living_rows.bg_target_pick_sample_every` (10). Report sections in `source/tools/living_report_sections/`. **Tests
+  only.**
+- **Game loop workers: a stale interrupt can no longer strand the next batch** (#640). When a batch was signalled
+  before a worker reached its idle wait, an interrupt delivered earlier stayed pending and could fire in the completion
+  signal, inside the loop's `finally`; the worker loop then ended and the next batch waited for a worker that was gone.
+  Nothing in the game interrupts a worker (the watchdog waits, then restarts), so this showed only in a test, but the
+  loop is now safe against it at the cost of one volatile read per batch: `InterruptWorker` flags the worker, which
+  consumes the interrupt as it starts its next batch; an interrupt in the completion signal no longer ends the loop; and
+  the game loop's barrier wait re-checks its count every 100 ms, so a lost wake-up can't hang it.
+  `UT_SeptemberFourteenWorkerRecovery` gains tests for the interrupted completion and for how the interrupt is cleared.
+- **Raid attempt rows, part 1** (#644; owner, 2026-11-25: "come up with and log what epic raid and encounter data and
+  stats should all be logged and tracked"; decisions a and b). New server-log rows, logging only, on by default and
+  without any player, account or bot name: `RAID_ATTEMPT` at each pull of a dungeon encounter, dragon or open-world
+  boss (attempt id `attempt=<event>.<n>`, kind, boss, pull number, the raid's size in the region against its period
+  size, Special Forces, roles and classes, players, build, and after a failed attempt the previous id and the seconds
+  from it to the pull), `RAID_ATTEMPT_END` at each end beside the existing rows (outcome code, seconds, engaged and
+  fallen as before, and `fallen` split into `died` and `left`, deaths, boss health) and `RAID_DEATH` for every raider
+  death during a live attempt, with no cap (kind, class, role, level, killer kind and monster, the last hit's source and
+  spell, the boss's active mechanic, distance, healers in range, attackers). The four existing attempt-end rows
+  (`REALM_EXPEDITION_ATTEMPT_ENDED`, `_ENCOUNTER_RESET`, `_SKIRMISH_LOST`, `REALM_EXPEDITION_WIPE`) gain `attempt=` at
+  their end; their other fields are unchanged. No boss, tactic or raid rule changes. Rows and fields in
+  `docs/RAID-ATTEMPT-ROWS.md`. **Tests only.**
+- **Long sessions use less memory** (#731). A gamebot that logged out for a break could stay in memory for the rest of the
+  session, together with its items and pets, if it had been the last to pull a monster nobody pulled again. It is now
+  released when it logs out. The monsters bots fight over no longer each keep a small system resource (a Windows
+  handle) open for the whole session.
+- **Heap snapshots say why they failed** (#731; tests only). rc.2's first snapshot (`gc-snapshots.on`, live data
+  1,603 MB) ended with `dotnet-gcdump` exit code -1 and no file, and the server kept nothing the tool said. The server
+  now reads the tool's stdout and stderr asynchronously into bounded buffers (the first and last 1 KB of each) and
+  writes them on the `SERVER_HEAP_SNAPSHOT done` row after the existing `exit`, `file` and `exists`, with `exitHex`,
+  `meaning` (`ok`, `tool-failed` for the tool's own -1, `host-failed` when the .NET host could not start it at all),
+  `seconds`, the character counts and, kept whole wherever they fall, up to 20 lines per stream that carry
+  `[Error]`, `[ERROR]`, `Timed out`, `Assume no`, `Warning:` or `Failed to collect` (`stdoutKeyLines`,
+  `stderrKeyLines`). A `done` row that isn't `ok` is a warning. The start row adds the resolved `tool` path, the exact `command` and the
+  server's `runtime`. A tool still running after 10 minutes is stopped and logged as `SERVER_HEAP_SNAPSHOT overran`
+  with its output so far. The tool now runs with `-v` (its own timeline) and `--timeout 300`: its default 30-second
+  limit, counted from its start, is one of the few ways it exits -1 without a file, and the only one that grows with
+  the heap. Paths and the tool's output are dropped from shipped rows (`row-policy.json`). Snapshots stay off unless
+  `runtime\server\gc-snapshots.on` exists. `UT_Issue731HeapSnapshotTool`.
+- **A stealthed gamebot is no longer pulled out of the world by a monster that heard it** (#842). When a monster heard a hidden gamebot and turned to look at the same moment as its earlier turn was running out, the server hit an error and removed the stealthed bot. Turning an NPC is now safe when it's started from someone else's action: the monster still turns toward the hider for ten seconds and then turns back. The same fix covers merchants, trainers and other NPCs that turn to face you when you talk to them.
+- **Fletchers sell arrows you can use** (#863; tests only). Braenwyn Fletcher in Cotswold, Falin, Edrea, Agrakor, Lenia,
+  Allia and Meran Fletcher, Iohannes Aldar and Duncan Curan sold a merchant list the world shares with Hibernian and
+  Midgard traders, so 24 of their 28 arrows were Hibernia's (ids ending in 3), which an Albion archer can't put in a
+  quiver. Nelda, Gilley and Ainsley Fletcher had 5 of them. A merchant of a realm now shows and sells every arrow and bolt
+  of another realm on its list as the same arrow or bolt of its own realm (`MerchantTradeItems.SellerRealmAmmo`); one with
+  no such twin (Albion's bolts) and neutral merchants are left as they are. In the shipped world this turns all 206
+  wrong-realm arrow and bolt rows at Albion, Midgard and Hibernian merchants into their own realm's. No world row is
+  changed; the server log's `MERCHANT_REALM_AMMO` line names each list and realm once per run. `UT_MerchantRealmAmmo`.
+- **Turning on game metrics no longer stops the server at start** (#873). A server build now ships its OpenTelemetry
+  libraries (1.20.1) with GameServer.dll, as it already does CoreBase, CoreDatabase and CoreServer. Before this, an
+  installed game kept the base release's 1.15.0 copies, and `MetricsEnabled=true` stopped the server with "Could not
+  load file or assembly 'OpenTelemetry.Instrumentation.Runtime'". ROLLBACK.cmd puts the old copies back. Metrics stay
+  off by default, and if they can't start the server now logs why and keeps running without them.
 
 **RvR record (logging and tools only; #505, RvR audit phase 0)**
 - **A played frontier hour can now be audited fight by fight and siege by siege.** Nothing a bot does changes: the new rows
@@ -417,6 +685,549 @@ DigitalBox98 and the DOL team), keeping the Living Server bot rules. `UT_Upstrea
   party gives the camp up and picks another (`AUTONOMOUS_GROUP_CAMP_UNREACHABLE_PULLS`). Replayed on the 11/24 and 11/23
   logs, no target gets more than two ranged tries. `AutonomousDefensivePull.UnreachableBench`, `UT_PartyStalls123`.
   **Tests only.**
+- **Gamebots no longer stand stuck on a floor of Krondon that leads nowhere** (#1003, owner decision A; tests only). A
+  small floor in the thrawn ogre ceorl room joins nothing else on Krondon's walking map: every one of rc.5's 26 long
+  frontier waits from a dungeon was a bot standing on it. That floor is now an audited pocket. A bot whose route fails
+  there is moved to the room's connected floor beside it (the existing short hop, checked against the installed map each
+  time) and goes on through the real exit. A bot on the connected floor is never moved, and the walking map itself is
+  unchanged. `UT_KrondonIsland1003`.
+- **A realm ability cast by a bot or a monster starts its reuse timer again** (#1042). A cast that waited for a line-of-sight
+  answer from a player's client lost the ability it came from, so a gamebot, companion, pet or monster that used a spell
+  realm ability on or near a player had it ready again at once.
+- **`/assist <name>` finds the bots in your group** (#1044). It looked only for real players, so a macro that assisted
+  your group's companion tank said nobody of that name was around. Members of your own group, bots included, are found
+  by name too, within the same range as players.
+- **Warden gamebots keep their travel chant through short stops** (#1045). A cast, a turn or a short pause on the road
+  ended the speed chant and started bladeturn, then switched back a moment later. A Warden travelling on its own now
+  keeps the travel chant until it has stood still for 12 seconds; a fight still switches its chant at once.
+- **Companions and bots in your group keep up with you on hills** (#1046). They walked at their speed along the slope, so
+  they were slower over the ground the steeper the hill and fell behind you on every climb. Companions, bots in a
+  player's group and gamebots following their group's leader now keep their speed over the ground, as a player does
+  (not while attacking). Monsters and pets are unchanged.
+- **Theurgist companions keep their group's pulsing bladeturn up** (#1051), in a fight too, as Runemaster companions do.
+  A Theurgist starts it only with a third of its power to spare, ends it when its power runs low, and leaves it to a
+  groupmate who already pulses one. Theurgist gamebots are unchanged.
+- **Patient crafters act patient** (#1088): a crafter gamebot's patience now really shapes its deals. A patient crafter takes a stranger's coin on delivery and comes further down when you haggle; an impatient one still wants paying up front. Before, every crafter behaved as if it had no patience at all.
+- **Realm minstrels sing the lore** (#1098; owner decisions 10A-15B, 2026-12-04).
+  - Who and where:
+    - Each realm has three performers: an Albion Minstrel, a Midgard Skald and a Hibernia Bard.
+    - One stands in the capital and the others in the two towns where the realm's adventurers spend the most time.
+  - What they sing:
+    - Every 10 to 15 minutes each performer sings one of five original songs retelling the realm's own legends, a few
+      lines at a time, with a lute and a bow.
+    - Albion has the Green Chapel and the Grail; Midgard has Gram and the dragon, and Hervor at Samsey; Hibernia has the
+      Hound of Culann and the Salmon of Knowledge.
+    - Speak to a performer to hear a greeting.
+  - The audience:
+    - Adventurers with time on their hands may stop to listen for a while, then clap or cheer, and now and then a crowd
+      gathers.
+    - Anyone on a raid, a muster, a party's errand or in a fight walks on.
+    - Your own companions stay with you.
+- **A Warden whose group disbands no longer drops out of the world while checking for a stronger speed chant** (#1139). The same read-twice of the group, in the check that decides whether a group mate already runs a faster speed song, is now a single read. Tests only.
+- **A bot whose group disbands no longer drops out of the world mid-thought** (#1139). A Paladin or Warden checking whether a fallen group mate waited for a resurrection read its group twice; when the group was disbanded in between, the second read was empty and the bot's think threw, which removed the bot from the world (one bot in about 16 hours on rc.6). The scan now reads the group once and treats a vanished group as nobody waiting. Tests only.
+- **Gamebot parties below level 17 form only with levels they can hunt together** (#536, owner decision 1A; tests only).
+  Parties still form within five levels of the leader, but at low levels five levels can leave a party with nothing to
+  hunt: a level 1 with a level 6 has no monster that is at most orange to the 1 and not grey to the 6. In rc.5 such
+  parties lost 17 of 26 deaths to purple monsters. Now a bot joins a forming party, or fills an open seat, only while
+  the party keeps a level it can hunt (a real player in the party counts: a bot fills an open seat beside you only if
+  the party still has a level you can all hunt): within one level of the leader at levels 3-7, two at 2 and 8, three at
+  1 and 9-15, four at 16, and five as before from 17 up. `UT_GroupLevelSpread536`.
+- **Gamebots walking to their party's meetup go around monsters far above them** (#536, owner decision 2A; tests only).
+  Only a travelling party leader looked ahead on its route; a member walking alone to the meetup didn't look at all, and
+  in rc.5 that walk cost 68 deaths to purple monsters (56 at levels 1-9). Now a member walking to its formation point goes
+  around an aggressive monster above its party's pull ceiling (orange to the party's lowest member, red for eight) when
+  there is a way around. It never pulls and never gives anything up: with no way around it walks on as before.
+  New log row `AUTONOMOUS_MEETUP_THREAT_DETOUR`. `UT_MeetupThreatDetour536`.
+- **Gamebot parties no longer pull the purple monsters at their camp** (#536, reopened on rc.3; tests only). #552 set a
+  party's camp band in con steps (at most orange to its lowest member, red for a full eight), but only when the camp was
+  planned: a camp qualified on one in-band level, and at the camp the party pulled any monster of the camp's name, highest
+  level first, so a level-12 party sent to an orange krigsman pulled the purple one beside it. In rc.3, 808 of 1,527
+  grouped deaths below level 50 (53%) were still to purple monsters. A party below 50 now pulls only up to its band's con
+  cap against its lowest member (read live, so a lower-level joiner lowers it at once; one step less after a wipe), and
+  among camps at its level it prefers those with no spawn above that cap. A party waiting at an empty camp repositions only
+  toward monsters and spawn points it may pull, and one that has stood three minutes where only harder monsters of its
+  camp's name live gives that camp up for another at its level, inside the same task (no longer holding among them until
+  the task ends; `AUTONOMOUS_GROUP_CAMP_REJECTED` with `aboveCeiling=` in its reason, and `aboveCeiling` on
+  `AUTONOMOUS_GROUP_CAMP_WAIT`). Solo bots, level-50 parties and realm raids are unchanged. `UT_GroupCampPullCap536`.
+- **Gamebot parties no longer pull purple monsters on the road to their camp** (#536, rc.5; tests only). #987 held a party
+  below 50 to its band's con cap (orange to its lowest member, red for a full eight) at the camp, and in rc.5 only 5
+  grouped deaths were to the party's own camp monster. On the way there, though, the leader's look-ahead still judged a
+  monster by its con to the leader and pulled up to red when there was no way around: purple to the party's lower members
+  (an eight of levels 20-24 died to level 29-32 tidal grips in Munin Sound). Now a party never opens a route pull above
+  its pull ceiling: it goes around, else gives the camp up (at most once per 10 minutes), else walks on.
+  `AUTONOMOUS_ROUTE_THREAT` gains `aboveCeiling` (the ceiling, or `no`). Solo bots, level-50 parties and realm raids are
+  unchanged. `UT_GroupRoutePullCeiling536`.
+- **Albion and Midgard gamebots find as many hunting camps as Hibernia's** (#544).
+  In a zone the CapnBry bestiary covers, a monster spawn had a camp only
+  near a sighting of its name, while the source-empty zones (13 of Hibernia's outdoor zones, 7 of Albion's, none of
+  Midgard's) made a camp of every live cluster. So Hibernia had about twice Albion's camps per level band, and its
+  gamebots levelled about twice as fast. Now, in every realm alike, three or more outdoor spawns of one name and level
+  (1,500-unit cell), or of one name at mixed levels (4,200-unit cell), with no camp of that name within 5,000 units,
+  become a `live-uncovered:` camp at their middle spawn. Its targets get the same route proof as the source-empty
+  camps. No monster is added, moved or changed. Player XP and the XP-by-level settings are untouched. Starter
+  creatures stay with the starter camps. `AUTONOMOUS_CAMP_CATALOG_DEDUPE` adds `liveUncovered=`.
+  `UT_UncoveredLiveCamps`. **Tests only.**
+- **Gamebots no longer pace back and forth at the Cruachan Gorge and Connacht border** (#555). A gamebot heading for a camp
+  on the Lough Derg ridge now goes round through the Valley of Bri Leith, the only way onto the ridge, instead of stepping
+  into Connacht and back.
+- **Gamebot parties no longer stop and turn to buff while they walk** (#567 A1).
+  A party of gamebots on the move kept stopping a member for a buff it was then not allowed to cast, or walking it toward
+  a groupmate out of range until the formation pulled it back. Their ordinary buffs now wait until the party has stood
+  still a moment; heals, fights, songs and travel speed are never held.
+- **No wasted buffs on a bot's own pet** (#567 A2). A pet owner
+  bot no longer keeps power regen, endurance regen, acuity or fatigue buffs on its own pet, which a pet can't use; party
+  pets already had this rule (#491), and fatigue buffs are now on the list for both.
+- **Bot healers stack heals over time the way the server does** (#567 A3).
+  A heal over time or a regeneration is now held back only by an effect the server would make it clash
+  with, so a Skald's Song of Rest no longer stops a Shaman keeping regeneration up, and a healer doesn't cast a heal over
+  time over the one a groupmate is casting at the same target.
+- **Bot and companion healers heal like 1.65 healers** (#567 B1-B5; owner decision 2026-11-26).
+  A dedicated healer now starts healing at two-thirds health (65%, it was 80%), heals the tank first, uses its
+  small heal before the big one outside an emergency, puts a heal over time on the tank as a fight wears it down, and
+  casts a group heal only with three or more hurt and not on the pull, as the period healer guides advise. **This covers
+  your own companion healers and `/spawn` helpers too**, so you'll notice it first in your own group. Realm raids,
+  warbands and boss fights keep their own healer rules. One server setting, `bot_healer_period_rules` (on), turns it off.
+- **A Hibernian Bard can be a bot party's healer** (#567 B7; owner decision 2026-11-26).
+  When no Druid or Warden is in reach, a Bard may take a party's healer place and heals for
+  it with its own Regrowth heals while it stays in that party; a Druid or Warden in reach always takes the place first.
+  This is for ordinary groups only: realm raid parties are made up as before.
+  Parties that waited with no healer at all can now form. One server setting, `bot_bard_fills_healer_slot` (on), turns
+  it off.
+- **Casters choose their spells like veterans** (#568; owner decision 2026-11-26). For gamebots and companions alike:
+  - **A fixed rotation instead of a random pick.** A lifetap when hurt or when the pet is hit, the bolt as the opener
+    (Wizards and Theurgists bolt only to open, and nobody bolts into a melee scrum), a snare nuke on a runner, the DoT on
+    a fight that lasts, then the best nuke (the cheapest per point of power when low). Up to two debuffs open a fresh,
+    lasting fight, and a resist debuff only for the caster's own damage type. Realm raids, warbands and boss fights keep
+    their own rules: there casters open with no debuffs and don't wait for the tank.
+  - **No more wasted control on the monster being killed.** No root, mez or nearsight on it, a snare only on a runner,
+    a stun only to interrupt a cast or pull a monster off a healer. With the tank or pet holding the monster, the plain
+    nuke goes instead of a snare nuke. Adds and raid crowd control keep their own rules; RvR keeps its control.
+  - **Casters let the tank or pet take the monster first** (up to 8 seconds: the tank under 75%, the pet under 85%, a
+    Spiritmaster's pet under 75%), so fewer monsters peel onto casters. Not in realm raids, warbands or boss fights.
+  - **Utility spells come into play.** A Cabalist's Life Transfer saves a groupmate under 35%, Amnesia hands a monster
+    back to the pet or the tank, and in RvR Confusion goes on enemy pets, Amnesia interrupts a casting enemy and
+    Nearsight opens on casters and archers. A companion's "Life transfer: Off" and "Amnesia: Off" are honoured. Bosses
+    are never the target: no Amnesia or Confusion on a boss, its guards or its adds, and every boss's own rules come
+    first.
+  - **RvR crowd control wastes less.** No mez or root on an enemy your group is hitting, an area mez only with two or
+    more free enemies in it (then held for a minute), immune enemies skipped, and a mez that was interrupted no longer
+    keeps the others off its target.
+  - **Mezzed adds stay mezzed.** A bot whose own list holds only the mezzed add now joins the fight its group (or you)
+    is in instead of breaking the mez.
+  - **"Attack spells: None" keeps the shield up.** A companion caster set to buffs only puts its self bladeturn back up
+    during the fight too, not only after it.
+- **Gamebot parties fight one kill target** (#569).
+  - In a party of gamebots doing group PvE, the tank's target is the party's kill target. The other members hit it
+    before whoever is hitting them, their pet's fight or their own top threat, so a pull dies one monster at a time
+    instead of the damage spreading over the whole pack.
+  - A member below half health that is being hit fights back. A monster a groupmate has mesmerized or rooted is never
+    the kill target. A second tank on an add, or a tank taking an add off the healer, doesn't pull the party off the
+    main monster.
+  - A member hit by an enemy player fights back at once, and enemy pets and siege engines are never the kill target.
+  - Groups with you in them keep following your target (`bot_leader_focus`). Realm raids keep their own calls, and in
+    RvR, or with an enemy in sight, the party fights as before. RvR warbands and companions are unchanged.
+  - Switch: `bot_party_main_assist` (on). Log: `AUTONOMOUS_PARTY_KILL_TARGET`.
+- **Gamebot parties meet where everyone can get to, and pick camps they can reach in time** (#569).
+  - A forming party moves its meetup next to its planned camp only when every member can get to that town in time: the
+    farthest one within 3 minutes, or no more than 2 minutes worse than the current town. Otherwise it keeps the town it
+    has.
+  - The meetup wait is sized to the farthest member, from 15 up to 20 minutes, instead of a fixed 15, so a member
+    coming from far away is no longer dropped as a no-show on the way.
+  - A formed party only picks camps it can reach within about a third of the task time it has left. When none fits, it
+    takes the nearest few.
+  - Switches: `bot_group_meetup_reachable_town`, `bot_group_meetup_window_by_travel` and `bot_group_camp_travel_budget`
+    (all on).
+- **Gamebot parties stop going back to places they cannot win** (#569). When a
+  party loses two members (or takes three deaths) within ten minutes near one spot, to monsters well beyond anything
+  it plans to fight, it now ends its task there, or at once after a wipe to such a monster. Before, it regrouped beside
+  the killers and lost the next leader too. For two hours, parties of that level band and below plan no camp at that
+  camp or beside that spot; stronger parties are not affected. Solo bots already remembered such places, and parties
+  hosting a player, parties formed from a player's group and realm expeditions are never ended by it.
+- **A gamebot party that stops pulling moves on after 11 minutes** (#569). A
+  grinding party that has had no fight and gained no experience for 6 minutes now logs `AUTONOMOUS_GROUP_PULL_STALL`,
+  naming what holds its pull (a member low on power, one out of formation, a missing role and so on). At 11 minutes it
+  ends its task and its members pick new work, instead of standing at the camp until the 15-minute stuck check sends
+  everyone home. Parties hosting a player, parties formed from a player's group and realm expeditions are never ended
+  by it. Switches: `bot_party_pull_stall_log` and `bot_party_pull_stall_end` (both on).
+- **Gamebot parties pull from where they stand** (#569).
+  - A monster too far from any spot the puller could shoot it from is passed over for a nearer one, instead of the tank
+    walking into its pack. When only such monsters are left for about 45 seconds, the party walks in together toward
+    one (at most twice per camp in 10 minutes).
+  - A puller standing beside its leader at the camp starts pulling, even when its place in the formation is at the
+    camp's edge.
+  - While the camp is empty, the puller waits with the party instead of wandering off on its own.
+  - Outdoor gamebot parties only; your own group is unchanged. Switch: `bot_party_puller_camp_turn` (on).
+- **Archer bots open with Critical Shot, and a Hunter's pet waits for it** (#569).
+  - A Hunter, Scout or Ranger gamebot, hired companion or /bot companion opens on a monster that isn't fighting, running
+    or mezzed with a Critical Shot, as players pulled, then goes on with normal shots.
+  - A Hunter keeps its pet at heel while it draws that first shot (at most 7 seconds), instead of sending the pet in
+    first and losing the opener.
+  - A bot's Critical Shot now draws as fast as a player's with the same bow spec.
+  - Your own character and pet are unchanged. Switch: `bot_critical_shot_opener` (on).
+- **Gamebots no longer crowd the NPCs you click** (#569).
+  - A gamebot party that meets at a merchant, trainer, stable master, healer or vault keeper now gathers 300-450 units
+    beside it, clear of any other such NPC nearby and inside the town, instead of on the NPC's own spot. Two parties at
+    one NPC take different spots. Where no clear spot fits, the party meets where it did before.
+  - Gamebots arriving by stable master route each step off to their own spot 60-140 units from the route end, on the
+    side away from the stable master, instead of all standing on the last point.
+  - Town breaks pick a spot at least 250 units from those NPCs.
+- **Bots pick their weapons like players** (#569).
+  - A party's only tank with Guard fights with sword and shield when it has trained its shield, and its Guard goes on
+    a groupmate close enough to be guarded: the one being hit first, then the healer.
+  - A bot carrying both a two-hander and a one-hander fights with the one whose line it has trained higher.
+  - A hired companion keeps the melee set you readied for it in its window, instead of switching back at the next fight.
+  - Bots no longer swap weapons back and forth between turns, and archers no longer flip between bow and melee weapon
+    on every shot.
+  - Only weapons the bot already carries are used. Switch: `bot_weapon_set_rules` (on).
+- **Gamebot party healers walk to a fallen member, but not into what killed them** (#570). Out of combat, one healer of
+  a gamebot party walks to a member who died out of spell range and raises them, also while the party regroups. It
+  stays away when the body lies beside a monster much stronger than the healer that is hunting or fighting, or at a
+  place where such monsters have been killing bots of its level. While the healer is on its way, the party's dead wait
+  for it for up to two minutes instead of releasing.
+- **Solo gamebots keep a hunting ground** (#570).
+  - A solo gamebot's next camp is now far more often in the zone it already hunts or a neighbouring one, so it spends
+    its time fighting instead of crossing the realm between camps. Crowded camps are still left for quiet ones first.
+  - When its camp's own monster is gone, it hunts the other monsters around the camp that suit its level instead of
+    leaving.
+  - It pulls the monster standing apart from the others first, as parties already do.
+  - Infiltrators, Shadowblades and Nightshades prefer blue monsters to yellow ones, as period guides advised rogues.
+    Healers, Shamans, Druids, Bards, Minstrels and the archers prefer blue too, by our own choice. Everyone else keeps
+    yellow first. No class fights anything harder than before.
+  - Once most of its kills con green, it moves up to a harder spot nearby.
+  - Groups, realm raids, dungeons and Darkness Falls are unchanged, and companions are not touched. Switch:
+    `bot_hunting_grounds` (on).
+- **Gamebots stop walking into the places that keep killing them on their way to town and to a horse** (#570). Gamebots already kept their camps away
+  from spots where far stronger monsters had killed bots of their level; now their town trips do too. A gamebot picks
+  the nearest merchant, seal merchant or class trainer whose way there passes no such spot, and goes to a dangerous one
+  only when nothing else is left. A solo gamebot no longer rides a horse to a landing beside such a spot when it is only
+  passing through, prefers a landing whose walk to its goal avoids one (unless that is more than ten minutes slower),
+  and doesn't walk to a stable master straight through one. Landings where six different gamebots of one level range
+  died within five minutes of getting off in the last hour are skipped by bots of that range for a while.
+- **Gamebots share the roads that are blocked, and stop standing on cliff edges above their path** (#570). When three
+  solo gamebots give up a camp within 30 minutes because a monster blocks the road with no way around, the spot is
+  remembered for half an hour: solo gamebots up to the highest of their levels pick another camp instead of walking
+  there or straight past it (as long as another camp is left). A gamebot whose path stops on a cliff edge just
+  above where it was heading now takes the zone's roads down at once, and every gamebot going there afterwards takes
+  them too, instead of standing on the edge until it gives up.
+- **Gamebots stop sooner when a zone border turns them back** (#570, step 1). A
+  gamebot whose route steps over a zone border and straight back now gives that route up at the second turn instead of
+  the third; a camp that sits right on the border is left alone. The crossing that turned back is forgotten for every
+  bot, so the next one isn't sent the same way, and a group member who hits it waits a moment and follows its leader
+  again instead of dropping the whole group's camp (twice at most; after that it gives up like a leader would). Checked against the Cruachan Gorge / Connacht loop of #555.
+- **Companions buff like a veteran buffer** (#571 step 4). This covers hired, `/spawn` and `/bot`
+  companions and any bot in your group.
+  - **Weapon buffs go to weapon users.** Haste, base strength, endurance regen, damage adds and weapon procs no longer go
+    to casters or healers, so the concentration goes to the fighters who use them. The Valewalker and the Vampiir count
+    as fighters.
+  - **The right buffs first when concentration runs short.** Endurance and power regen come first, then the spec buffs,
+    then base constitution and dexterity. Acuity and haste come next, then base strength, and base armor last.
+    Spec buffs first and weapon buffs only for weapon users follow the 2003 buffbots. Regen first and base armor last
+    are a change from the 2003 buffbots, which put base armor before the base stats and regen last.
+  - **Buffed by job.** Tanks first, then the other fighters, healers and casters. Base dexterity (it speeds casting) and
+    power regen go to healers and casters first.
+  - **New AI option, "Buff priority"** (`/hire options`), for hired buffers: Automatic (by job), Front line first, or
+    Casters and healers first.
+  - A buffer no longer leaves a base buff to a groupmate who is out of range, or, in your group, one who is in a fight.
+    This range fix applies to every bot.
+- **Hired companions and bots in your group follow you through Darkness Falls** (#571 step 3).
+  Before this, in Darkness Falls they only took the routes the gamebots plan for themselves, so they often stood still
+  until they were brought back beside you. They now follow you as `/spawn` and `/bot` companions already did:
+  - on ordinary paths;
+  - down the entrance stairs as proper drops, finishing a drop before they turn to follow you;
+  - back up the stairs with you.
+  Gamebots that roam Darkness Falls on their own move as before.
+- **A gamebot Runemaster in your group keeps the group bladeturn chant up in a fight too** (#571, owner decision 137B;
+  #879). Before, only companions did; a gamebot that joined a real player's group put the chant back up only between
+  fights.
+  - The same rules as for companions: never started near a boss that eats bladeturns (Legion), a running chant is never
+    recast (a recast would end it), and a fifth of its power stays back for other spells.
+  - Gamebots outside a player's group are unchanged.
+  - `CompanionRunemasterBladeturn.Manages`, `UT_CompanionRunemasterBladeturn879`. **Tests only.**
+- **Hired companions learn from PvP kills** (#571; owner, 2026-11-27: "37B: yes. Hired companions under the bracket get experience from PvP kills ... Under the owner's "only add" rule, the player's own share is never lowered by it."). When your group kills an enemy
+  player or gamebot, each hired companion in reach earns experience by the player-kill rule: the players and hired
+  companions of its group share the kill's value, by their part of the damage, capped by the companion's own level. A
+  companion below a battleground's level bracket learns too, and it learns even when you did all the damage. It still
+  never passes your level. The repeat-kill window applies. Your own XP, realm points, bounty points and coins are worked
+  out as before and never lowered by it. Other gamebots, `/spawn` helpers and `/bot` companions are unchanged.
+  `UT_HiredCompanionPvpXp571`. **Tests only.**
+- **Melee hybrids keep swinging through their instant spells** (#571 step 5;
+  tests only). After every spell, a bot's combat turn stopped its melee swing, so a Reaver casting its instant lifedrain
+  every turn ran at its enemy and then stood beside it without landing a hit. The Savage and the autonomous Minstrel had
+  their own narrower exceptions. Now any melee bot (Reaver, Paladin, Thane, Champion, Valewalker, Warden and the like)
+  keeps its swing and chase after an instant spell, as the engine already allows (it stops melee only for a cast with a
+  cast time). An instant priority taunt no longer costs a tank its swing either. Spells with a cast time, songs that
+  need an instrument and ranged casters are unchanged. This is a shared combat fix: it applies to hired, `/spawn` and
+  `/bot` companions and to gamebots, grouped or not. `UT_BotHybridMeleePolicy`.
+- **Your group fights your target in PvE too** (#571, owner, 2026-11-27). Leader focus now also runs in dungeons and
+  open-world camps, not only in the frontier, the battlegrounds and Darkness Falls: when you attack a monster, the damage
+  dealers in your group take it before whoever is hitting them. Tanks, healers, mezzed or rooted targets and boss rules
+  are handled as before.
+- **Your group fights your target in RvR** (#571 step 1). In
+  the frontier, the battlegrounds and Darkness Falls, when you attack something, cast harmful magic at it or send your
+  pet in, the damage dealers in your group take that target before whoever is hitting them or whatever they were already
+  fighting, the way a period group follows its main assist. That covers your `/spawn` and `/raid` helpers, hired
+  companions, `/bot` companions and the gamebots grouped with you. Before, a companion turned on anything that hit it, so
+  your group's damage spread over the enemy group. Tanks keep guarding you and peeling, healers keep healing, a target a
+  groupmate has mesmerized or rooted is left alone, a boss that must not be hit (Behemoth, for one) still isn't, and
+  `/defensive` keeps its short range. PvE fights and gamebots outside your group are unchanged. One server setting,
+  `bot_leader_focus` (on), turns it off. Log: `COMPANION_LEADER_FOCUS`.
+- **A player who heals while his companion does the damage now gets his share of the kill** (#571 step 2).
+  When your group kills an enemy player or gamebot, a hired companion or a
+  befriended gamebot in your group can now raise your share of the realm points, experience, bounty points and coins, the
+  way a groupmate's damage does in a group of players. It never lowers it: your reward is worked out as before, and the
+  group share with your companions counted is used only when it pays you more. Who gains: a player who dealt little or no
+  damage while his companions did most of it (a healer beside his hired companion used to get nothing). In a
+  battleground, such a share of a low-level kill no longer rounds down to 0 realm points. Nothing is ever reduced: a
+  player who does the damage keeps his whole reward however many bots are in his group, your companions' own realm
+  points are paid as before and never come out of yours, and `/spawn` helpers, `/bot` companions, groups of players only
+  and groups of gamebots only work as before.
+- **Bots help with Morgana's quest fight** (#611; owner decision 2026-11-25). When your Albion level 50 epic event starts
+  at the fallen tower in Lyonesse, your companions and the gamebots grouped with you go for her two demons, Bechard and
+  Silcharde, starting with the nearer one. Healers stay back and heal, and a defensive companion keeps close to you.
+  Bots never attack Morgana. Only a player on the quest can start the event, and Morgana and her demons are unchanged.
+  One server setting, `bot_morgana_quest_help` (on), turns it off.
+- **New players join, and veterans retire** (#630; owner decision 2026-11-25, option 3, the interim step before the alt
+  roster in #631). When a realm's gamebots in levels 1-19 fall below a floor (75 a realm at a roster of 1,000, scaled to
+  the realm's roster), new level-1 gamebots join it, at most 10 an hour a realm (scaled the same way), made like the
+  launcher's "+ Lv.1" batch: the realm's 2003 class mix, never the custom class, no armour, a Classic or Shrouded Isles
+  start. Each newcomer is paired with a gamebot of its realm at level 20 or above that retires (never below 20; the
+  least-played and least-connected first, weighted toward the longest idle: fewer bot friends, no guild role, the least
+  recent activity), so the roster stays the same size, even on a fresh world with no level 50s yet. A retired bot keeps its character, items and coin, is never
+  deleted and never logs in again; the launcher's bot list shows it as "Retired". Never retired: a bot guild leader, a
+  bot in your guild or on your friends list, a bot in a group or raid, trading, with an open craft order, busy or in your
+  sight. Settings `population_newcomers`, `population_newcomer_floor`, `population_newcomer_per_hour` and
+  `population_retire`, on by default. Log rows `POPULATION_NEWCOMER` and `POPULATION_RETIRED`, with no names.
+  Autonomous gamebots only; companions and the player are unchanged (`UT_NewcomerStream630`). **Tests only.**
+- **Refuse a buff from bots** (#661; reported by FarmVibes; owner, 2026-11-26). `/buff refuse ds` stops buffbots,
+  companions, No Lifer buffbots and gamebots casting a damage shield on you and your pet, so a damage shield no longer
+  breaks the root or mez you just put on a monster. Any short name `/buff help` lists works (`ds`, `bt`, `da`, `dproc`,
+  `has`, ...), several at once with commas. `/buff refuse` on its own lists what you refuse; `/buff allow ds` (or
+  `/buff allow all`) takes it again. Right-clicking a bot's buff off counts as refusing it, until you allow it again,
+  and you're told once. Refusals are saved with your character. Nothing is refused unless you choose it: damage shield
+  stays on by default, and buffs from other players are never affected.
+- **Your group fights on its own in RvR** (#664 step 1). In the frontier, the battlegrounds and Darkness Falls, the bots
+  in your group no longer wait for you to attack: your `/spawn` and `/raid` helpers, hired companions, `/bot` companions
+  and the gamebots grouped with you spot enemy bots the way gamebots do and go for them. They need line of sight and
+  notice sooner when an enemy is fighting, casting or close; when one of them sees an enemy, the whole group knows; a
+  stealther is found only close up. They stay near you: within 2,000 on `/aggressive` and 1,000 on `/defensive`.
+  They take the period kill order: healers first, then casters, then fighters, pets last. They never open a fight on
+  an enemy you or a groupmate has mezzed or rooted, and in a fight a held enemy waits while a free one is there. Before
+  they open, they size the fight up and hold off an enemy force they would clearly lose to, but they always defend you
+  and each other. Keep guards and lords are left alone unless you attack them, and so is an enemy standing under its
+  tower or keep guards or in a safe area. Your own target still comes first, and a bot on passive, `/bot stay` or
+  `/bot hold` stays out. PvE and gamebots outside your group are unchanged. One server setting,
+  `bot_companion_rvr_engage` (on), turns it off. Log: `COMPANION_RVR_ENGAGE`.
+- **Your group handles enemy pets class by class in RvR** (#664 step 3b). In the frontier, the battlegrounds and
+  Darkness Falls, a pet hitting your group no longer drags the whole group onto it. A Necromancer's pet is the
+  Necromancer's body, so your group kills it, and ranks it as a caster when it picks a target itself. Any other pet
+  (Theurgist, Animist, Bonedancer, Enchanter, Cabalist, Spiritmaster, Hunter and the like) is fought only by the bot it
+  is hitting and by the tank peeling it (Theurgist pets and Animist turrets included); the rest of the group goes for
+  the pet's owner when they can see him within their range from you and he isn't under his realm's guards or in a safe
+  area, or stays on its own target. Your own target or attack order still comes first. PvE, gamebots
+  outside your group and the setting `bot_companion_rvr_engage` (off) keep the old behaviour. Log:
+  `COMPANION_RVR_ENGAGE` with `call=owner why=pet`.
+- **`/hold`, and your group stays close in RvR** (#664 step 2).
+  - **`/hold`**: every bot in your group (`/spawn` and `/raid` helpers, hired and `/bot` companions, gamebots grouped
+    with you) only fights back what attacks it or its pet, from the first hit (a spell too). They start no fight,
+    don't assist your attacks, don't answer a `/pull` and don't defend a groupmate. Healers keep healing. Use it to
+    sneak past a fight or wait at a keep. `/aggressive` or `/defensive` ends it.
+  - **No more chasing off**: in the frontier, the battlegrounds, Darkness Falls and the neutral battle dungeons, a bot
+    in your group lets go of an enemy that runs more than 2,250 from you (1,250 on `/defensive`). It keeps fighting
+    your own target, or an enemy that is hitting the group, at any distance.
+  - **Steadier picks**: the group keeps its target when it steps behind a rock for a moment (up to 6 s). After a kill
+    the fight carries on to the next enemy without sizing up again. Mid-fight, an enemy a groupmate has mezzed or
+    rooted is taken only when it's the last one left.
+  - Log: `COMPANION_RVR_ENGAGE call=drop` when the group lets its target go (`why=leash`, `sight` or `guards`).
+- **Your group's tank peels for your healer and casters in RvR** (#664 step 3a). In the frontier, the battlegrounds and
+  Darkness Falls, a tank in your group now sees an enemy bot or its pet hitting a groupmate in melee (before, only
+  monsters counted). It pulls the enemy off your group's healer first, then off a caster, then off you, then the
+  nearest, puts Guard and Intercept on the member actually being hit (the healer before a caster), keeps Protect on the
+  healer, and slams the attacker it pulled off with a stun style when it has one ready. It never chases past the group's
+  leash from you. PvE, gamebots outside your group and the setting `bot_companion_rvr_engage` (off) keep the old peel.
+  Log: `RVR_PEEL` with `group=player`.
+- **Your group spreads into an attack formation in RvR** (#665). In the frontier, the battlegrounds and Darkness Falls,
+  once your group is fighting enemy bots, the casters and healers among your bots (your `/spawn` and `/raid` helpers,
+  hired and `/bot` companions, gamebots grouped with you) stop bunching on you:
+  - they stand behind the tanks, on the far side from the enemy;
+  - they keep more than 350 apart, so one mez can't catch two healers, and spread wider while the enemy is still coming in;
+  - they never stand more than 1,000 from you.
+  Tanks and melee fight as before. Every step is a normal walk on solid ground. A healer moves only while nobody needs
+  a heal, and nobody walks out of a cast. When the fight ends they fall back into the travel formation. One server
+  setting, `bot_companion_rvr_formation` (on), turns it off. Log: `COMPANION_RVR_FORMATION`.
+- **`/order cc`: hold that one** (#667 step 3b). Select an enemy first. One of your bots holds it with its best hold:
+  a mez, else a stun, else a root, never one the target is immune to. While it is held the rest of your group leaves it
+  alone. If it is already held, or nobody can hold it, one of them says so and nothing changes. It works best on an enemy your group isn't hitting:
+  a hit breaks a mez. Also `cc`, `cc that`, `cc it`, `cc target`, `cc my target`, `mez`, `mez that`, `mez it`,
+  `mez target` or `mez my target` alone in `/group`.
+- **`/order focus`: go for their healer** (#667 step 3a). Your group attacks the nearest enemy healer it has noticed
+  within its range of you (2,000, or 1,000 on `/defensive`) in the frontier, battlegrounds, Darkness Falls and the battle
+  dungeons, as `/order attack` does on your own target, until the healer falls, your next order or the end of the fight.
+  A healer standing under their guards or in a safe area is never picked. If they see no healer, one of them says so and nothing changes. Also `focus`, `focus healer`, `focus their healer`, `focus the healer`, `kill their healer` or
+  `kill the healer` alone in `/group`.
+  Logged as `GROUP_ORDER order=focus`.
+- **Order your group in a fight: `/order attack`, `assist`, `hold`, `regroup`** (#667 step 1).
+  - Your `/spawn` and `/raid` helpers, hired and `/bot` companions, and the gamebots in a group you lead obey. A bot on
+    `/bot hold`, `/bot stay` or passive keeps to that.
+  - **attack**: everyone goes for your selected target now, tanks too, without waiting for a tank to pull, and your pet
+    with them. `/defensive`'s range and the RvR leash let it through. Healers keep healing.
+  - **assist**: they fight only your fight and switch when you switch. They pick nothing of their own, but each one
+    still fights back what hits it, and tanks still protect a groupmate.
+  - **hold**: the same as `/hold`, but it ends with the fight like the other orders. `/hold` itself still lasts until
+    `/aggressive` or `/defensive`.
+  - **regroup**: they break off and come back to you. Once beside you they defend you and the group; one that can't get
+    back (rooted, or below half health) fights back what is hitting it. Healers keep healing.
+  - An order lasts until your next order or the end of the fight. `/aggressive`, `/defensive` and `/hold` end it too.
+    When it ends on its own, your stance from before comes back: `/defensive` or `/aggressive`, and a `/hold` you had on.
+  - Give it as a slash command or a macro (`/macro Atk /order attack`), or say the word alone in `/group` (`attack`,
+    `assist me`, `hold`, `regroup`). `/order` alone lists the orders.
+  - One of your bots answers in `/group`. When an attack in RvR looks like a fight you'd lose, it warns you and goes in
+    anyway.
+  - Server switch `bot_group_orders`, on by default. Log: `GROUP_ORDER`.
+- **`/order kite`: kite back** (#667 step 2b). In the frontier, the battlegrounds, Darkness Falls and the neutral battle
+  dungeons your casters and healers step back from the nearest enemy melee fighter in short legs and fight between them,
+  never more than 1,000 from you; healers heal first while the melee is not yet close. Your melee hold a line in front
+  of them and fight what reaches them or hits them. Also `kite`, `kite back` or `back off` alone in `/group`. Like the
+  other orders it lasts until your next order or the end of the fight. `/order spread` and `/order stack` are now in
+  the command lists too.
+- **An order menu** (#667 step 4). Right-click a bot of your group that takes your orders: its window lists every order
+  and call as a link, and a click gives it. A hired companion's own window has an `[orders]` link to the same menu.
+  Selecting your bot drops your enemy target, so the orders on your selected enemy (attack, pbaoe, cc) are best given
+  with a macro in a fight, for example `/macro Atk /order attack`.
+- **`/order pbaoe`: bomb their pile** (#667 step 2c). Select an enemy first. Your PBAoE casters run in on it, wait a
+  moment for each other and bomb together, and that first bomb hits everyone there, mezzed ones too; after it they keep
+  bombing there without waking anyone mezzed. The rest of your group attacks it as `/order attack`. If nobody in your
+  group has a PBAoE, one of them says so and nothing changes. Also `pbaoe`, `pbae`, `pbaoe them`, `pbae them`, `bomb` or
+  `bomb them` alone in `/group`.
+- **Enemy gamebots' opening bomb hits the whole sleeping pile** (#667 step 2c, #531). When a gamebot group in the open field
+  mezzes a pile and bombs it together, that bomb now hits the mezzed ones in the pile too, as yours does.
+- **`/order retreat`: fall back to the keep** (#667 step 3e). Your group drops the fight and runs to the nearest keep or
+  tower your realm holds in the region that they can walk to, or else your portal keep: they put their pets on follow,
+  sprint and run, and only fight back when they can't get away. If your realm holds no keep there, one of them says so
+  and nothing changes. Also `retreat`, `fall back`, `run`, `retreat to the keep`, `back to the keep`, `run to the
+  keep` or `to the keep` alone in `/group`.
+- **`/order rez`: raise our dead now** (#667 step 3c). Everyone in your group who can rez raises your dead at once, even
+  in a fight: dead healers first, then the nearest, one rezzer per body. If an enemy is within 1,500 of you, the one who
+  answers warns you, and they rez anyway. If nobody is dead, or nobody can rez, one of them says so and nothing changes.
+  The order ends when nobody is left to raise, after a minute, or with your next order. Also `rez`, `res`, `rezz`,
+  `rez up`, `rez them`, `rez the dead` or `rez everyone` alone in `/group`.
+- **Two more group orders: `/order spread` and `/order stack`** (#667 step 2a). They work in the frontier, the
+  battlegrounds, Darkness Falls and the neutral battle dungeons; anywhere else your bot answers that they only work there.
+  - **spread** (`spread out`, `scatter`): your healers and casters take their attack-formation places behind the front
+    and apart, healers more than 350 apart, even before the enemy is in contact. With no enemy in sight they face your
+    target, or the way you're facing.
+  - **stack** (`stack up`, `stack on me`): every bot holds close to you, within 150. Casters and healers cast from
+    there; fighters only fight what comes within reach of the stack, and anything that hits them.
+  - Like the other orders they last until your next order or the end of the fight; then the attack formation goes back
+    to its usual rule.
+- **`/order sprint`** (#667 step 3d). Your group sprints while it moves and stops while it stands, until your next order
+  or the end of the fight, or until a bot's endurance runs low. For now it speeds up only the gamebots in a group you
+  lead, in RvR; companions keep their usual speed. Also `sprint`, `sprint on`, `sprint now`, `speed` or `run run` alone
+  in `/group`.
+- **Bots follow the Bot Goals shares on a fresh install** (#669; owner, 2026-11-26). Without a saved Bot Goals file
+  (every new install), gamebots below level 50 used to pick solo PvE every time they finished a task, so the
+  battlegrounds, RvR and groups emptied out over a night of play. They now pick their next goal from the default Bot
+  Goals shares the launcher shows (levels 20-49: 30% solo, 30% group, 15% RvR, 25% battlegrounds at 20-35; levels 1-19:
+  55% solo, 35% group, 10% battlegrounds at 15-19), the same as an install that saved its settings. Level 50 bots and
+  saved settings are unchanged.
+- **Battlegrounds keep refilling** (#670). When only one or two bots were free for a new goal at once, the goal planner
+  never sent them to a battleground, so Thidranki and the other battlegrounds drained once the first tours ended. Free
+  bots now take battleground goals in proportion to the open places, never more than there are bots of the right level
+  or places left.
+- Two new server-log rows for the morning report: `BOT_GOALS` at start-up (which Bot Goals settings are in use: the saved
+  file or the defaults) and `GOAL_PASS` every five minutes (per realm and level band: how many bots were free for a goal,
+  the open places and the goals given). No names are logged.
+- **No Bot Goals file now means exactly the saved defaults** (#669; owner, 2026-11-26: "yes to both"). The last two
+  differences of a world without `bot-goals.json` are gone: a level 50 gamebot's goal at a task break is drawn with its
+  personality's tilt, and a gamebot the one-minute goal pass finds over every target draws from the Bot Goals shares
+  (personality-tilted), both as in a world with the defaults saved. The start-up `BOT_GOALS` row still says
+  `source=defaults`, `file` or `override`. Autonomous gamebots only (`UT_BotGoalSettings`). **Tests only.**
+- **A world without a saved Bot Goals file behaves like one with the defaults saved** (#669; owner, 2026-11-26: "remove
+  the rule"). Gamebots coming off an RvR tour no longer have to finish one solo PvE task first: they are in the next
+  RvR share-out straight away, and their next task-break goal follows the default Bot Goals shares. A world that ran an
+  earlier build drops the old "PvE task first" mark from each gamebot as it loads; levels, items, coins and the current
+  task are kept. Worlds with a saved `bot-goals.json` are unchanged. **Tests only.**
+- **Gamebots hunt the restored monsters of the Muire Tomb** (#704). The 21 period monsters restored to the tomb (crypt
+  spiders, suitor spirits, tomb dwellers, carrion scorpionida and death worms) are now among the camps gamebots pick in
+  the dungeon, with a proven route from the entrance and back.
+- **Gamebots that back away from a fight in the frontier pick up their journey again** (#766). A gamebot that backs away
+  from a group of enemies and can't get to its retreat spot now waits where it stands, then carries on where it was
+  going. Before, it could give up the trip altogether.
+- **Plainer companion and setting labels** (#829). The hired companion's Speech choice reads "Formal", the `/companionui` help line reads "Companion hiring window", and the party-retreat server setting is described as "Knowing when to leave". Saved companion choices and server settings are unchanged and keep working.
+- **`/camp` and `/follow`: your party bots hold a spot while you pull** (#846).
+  - `/camp`: your `/spawn` and `/raid` helpers, hired and `/bot` companions, and the gamebots in a group you lead hold
+    the spot you stand on. They defend themselves, heal, rest there, and fight what you bring back to them. They don't
+    follow you out. `/camp` again moves the camp to where you stand.
+  - `/follow` or `/camp off`: they break camp and follow you again. If your client keeps `/follow` for following your
+    target, use `/camp off`.
+  - `/aggressive`, `/defensive` and `/hold` still decide what they fight at the camp. `/order attack` and
+    `/order assist` take them out for that fight, and they walk back after it. `/order regroup` and `/order rally` end the
+    camp, and so do leaving the region, leaving the group, mounting a horse and logging out.
+  - Also `/order camp` and `/order follow`, or `camp` and `follow` alone in `/group`. Log: `GROUP_CAMP`.
+- **`/order rally`: bring stuck or lost party bots to you** (#898).
+  - Bots that can walk to you walk. A bot in another region or more than 3000 away is brought to your side, and so is
+    one still stuck 10 seconds later.
+  - Out of combat only, with a 30-second cooldown. In a fight, use `/order regroup`. A bot in a fight of its own is
+    never moved out of it; it follows you once that fight is over.
+  - Gamebots outside your group are never moved. Also `rally` alone in `/group`. Log: `GROUP_RALLY`.
+- **Bots finish off a Necromancer once its pet is dead** (#867; FarmVibes, 2026-11-30). Bots that killed an enemy
+  Necromancer's pet used to leave the Necromancer standing at 1 HP until a real player hit it: a group defending a
+  member only took the pet into its aggro list, and the shade can't be hit while the pet lives. Now a pet that dies or
+  leaves hands its aggro to its owner in the same AI turn, so companions, `/spawn` helpers and gamebots go straight on
+  to the owner, and chase a fleeing one within the aggro list's 6,000 range. The same holds for every pet class (a
+  Bonedancer's sub-pet leads to its commander while the commander lives) and for a dead pet the bot only had as its
+  target (leader focus). An owner out of range, in a safe area or of the bot's realm isn't chased, and a monster's own
+  summoned adds don't pull the monster, so PvE fights are unchanged (`BotBrain.PetOwnerFollowUp`,
+  `UT_PetOwnerFollowUp867`). **Tests only.**
+- **A Necromancer bot whose pet dies runs for cover** (#868; owner, 2026-11-30). It used to stand still at 1 HP until it had
+  the power to summon again, looking like a corpse whose death animation hadn't played. Now gamebots, companions and
+  `/spawn` helpers run from the enemy toward a group mate, a friendly bindstone or the camp's safe spot, or else behind
+  cover, and resummon once they have the power for it. The log row `BOT_NECRO_PETLESS_FLEE` records each run.
+- **Enchanters, Cabalists and Spiritmasters cast their damage shields again** (#879, #567). This applies to bots of
+  every kind: hired and `/bot` companions, `/spawn` helpers and gamebots.
+  - Their timed damage shields (on a groupmate, the group, themselves or the pet) are ordinary buffs again. Before,
+    every damage shield of these three classes was blocked, so an Enchanter never shielded its party or its tank.
+  - The pet focus shield, a channel that holds the caster still, is still cast only by its own combat decision: on a
+    pet that is tanking, with power to spare and nothing hitting the caster.
+  - `AutonomousPetSupport.RequiresManagedPetFocusShield`, `UT_ParallelCasterPetSpells`. **Tests only.**
+- **Companions buff the players before their pets** (#879). This applies to companions of every kind and to gamebots
+  grouped with a player.
+  - A pet now gets a buff only once no player, companion or gamebot of the group within reach still lacks a buff that
+    buffer can give.
+  - Before, pets came last for each buff, but a buffer went one buff at a time. Once everyone had its top buff, a pet
+    took that buff and the concentration it costs before a player got the next one.
+  - A group-wide buff still lands on everyone at once, and a caster's own pet buffs are unchanged.
+  - `BotBuffTargetPolicy.PetMayTake`, `UT_PetsAfterCharacters879`. **Tests only.**
+- **Runemaster companions keep their group bladeturn chant up in a fight** (#879, #571). This applies to companions:
+  hired and `/bot` companions and `/spawn` helpers. Autonomous gamebots outside a player's group are unchanged.
+  - Before, the chant was kept up only between fights, so once it dropped mid-fight it stayed down until the fight
+    ended.
+  - It is never started near a boss that eats bladeturns (Legion), and a running chant ends there.
+  - A hired Runemaster has a new AI Options row, **Group bladeturn**: Automatic (keeps a fifth of its power for other
+    spells), Keep up when grouped, or Off.
+  - `CompanionRunemasterBladeturn`, `UT_CompanionRunemasterBladeturn879`. **Tests only.**
+- **Companions use the spells of the lines they trained** (#879). This applies to `/spawn` helpers and to `/bot` and
+  hired companions. A companion's specialization spells now go up to the points it trained in that line, as a player's
+  do. Before, they went up to 75% of its level, whatever it had trained.
+  - A specced buffer casts its top spec buffs: a Shaman with 50 Augmentation casts Shadow's Enlightenment, not Shadow's
+    Wisdom.
+  - A Runemaster specced in Suppression runs the bladeturn chant its spec allows: Runic Guard from 26 Suppression, Runic
+    Wall from 44.
+  - Point blank casters get the point blank rank of their spec.
+  - A companion that never trained a line no longer casts that line's higher spells.
+  - Autonomous gamebots are unchanged.
+  - `Specialization.BotSpecLineLevel`, `UsesTrainedSpecLines`, `UT_BotSpecSpells879`. **Tests only.**
+- **Tanks specced for weapon and shield fight with the shield** (#879). This applies to every melee bot type: gamebots,
+  and `/spawn`, `/bot` and hired companions. A bot with a shield it trained to half its level now weighs that shield
+  when it picks its weapons. Before, only the two weapon lines were compared. A Midgard tank (one Sword, Axe or Hammer
+  line for both sets) or an Armsman with Polearm a little above Slash took the two-hander, however much Shields it had
+  trained, and players had to take the two-hander out of a companion's inventory.
+  - Companions follow what they trained: with Shields close to their two-hand line or above it, they fight with weapon
+    and shield. They take the two-hander only when its line is clearly above Shields.
+  - Gamebots take the two-hander when its line is above both their one-hand line and Shields. A two-handed build keeps
+    its two-hander where the lines are close (the Paladin "Two-handed hybrid": Two Handed 39, Shields 42).
+  - A hired companion's readied set, chosen by its player in the companion window, still comes first.
+  - `BotWeaponSetPolicy.TrainedSet`, `UT_WeaponSetShields879`. **Tests only.**
+- **No more swords in a shield hand** (#997): a gamebot (not a companion) whose class has no left-hand weapon line (a Hero, Champion, Armsman, Warrior and the like) no longer puts a looted sword in its left hand, where it would never swing it. One that already carries one puts it in its pack, freeing the hand for its shield. Dual wielders keep their off-hand weapons.
 
 **RvR: autonomous gamebots follow the player's PvP rules** (#521; owner decision 2026-11-24; mechanics.md findings 1-5,
 7-9)
@@ -644,6 +1455,459 @@ audit's tells 11 and 12; seen on 1.2.2 `868a82d`, the owner's game of 2026-11-23
   - What a bot decides is unchanged: the same rules in one place. Step 5 (the battleground keep, the small strike and the
     slow realm force as objective kinds) is not in this change. `UT_RvrForceIntent530` pins one write per turn, the rules
     and the source (every `_rvrIntent` write goes through `ProposeRvrIntent`). **Tests only.**
+- **Battleground storms close in on the gate guard they call** (#1001). In the gate clear, melee stormers out of reach of the called guard now walk to it, and casters and archers come within 750 of it, instead of standing still at the gate. On rc.5 the stormers in the clear stood 438-1,180 from that guard without attacking, and 22 of 32 clears stalled with no gate guard killed. Tests only.
+- **No more waiting for a frontier porter inside a dungeon, and no stale warband holds** (#1003, parts 2 and 3). A gamebot
+  sent to the frontier from inside a dungeon with no route out (Albion raiders left in Krondon) stood "Waiting for a
+  frontier teleporter" where no porter ever comes; it now leaves the dungeon by its exit first. A warband's hold at the
+  porter is now one hold only while it is renewed: a bot held once that left without boarding no longer carries that
+  hold, hours old, to its next porter visit, and its warband waits its minute for the others again.
+- **The frontier porter wait counts only at the porter** (#1003, part 1). A gamebot holding its ticket and still walking to
+  a distant porter was counted as waiting there, so `RVR_FRONTIER_WAIT_LONG` named bots 4,500 to 250,000 units away. The
+  wait now starts within 1,000 units of the porter; on the way the bot's status reads "Walking to" its porter.
+- **Gamebots no longer stay for hours on cut-off ground on the way to a keep** (#1130): a gamebot whose route to a keep keeps failing from a cut-off ledge or patch of ground (a mountain shelf in Snowdonia on the way to Caer Hurbury) is moved, out of any player's sight, to the nearest floor that leads on and sets off again. The same step inside a keep's walls (Caer Sursbrooke's lower floor) now also works at a keep another realm holds.
+- **Keep archers on the walls fight enemy bots at the gate** (#1164; tests only). A hunter, scout or ranger on a keep wall
+  never opened fire on an enemy gamebot standing below at the gate, though a guard on the ground did (Hlidskialf Faste, rc.8).
+  Archers and casters standing well above a bot now notice it; a guard on the same level still cannot see a bot through a
+  wall, and what players and stealth do to the guards is unchanged. `UT_GuardBotSight1164`.
+- **Gamebots no longer wait outside a frontier porter's circle** (#418, reopened on rc.3; tests only). In rc.3, 34 of the
+  57 waits past five minutes at a frontier porter (`RVR_FRONTIER_WAIT_LONG`, 30 of them ten minutes or more) had a bot
+  outside the 500-unit boarding circle. A bot waited at a spot up to 450 units from the porter, and its walk counted as
+  there within 48 units across and 96 in height, so it could stop past 500 and never board until the 15-minute watchdog
+  moved it. Waiting spots now sit at most 390 units from the porter (the ring is 220-350 across, was 220-410), and a bot
+  at its porter that stands at its spot, or has been there 30 s, and is still outside the circle takes another spot;
+  after three (or when the ring has none) it takes its own spot on a small ring beside the porter (60-180 across, the
+  same corridor check), so bots don't stack on the porter. A trip away from the porter restarts the 30-s clock, and a
+  new trip after five minutes gets the ring again. `RVR_FRONTIER_WAIT_LONG` gains `spotMoves=` (`(floor)` once beside
+  the porter). `UT_FrontierPorterWait418`, `UT_InstalledPorterWaiting`.
+- When you attack a keep, its realm's defenders now stand down about ten minutes after you and your group leave, the same as when a bot army is beaten off. They no longer hold the keep for four hours. A new hit on its guards or doors, or your realm's forces still fighting at the keep, keeps the defense up. (#523)
+- When you attack a keep, the defense its realm sends now matches the attackers at the keep: you and the members of your group or companion raid who are actually there, plus your realm's gamebots at that keep. The helpers that defense brings in from your own realm don't count toward its size, so attacking alone keeps drawing a small answer. Companions left behind, dead or across the zone no longer count, so a small strike party draws a small answer. As more of your force arrives the defense grows to meet it, and it never shrinks once rallied. (#523)
+- **Bot guilds claim the frontier keeps their realm takes again** (#523). A captured keep tried no claim when it had no
+  keep components, and none of the frontier keeps has any, so no bot guild ever claimed one and no skipped claim was
+  logged. The claim tries now start for every captured keep (`BOT_GUILD_CLAIM` or `BOT_GUILD_CLAIM_SKIPPED reason=`),
+  under the same claim rules as before.
+- **Different warbands answer each keep fight** (#523 step 2). Each siege and defense still holds back about three in ten gamebot warbands to keep the war going elsewhere, but it holds back different ones every time. Before, the same warbands sat out every defense.
+- **Each realm's siege balance follows its own keeps** (#523 step 2). How many defenders answer a siege, and how large an army may attack, now follow the defending realm's own last six sieges once it has fought three of its own; until then the realm uses the server-wide record (owner's answer to question 52, #523 issuecomment-7227740738). One realm losing keeps no longer brings out more defenders, or smaller attacking armies, against the other realms. Each realm's record, and when it switches to its own, carries over a restart: a finished siege now names its defending realm in the event ledger.
+- **A relic on the road no longer stops the war everywhere** (#523 step 1 (f)). While a relic is being carried, gamebot armies don't open new sieges in that frontier, but the other frontiers keep fighting. Before, every new siege on the server waited for the relic.
+- **The army that takes a keep stays to claim it** (#523 step 1 (h)). Gamebots that capture a keep hold it for three minutes to rez, regroup and plant their guild's banner before they move on. For the claim, the realm's guild members inside the keep count together, whatever their guild, the way a player's group counts. If the losing realm strikes back during those three minutes, the army joins the keep's defense and stays in it instead of walking away when the hold ends.
+- **Siege calls say where to gather** (#523 step 1 (i)): "Warbands are gathering at the portal outpost in Hadrian's Wall to assault Caer Benowyc. Join them there!" The retake call names its rally point too, and bots repeat the place in their realm chat.
+- Pulling a single keep guard on your own no longer calls out the realm's defense. The alarm goes up once you kill a guard, hit a door, or come with others. The war horn and the "defense force has been rallied" line still sound when it does. (#523)
+- When you take a keep, the realm that lost it now comes back to retake it only some of the time, not after every capture. (#523)
+- When you attack a keep, the third realm no longer joins the fight at once. Sometimes it comes, a few minutes in, and sometimes it stays away, the same as in the bots' own sieges. (#523)
+- **After the kill** (#528). A stealther, soloer or roaming eight that kills you at a milegate or check spot now moves on
+  within the move-on time, as it already did after killing a gamebot, instead of camping your corpse for the rest of its
+  stay. Frontier inc calls name the realm really sieging the keep and a count close to the real one, and only a bot near
+  the keep gives them; the rest of the realm just calls the keep under attack. Now and then one of your killers laughs,
+  makes a rude gesture or taunts over your corpse, and bows after a fair one-on-one, never twice over the same body. The
+  server log gets an hourly `RVR_RANKS` line with each realm's gamebots by realm rank.
+- **RvR kills of bots read like player kills** (#528). When an enemy realm kills a gamebot or a companion, the realm-coloured "X was just killed by Y." line goes out across the region, the same way a player's death does: to the victim's realm, the killer's realm when the killer is a player or a gamebot, and every realm when all-realm death messages are on. Enemy gamebots keep their masked names. Monster kills and same-realm deaths keep the short "X dies!" line nearby. To keep big fights readable, a region sends at most 8 of these lines at once and then one every 3 seconds; your own kills always get theirs, and the rest fall back to the nearby "X dies!" line.
+- **Gamebot groups fight only the enemies they know are there** (#529, RvR plan #506, piece B step 3). This applies to
+  autonomous gamebots in the frontier and the battlegrounds. Groups you are in, companions and
+  temporary helpers are unchanged.
+  - A gamebot group's fight board (its called target, crowd control, size-up and retreat read it) now lists only the
+    enemies one of its members noticed, was told of by a mate, or was hit by in the last 15 seconds. Before, it listed
+    every enemy within 3,500 units, behind hills and walls and before anyone had seen them, so a group could call a
+    target, hold or size up on an enemy nobody in it had seen.
+  - A gamebot in a fight now looks around every 2 seconds: the enemies within 2,500 units, a few line-of-sight checks
+    (from eye height, and a closed keep door blocks them, as in the siege fighter's scan; the ordinary scan out of a fight
+    still casts from foot height), the usual notice rule. A new enemy
+    joining the fight is seen without having to hit first. As on any sighting, it is called to the bot's mates (they
+    take it as a called contact, and an idle mate wakes for it), and these looks share the per-second notice cap with
+    the bots that are not fighting. Only bots whose fight board reads contacts look around: siege fighters, committed
+    keep defenders, battleground assaults and raiders don't.
+  - Switch `rvr_board_from_contacts` (on). Off: the board searches the area as before, and fighting bots don't look
+    around. Logs: `RVR_FIGHT_BOARD` has `from=contacts|area`, `RVR_CONTACT_SHADOW` and `RVR_CONTACT_UNKNOWN` have
+    `board=` (with `board=contacts` the unknown enemies are the ones the board left out), `RVR_SCAN_BUDGET` counts
+    the in-combat looks (`combatRefreshes`, `combatRays`), and `RVR_NOTICE` has `look=scan|combat` (the played-log
+    check's notice-time table reads `look=scan` only).
+  - `RvrCombatRefresh`, `RvrContacts.Group`, `UT_RvrBoardFromContacts529`, two new cases on the RvR fight rehearsal (a
+    mid-fight enemy who never hits; an enemy behind a wall). **Tests only.**
+- **Realm alarms call only what a gamebot has actually seen, and every gamebot keeps a contact table** (#529, RvR
+  plan #506, piece B steps 1-2). This covers autonomous gamebots in the frontier, the battlegrounds and the raid
+  dungeons. Companions, temporary helpers and bots in a player's group keep no contacts and are unchanged.
+  - A /faction "inc" alarm and the realm's news board ("where are the mids?") now count the enemies a gamebot noticed,
+    was told of by a group mate, or was hit by in the last few seconds. Before, they counted everyone within the scan
+    radius, behind hills and walls and before any bot had noticed them. Stealthers are still never called.
+  - Each gamebot now remembers each enemy it knows of: when it first and last saw them, where, and how (noticed,
+    called, attacked, hit, or taken under the keep rules). That knowledge fades over two minutes. Nothing else decides
+    from it yet. The group fight board compares what its area search lists with what the members know, and logs the
+    difference as `RVR_CONTACT_SHADOW` (once a minute per realm) and `RVR_CONTACT_UNKNOWN` (samples). This is the number
+    to read before the board is switched to contacts.
+  - `RvrContacts`, `RvrContactShadow`, `UT_RvrContacts529`; the RvR fight rehearsal prints the shadow. **Tests only.**
+- **The battleground keep is an RvR objective** (#530 step 5a, piece C). The battleground used to decide on its own
+  whether a gamebot assaulted the central keep, roamed or held the walls, and wrote an assault intent with no objective
+  behind it. Now the event layer decides one battleground order per turn (`DecideBattleground`), and the force's record
+  names the keep (`bg-keep-<id>`) and its part there: mustering with the realm's wave (`/muster`), attacking once the
+  wave goes, holding the walls (`/defender`) or roaming. `RVR_DECIDE what=force` shows the wave going in as one change, and while every gate is down the record is the
+  attack, written once (no muster).
+  The gather hold that the threat scan, the combat drop and the keep's guard pick each wrote by hand is one rule
+  (`MusterAllowsFight`). A bot holding at its wave or keep rally still never picks the keep's lord as a new target,
+  and still fights him back when he comes at it. Merging the copies makes one small change: the guard pick also takes
+  a contact the rally posted (#617). What a bot does is otherwise unchanged. Autonomous gamebots only. Tests only.
+- **Battleground gamebots group up at their wave's muster** (#530 step 5b, built on step 5a). Each realm's wave used to
+  be a crowd of soloers: the whole group fight plan (assist, crowd control, peel) almost never ran at a battleground keep.
+  Now the solo gamebots gathering for the keep fill the realm's muster parties there up to eight, and three or more left
+  over form new parties, split evenly. The party goes in with the wave, the keep rally and the storm, and its fight board
+  is the party's. Each member keeps its own battleground tour, and the party breaks up when the first member's tour
+  ends, when fewer than two remain or when a player joins. A battleground party is one force in the event layer
+  (`bg:<party id>`), written by its leader. New log row `BG_MUSTER_PARTY` (formed or joined). Companions and siege
+  crews working an engine are never put into a muster party. When a wave goes is unchanged. Autonomous gamebots only. Tests only.
+- **Battleground waves wait until they can win** (#530): a realm's gamebots in a battleground now storm the keep only when their wave is strong enough for its guards. A wave close to the guards' level goes at its usual size; the further below their level it is, the more bots it gathers first, up to three full groups. A realm with too few bots inside to ever make a strong enough wave fights in the field instead of waiting at its gathering point. The keep's guards and lord are unchanged.
+- **Gamebot small strikes are built, not yet switched on** (#530 step 5c). A thinly held keep (one eight or fewer of its
+  realm's gamebots nearby) can draw a strike of up to three eights instead of a full siege: a four-minute muster, no
+  reinforcements once the fighting starts, logged as `kind=keep-strike` and kept in the realm event history as
+  "Keep strike", outside the siege balance. How often a strike opens waits on an owner decision, so for now every attack
+  is still a full siege.
+- **Small keep strikes** (#530): when a keep is thinly held (at most eight of its realm's gamebots nearby), about one new attack in three is now a quick strike of up to three groups with a short muster, instead of a full siege. Strikes are kept in the realm's records as "Keep strike" and don't change how hard the next full sieges are.
+- **Gamebot groups open a fight with their area mez** (#531 step 2a). At first contact in the open field, a group's
+  area mezzer (not its main assist) casts its area mez on the enemy pile first, at the spot that catches the most
+  enemies, healers counting extra. The rest of the group then kills whoever is still awake. The opener follows the
+  server's own range, sight, power and mez-immunity rules, and is spent once a mez lands or 8 seconds pass. A new fight
+  20 seconds later gets a new opener. Autonomous gamebots only; companions and keep fights are unchanged.
+- **Gamebot casters use Quickcast for one key spell under attack** (#531 step 2d). This covers autonomous gamebots in
+  open-field fights in the frontier and the battlegrounds. When an enemy's hits would cost a gamebot its mez or its big
+  heal, it uses Quickcast as a player would: the spell takes two seconds and can't be interrupted, it costs double
+  power, and Quickcast then waits 30 seconds. Quickcast is never used in melee, and never for other spells.
+  Companions, bots in a player's group, keep fights and raids still never quickcast. Log: `BOT_REALM_ABILITY_USED ability=QuickCast`.
+  `BotQuickCast`, `UT_BotQuickCast531`; the RvR fight rehearsal's `open_field_realm_abilities` row gains `qc=`.
+  **Tests only.**
+- **Gamebots no longer buy Avoidance of Magic** (#531 step 2b). Version 1.65 removed it, with Brilliant Aura of
+  Deflection and Volcanic Pillar. Autonomous gamebots never buy any of the three. The points they spent on Avoidance of
+  Magic go to the next steps of their build, from the next time they load. Players can still buy it as before, and
+  hired companions keep what their player chose for them. `AutonomousBotRealmAbilities.RemovedAt165`,
+  `UT_BotsDropAvoidanceOfMagic531`. **Tests only.**
+- **Gamebot casters and healers stand at their spell range in open-field fights** (#531 step 2e). This covers
+  autonomous gamebots in the frontier and the battlegrounds. Companions, bots in a player's group, keep fights and raids
+  are unchanged.
+  - A caster stands back from the fight by its own spell range: a nuker about 1,350 from the enemy, at most 1,350
+    behind its tanks, instead of 250-700 behind them. It still keeps the spread that stops one area mez catching two.
+  - A healer stands about 900 from the enemy, never farther from its tanks than its heals reach.
+  - When a healer moves for its place, it takes a spot close beside it that the nearest enemy caster can't see, behind a rock
+    or a wall, if there is one and it still sees its tanks.
+  - `RvrPositioning.DepthFor`, `CoverCandidates`, `PickCover`; `UT_RvrPositioning`; the RvR fight rehearsal's
+    `open_field` row gains `depth=`. **Tests only.**
+- **Gamebot groups open a fight on one target** (#531 step 1). In the frontier, a gamebot eight used to spread its opening over several of you and converge only when its main assist called a target a few seconds later. Now the group opens together from the start. It takes the target its assist called, or the one its mates already fight, or the 2003 kill order: casters and healers first, tanks last; versus Midgard the Shaman, versus Hibernia the Bard. It prefers people to pets and siege engines, free enemies to mezzed or rooted ones, and nearer to farther. Solo and duo gamebots open by the same kill order instead of on the nearest enemy. Groups at a keep, battleground assaults, raids, relic carriers, your own group and companions pick as before. Log: `RVR_DECIDE ... why="... pick=called|mates|order|spread|carrier"`. Setting: part of `rvr_bot_assist`.
+- **Gamebot bombers walk in on a mezzed enemy group in open-field fights** (#531 step 2f). This covers autonomous
+  gamebots in the frontier and the battlegrounds. Companions, bots in a player's group, keep fights and raids are
+  unchanged.
+  - Once a gamebot group's area mez has put two or more enemies to sleep together, its point blank casters (such as the
+    Eldritch, Enchanter, Mentalist, Wizard, Runemaster and Spiritmaster) walk in, up to 1,500, on the sleeping pile.
+  - A group with two or more bombers bombs the pile at once: the first to arrive holds a moment (up to 3 seconds) for
+    the others.
+  - A group with one bomber walks in and waits beside the pile, and bombs when the first mez there has about 2 seconds
+    left, however long the mez still had to run.
+  - A bomber that is hit, or that an enemy turns on, gives up the walk, and so does one whose pile wakes before it gets
+    there. Without a sleeping pile, bombers keep today's
+    rule: they never walk in among enemy players and never bomb anyone asleep.
+  - Logged as `BOT_AREA_SPELL kind=RVR_BOMB_WALK`, `RVR_BOMB_WAIT` and `RVR_BOMB`. `RvrBombPlan`, `UT_RvrBombPlan531`; the
+    RvR fight rehearsal's `open_field` row gains `bomb=`. **Tests only.**
+- **Gamebot Healers, Infiltrators and archers use Perfect Recovery, Vanish and True Sight in open-field fights** (#531
+  step 2c-2). This covers autonomous gamebots in the frontier and the battlegrounds. Companions, bots in a player's
+  group, keep fights and raids are unchanged.
+  - A Midgard Healer whose group mate falls during a fight uses **Perfect Recovery**: an instant rez at full health and
+    power. It raises a fallen healer first, then a caster, then the nearest mate within 1,500, and never one that
+    someone is already raising.
+  - An Albion Infiltrator that runs from a fight it is losing to an enemy realm uses **Vanish**. It hides at once, even
+    beside its attackers, and for 30 seconds hits don't uncover it; after that the ordinary stealth rules find it, True
+    Sight included (#840). It ends when the Infiltrator unhides, as it does before it attacks again.
+  - A Scout, Hunter or Ranger whose group an enemy assassin strikes uses **True Sight**. For 60 seconds it sees every
+    hidden enemy in its line of sight, at any range, as a player on True Sight does, one under Vanish included (#840).
+  - A hidden gamebot is uncovered by the player's rule: any melee swing, a miss included, or a spell that does damage;
+    a spell that does no damage leaves it hidden. Companions are unchanged.
+  - Each works as it does for a player and then waits out its 30-minute timer, so it comes once a fight. The bots buy
+    them in their realm ability builds after Purge: Perfect Recovery for the Healer, Vanish for the Infiltrator, True Sight
+    for the archers.
+  - `RvrRealmActives`, `UT_RvrRealmActives531`; the RvR fight rehearsal prints `realm_abilities_escape_rez`, and
+    `open_field_realm_abilities` gains `pr=`, `vanish=` and `ts=`. **Tests only.**
+- **Gamebot groups use their big realm abilities in open-field fights** (#531 step 2c-1). This covers autonomous gamebots
+  in the frontier and the battlegrounds. Companions, bots in a player's group, keep fights and raids are unchanged.
+  - An Albion Minstrel's group charges in under **Speed of Sound** when it has picked its target and still has 800-2,500
+    to cover.
+  - A caster or healer who is interrupted a second time in a fight uses **Mastery of Concentration** and casts through
+    the hits for 15 seconds.
+  - A Cleric drops **Bunker of Faith** on the group once a group mate has fallen.
+  - Each ability works as it does for a player (the same effect, range and duration) and then waits out its 30-minute
+    timer, so it comes once a fight. The bots buy them in their realm ability builds: the Minstrel buys Speed of Sound
+    after Purge, casters and healers buy Mastery of Concentration once they have Augmented Acuity 3, and the Cleric buys
+    Bunker of Faith after Purge.
+  - `RvrRealmActives`, `UT_RvrRealmActives531`; the RvR fight rehearsal prints `open_field_realm_abilities`. **Tests only.**
+- **War bots no longer blink in front of you** (#532, step 1a). In the frontiers, battlegrounds and neutral RvR
+  dungeons, an autonomous gamebot's non-urgent move within its region waits while a player is within sight of where it
+  stands or where it would land. Those moves are a keep route restart at the arrival point, a short hop out of a navmesh
+  pocket, a floor step and a listed-pocket nudge. A bot stuck in a listed pocket with good floor nearby
+  steps out to that floor once nobody can see it, instead of riding back from its capital.
+  New row `RVR_TELEPORT_HELD`.
+- **Bot groups stop chasing a runner** (#533 step 1). A gamebot that chases a fleeing enemy now measures its leash
+  from its group's healers, or from where the fight began, instead of from the group's own centre, which ran with the
+  chasers so an eight could follow one runner forever. A chase also has a time limit by skill (about 10 s for veterans,
+  15 s for average groups, 25 s for casual ones, longer for bold bots), and ends at once near an enemy keep, tower or
+  portal keep, where its guards would join in. Companions in a player's group follow the same rule in the frontier and
+  battlegrounds. Guards are unchanged, and a bot that is being hit still fights back.
+- **One way of leaving a fight** (#533 step 3). A gamebot's party run, field retreat, solo bail and relic carrier run now
+  come from one decision, with the same rules as before. A group fighting at a keep fights on there until it falls:
+  battleground stormers, siege fighters and keep defenders don't take the field retreat. A Minstrel that owns Speed of
+  Sound uses it as its group starts to run from an enemy realm.
+- **A beaten bot group runs to its guards** (#533 step 2). When an open-field gamebot group loses a fight in the
+  frontier, it now runs to the nearest friendly keep, tower, portal keep or its own realm's milegate that it can walk
+  to, instead of sprinting in a straight line into lakes, rocks or the winners' keep. With none in reach it runs back the
+  way it came, then to a nearby bindstone, and only then straight away. On the run its members ask for a fresh path
+  every 3 seconds along the way, so they no longer walk into walls after the first stretch. Keep defenders and siege
+  fighters are unchanged: a group losing a siege still fights on. `RVR_RETREAT` gains `toKind=`, `toName=`,
+  `routePoints=` and `routesTried=`.
+- **Keep hasteners** (#565, package X4 step 4a; tests only). A hastener at a
+  keep with no realm now wears the model its guards picked instead of always Albion's. On PvE and PvP server types the
+  server rules decide who a hastener serves, so every player there can use one; on the normal RvR server a hastener
+  still serves only its own realm (serving everyone there too would have let an enemy use it, since a hastener is a
+  peaceful NPC). Players only. `UT_HastenerRealm`.
+- **Gamebots come and go from the battlegrounds cleanly** (#572 step 4). A gamebot leaving a
+  battleground finishes its fight at the exit, and one whose walk out fails takes the exit after four minutes instead of
+  walking forever. A battleground roamer in a quiet battleground is no longer sent to its capital after 45 minutes
+  without a fight. A gamebot that makes no progress inside for 20 minutes, or dies three times without gaining anything,
+  is taken out to its border keep (not the capital) and stays out of the battlegrounds for 30 minutes, so it no longer
+  loops between the entry and the exit. Players and companions are unchanged.
+- **Gamebots that out-level a battleground stay and fight until they die** (#572). A gamebot that gains a level
+  past the battleground's cap while inside keeps fighting there, as players could. Once it dies it leaves, and the level
+  cap keeps it out. A gamebot that logs in out-levelled inside one still leaves. Gamebots in a player's group and hired
+  companions are unchanged.
+- **Gamebot armies crew their rams** (#572). This covers autonomous gamebots attacking a keep, in the frontier and the
+  battlegrounds. A ram hits harder and reloads faster for each friend standing at it, but until now gamebots stood there
+  only by chance, so most bot rams worked alone. Now every ram a gamebot works at a closed keep door takes a crew. The
+  army's melee fighters with no siege job each take a seat at the ram with the most empty places (up to 12) and stand in
+  rows behind it, on the side away from the door. Arrows and spells from the walls don't move them, in the frontier or a
+  battleground; an enemy hitting them in melee does, and the army defends its crew first, as it does its siege
+  operators. The crew takes its seats only once the army goes in: while a battleground wave gathers or a frontier
+  siege rally holds, the melee stay with the army and the ram's operator works alone. Casters, archers and healers keep their jobs, and melee who find every seat taken batter the gate by hand
+  as before. A crew leaves when the door breaks or opens or the ram stops working, and doesn't come back to a broken
+  door. Your own ram is unchanged: any friendly gamebot standing at it still counts as its crew, but gamebots aren't
+  sent to it. The number of rams per door and siege repair are unchanged. `RVR_SIEGE action=crew_seat` and
+  `action=crew_left` log each seat. `UT_RamCrews572`. **Tests only.**
+- **RvR healers find the keep guard or relic carrier they should heal without stalling the server** (#572).
+  This covers autonomous gamebot healers on an RvR objective. Before, every
+  heal check searched 2,000 units around the healer, cast a line-of-sight ray at every keep guard in it and sorted
+  them, many times a second at a keep fight. Now a healer keeps its support target, or "nobody needs it", for 2
+  seconds. When it looks again it ranks the candidates first (relic carrier, keep lord, other guards, then the lowest
+  health) and casts a ray only at the best one, then at the next if that one is out of sight. The relic carriers are
+  read once every 2 seconds for the whole server. The healer picks the same target as before. `UT_RvrHealerSupportCache`.
+  **Tests only.**
+- **A battlegroup's groups fight one target** (#599 step 2, after step 1). A follower group's main assist now takes the
+  lead group's called target whenever that enemy is in its own reach: within the call radius of the group, reachable,
+  not on a wall and not mezzed. That call comes before the group's own call and its own switch to a rising enemy. The
+  follower's first pick also opens on the lead's call. When the lead's target is out of reach, the group calls its own
+  as before. The members still follow the call after their own delay, and some still tunnel. Log: `RVR_ASSIST_CALL`
+  gains `from=group|battlegroup`, and `RVR_DECIDE` shows `pick=battlegroup`. Autonomous gamebots only; companions keep
+  their own pick. Tests only.
+- **Frontier warbands roam as battlegroups of two or three groups** (#599 step 1, built on #530 steps 5a and 5b).
+  Outside a keep or relic event a warband used to be the biggest unit in the field, so two eights that met went their
+  own ways. Now frontier warbands of one realm whose leaders stand within 3,000 of each other link into a battlegroup:
+  at most three groups and 24 bots, led by the biggest group. The other groups trail the lead group instead of picking
+  their own destinations, and the groups share calls the way the groups of a siege already do: incoming-enemy calls,
+  retreat and regroup calls, the size-up before a fight, and single-target heals and buffs across groups. Some groups
+  never link: a duo, a group in an event, and a group with a player in it. A group leaves when it joins an event, gets
+  a player, changes region, strays more than 6,000 from the lead for a minute, gets stuck on the way for about a minute, or
+  reaches the end of its 15-40 minute stay; after a stay or a stuck trail it goes its own way for 15 minutes before it
+  links again. A trailing group keeps one destination until the lead has moved well away, so it is not re-routed every
+  few seconds. A battlegroup ends when its lead group goes or only one group is left. New log row `RVR_FORCE_BATTLEGROUP`
+  (formed, joined, left, ended). Autonomous gamebots only. Tests only.
+- **A realm's battleground parties at one keep fight as one battlegroup** (#599 step 4, after #530 step 5b). The parties
+  that form at a battleground keep's muster used to stay apart: a healer healed only its own party, and an
+  incoming-enemy call reached only the party that saw the enemy. Now every party of a realm that is mustering for, or
+  attacking, the battleground's keep joins that realm's battlegroup there. This covers muster parties and groups that
+  came to the battleground together. The parties share incoming-enemy calls, retreat and regroup calls, the size-up
+  before a fight, and single-target heals and buffs. One lead party (the biggest) calls the target, and the other
+  parties take its call in the open. A party leaves when it stops mustering or attacking there (it roams or holds the
+  walls), when it breaks up, or when a player joins it. A battlegroup ends when only one party is left. The wave, the
+  rally and the storm work as before, and keeps and guards are unchanged. New log row `RVR_FORCE_BG_BATTLEGROUP`
+  (formed, joined, left, lead, ended). Autonomous gamebots only. Tests only.
+- **A zerg no longer pulls a group out of a keep defence** (#599 step 3 follow-up). When a group of a realm's zerg was
+  called to defend a keep in the few seconds before the zerg went into its own attack, the zerg took it back and left the
+  defence a group short. Now the group stays in the defence and leaves the zerg. A group below level 50 no longer goes
+  with the zerg into a siege, as with any warband. Groups that leave the zerg this way carry on as warbands for a while.
+  Autonomous gamebots only.
+- **Each realm fields a zerg of 16-24 bots at the frontier gates** (#599 step 3, with #530 step 5d; owner 50A). Before
+  this, the biggest force outside a siege was a battlegroup of a few groups that happened to meet. Now each realm forms
+  one zerg, sized at a third of its frontier gamebots online (those at a siege included), from 16 up to 24. With the bot
+  schedule on, it never drops below 16 while at least 16 bots are free. It recruits only free groups, so with too few
+  free bots no zerg forms, but battlegroups still do.
+  - **Who joins:** warbands of two or more from anywhere in the realm's frontiers, not only those standing nearby, at
+    most eight groups. A group in an event, a group with a player in it, and a lone bot never join. A group taken from a
+    battlegroup leaves it.
+  - **How it moves:** the zerg forms in the frontier where most of the realm's free warbands are. Its lead group walks
+    slowly from gate to gate, never by faster stable routes. It holds each milegate, and a road close beside it, for
+    about fifteen minutes, then moves on (in Emain, AMG and MMG and back). A lead that can't reach its gate moves on to
+    the next. Groups from other frontiers travel to it.
+  - **How it fights:** the zerg shares calls, the size-up, cross-group support and one target call, as a battlegroup
+    does. When its lead group decides to attack or defend a keep or relic keep in the zerg's frontier, the whole zerg
+    goes. Every group signs up for the siege like any warband: it musters, marches and counts toward the siege's limits.
+    The keep's defence is sized for the whole zerg, not just its lead group. A group that doesn't fit under the siege's
+    limit leaves the zerg and carries on as a warband for a while.
+  - **Leaving:** a recruit that hasn't arrived after 15 minutes leaves. A zerg lasts 45 to 60 minutes, then breaks up
+    (after its current attack). When the lead group is called away to another siege or defence, the zerg ends. In both
+    cases its groups carry on as warbands for a while (and answer the call) before a new zerg forms.
+  - New log row `RVR_FORCE_ZERG` (formed, joined, left, moved, ended). Autonomous gamebots only. Tests only.
+- **Gamebots fight as groups in the battlegrounds** (#600 step 2). Autonomous gamebots on a battleground wave (gathering
+  for the wave, holding at the keep rally or storming the keep) now fight with their group's plan, as they do in the open
+  field: one called target, crowd control that respects immunity, interrupts on casters, tanks guarding their healers,
+  sizing up a fight and falling back to their guards when beaten. The wave still decides what they may fight: gatherers
+  and rally holders take on only what comes at them, and the storm keeps its own gate and lord targets. Stormers fight on
+  rather than retreat. New setting `rvr_bot_battleground_tactics` (on). Companions, the player's group, raids and keep
+  fights are unchanged, and so are guards, lords and keeps.
+- **Gamebot groups attacking a keep fight with their group's plan** (#600 step 3). Gamebots committed to a siege, at the keep they attack, now use the assist train, crowd control, interrupts, peel and positioning on the defenders, as in the open field. They fight on at the keep (no retreat, no size-up fall-back) and never chase into the keep's guards. New setting `rvr_bot_keep_attack_tactics`, on by default. Tests only.
+- **Gamebots defending their keep fight with their group's plan, and hold** (#600 step 4). Gamebots committed to defending their realm's keep now use the assist train, crowd control, interrupts and peel on the attackers in range, from the posts the keep defence gives them (walls, gate, interior). They fight on at the keep instead of retreating, and a lone defender that is losing fights on instead of running (a lone attacker still breaks off, as before). New setting `rvr_bot_keep_defense_tactics`, on by default. Tests only.
+- **Fight profiles for gamebot group tactics** (#600 step 1). Groundwork only: no bot fights any differently yet.
+  Autonomous gamebots now carry a fight profile: open field, battleground assault, keep attack, keep defence, the
+  player's group, or off. Off covers realm raids, relic carriers, siege engine operators, companions and helpers. Only
+  the open-field profile runs the group plan for now. Later steps turn on the battleground, keep and player's-group
+  profiles, each with its own setting. The `RVR_FIGHT_BOARD` log line now has `profile=`. Guards, lords and keeps are
+  unchanged.
+- **Battleground bots group up at the keep rally too** (#600). Once a battleground keep's gates are down, the realm gathers at the rally outside the breach, and the gamebots holding there are now put into parties as they are at the wave's muster, so the group fight plan (assist, crowd control, peel) has groups to run in. On rc.5 the parties formed only while a gate stood, and after the first hour every battleground fight was bots alone. Tests only.
+- **Gamebots in your group follow your lead in RvR** (#600 step 5): gamebots you group with now fight as a team around you. You are the main assist: they take your target while you attack it, crowd-control and interrupt the other enemies, and never put crowd control on your target. When you stop attacking, they stop too. They never pick a fight you didn't start, never open with an area mez or a bomb of their own, and never retreat on their own; your "retreat" order does that. Your other orders (focus, cc, kite, pbaoe ...) take over while they last. Peel, guarding you and their places around you work as before. Switch: `rvr_bot_player_group_tactics` (on by default). Companions are unchanged.
+- Gamebot groups in open-field fights now chain their crowd control. When an enemy's mez ends and it can't be mezzed
+  again for a while, another member stuns it at once, then roots it when the stun ends, and a mezzer takes it back once
+  it can be mezzed again. When an area mez on a group breaks, a member with an area stun (the Midgard Healer) stuns the
+  pile first, but never where the stun would wake an enemy still mezzed or catch the kill target. A held enemy is never
+  stunned out of its mez, the kill target is never held, and no enemy gets two controllers at once. The `RVR_CC_ASSIGN`
+  row logs each hand-off as `action=chain` or `action=requeue` with `from=` and `to=` (#603).
+- **Albion's ice-bomb group forms more often** (#603). When a third Ice Wizard isn't free, the group now forms with two Ice Wizards and a Fire Wizard, who bombs the sleeping pile alongside them. When even that can't be filled, the eight is the standard one, as before.
+- **Albion's ice-bomb group now really turns up** (#603). About one Albion eight in ten is the ice-bomb group: when one is due, it gathers its Ice Wizards (and the rest of its line-up) from free bots across the whole realm, not just the ones nearby, and they ride or walk to the border keep to meet up. Bots busy on a raid, at a siege or keep, carrying a relic, helping you or already grouped are left alone. When the realm can't field one, the eight is the standard one, as before.
+- **Ice Wizards defend keeps, and Albion fields a rare ice-bomb group** (#603). Keep defences and sieges now call on gamebot groups carrying an Ice Wizard first, while open-field groups still take Fire Wizards first. About one Albion eight in ten now forms as an ice-bomb group of two Clerics, a Sorcerer, a Minstrel, a Paladin and three Ice Wizards. It opens with the Sorcerer's area mez and Speed of Sound, then the Wizards bomb the sleeping pile together. Albion eights now fill their damage slots with a Paladin before a Wizard.
+- **Albion's ice-bomb group gathers for keep fights** (#603). The ice-bomb eight now mostly turns up where Ice Wizards really fought: about one Albion eight in ten forming while the realm defends a keep or a relic keep, or besieges one, is the ice-bomb group. In the open field it is only an occasional sight, about one eight in fifty.
+- **Bots out levelling answer a desperate defence** (#603). When a relic keep is attacked, or a keep's attackers outnumber its defenders two to one or more, the realm also calls level-50 bots that are doing PvE: the nearest first, only those within about eight minutes' walk or ride, and never more than a quarter of the realm's PvE bots. Bots on a raid, mid-pull in a camp or dungeon, crafting, grouped with you, on your errands or already fighting are left alone; only bots between tasks or waiting for a party answer. They can also complete an ice-bomb eight forming for that defence. When the defence ends, each goes back to the PvE task it left.
+- **Every /faction inc can be checked against what its bot saw** (#604; tests only). rc.5's transcript check listed two
+  field incs as naming the wrong realm. Neither was a field inc: one was the frontier alarm ("6 mids at Hlidskialf Faste, who
+  wants to fight") and the other a thread's answer from the realm's sightings ("heard 6 hibs at breifine, just now"). Neither
+  wrote its own `RVR_VOICE_EVENT` row, and the alarm's `CHAT_SAY` row had no `id=`, so the check compared each with another
+  group's inc of another realm. Both now write their row (`kind=Inc channel=faction said=1`) with the realm and count the line
+  was made from, and a bot's /faction line from the alarm names its speaker. What the lines say is unchanged.
+  `UT_RvrFactionIncRows604`, `test_session_transcript.py`.
+- **Fight calls in RvR** (#604 steps 2-5; owner decision 108A). **Tests only.**
+  - **In your group:** in the frontier, a battleground or Darkness Falls, gamebots in your group call what they really see: "inc 4 mids mmg", their own mez, stun or root ("im mezzed", "demez pls"), "rez pls" when they die, and "rp" after a kill the group fought for.
+  - **Target calls:** in a party a gamebot leads, the leader calls the target by class ("assist me, druid").
+  - **Volume:** busy in a fight and quiet out of it, at most one call every 2 seconds and 12 a minute per group, counting the ordinary group calls too. Each realm gets one inc every 20 seconds. Your group's PvE "inc" and "add" lines stay quiet while enemies of a realm are in view.
+- **Field incs in /faction** (#528 step 2.3): a gamebot that saw enemies in the field calls their realm, a rough count, full groups ("2fg") or a zerg, and the nearest milegate, road or camp. Only what it saw itself counts.
+- **Battlegroup chat** (108B): when you are near a gamebot battlegroup's lead, it may invite you to its chat group: at most once every 10 minutes, never in a fight, and never again that session if you say no or leave it. Accept, and you hear its incs, target, regroup and fall-back calls in /cg. `/cg leave` leaves as usual, and the chat group closes when the battlegroup ends.
+- **For testers:** `session_transcript.py --rvr-calls` checks every RvR call line against the fight event row (`RVR_VOICE_EVENT said=1`) it came from, and lists any call with no row or any call that contradicts its row.
+- **Fight calls start from what the group really saw** (#604 step 1). A gamebot group's fight board now notes each
+  callable moment of an RvR fight: enemies of a new realm coming into view (with their true count and the nearest
+  milegate or landmark), the main assist's new target, an enemy the group fought going down, a member dying, a member
+  mezzed, stunned or rooted and freed again, a caster running out of power, and the group falling back or regrouping.
+  Nothing is said yet; the server log records them (`RVR_VOICE_EVENT`), and the group and realm calls that follow are
+  made only from these events.
+- **Battlegroups size up a fight together** (#605): when a gamebot party of a battlegroup or zerg weighs up a fight, it now counts its partner parties standing nearby. Two parties of seven side by side read the enemy eight as fourteen against eight, so the lead party holds and calls a target for the others instead of turning back alone. A party whose partners are far off still weighs the fight up on its own.
+- **Siege with a purpose: rams and trebuchets on a door, at most 3 engines per door** (#612, #666; FarmVibes' report
+  and the owner's decision of 2026-11-26). Autonomous gamebots only; players and companions build as before.
+  - **Battlegrounds:** gamebots build siege only to break a closed door, and only rams and trebuchets (ram, ram,
+    trebuchet). No more catapults and ballistas scattered over the field: the realm holding the keep builds no
+    defensive engines, and an attacking realm stops building once the doors are down and joins the assault.
+  - **Every keep door, battlegrounds and frontier:** a realm's gamebots stand at most 3 working engines at one door, the
+    1.60-1.65 limit ("Only 3 siege weapons can now attack a door at the same time", patch 1.60). Engines already
+    standing count, a player's engine included, so the siege stock never puts a 4th on the door; an engine that is
+    destroyed or left unmanned frees its place. A player is never stopped from building or using an engine.
+  - Kept: friendly gamebots still crew the player's ram. Frontier defenders and the other frontier siege rules are
+    unchanged.
+  - The log shows each refusal as `RVR_SIEGE action=door_cap` with the door, the engines standing and building, and the
+    cap. `UT_SiegeObjectiveCaps612`. **Tests only.**
+- **Battleground fights: people before engines, the rally reacts as one, mezzes held** (#617; FarmVibes' crowd-control
+  finding on #600 and review on #621). Autonomous gamebots in a battleground only; field RvR, companions and the player
+  are unchanged. Enemy players, gamebots and pets rank above siege engines in the battleground scan (an engine only when
+  no enemy person is left); a bot already hitting an engine switches to an enemy person in reach, and an attacking
+  siege crew leaves its engine for an enemy person within 1,000 (`AutonomousBattlegroundTargets.SiegeCrewReleases`,
+  beside `SiegeOperatorMayEngage`). A bot holding at the rally that sees an enemy heading for it, or fighting a
+  realm-mate near it, posts the contact, and every bot at that rally, looker or not, takes it on its next scan
+  (`AutonomousBattlegroundRallyContact`). No maintenance or self-buff pulse while an enemy the bot may fight is in sight;
+  a gatherer with distant defenders in sight still buffs. The scan's picks and the controller's keep-assault,
+  gate-clear and lord picks pass over a mezzed or breakably rooted enemy (roots at Value >= 99) while a free one is in
+  the fight and take the free one instead, never the gate. `RvrTacticsScope` and the `RVR_BOT_*` switches are
+  unchanged. `UT_BattlegroundFights617`. **Tests only.**
+- **Lone gamebots size up a fight before they start it** (#662). In the frontier and the battlegrounds, a gamebot on its
+  own or in a pair looks at the enemies once it notices them, and either opens or backs off. Bolder characters take worse
+  odds, and a careless one sometimes misjudges a close fight. No lone gamebot ever charges three or more enemies. A
+  gamebot that backs off pulls out of range, waits nearby, calls its friends, then carries on with what it was doing.
+  One server setting, `bot_rvr_sight_size_up` (on), turns it off.
+- **Keep patrols survive a keep level change** (#697). A keep's patrol was checked under one key and kept under another, so
+  the next level change (a claim, an upgrade, a capture) made a second patrol of the same keep, which stopped the level
+  change part way. The check and the patrol now use one key, and a patrol that is already there keeps its guards. No world
+  had patrols yet; this is the fix the frontier keep patrols (#577) need.
+- **Groups regroup where they actually stand** (#766). After a fight, a gamebot group with no retreat point used to meet at the average of everyone's position, often a ridge or hilltop nobody could walk to, or a spot halfway to a member who had released to the portal keep. Its members kept pathing there and gave up their goals. The group now meets where most of its members stand. A member that can't walk to the meeting point rests where it is.
+- **A stranded army leader hands over** (#766). When the leader of a marching siege army can't find its own way to the keep, it now hands the lead to a marcher who can, so the column no longer keeps walking toward a spot it can't reach.
+- **Defenders come down off the walls before travelling** (#766). A gamebot standing on a keep wall or tower top, or otherwise off the walkable ground, now steps to the nearest walkable floor before it plans a route to a keep. Before, it retried the same impossible route from the wall for hours.
+- **Solo gamebots no longer wait out a larger enemy group forever** (#766). A lone gamebot that backed off from a bigger group now waits about 2 to 4 minutes, depending on its skill, and a hidden stealther up to about 5. Then it moves on, and it still never walks into them: if any part of its way leads through those enemies, it gives that destination up, a keep it was heading for included, leaves it alone for a few minutes, and falls back toward its own keep, portal keep or milegate, or else away from them.
+- **Lone gamebots stop pacing back and forth in front of the same enemies** (#766). A solo or duo gamebot that backed away from a stronger force used to walk off, wait, head back along its way and back away again from the same group every few minutes, mostly in the battlegrounds. Now, when it meets the same group in the same place again within five minutes, it stops and keeps its distance where it stands. It doesn't run off again or call its friends again. A bigger group or a fresh one somewhere else still sends it back as before, and it still fights back when attacked.
+- **Gamebot sieges keep to three engines per door** (#831). Two gamebots of a realm reaching their spots at the same moment could both start building, so a door could have a fourth engine on the way. Starting a build now takes the door's last place in one step, and a finished build holds its place until its engine stands. The limit is still three engines of a realm per door, and your own engines still count toward it.
+- **Vanish and True Sight follow the 1.65 rules, the same for players and gamebots** (#840; owner answer 74A).
+  - **Vanish** is the instant escape: it hides you at once, even in combat and beside your attackers, and for its
+    30 seconds hits don't uncover you. It no longer makes you invisible to everyone. Enemies close enough to see a
+    stealther by the normal rules (detection range, Detect Hidden, See Hidden), and monsters and guards right beside
+    you, can still find you.
+  - **True Sight** sees a stealther who used Vanish, whoever is looking: a player on True Sight and a gamebot archer on
+    True Sight both find a vanished Infiltrator, player or gamebot. Before, a gamebot on True Sight could not.
+  - A gamebot Infiltrator's Vanish now hides it only from the enemy players who can't see it by those rules.
+  - `StealthRules.SeeReach` and `StealthRules.TrueSightSees`, `UT_StealthRules`, `UT_RvrRealmActives531`. **Tests only.**
+- **A realm defends both keeps when two are besieged at once** (#854). Free gamebot warbands now go to whichever of their realm's keep defenses has the fewest defenders, and a warband at a well-held defense goes to relieve another of its realm's keeps whose defense is under half strength, as long as the defense it leaves keeps at least half its own. Before, the first siege took every free warband, and the second keep fell with almost nobody defending it.
+- **Gamebots no longer stay stuck on a cut-off floor inside their own keep** (#854): a gamebot whose route out of a keep its realm holds keeps failing from a small cut-off patch of floor (Caer Erasleigh and Caer Sursbrooke, and similar floors in most Albion and Midgard keeps) is moved up to the keep's connected floor straight above, out of any player's sight, and sets off again.
+- **A keep that holds a relic keeps its full defence** (#854). Gamebot warbands defending a keep with a relic on its pad no longer leave to help another of their realm's keeps under siege. Once the relic is carried off, that keep's defenders may go to help like any other keep's. Other keeps still send help to a keep holding a relic when its defense is under half strength.
+- **Siege healers stop re-casting the same raise** (#854). A gamebot healer in a party at a siege waits until no enemy is targeting it before it starts raising a fallen realm-mate, since a targeted healer's raise is broken off at once. Before, such a healer that an enemy had targeted would start the raise, break it off at once and start it again every few seconds on the same body. A raise that is broken off leaves that body to another healer for 15 seconds. Two healers no longer raise the same body at once.
+- **Battleground keep storms clear the gate again** (#855). The storm on a battleground's central keep counted the keep's hastener, who can't be attacked, as one of the gate's guards. The gate could never be cleared, and the storm often walked past the live gate guards to "fight" the hastener. Now gate clears, rally points and the tower's foot only count guards that can be fought. A stormer whose gate guard stands above or below it walks up to the guard instead of standing still. The keep's guards and lord are unchanged. BG_RALLY_REGROUP also logs `upPeak=`, the most stormers up the lord's tower at once.
+- **Training dummies no longer uncover stealthers** (#856). The damage-test dummy at the frontier portal keeps
+  ("Total: 0 DPS: 0") was uncovering hidden players and bots that passed it. Now only NPCs that fight (monsters,
+  town guards and keep guards) uncover a stealther. Guards are unchanged.
+- **Gamebots on a raid or a battleground assault spot stealthers again** (#856). Enemy gamebots outside their open-field
+  tactics (on a realm raid or a battleground assault, carrying a relic, crewing an engine) never rolled to notice a
+  stealthed enemy right beside them. They now use the same close-range stealth rule as every other gamebot.
+- **Only level 45–50 gamebots go to the frontiers for RvR** (#857; owner decision 1B, 2026-11-29, and the owner on
+  2026-12-01: "I feel like 45-49 should RvR, and 36-44 goes PvE").
+  - Levels 20–35 now play the Bot Goals RvR share in their own battleground: Thidranki 20–24, Murdaigean 25–29,
+    Caledonia 30–35.
+  - Levels 36–44 play it as solo or group PvE, split like their other PvE shares.
+  - Before this, low-level bots walked into the frontiers and were cut down by level 50s. rc.3 logged 480 deaths of
+    level 20–24 bots there, 470 of them to level 50s.
+  - A bot below 45 that holds a frontier tour takes a new goal when the world loads.
+  - The one-minute pass gives the band's frontier RvR slots to its 45–49 bots only, so they don't take the whole band's
+    share.
+  - The siege and defence musters already took only level-50 forces.
+  - `BG_POPULATION expected=` counts the bracket bots' RvR share.
+  - The launcher's Bot Goals note says so.
+  - No setting or default changes. Companions and players are unchanged.
+- Gamebot crowd controllers in open-field fights now pick an enemy they can reach. A Sorcerer, Healer or Bard no longer
+  stands idle on a mez job against a healer at the back of the enemy group while another enemy is within range. The
+  `RVR_CC_ASSIGN` row now logs the kind of control each job was given (mez, stun or root, not `None`) and every first
+  cast. A fight's `firstCcS` counts casts only (#861).
+- **Relic raids: players can carry relics again, and bots carry them properly** (#862).
+  - **Players can pick up relics.** Since 1.2 the server turned away every player's relic pickup without saying why.
+  - **Bot carriers behave like player carriers.** The relic glows on the bot, and a bot that dies drops the relic where it falls; a released bot no longer walks a relic home. Before, a bot's pickup broke partway, so /raid companions vanished and dropped the relic again, and a dead gamebot could keep the relic through its release. A pickup that fails now leaves the relic where it was.
+  - **Gamebots let you take a dropped relic first.** When you stand near a relic that has just fallen, the bots of your realm leave it to you for 20 seconds, as your /raid companions already did.
+  - **Take the relic from a bot of your realm.** Right-click the bot carrying it from close by (250 units) and it hands the relic to you with a word, then escorts you home. If it can't, the system window tells you why.
+- **Battleground spawn keeps are guarded** (#866; FarmVibes, 2026-11-30; tests only). The realms' spawn keeps in
+  Abermenai, Murdaigean and Caledonia had no guards, so an enemy could walk up to a realm's spawn and farm players and
+  gamebots as they came back. They now have the guards Thidranki's spawn keeps have: Master Wizards on the walls, two
+  guards on the ground and a hastener, at portal keep strength. Upstream places a battleground's spawn guards as world
+  rows (a battleground's keep pieces load only their doors) and has them for Thidranki only; the four battlegrounds share
+  one map, so Thidranki's layout fits the other three. A one-time start-up repair (`BattlegroundPortalGuards`, recorded
+  in `living_server_world_repairs`) adds them to any battleground spawn keep that has no guard, so new worlds and worlds
+  from earlier builds both get them; Thidranki and a keep a GM has already guarded are left alone. Owner decisions on
+  #866 (2026-12-04): 2A (mirror Thidranki), 3A (the three missing battlegrounds), 4A (below).
+  `UT_BattlegroundPortalGuards866`.
+- **Gamebots release to their battleground spawn keep** (#866 4A; owner, 2026-12-04; tests only). A gamebot that dies in a
+  battleground now releases to its realm's spawn keep there, as a player does, so it stays in the fight; before, a solo
+  gamebot or a bot-only group went back to its capital, and only a gamebot in a player's group came back to the spawn.
+  Above the battleground's level cap it still goes to its capital. `UT_BotGroupRelease`.
+- **Bot groups crowd-control keep guards at the door** (#921, step 2; owner decision 98A). While a member of the group
+  is hitting a closed enemy keep door, or crewing a ram on it, gamebot groups and companions mez, stun or root the
+  enemy keep guards that come at them, as they already did with monsters. Never the keep lord and never their own
+  realm's guards. They keep the classic rule for guards: no new mez, stun or root on a guard while one is on it, nor
+  until 60 seconds after the last one wore off. A mezzed guard is left alone by the group's bots and their pets while
+  the door fight lasts, so their own hits and area spells don't wake it. Guards, lords and doors are unchanged.
+- **Companions save their power on keep doors** (#921; owner decision 109A, 2026-12-01). A caster or healer companion
+  (hired, `/spawn` or `/bot`) with an enemy keep door targeted casts no damage spells on it while it is below half power,
+  under its "Save power" row: Automatic and Strict both keep the rest of the power for heals, crowd control and the
+  guards (a door is never "finished" under 30% as a monster is); the old stored Off keeps casting. Crowd control, heals
+  and buffs go on as before. Gamebots, players, hybrids, walls and every other target are unchanged; doors and guards
+  are untouched. Read at the one cast check every path uses (`CompanionSpellOptions165.Blocks`).
+- **Shut keep gates hold** (#924, step 2; owner decision 130A: sealed in server code, no navmesh change). A shut keep door
+  now blocks its whole opening for every NPC path: at start-up each keep door also takes the door polygons across its
+  gate's width, not only those beside its centre, and a shut door the navmesh has no polygons for (35 at start-up, the
+  relic gates among them) stops any walk that crosses it, as a registered gate does. The outer gates of Caer Berkstead and
+  Caer Caledon, whose openings the navmesh leaves walkable beside the gate, get the same rule (owner decision Q131 A). Gamebots planning a keep attack also
+  treat a shut enemy postern without polygons as shut. The server settings `keep_gate_seal` (on) and `keep_gate_seal_off`
+  (KeepIDs or door ids to leave out) switch it per keep; the door polygons change at the next start. **Tests only.**
 
 **Tests**
 - **An RvR fight rehearsal in CI** (#520; docs/rvr-audit-1.2.3/evidence.md F2, F6, 5.2). Until now no RvR test ran a
@@ -697,6 +1961,707 @@ audit's tells 11 and 12; seen on 1.2.2 `868a82d`, the owner's game of 2026-11-23
     action=start|repaired|failed|wood_bought|end`. The door's slow self-repair (5% per 30 minutes) stays as the backstop.
   - Boiling oil is left out: the rubric's tension (1.2: no hookpoint defences in Old Frontiers; 5.2: oil from the
     gatehouse) is not settled. `UT_Siegecraft525`.
+- **`UT_RaidRoesiaLoop850` passes when run alone** (#1019). Two of its tests reached the route's log lines without a logger
+  set up and threw a NullReferenceException under a narrow `--filter`. The fixture now gives every test a log capture for
+  `RealmRaidDungeonRoute`. Only the test changed.
+- **`UT_BattlegroundKeepStorm855` passes when run alone** (#1041). `TheHastenerIsNoGuardTheStormCanFight` makes keep guards,
+  which runs `GameObject`'s type initializer; under a narrow `--filter` no server was set up, the initializer threw on
+  `GameServer.Database` and every later `GameObject` test in the run failed with it. The fixture now gives every test a
+  server with an empty database (`EpicTestServerScope`). Only the test changed.
+- **Loot tests run on their own** (#1089): `UT_AutonomousLootFlow` sets up the loggers its bot registration writes to, so the class passes when run alone, not only inside the full suite.
+- **Green Knight's spread rows (sentOut=0) are explained and pinned** (#1131; tests only). The rc.6 overnight log had
+  sentOut=0 on 117 of 128 of his EPIC_SPREAD_LANDED rows. He does have the generic spread (catalog row, radius 500 = his
+  Might of the Forrest), and his own stations already stand every healer, area caster, Theurgist, caster, archer and pet
+  owner clear of the 500 round his tank, so the spread has nobody to send; his melee hold him and stay in it by design.
+  `UT_GreenKnightSpread1131` pins the row's radius against his script, the stations against the spread's reach, and a
+  control that a caught healer is sent out. No boss, size or behaviour changed.
+- **Evening chat simulation: /say keeps its own state** (#740, finishing #622). #622 gave each subsystem its own random
+  stream, but the evening's shared state (the recent-line memory, the realm's field memory, the stance, the exchange
+  numbers and the one channel pick a near bot's check made) still carried any /faction change into /say: #528's truer inc
+  calls moved the ratchet's `say_stock_share`. In the simulation only, /say now keeps its own recent-line memory, field
+  memory, stance and exchange numbers, and a bot near the player checks /say on its own clock against /say's meter alone.
+  New tests show that a /faction, channel-pick or scene change leaves every /say line as it was, and that a /say change
+  still moves /say. The live server's chat is unchanged. The ratchet baseline is re-derived once from this run, with the
+  owner's approval (2026-11-27, "24A").
+- **Realm pace diagnostics: target con, group arrival, zone names, level bands** (#544; from FarmVibes' second-PC
+  data). No gameplay change. `kill_xp_report.py` shows the target con (the camp's target level minus the bot's level)
+  per realm for solo and group kills beside XP per member, merges zone spellings (`Black Mtns. North` / `Black Mtns
+  North`, `Silvermine Mts` / `Silvermine Mts.`, `Aegirs Landing` / `Aegir's Landing`), compares by 5-level band, flags
+  bots whose level dropped and gives the solo and group arrival share. The server logs the camp's level
+  (`campLevel=` on `AUTONOMOUS_KILL_XP`, `targetLevel` on `AUTONOMOUS_GOAL_ATTEMPT`; older logs still read), and a
+  group's arrival (`AUTONOMOUS_GROUP_ARRIVED`) now stamps every member's camp attempt, which had left `arrivedUtc`
+  empty on most group attempts. New `bot_level_snapshots.py`: levels gained by realm and band between database
+  snapshots, with re-rolled, replaced, new and retired bots flagged and left out.
+- **RvR fight rehearsal: the zerg meets a battlegroup, 24 against 16** (#599 step 5b). A new scenario sets the realm's
+  zerg of three groups against the other realm's battlegroup of two, with the shipped settings. Its row reports each
+  side's force and roster, how often the follower groups held the lead's call, the first crowd control and deaths, the
+  share of damage on the called target, realm-ability uses, kills and how many stand, plus how often two groups of one
+  side were set to control the same enemy and how often one group broke another's mez. The test checks that both forces
+  form at their sizes, that their rosters never mix, and that a second run on the same seed gives the same row and the same
+  fight, event by event. No game change.
+- **The RvR fight rehearsal runs with the shipped settings and repeats by seed** (#605). Its fight scenarios now run
+  with gamebot perception and movement habits on, as in game, and the two-eights fight and the battleground storm
+  assert that a second run on the same seed gives the same row; where two runs part, the test names the first event
+  that differs. The melee style pick, the buff target pick and the circle and caster steps join the seeded fight path.
+  No game change.
+- **RvR fight randomness can be seeded in tests** (#605). The gamebots' strafe and circle habits, frontier perception
+  scan, roam picks, engagement relays and after-the-kill emotes now draw from one source that a test's seeded scope
+  controls, from its own generator so the scope's other rolls don't shift. In game the draws stay unseeded as before.
+  No game change.
+- **The RvR rehearsal catches a goal that threw, and its battleground eights hold a goal they may hold** (#605, review of
+  #967). "No service threw" now also counts the gamebot goal runner's "Autonomous goal execution failed" lines, which the
+  storm's keep-manager error had slipped past; every rehearsal world's stand-in server now has an empty keep manager from
+  the start, so no scenario's gamebots hit that error. With their goal turns running, the goal's own draws (the frontier
+  objective, camp and patrol picks, the breather, the matchmaking pause, the objective assignments) come from the bots'
+  seeded random source in the test worlds, so the fights still repeat by seed; in game they stay unseeded, as before. The
+  level-35 Midgard eights of scenarios 4 and 7 are built on the Battleground goal (a level-35 bot may not hold RvR since
+  #857) instead of redrawing their goal when they load.
+- **Project fundamentals** (#615; owner, 2026-11-25). Changelog fragments: each pull request adds `changelog.d/<issue>.md`
+  and `source/tools/assemble_changelog.py` folds them into this changelog at release (CI validates them). `tools/check.sh`
+  (`tools/check.py` on Windows) runs every Python check of build-and-test locally, in parallel, and is required before a
+  push. A pull request template, and AGENTS.md rules for the agent cap, early draft PRs, owner decisions before building
+  and the triage labels. Tools and docs only; no game change.
+- **Every CI gate fails on failure** (#618; owner, 2026-11-25: "make sure each CI or checker is properly written and
+  designed"). The `launcher` check is a real gate (it had `continue-on-error`, so a failing launcher test left the run
+  green). The server job's feature-test and passport-lock re-runs (`|| true`) became gates read from the suite's own
+  results, and a missing results file, simulated transcript or bench file now fails the step. The chat audit's verdicts
+  moved to a `report: chat audit` job that is not required. Every entry of `.github/ci-excluded-tests.txt` carries a
+  reason and an issue (#619); six classes whose synthetic tests had never run in CI came off the list (about 105 more
+  tests now gate). The bot-voice, command-reference and reachability checkers got tests that plant a defect.
+  `docs/CI.md` lists each job, what it gates and which only report. CI and tools only; no game change.
+- **A runner for the tests CI leaves out** (#619). `source/tools/run_installed_tests.py` runs the server test classes on
+  `.github/ci-excluded-tests.txt` (they read the installed navmeshes and the world, which are never in Git) on a PC with
+  a playable folder: `--list` shows each class's reason and the environment variables it reads; `--game <folder>` sets
+  the navmesh root, a copy of the world (made with SQLite's backup API, so the tests never touch the world itself) and a
+  proof folder, runs them with `dotnet test` and sums up the results. It refuses to run while a server answers on port
+  10300 and never starts one.
+- **Evening chat simulation: one random stream per subsystem** (#622). The player's evenings
+  (`UT_ChatBudgetSimulation.PlayerEvenings`) drew every subsystem from one random stream, so a change to one reply
+  reshuffled every later trade, fight-call and /say line, and the evening ratchet read unrelated metrics as worse (#614
+  had to loosen three for this alone). Each subsystem (the ambient scheduler, /faction, /say, /lfg, /trade, /guild, the
+  debate scenes, stories, the group's banter, its fights, solo events, tells and the player's lines) now has its own
+  seeded stream, derived from the evening's seed and the stream's name. The roster keeps the evening's own seed. New
+  tests pin the seeds, and show that a /group change leaves /trade and the fight calls' moments alone, and that a /trade
+  change leaves the fight calls alone. The ratchet baseline is re-derived once for this change, with the reason recorded.
+- **Release workflows fail on failure** (#623; from the CI audit, #618). The installer's screenshot step now fails
+  the job when either screenshot run exits non-zero or a page picture is missing (`tools/installer/check_shots.py`),
+  so a failing run can no longer still produce Setup; the pictures are uploaded either way. publish-release no longer
+  trusts only the build run's conclusion: it refuses the run unless each required job (`server`, `launcher`,
+  `encounter-catalog`, `new-client`, `versions`) concluded `success` (`publish_release.py check-jobs`). Triggers,
+  secrets and the release flow are unchanged.
+- **Morning summary and four long-running log rows** (#625 set B; owner, 2026-11-25: "yes build all of A and B now
+  before the candidate final release for testing"). `source/tools/living_report.py` reads server.log and detail.log
+  (rotated copies too) and prints one markdown summary, a section per goal from `source/tools/living_report_sections/`;
+  a broken section shows as an error instead of stopping the report. New rows in server.log, on by default, no names:
+  `REALM_LEVEL_SPREAD` (hourly, per realm and 5-level band: gamebots, levels gained, new and re-rolled bots; at most
+  33 rows an hour), `GROUP_ENDED` (per ended gamebot group: the end's reason and cause, duration, size, who left, and
+  the members' GroupChanged camp-attempt ends by their real cause; about 300-600 an hour at 3,000 bots, capped at 30 a
+  minute, `bot_group_ended_sample_every`), `ECONOMY_PULSE` (hourly, per realm: Exchange listings, sales and median
+  prices by slot band, and gamebot coin by source; 3 rows an hour) and `STUCK_HOTSPOT` (hourly, the ten busiest
+  500-unit cells of stuck and recovery events; at most 11 rows an hour). Sections also cover kill XP, RvR by hour and
+  chat counts. Diagnostic only; no gameplay change.
+- **Grafana kit for playtest rows** (#628; owner, 2026-11-25: "Can you integrate tools for GCX and hook it all up?").
+  `tools/grafana/` is for contributors who chart the structured log rows in Grafana. It holds:
+  - a privacy-first Grafana Alloy pipeline: only allowlisted rows ship, and fields that could carry a player's,
+    a bot's, a guild's or an account's name are removed, as are free text and file paths. The field rules fail
+    closed: a name is kept only when it is reviewed world data;
+  - a localhost Docker stack (Grafana, Loki, Alloy);
+  - a portable Windows setup with no installer, service or admin rights;
+  - nine dashboards as gcx resources.
+
+  `docs/LOG-ROWS.md` lists every row, generated from the code. `tools/grafana/kit.py --check` (in CI and
+  `tools/check.sh`) fails when it is stale or when a dashboard names a row or field that doesn't exist.
+  `docs/GRAFANA.md` has the quickstart. Tools and docs only; no game change.
+- **Brand check** (#641). `tools/release/check_brand.py` runs in the versions job and in `tools/check.py`. It fails on
+  a new player-visible "Offline DAoC", "OfflineDAoC" or "shadowofze" in the launcher's, Setup's and the server's string
+  literals, the install scripts' messages and the player docs. Credits, records of earlier releases and compatibility
+  names (old file names, the repositories, the base-game files) are allowed, each with its reason, in
+  `tools/release/brand-allowlist.json` (`test_check_brand.py` plants a defect in each kind of file).
+- **Raid reports measure more bosses' mechanics** (#644). Apocalypse, Orylle and Orshom, Dura'ek, Aidon and his copies,
+  Iarnvidiur, Aros, the Black Lady, Myrddraxis and his heads, Evern and Maldahar the Glimmer Prince now write a
+  `RAID_MECHANIC_FIRE` row when they use a mechanic, so a raid's report shows who was caught by it. The fights are
+  unchanged: the bots aren't told of these mechanics.
+- **Grafana Cloud kit, setup core** (#649, part of #647). `tools/grafana/cloud/` sends a server's sanitized
+  `server.log` rows and its log-derived and process metrics to the player's own Grafana Cloud stack. It works on Ubuntu
+  (native or Wine) and on Windows, with or without an existing Grafana Cloud account, Alloy or Grafana Agent. An AI agent
+  runs the setup from `RUNBOOK.md`:
+  - a read-only detect step;
+  - an env-file check that never prints a value;
+  - this kit's own user-level Alloy (a systemd user service on Ubuntu, a logon task on Windows), with no sudo or admin,
+    and an existing Alloy left alone.
+
+  The player only signs up, makes the tokens and fills in the settings file. Three dashboards (#652), Overview, Server
+  Health and Bots & World, are generated and pushed with gcx. Tools and docs only; no game change.
+- **Kill XP report: level-50 kills leave the XP median** (#671; Python report only). The living report's group line
+  read "median XP per member 0" in every realm because level-50 parties, paid nothing by design, were in the median.
+  `kill_xp_report.py` now leaves capped kills (the party's lowest level at 50, or a solo bot at 50) out of the XP median
+  and mean, counts them in a `capped` column (rows/member values), and splits a realm's group line into `group <50` and
+  `group 50` when it has capped group kills. The footer says what `off` means: kills on the way that were not the camp's
+  target, not XP lost. A log without level-50 kills prints as before.
+- **Installer CI's `e2e` job runs on D:** (#680). It had about 4 GB to spare on C: at the end of a run; it now works in
+  `D:\lstest`, as the other end-to-end jobs do, and logs free space on every drive at the start and the end of the step.
+  CI only; no game or update change.
+- **The navmesh tests can run in CI** (#684, follows #619; owner, 2026-11-26: the navmeshes are published as a versioned
+  set outside Git, downloaded once and cached). `tools/navmesh/Publish-NavmeshSet.ps1` (run by `RUN-ME.cmd`) packs an
+  install's `runtime/server/navmesh` and `lib/Detour.dll` into hash-listed zip parts for a `navmesh-vN` pre-release; the
+  new `navmesh` workflow downloads them, checks every SHA-256 against `tools/navmesh/manifest.json`, caches the set and
+  runs the navmesh-only tests of `.github/navmesh-tests.txt`. Until a set is published the workflow skips with a notice.
+  The launcher and Setup never offer a navmesh release as a game update (pinned by tests).
+- **Navmesh tests run in CI** (#684, #687). The `navmesh-v1` set (103 zones, the route data, the pathing library and a
+  clean world, made in CI from a fresh install) is published as a pre-release, and its manifest is now in
+  `tools/navmesh/manifest.json`, so the navmesh job runs its 26 tests on every push.
+- **Released launchers are tested against every build** (#685): a new CI check (`update-contract`) takes the newest
+  full release's own launcher and Setup (today 1.2.2) and checks they would take the build as their update: the
+  launcher's own update check, download, digest, address and package checks and its own hand-over to INSTALL.cmd on a
+  fake game it was installed on, then the released Setup's choice of the newest package. The frozen update contract,
+  the three tiers (dev builds, pre-releases, full releases) and the two-step rule for changing the contract are in
+  `docs/RELEASE-TRAIN.md`.
+- **The navmesh set gets a clean world, made in CI** (#687; owner, 2026-11-26: option 1). A new workflow,
+  `navmesh-publish.yml`, makes the navmesh set on a CI runner from a fresh Setup install (the base release files plus a
+  green main build's package, its navmesh patches included), never from a PC: the installed meshes and Detour library,
+  and the install's never-played world copied and cleaned by the release builder's own code
+  (`tools/navmesh/clean_world.py`: `build_release_037.clean_world`, then its `verify_clean` and the server-declared
+  saved-progress tables). The check fails closed, before packing, on the packed copy and in the navmesh job on every run;
+  a planted row in any saved-progress table fails it. The manifest names the world (name, size, SHA-256), a dry run
+  builds, checks and tests the set without publishing, and publishing (main only) makes a `navmesh-vN` pre-release that
+  is never Latest and never replaced. The navmesh job puts the world beside the meshes, so the database classes run
+  there too (`.github/navmesh-tests.txt`). Nothing changes in what players download.
+- **Navmesh patches come from the published navmesh set** (#687 part 2, step 1). `tools/fork-build/make_content_patch.py`
+  makes a `runtime/server/navmesh/...` patch only from a set that `navmesh_set.py fetch` unpacked and checked
+  (`--navmesh-set DIR`, fixed file `set`): the mesh is taken by its manifest path after checking the folder was fetched
+  against that manifest and the file still has its SHA-256. A navmesh given as a PC file is refused.
+  `navmesh_set.py check` also compares the patch's size with the set's, and
+  `source/tools/tests/test_make_content_patch.py` (encounter-catalog job) pins the shipped zone180 and zone277 patches to
+  navmesh-v1. Tools only, no game change.
+- **The portal 165 route probe runs in the navmesh job again** (#704). Its September capture now sits just off the 1.2
+  mesh edge (6 to 9 units), so the approach finder rightly refused to plan from it. The probe now plans from the floor the
+  bot's floor step would move it to, and asserts that floor is within 32 units of the capture. Blodfelag's probe plans
+  the same way and passes, but its class stays out of the job until its next sample (a long region 1 frontier path) is
+  read. The approach finder and the corner recovery are unchanged.
+- **The installed-route probes check what a bot walks** (#704): the September 13 samples, the long-run named routes and
+  the Sheeroe, glacier and expedition-source captures plan from the floor-step start and follow the itinerary or the
+  zone roads, with a complete corridor on every leg. Each probe lists every failing sample in one run, the region 1
+  frontier cut is pinned on its own, and the five classes run in the navmesh job.
+- **Two installed-navmesh probes now assert today's routes** (#704, #717). The Iian approach in Domnann and the Mularn
+  vale horse origin were pinned as blocked in September; both are connected today, on the same meshes players get. They
+  now assert the connection. The cause is untraced (the meshes are unchanged since 0.36).
+- **Faster checks for contributors** (#739): a pull request's commit now runs the full checks once instead of twice, a newer commit cancels the older run, and the build reuses its downloaded packages. Every merge to main still gets its full run.
+- **The normal edition is always the default** (#848; owner decision 2A, 2026-11-29). Checks that fail a release if a
+  new install could ever be anything but the classic classes on the original client; the server's built-in default for
+  the custom-class switch is unchanged.
+  - Setup: `tools/installer/edition_guard.py` (run by `tools/installer/tests/test_edition_guard.py`) fails if
+    `Offers.Editions` or `Offers.NewClient` is true, if the lines a new install's edition comes from change, or if any new
+    install could get the "b" or "c" edition.
+  - The release world: `source/tools/check_release_edition.py` fails unless the world has exactly one
+    `enable_sluaghbinder` row with Value `False`, no Sluaghbinder trainer or wisp and no class-63 character or gamebot.
+    `build_release_037.py` runs it on the edition world it builds, and candidate-install's classoff scenario on the
+    world a new install from Setup gets.
+  - The server: a world without the `enable_sluaghbinder` row logs one warning at start,
+    `EDITION_SWITCH_DEFAULTED value=True`, so a mis-packaged world shows in the first log. Behaviour is unchanged.
+    **Tests only.**
+- **Keep pockets probe** (#854): a navmesh-job test, `UT_KeepPocket854`, pins where the Albion keep-route failures at Caer Erasleigh and Caer Sursbrooke start. They start on small mesh pockets under the keep's connected floor, not at the two doors the navmesh has no polygons for: registering those doors would flag nothing, and no door is in reach from the pockets. Every frontier keep's pockets are listed in the test log. No server change.
+- **RvR muster test no longer fails by chance** (#891). The muster-post straggler test looked for a bot's id anywhere in
+  each `RVR_RALLY_DELAY` line, and the line's target id carries a random Guid that could hold the same digits. The test
+  now reads the line's member list and compares whole ids; a new check shows a Guid holding the digits doesn't count.
+  No game change.
+- **Keep gate seal evidence** (#924, step 1; no gameplay or navmesh change). A navmesh-job probe,
+  `UT_KeepGateSeal924`, measures every keep's gates on the published navmesh set: how many Door polygons each door
+  registers, whether a walk from outside reaches the lord's and inner guards' floors with every gate shut or only the
+  outer gates shut (a leak, with where it crosses), and that the same walks complete with the gates open; one row per keep
+  in the job's log and summary. `source/tools/keep_gate_log_scan.py` reads server logs, read only, for unregistered
+  doors, closed-door holds, keep route failures and restarts, and stormers inside a shut gate, per keep, as a markdown
+  table or JSON with player names masked.
+- **The battleground storm rehearsal repeats by seed again** (#966). Since level 15-35 gamebots play their RvR share in
+  their battleground (#857), the storm's level-35 stormers were built with a goal they may no longer hold, so each drew a
+  new one (some went off to PvE). They now hold the battleground goal, as in game, and the stand-in server has a keep
+  manager of its own. The goal draw and the battleground roam pick also come from the bots' seeded random source in the
+  rehearsal, so two runs of one seed give the same storm. No game change: outside the rehearsal those draws are unseeded,
+  as before.
+- **The kite-back harness starts every run from the same layout** (#972). `UT_GroupOrdersKite667Harness` failed now and
+  then because, in the scene's first tick, the player's group set off for their follow-formation slots, whose offsets
+  come from the bot's name through `string.GetHashCode` (`AutonomousFormation.For`), which .NET seeds differently in
+  every process. Each test process therefore kited from another layout, stable within the process, and now and then a
+  caster or the healer opened too little gap. The harness now stops the group's brains and that walk after the first
+  tick and checks that every member stands on its ring spot. No game change.
+- **The kite-back harness repeats by seed** (#972). The bots' gear draws when they are made, their idle, chat and
+  exchange timers, the opening debuff pick and the group order's speaker now come from the bots' seeded random source in
+  the test worlds (in game they stay unseeded, as before), so a harness scene with player-led bots plays the same way
+  under its seed.
+- **The nightly repeat check runs every group-order harness** (#972). Its filter held `UT_GroupOrders667`, which missed
+  `UT_GroupOrdersKite667Harness` and the Control, Menu, Pbaoe, Retreat, Rez, SpreadStack and Sprint classes; it now holds
+  `UT_GroupOrders`, and `test_nightly_repeat.py` fails when a `UT_GroupOrders*667*` class is left out.
+- **The RvR fight rehearsal repeats by seed however many fights ran before it** (#973). Each rehearsal world gives its
+  gamebots the same ids on every run of a seed, so what an earlier world's bots learned (their skill rows in the people
+  store, the skill and mistake caches, group waits, service decisions and death notes, all kept by bot id) carried into
+  the next run, and `Scenario1_TwoEightsMeetInTheOpen` parted from its own repeat once enough fights had run before it.
+  Each world now starts with an empty people store and empty per-bot tables and puts the old ones back when it ends.
+  The 1-in-50 lost /stick of a follower travelling in group formation also draws from the bots' seeded random source in
+  the rehearsal. No game change: outside the rehearsal that draw is unseeded, as before.
+- **The rc.4 GM test checks crafting and the economy** (Refs #977; owner, 2026-12-01: crafting option A, Crafting 2.0
+  stays as it is for 1.2.3). `docs/RC4-GM-TEST-PLAN.md` gains scenario 9: the start-up recipe audit, `/lscraft`
+  (read-only, now on the plan's allowlist), one player craft at the shipped pace, the overnight economy reads and the
+  launcher's economy page; the overnight soak is now scenario 10. `rc_checklist.py --checklist rc4` scores the matching
+  rows under #977: `CRAFT_RECIPE_AUDIT` / `CRAFT_WORLD_AUDIT`, hourly `ECON_SUPPLY` / `ECON_FLOWS`, crafter sessions
+  (`CRAFT_SESSION_END made>0`) and listings (`ECON_INDEX craftedPosted>0`), realm commissions made and handed over
+  (`ECON_ORDER source=quartermaster`, `ECON_COMMISSION outcome=hour delivered>0`, a FAIL when the hourly tallies'
+  expired / (delivered + expired) reaches 50%), and `ECON_UNDRESS_GUARD blocked=0` with no `event=blocked` line overnight.
+  `rc_checklist.py` gains `sum_share` (a ratio of summed fields over a row's lines), and its row test now also finds rows
+  written through `EconomyLog.Line`.
+- docs/CI.md now lists the permissions a fine-grained `MERGE_READY_TOKEN` can actually be given: they have no Checks permission, and none is needed (#981).
+- **The RvR after-the-kill tests run on their own** (#985). `UT_RvrAfterTheKill` now loads a test server over an empty
+  database before it builds a gamebot, as `UT_CompanionDarknessFallsPaths571` does, so a filtered run no longer breaks
+  `GameObject` for every later fixture.
+- **Grafana kit catalog caught up with the goal rows** (#669, #670). `docs/LOG-ROWS.md` and the Alloy allowlist now
+  include `BOT_GOALS`, which #674 added while #633 was in review; main's kit check had gone stale.
+- **Open work brought up to date** (owner, 2026-11-26). `docs/OPEN-WORK.md` lists every open issue once, under its
+  milestone (1.2.3 the polish release, 1.2.4, 1.2.5) in the build order of the milestone plan (#738), with the current status (1.2.2 released, 1.2.3 in release
+  candidates) and the workflow (branch from and pull request against `main`, claim by comment, changelog fragments).
+  Closed items, the 1.2.2 section, the 1.2.1 PC checklist and the known-issues evidence moved unchanged to
+  `docs/history/OPEN-WORK-1.2.1-1.2.2.md`. AGENTS.md's release line now reads 1.2.2 out, 1.2.3 in release candidates.
+  Docs only; no game change.
+
+**Fixes**
+- The build now names itself 1.2.3 (in development), so test builds of 1.2.3 can be published.
+- **38 hidden crafting recipes can be made again** (#1006; tests only). rc.5 hid 40 recipes at every start, and 38 of them
+  made a statless product. Each is the Midgard or Hibernian copy (`…2` or `…3`) of an item the world also holds without the
+  suffix, and its level, armour or damage, speed, hands, damage type and armour or weapon kind were all 0. Examples are the
+  adamantium to arcanium svarkedja set, the wyvernskin padded vest, the dwarven great swords and the arcanite maces. A
+  one-time repair at start (`craft-products-1.2.3`) copies those six fields from the unsuffixed twin, only while all six
+  are still 0 and the twin has the same slot, realm and model. Each row is logged as `CRAFT_PRODUCT_REPAIRED`. The two
+  Hibernian recipes with no ingredients (a cold tincture and footed broadhead arrows) stay hidden. `UT_CraftProductTwinRepair1006`.
+- **A monster that can't find its way home is put back at its spawn point** (#1043). With no path back it walked in place
+  far from home; now it returns to its spawn, unless it was charmed in the last minute. Bots are never moved this way.
+- **A monster's double attack swings its weapon twice** (#1048). A monster with a double attack but nothing in its left
+  hand made its second swing with no weapon (losing its weapon's damage type and two-handed strength) and played the
+  two-weapon swing; the second swing now uses its main weapon and its own animation.
+- **Ground targets stay where you put them** (#1049). A ground target on a wall, a ledge, a tree or in the air was moved
+  onto the nearest walkable ground, or cleared when there was none, so ground-targeted area spells couldn't be aimed
+  there. It is now kept as set; only an Animist's pet still needs ground near the target, and its summon says "There is
+  no valid location near your ground target." when there is none.
+- **Equipping an item with a badly written class list no longer fails with an error** (#1050); the bad entry is logged and
+  skipped.
+- **Siegecraft says when an engine is built** (#1050): "You successfully make the ...!", as other crafts do.
+- **The suggested XP ranges are the default everywhere** (#1144). Every new world starts with the suggested experience rates by level (yours 1-19 ×3, 20-34 ×5, 35-50 ×12; bots half that), not only worlds made by Setup. A world that never changed its ranges moves to them once on update; ranges you set yourself are kept.
+- **Much smaller server logs** (#1166). The server no longer writes its moment-to-moment bot RvR decisions to its logs, which took about 2.5 GB of disk a day. Warnings, errors and the hourly summaries are still written, so a crash or a stuck bot can still be looked into. The server now writes a few hundred MB of logs a day instead of about 2.5 GB.
+- **No more red kill lines while you level at home** (#1169). The red "X was just killed by Y" lines for gamebot RvR kills now reach you only while you are in the frontier, a battleground or an RvR dungeon, or when you took part in the kill. Before, every frontier fight in your realm's lands flashed in your chat even in the starter zones. Player deaths are announced as before.
+- **Client display fixes for the original 1.127 client** (#564; tests only):
+  - Touching a frontier portal stone opens your realm's war map again, instead of an empty Accept/Decline box
+    (d74d4941f).
+  - The keep hookpoint store (guards, siege engines, oil) uses the 1.127 layout, so its items, prices and icons show
+    correctly (476059682, d15534653).
+  - Spell and song tooltips show your own spell's level and values instead of level 1 (42bf098af, f5f3e4e43, 95e394d35).
+  - Spell delves show the real cast time for casts under 2 seconds instead of 2.0 s (ef017586c).
+  - Quest reward items can be delved from the quest offer and reward windows (ec097f507).
+  - Item tooltips show charges whose spell is in any spell line, not only Item Effects (a376d6182).
+- Hibernian gamebots that end up on the high mountain rims along the Lough Derg, Connacht, Silvermine Mts., Shannon Estuary, Lough Gur, Sheeroe Hills and Bog of Cullen borders now step down to the nearest open ground of their zone the first time a route fails, instead of failing several routes and being sent home to Tir na Nog. A trip that starts on open ground never leads onto those rims.
+- **Raids regroup out of the boss's reach after a wipe.** The regroup point and every party's spot around it now stand outside the boss's aggro (and its heads' or adds'), so a boss like Aidon the Archwizard, or one of Myrddraxis's heads, isn't drawn onto a raid that's still regrouping.
+- **A boss that walks into a regroup no longer triggers the raid's full retry early.** If half the raid is already near it, the whole raid fights it, as before. Otherwise the raiders it caught fight it while the rest keep gathering, and the full retry waits until the regroup has its numbers and has rested. Heavy losses to a boss outside a try still count as a wipe, as before.
+- **Conservator's regroup stays where he can be hurt.** His regroup point and the parties' spots around it stay well inside the 800 he can be hurt from.
+- Legion: a raider he throws into Behemoth's hall now waits at the turn of the hall while Behemoth has wandered onto the
+  way to the portal, and runs on once he moves off it. Before, almost every thrown
+  bot walked into Behemoth's reach and was sent straight back to its party instead of crossing the hall. A bot is still
+  sent back at once if Behemoth comes for it, and after a minute's wait if he stays in the way.
+- Raid logs: a raider's death row now names the boss mechanic that hit it in its last 5 seconds (Legion's soul blast,
+  Aidon's copies, Myrddraxis's spells and the other measured mechanics), not only Golestandt's.
+- Epic raids: healers, casters and archers now step out of a boss's area hit around his target (Torst, High Lord Baelerdoth, Lurfos, Anurigunda, Black Lady and the other spread bosses) even when they are healing or fighting an add, instead of standing in it.
+- Epic raids: the nearest tank now really taunts a boss that turns on a healer and stays on him, and Myrddraxis, Summoner Roesia and Aidon the Archwizard now get a taunting tank too.
+- Tuscaran Glacier: the rescue party for Jailer Vifil's jail now sets out once he has jailed someone, and tries a new path before giving up on a blocked walk.
+- **Server memory no longer grows with every bot break** (#865). A gamebot that logged out for a break (or on its schedule)
+  stayed in memory after it came back as a fresh copy: other bots' buff memory, an idle RvR fight board and the deleted
+  copy's own memory kept the old copies alive, about 175 an hour. Bots now forget deleted bots and pets they buffed, a
+  deleted bot lets go of everyone it remembers, and an RvR fight board nobody used for ten minutes is dropped. Bots keep
+  their bonds, items and progress across a break, as before.
+- **A Savage companion no longer vanishes when its target dies mid-buff** (#869). The Savage health-cost buff check read
+  the bot's target twice; when the target died and was cleared between the two reads, the brain threw and the server
+  removed the bot from the world. It now reads the target once.
+- **Period item corrections** (#922). On its first start the server corrects these items once, only where a value is
+  still the broken one, and repairs the copies players and gamebots already hold the same way.
+  - Hibernia's rowan, heartwood and runewood reinforced tower shields are Large shields, like every other tower shield.
+  - Crafted black, blue and rust enamel apply their colour, and Midgard's second-tier green cloth dye applies green, not
+    royal teal. Bottles you already have get the right colour.
+  - Droom's leather Mushroom Cap has its 10-charge health regeneration (8 for 10 minutes), and Droom drops the leather
+    and chain caps.
+  - Guthlac Great Shield's charge works (Physical Health Buffer). The Warshadow staves of the Void, Mentalism and the
+    Enchantments have their 331 cold, spirit and heat charges. The Ravaging Chaos Helm has its strength and constitution
+    debuff charge.
+  - Pico's Exquisite Avernal Malison Quarterstaff, the Gilded Sea Spear and Guardian's Bow wear as normal weapons;
+    copies you hold that were stuck at condition 1 are made whole.
+  - Nokkvi's Vile Slayer has its 64 damage-over-time proc. Seven procs and five charges that did nothing are removed.
+  - Classic quest gear the quests tell you to wear can be worn: Thane's Blood's charm, the bandit tunic, the Ring av den
+    Dode, the tomte tooth earring, Morvalt's finger bone charm, the druid's necklace and the finished Skalklan amulet.
+- **More Hibernian rims bots step down from** (#923; owner decision 129A; `UT_SideGround923`, `UT_SideGround845`,
+  `UT_SideGroundRule845`). **Tests only.** The side-ground escape of #845 now knows every high rim of region 200's rim
+  networks, not only the eight around Lough Derg and Sheeroe: 20 more areas along the Lough Derg, Shannon Estuary, Cliffs
+  of Moher, Lough Gur, Bog of Cullen, Valley of Bri Leith, Connacht, Cursed Forest, Mount Collory, Cruachan Gorge,
+  Breifine and Emain Macha borders. A Hibernian gamebot that ends up on one steps down to the nearest open ground of its
+  zone the first time a route fails, instead of failing three routes and going back to Tir na Nog. Players and companion
+  bots are unchanged. Nothing on a fresh world puts a bot there (`tools/navmesh/side_ground_sweep.py`, a new read-only
+  sweep over a navmesh set). No navmesh or route-data file changes.
+- **Gamebots and companions get the resists on their gear** (#1176, reported in #1175). Their armour's resists counted as 0, against both spells and melee, and their resist buffs had no player cap, because the server read them as monsters. They now follow your rules: resists from gear up to the usual cap, and resist buffs capped as yours are. Bots take less damage from spells and weapons than before, in RvR and in raids.
+
+**Tools**
+- **An edited base-docs text keeps updating installed copies** (#1030). The installer replaces Living Server's readme
+  and notes (`content-patches.json` entries for `content/base-docs/`) only where the installed file is the base game's,
+  the entry's own or one listed in `Replaces`; a hand edit that forgot the old hash would have left every game that had
+  the earlier text with it for good. `tools/fork-build/base_docs_patches.py --write` now updates an edited file's entry
+  (hash, size, the old hash into `Replaces`), and its check fails `tools/check.sh` and CI when a base-docs entry's hash
+  changed since main without the old one in `Replaces`, or an earlier hash was dropped. No base-docs text has changed
+  since rc.5, so no installed copy is affected. The installer and the update contract are unchanged.
+- **Upstream watch: reviewed points refreshed** (#1052), and one branch entry retired whose work is now on a branch the
+  watch already follows.
+- **Clearer server log lines** (#1132). The realm minstrel rows now name the realm (Albion, Midgard, Hibernia) instead of an internal label, the "No resists defined for race" warning is written once per race instead of on every lookup, and the "array too short" warning says how many slots were in use.
+- **Period loot and merchants: the diff, before any world change** (#575; research only, no world row changes).
+  `source/tools/period_loot_diff.py` reads a world copy read-only and compares it with True 1.65's drop table, its
+  Trollheim spawn, its Traveler's Inn dye merchants and its period alchemy prices, with db-public's Thidranki merchants
+  and, as an audit only, with Uth-Moras's Midgard dragon and epic-zone items. Run against the released base world, it
+  finds that 1,198 of True 1.65's monsters have a loot table with no item in ours (they drop only coins and random
+  items), that db-public's Thidranki merchants belong to the later Thidranki map (region 238) and sell later-era gear, and
+  that all 551 alchemy prices differ. The counts and sources are in
+  [docs/research/PERIOD-LOOT-MERCHANTS-575.md](docs/research/PERIOD-LOOT-MERCHANTS-575.md); what to change waits on the
+  owner (#575). Tests: `source/tools/tests/test_period_loot_diff.py`.
+- **A period spawn audit** (#576): `docs/research/PERIOD-SPAWN-AUDIT-576.md` compares the world's spawns with the
+  OpenDAoC data, the True 1.65 Prima corrections and the restore manifests. Report only: no world data changes.
+- **Client recipe check** (#580; tooling, no world change). `source/tools/client_recipe_check.py` compares the recipe
+  list the original client's crafting window shows (`tdl.crf`, as atom0s's craft_extract exports it to JSON, SQLite or
+  CSV, run separately) with the world's `CraftedItem` rows, by the recipe id the client sends: recipes the world lacks
+  or hides (which answer "That recipe cannot be made on this server."), and those whose name, craft, level or realm
+  differ. It reads a world copy and the client files read-only; no craft_extract code or client data is in Git
+  ([docs/research/CLIENT-RECIPE-CHECK-580.md](docs/research/CLIENT-RECIPE-CHECK-580.md)).
+- **The RvR hour report counts fights by size and shows the multi-group forces** (#599 step 5). `rvr_hour.py` now puts
+  each fight into a bucket by its biggest side: 1-2, 3-8 (one group), 9-16 (two groups), 17-24 (three groups or a small
+  zerg) and 25+. For each hour it also lists the top matchups (such as `16v8`) and the fights where a side had 2 or more
+  groups, or 3 or more. Per realm, it reports the battlegroups, zergs and battleground battlegroups that formed and
+  ended, with their joins, leave reasons, peak heads and groups, and lifetimes (from `RVR_FORCE_BATTLEGROUP`,
+  `RVR_FORCE_ZERG` and `RVR_FORCE_BG_BATTLEGROUP`). It adds the 3,000-unit force clusters (`RVR_FORCE_CLUSTER`: the
+  biggest, the samples at 9-15 and 16+, and those over 24) and the enemies the fight boards saw in contact. `--forces`
+  prints each force's timeline. A force still open when the server restarts closes at that run's last line and is
+  left out of the ended counts and lifetimes. On an older log, each new figure names the row it needs. The total-size buckets are
+  unchanged.
+- **Raid mechanic rows count real casts only** (#644). A boss mechanic's `RAID_MECHANIC_FIRE` row now starts when the
+  boss's spell really begins, not when its script asks for it, so a spell on its recast delay no longer writes a row on
+  every think (Grand Summoner Govannon's demon-form DoT among them). Logging only: no boss casts anything differently.
+- **Raid mechanic, threat and role rows** (#644 parts 3-5; logging only, no boss, tactic or size change, no raider names).
+  `RAID_MECHANIC_FIRE`, on by default: every boss mechanic during a raid attempt, with how many raiders were exposed,
+  stepped out, were caught, were hit, died or avoided it, how much warning they had and the damage it did. Legion,
+  Grand Summoner Govannon, the Green Knight, Spindler Broodmother, Queen Kula and King Tuscar now report their mechanics
+  for these rows without changing their fights. Behind the off-by-default diagnostics setting `raid_diagnostic_rows`
+  (for test runs): `RAID_THREAT` for each change of a raid boss's target and `RAID_ROLE_TOTALS` with damage, healing,
+  overheal, crowd control, interrupts and power-outs by role. The morning report's **Raid attempts** section and
+  `raid_postmortem.py` read all three.
+- **Raid attempt reports** (#644 part 6; reads the part-1 rows `RAID_ATTEMPT`, `RAID_ATTEMPT_END` and `RAID_DEATH`). The
+  morning report (`living_report.py`) has a **Raid attempts** section: each boss's pulls and outcomes, kill share, size
+  against the period size, time to kill and to fail, the boss's lowest health on a failed pull, deaths by role, kind and
+  last hit, the top killers and mechanics, died against left, and the wait from a wipe to the next pull. New
+  `source/tools/raid_postmortem.py <attempt> <logs>` prints one attempt's timeline: the pull, the end, every raider death
+  in order, the deaths per 15 s and every other row of that attempt (`--list` lists the attempts). No raider names.
+- **Raid fight samples and the raid funnel** (#644 parts 2-3; logging only, no boss, tactic or size change, on by
+  default, no raider names). `RAID_FIGHT_SAMPLE` every 15 s of a live raid attempt (dungeons, dragons and open-world
+  bosses): the boss's health, raiders alive and engaged by role, the healers' power, whether the boss is on a tank and
+  whom it fights, the median distance to it, and the raiders mezzed and stunned (at most 4 a minute per attempt and 30 a
+  minute overall). `RAID_FUNNEL` at each raid's start and end: asked, recruited, parties, at the hub, staged and at the
+  boss, the drop-outs by reason, and the time each leg took. The morning report's **Raid attempts** section adds a fight
+  curve per attempt and a funnel table per raid, and `raid_postmortem.py` interleaves the samples with the deaths in a
+  timeline.
+- **The raid simulations write the server's raid rows** (#644 part 6; tests and tools only, no boss, tactic, raid rule or
+  size change). The Summoner Roesia and Green Knight fight models (`UT_RaidSim121SummonersGreenKnight`,
+  `UT_RaidSim122GreenKnight`) can write each simulated pull as `RAID_ATTEMPT`, `RAID_DEATH`, `RAID_FIGHT_SAMPLE`,
+  `RAID_MECHANIC_FIRE`, `RAID_THREAT`, `RAID_ROLE_TOTALS` and `RAID_ATTEMPT_END` through the server's own formatters
+  (`SimRaidRows`), marked `build=sim` under the raid's real event id, so a simulated attempt reads with the same parser
+  and compares line by line with a logged one. `UT_SimRaidRows644` pins that the rows carry the server's fields in order
+  and agree with the fight, and that writing them changes nothing in it. `raid_postmortem.py --check` checks a log's raid
+  rows; the server job runs it on the simulated rows (`raid-sim/*.raid.log`, uploaded as an artifact). Tests only.
+- **Branch cleanup workflow** (#645). `branch-cleanup.yml` and `tools/release/branch_cleanup.py` replace the one-off
+  2026-10-18 cleanup. Each branch is classed as protected, open PR, recent, merged, replaced or never merged, and the
+  list goes to the run page.
+  - A dry run is the default.
+  - APPLY tags every unmerged branch `archive/<branch>` before deleting it, so nothing is lost. It never touches main,
+    `integration/*`, the legacy `release/0.*` lines, the release lines, protected branches, branches with an open pull
+    request, branches with a commit in the last 14 days, or any tag.
+- **Internal names follow the new standard** (#645; owner, 2026-11-25: "DAoC-LivingServer should be the name, and
+  standard"). The twelve `OfflineDaoc.*` projects, their folders and namespaces, and the server's shared
+  `OfflineDaoc.Shared`/`.Configuration` namespaces are now `DAoCLivingServer.*`. The launcher's art files are now
+  `DAoC-LivingServer-*`. Names that installed games and older launchers need stay, and each is listed with its reason in
+  `docs/NAMING.md`, for example `OfflineDaoc.ProgressImport.exe`, `OfflineDaoc.Patcher.dll` and the #641 compatibility
+  names. `tools/release/check_brand.py --internal` (CI's versions job, `tools/check.sh`) fails on a new `OfflineDaoc`
+  outside that list.
+- **Grafana kit: the row scanner reads the LivingRows formatters** (#690). `tools/grafana/rows.py` now finds
+  `BG_POPULATION`, `CAST_INTERRUPT`, `BG_TARGET_PICK` and `GOAL_PASS` in the code, with their real fields, instead of
+  hand-copied pending entries (`GOAL_PASS` wasn't found at all). Two rows that shared a const name with another row in the
+  same file had been given that row's fields: `CC_BREAK` carried `CAST_INTERRUPT`'s and `BG_RALLY_RESPONSE` carried
+  `BG_TARGET_PICK`'s; each now lists only its own. A const marker now resolves to the class that encloses its use, a
+  `StringBuilder(Marker, capacity)` is read, and a builder's fields end at its `ToString()`. `kit.py --check` now fails,
+  instead of only noting it, when `pending-rows.json` still lists a row that is in code.
+- **Building a world from source works again** (#725). `DAoCLivingServer.Setup` read the whole period restore list,
+  which has grown camp sections since October, and stopped on its first comment line. It now reads only the 1,290
+  archived rows its migration restores, so the migration is the same as before. The installer and the release packages
+  were not affected.
+- **Collection census row** (#731; owner answer A, 2026-11-28; logging only, no gameplay change, counts only).
+  `SERVER_COLLECTION_CENSUS`, on in every session: every 30 minutes, from the `SERVER_MEMORY` report, the size of each
+  long-lived static collection and cache the server keeps (367 stores: the RvR fight boards and their holders, the RvR
+  contact table, force intents, battlegroup records, chat conversations, claim and hold tables, the group coordinator's
+  sessions and formations, the log throttles, duty leases and every other bot store that grows with bots, groups,
+  monsters or players), with the process and pool threads, queued pool work, timers, the GC generation sizes (gen0,
+  gen1, gen2, LOH, POH) and full collections. Counted off the game loop. The row comes in numbered parts
+  (`part=1/N`, each line at most 4,000 characters); part 1 carries the thread, timer and GC figures. The store list is
+  `ServerCollectionCensus.Registry`, one line per store.
+- **Handle owner row** (#731; owner decision 75A, 2026-11-28; logging only, no gameplay change, counts only).
+  `SERVER_HANDLE_OWNERS`, on in every session: every 30 minutes, right after `SERVER_COLLECTION_CENSUS` and off the
+  game loop, the process's handles set against the owners that can hold them. The OS side (Windows): the handle count,
+  the Event handles by kind (auto-reset, manual-reset, signaled) and the File handles. The `Lock` wait events found
+  within two fields of every world object and region, each counted once and matched against the OS Event list, with
+  the Lock fields holding the most. The kernel wait handles, client sockets and `Process` objects the server makes,
+  counted where they are made and disposed. Then timers, threads, lock contentions and pending finalizers, and
+  `eventsUnowned=`, the Events that no world-object Lock or server wait handle explains. `SERVER_HANDLE_CENSUS` (every
+  10 minutes) now also gives the Event handles by kind (`eventKinds=`).
+- **Route recovery report** (#766 step 1; tooling, no game change). `source/tools/route_recovery_report.py` reads a
+  server.log and splits `AUTONOMOUS_ROUTE_RECOVERY` and `RVR_KEEP_ROUTE_FAILED` by region and 8,192-unit cell, and by
+  what came before for the same gamebot within 3 minutes (a sight back-off, a battlegroup or zerg trail, a tour hand-off,
+  a keep route, a death or release, a door-cap or crew release, a side-ground escape). It also gives per-keep failure
+  counts with their origin cells, a histogram of the sight-hold lengths (`RVR_SIGHT_RESUME heldSeconds=`) by skill tier,
+  and the sight back-offs before each stuck-15m recovery. Rates are per hour and per 1,000 `RVR_DECIDE` rows; each
+  build is reported on its own, and player names are masked. Tests: `source/tools/tests/test_route_recovery_report.py`.
+- **The log-row catalog and the Alloy allowlist are generated on main** (#817, owner decision 59A). Pull requests no
+  longer commit `docs/LOG-ROWS.md` or `tools/grafana/alloy/config.alloy`, so two pull requests that each add a log row
+  don't conflict. After each merge the `generated-files` workflow runs `tools/grafana/kit.py --write --generated` and
+  proposes the result in the `bot/generated-files` pull request. `kit.py --check` still builds both files on every pull
+  request but no longer compares them; `tools/grafana/generated_guard.py` fails a pull request that commits them; the
+  filter tests read the allowlist built from the checkout's code.
+- **The rc.3 checklist checker** (#826; owner decision 63A): `source/tools/rc_checklist.py` reads server logs against
+  the rc.3 PC checklists of #503 and #476 (kept as data in `source/tools/rc3-checklist.json`) and prints, per build,
+  a summary and then PASS / FAIL / NOT SEEN / IN GAME for each issue and line, with the row counts and the first
+  matching line. A test keeps every row and field it looks for tied to the server code that writes it.
+- **Raid threat rows count taunt styles** (#828 step 1, diagnostics switch `raid_diagnostic_rows` only, logging only; no fight changes). `RAID_THREAT why=taunt` now also covers a taunt style's proc on the boss in the 3 s before the change, not only taunt spells. `RAID_ROLE_TOTALS` gains `taunts=` (taunt spells and styles each role landed on the boss) and `heldMs=` (how long the boss fought each role's raiders, to the attempt's end). The living report's role table and `raid_postmortem.py` show both, with `-` for older logs.
+- **Targeted test runs on GitHub's runners** (#961): `tools/ci/targeted_tests.py` starts the new `targeted-tests` workflow for one branch and one test filter and waits for its verdict, so development test runs and review checks no longer queue on one shared build machine.
+- **Throwaway test branches clean themselves up** (#964): the new daily `tmp-branch-cleanup` workflow deletes the `tmp/` branches that mutation and review checks leave behind once they are a day old, keeping any an open pull request still uses.
+- **Merge queue** (#969; owner, 2026-12-01: "merge queue, label-driven, guard rails, nightly repeat check"). build-and-test also runs on the merge queue's groups (`merge_group`), with the same six required checks, so each pull request is tested merged onto main and the pull requests ahead of it before it reaches main; the generated-file guard checks each pull request of a group on its own. A reviewer adds the `merge-ready` label and `merge-ready.yml` turns on auto-merge, unless the pull request carries `needs-owner` or `blocked` or touches the guard list (`.github/merge-ready-guard.json`: the frozen update contract, raid period sizes, the ratchets, every workflow and the merge machinery), which the owner merges or clears by hand with `owner-approved-merge` (an agent session's addition doesn't count). Only the reviewed commit can merge: enabling names the head it was reviewed at, and a new commit takes the pull request out of the queue. `determinism-nightly.yml` runs the seeded fight and rehearsal tests three times each night and opens "Nightly: seeded tests differ" when they disagree. docs/CI.md, "Merge queue".
+- **The merge line no longer stalls after merge-next's update** (#975, 2026-12-02: #951, #980, #983, #986-#989 and #992 lost `merge-ready`). merge-next records the head its update-branch makes, and that record could land before merge-ready's `synchronize` run for the same head read the comments; the run then compared the new head with itself, called it a new commit after review and took the label off. merge-ready now checks the new head against the reviewed head recorded before it, with the same exact test (a two-parent merge of the reviewed head and a commit on main whose tree is `git merge-tree --write-tree`'s), so an update-only merge keeps auto-merge and the label in either order, and a merge with any other change or a hand-resolved conflict still removes them.
+- **Merging: next in line** (#975, after #969). GitHub's merge queue needs an organization, so main now requires a branch up to date with main, and `merge-next.yml` (`tools/ci/merge_next.py`) works through the `merge-ready` pull requests one at a time, oldest label first. It updates the head of the line with main, starts its checks, and leaves the merge to auto-merge once they are green. A pull request whose checks fail there is taken out with a comment. merge-next also starts main's runs when a merge started none. merge-ready now accepts a clean update of the reviewed head with main (a two-parent merge whose first parent is the reviewed head, whose second parent is on main, and with no file differing from both parents) and keeps the review. build-and-test takes a `candidate_install` input on dispatched runs, and a dispatched run on a branch carries the generated-file guard. docs/CI.md, "Merging: next in line".
+- **The rc.4 checklist** (#503, #476): `source/tools/rc4-checklist.json` lists every rc.4 item a server log can
+  confirm, from the pull requests merged since rc.3. Read it with `rc_checklist.py server.log --checklist rc4`
+  (`--checklist` takes `rc3`, `rc4` or a path). The checker can now join a row to an earlier one (a raid attempt's end
+  to the boss it was on), and judge a field's growth per hour (liveMB, handle owners, the collection census's fastest
+  growers), the share of a row's lines (crowd-control jobs with nothing to cast) and repeats (the same healer raising
+  the same corpse within 10 s). The server.log files of one run are read as one run across the daily and 100 MB
+  archives, so an overnight run's hours, growth and joins carry across midnight. `docs/RC4-GM-TEST-PLAN.md` is the
+  step-by-step plan for a test session driven from a GM character.
+- **Grafana Cloud kit: one privacy filter for local and Cloud** (#651, part of #647). The Cloud kit's logs now go
+  through the same generated, fail-closed row filter as the local stack (`tools/grafana/alloy/config.alloy`, #628), in
+  place of its own sanitizer, so both ship exactly the same rows. The log-derived gauges keep their names and come from
+  a separate numbers-only pipeline. The filter gains two labels the Cloud dashboards need, `level` and `instance`, and
+  the dashboards' log panels read `row`. The kit's settings use the local kit's names (`LOKI_*`, `OFFLINEDAOC_*`) plus
+  `PROM_*`; the old `GC_*` and `LS_*` names are still read for one more release. See docs/GRAFANA.md.
+- **Bots-online meter and the metrics interval fix** (#653; owner, 2026-11-26). With `MetricsEnabled` on in
+  serverconfig.xml (off by default: diagnostics), the server pushes a new OTLP gauge `daoc.online.bot.count`, by `type`
+  (`gamebot` or `companion`) and `realm`, numbers only; real players keep their own meters. The metrics interval is
+  read from the shipped `MetricsInterval` key as well as `MetricsExportInterval` (it always fell back to 60 s before),
+  and an unreadable value gives 60 s instead of stopping the server's start. See docs/GRAFANA.md.
+
+**Launcher**
+- **The launcher's settings are in one Settings tab, grouped by what you want to change** (#1084; owner, 2026-12-04: "don't
+  remove features from the original launcher, we just want better grouping and explanation of each setting or switch").
+  The tabs are Active Population (the bot roster, first), World (Active Groups, Active RvR, Battlegrounds, Realm Events and
+  Realm Records, unchanged), Exchange and Settings. Settings holds everything the Options, Living Server and Bot Goals
+  Setting tabs had, in ten sections (Pace and progress, Loot and money, Your group, Population, Chat and personality, Bot
+  behaviour, Guilds, Crafting and economy, RvR and announcements, Advanced) with a search box. Each setting has a one-line
+  summary and "What does this do?" with the full explanation, who it affects, its default and when it applies. The common
+  settings come first and the rest sit under "More settings"; a setting that needs a switch sits under it and hides while
+  that switch is off; a gold dot marks a setting you changed from its default, and each section can restore its defaults.
+  One bar saves everything (SAVE SETTINGS, with the server stopped) or undoes your edits. Classic options stay beside their
+  topic, marked CLASSIC RULE. Every setting is saved to the same place as before.
+- **Item drops and coin drops in the launcher** (#1083): Loot and money has Item drops (¼× to 2×) and Coin drops (½× to
+  2×), both 1× by default.
+- **The roster shows each bot's personality, skill and guild** (#1084): three new columns (search finds them too), every
+  column sorts by its heading, and clicking a bot shows its activity, group role and leader, personality with its five
+  traits, skill tier, and its guild, gold, realm points, deaths, bot friends and nemesis.
+- **The launcher no longer freezes on deletes, roster clicks or a refresh** (#1125). Deleting a bot or all bots runs in
+  the background with a progress line in the footer, the roster's details panel shows at once and fills in friends and
+  nemesis a moment later, and a refresh disables only its own buttons: STOP SERVER and REFRESH REALM EXCHANGE stay usable
+  and a button changed during the read keeps its new state.
+- **Test builds** (#637; owner, 2026-11-25: "pre release sounds like the right way to go. I want Ryan and FarmVibes to
+  access as well"). Release candidates are published as GitHub pre-releases (`v1.2.3-rc.1`): `publish-release` has a
+  `prerelease` input, and the release is never Latest. The launcher's new **Offer test builds (pre-releases)** setting
+  (off by default) also offers the newest test build, shown as a TEST BUILD and checked against GitHub's SHA-256
+  digest like every update. **Install into a new test folder** makes a fresh install beside the current one
+  (`<folder>-test`) with a clean world and installs the test build there; the current install's world, account, logs
+  and backups are never copied. Tests only.
+- **"Check for updates" answers when there is nothing new** (#795). Before, a check that found no update seemed to do
+  nothing: its answer went only into a status line too small to show it. The launcher now shows a message box ("No newer
+  version was found: you have Living Server 1.2.3.") or, when GitHub doesn't answer, says so and suggests trying again
+  later. The automatic check at start-up stays silent, and a found update still opens the Install / Later / Skip dialog.
+
+**Setup and launcher**
+- The install, rollback and fork-build notes point to the launcher's Settings tab, which replaced the Living Server tab in the redesign (#1091).
+- Active Population: in a window the bot list now fits its columns: Activity always shows, and when space is short the columns the details panel already shows (gender, race, guild, skill, personality, state) step aside first. The selected bot stays selected through refreshes, searches and sorts, and the details panel no longer leaves old text behind. (#1111)
+- Settings > Population > Bot goals shows its table again: the solo, group, RvR and battleground shares for each level bracket
+  can be edited and saved there, and the table fits the page at any window size.
+- Settings rows fit the page: the XP-by-level editors move under their label when the window is narrow, so there is no
+  sideways scrolling.
+- Number boxes and drop-down lists in Settings use the launcher's colours, so their values are easy to read.
+- The Realm Records paging buttons and the Close button in About now show their labels, and About opens with no text
+  selected.
+- When a save writes some settings but not all, the message says which part was saved and which part was not, and why.
+- World > Realm Events: a raid that has started (Darkness Falls, Trollheim and the other expeditions) shows "Battle (no time limit)" instead of a long garbled number. (#1114)
+- Launcher lists fit their columns: on Active RvR, Battlegrounds, the Exchange and Active Population no heading is cut off, the sort arrow always shows, and Active RvR's Zone, Formation, Phase and Task left widen with the window instead of staying narrow. In a small window the least needed columns step aside rather than making you scroll sideways, and the Exchange's Item column keeps room for the item's name. (#1115)
+- A refresh keeps your place: the selected row stays selected on Active RvR and the Exchange (as on Active Population), and Active Groups stays where you scrolled. The Battlegrounds help now points to Settings > Population > Bot goals. (#1115)
+- The World tab opens quickly with hundreds of groups: Active Groups is drawn only while you look at it and updates its cards in place instead of rebuilding them all, and the launcher no longer reads the realm-war report or checks the server's port in a way that stalls the window. (#1117)
+- The launcher's smallest window is taller, so every tab shows a useful amount at once: about ten rows of the roster, Active
+  RvR, the Exchange and the Realm Events list, and at least four settings.
+- Realm Events: the events list takes the tab's full height. To see the bots in an event, select it and click BOTS IN THIS
+  EVENT (or double-click it, or press Enter); BACK TO EVENTS (or Esc) returns to the list. The event controls stay below
+  in both views.
+- Drop-down lists in Settings show which one has the keyboard focus.
+- The launcher's header fits a narrow window: the title, the subtitle, "Check for updates", both update check boxes and
+  the update message are shown whole, and the update message always has room on its own line.
+- Saving Settings is all or nothing: if something can't be saved (for example Make me a GM before your account exists), nothing is changed and the message says which part stopped it. Before, part of a save could be written before the error. A world missing the XP or announcement rows no longer fails to save them. (#1123)
+- Closing the launcher while the server runs now asks: stop the server cleanly and close, leave it running and close, or cancel. With unsaved Settings edits it asks to save, discard or cancel, also when the launcher closes to install an update. (#1122)
+- A launcher reopened while its server still runs now stops that server cleanly (the world is saved) instead of only offering to force-close it; force-closing is offered only if the server doesn't stop within a minute. (#1122)
+- Worlds installed with Setup follow new default settings again: Setup's recommended settings had been saved as if you had chosen each one, so later improvements to the defaults never reached them. Setup now saves them as defaults. At the first start of this version, an existing world is repaired only when Setup's own save can be recognised for certain: it must be the first save of settings in that world, and it must include Setup's suggested XP ranges. Each setting from that save that you never changed then moves to the current default (for example the bot schedule, off since 1.2.1). If there is any doubt, the world is left as it is and the server log says why. Settings you changed after Setup are never touched. (#1124)
+- **Launcher dialogs fit at 125% and 150% scaling, and a few launcher leaks and errors are fixed** (#1126). About, Join a Friend
+  and Host for Friends are now scaled like the rest of the launcher (display scaling and Windows text size), so their text no
+  longer clips. START SERVER waits while a Character Passport transfer is running, and the passport window checks again that
+  your server is stopped just before it writes your world (a bring-home that meets a started server keeps its passport and
+  finishes the next time). Recall and the start-up import no longer freeze the window, and a failure the passport does not name
+  shows a plain message instead of a technical error dialog. ENTER REALM explains a bad account.txt or an unwritable game
+  folder instead of showing a raw error. The launcher no longer leaks process handles while it watches the server, and a
+  number typed into a setting counts at once (SAVE lights up without clicking elsewhere).
+- Settings > Advanced shows "Lean server memory" again.
+- Texts that pointed at launcher tabs that are gone now name the Settings tab, the Advanced section describes ALL OFF as it
+  works (the core living world stays on), and the economy page no longer tells you to switch on a ledger setting you can't
+  see.
+- **"Install into a new test folder" installs the test build again from an updated install** (#1148). The new folder
+  got a copy of the current Living Server server and launcher but not the install records that let the build's
+  installer recognise them, so the installer called them unknown and installed nothing. The records now go with the
+  copy (the backups they describe stay in the current install), so the test build installs, and a rollback in the
+  test folder undoes only what was installed there.
+- **The name is now DAoC - Living Server** (#641; owner, 2026-11-25). Setup, its Start menu folder and its shortcuts
+  read "DAoC - Living Server". New installs go to `C:\Games\LivingServer` by default. Existing installs stay where they
+  are and keep updating.
+- **Faster base-game download** (#641). Setup's own downloader fetches the base game's parts in parallel over up to six
+  connections, with byte ranges inside the large parts. A cut connection or a stopped Setup continues where it stopped.
+  Every part is still checked against its SHA-256 and refused on a mismatch. Setup shows the combined speed, and its
+  log records the MB/s. If the downloader stops, the original download script fetches what is missing, as before
+  (`FastDownloadTests`). **Tests only.**
+- **The launcher reads DAoC - Living Server** (#641). This covers its window title, its header, the Herald and Economy
+  pages, and Host for Friends and Join a Friend. New firewall rules from Host for Friends are named "DAoC - Living
+  Server friends ...". Rules an earlier build made are still found and removed. The server's default name and the
+  welcome messages name the product too. A world whose welcome messages are untouched moves once, and one with its own
+  text keeps it (`UT_Rebrand641`).
+- **The launcher is DAoCLivingServer.exe, and the package is DAoC-LivingServer-<version>.zip** (#641). Your game folder
+  keeps an OfflineDAoC.exe that opens the same launcher, so the game's start file, your old shortcuts and older
+  launchers' updates still work. Every release from 1.2.3 also carries the package under its old name,
+  OfflineDAoC-LivingServer-<version>.zip, so 1.2.0-1.2.2 launchers still find the update. ROLLBACK.cmd puts the
+  earlier launcher back. Setup is DAoC-LivingServer-Setup-<version>.exe (`PackageRename641Tests`, the installer script
+  tests).
+- **About and credits** (#641). The launcher has an **ABOUT** button. It shows the product, its GPL v3 license and every
+  project and person whose work is in it. It also shows the "not affiliated with Electronic Arts or Broadsword" notice. The same text is
+  `CREDITS.md` in the repository (`AboutCredits641Tests`).
+- **Setup's downloader rides out a dropped connection, and leaves no half-finished copies behind** (#677). After a
+  timed-out connection, the next try could fail inside Windows' own web code ("Cannot access a disposed object"), and
+  that stopped Setup's fast downloader after one error. It now tries that range again, like any other network error. When
+  the fast downloader does give up and the original download script fetches the base game, Setup now removes its own
+  unfinished copies of the parts (about 4.8 GB) once each part is in place and checked against its SHA-256. A part that
+  isn't in place yet keeps its copy, so the next run still continues it. The installer's end-to-end test now checks that
+  no unfinished download files are left after a new install (`FastDownloadTests`). **Tests only.**
+- **The launcher and Setup keep finding updates if the project's GitHub address changes** (#689). They now take an
+  update from the project's current GitHub address and from its planned new one, `chris4aker/DAoC-LivingServer`,
+  whatever the capitals, and still from nowhere else. So when the project moves, players on this version get the next
+  update as usual, with no new download. Players on 1.2.2 and earlier need this update first. The project stays at its
+  current address until then. **Tests only.**
+- **START SERVER uses the game's own .NET, and says so when the server closes at once** (#732). The launcher now
+  points the server at the .NET in the game's `tools\dotnet` folder itself, the same way `START OFFLINE DAOC.cmd`
+  and its shortcut do, so START SERVER works even when the launcher's exe was opened directly on a PC without .NET 10.
+  When the server closes within 10 seconds of START SERVER, a message gives the exit code and points at the end of
+  `runtime\logs\server-console.log`, or, when the game's `tools\dotnet` folder is missing, says to reinstall the game
+  or extract the whole download again. The same line goes to `server-console.log` and `launcher-ui.log`; before,
+  nothing happened. `BundledDotnetTests`. **Tests only.**
+- **The game folder's own files say Living Server** (#847). The base game left four files in the folder with the old
+  name, which the rc.5 install showed. `EDITION.txt` read "Offline DAoC 0.37 - no custom class", `QUICK COMMANDS.txt` and
+  `ALL SERVER COMMANDS.txt` were headed "OFFLINE DAOC", and `START OFFLINE DAOC.cmd` opened with "rem Offline DAoC 0.37".
+  Living Server now replaces them, as it already does the readme and notes. The command reference is the current one,
+  with every Living Server command. The start file keeps its name and opens the launcher as before; only its comment
+  changed. A rollback puts the base game's files back. `check_brand.py` now reads the old name in any case ("OFFLINE DAOC"),
+  as well as the full command reference. It also fails when one of the base game's player files has no Living Server
+  replacement. `make_command_reference.py` writes the folder's copy and its patch entry along with the file.
+- **One product name, no more "0.37"** (#847; owner, 2026-11-28: "all the '.37' stuff has got to go"). Setup's steps
+  are now "Download the game files", "Update the game files" and "Install DAoC - Living Server <version>", and no card,
+  note or message names the base game's version. Living Server's own `READ ME FIRST.txt` (rewritten for Living Server)
+  and short Living Server versions of the base game's readme, changelog and release notes replace the base game's in
+  the game folder. They are backed up first, changed only where the file is still the released one, and put back by
+  `ROLLBACK.cmd`. The player guides, the package's `README.txt` and the known issues no longer mention the old editions
+  by number. The update now ships `PLAY.md`, `TRANSFER-PROGRESS.md` and `QUICK-COMMANDS.md` in
+  `docs\fork-build-<version>`. `tools/release/check_brand.py` fails on a new player-visible "0.37" and on Setup or
+  launcher text pasted together with the base release number.
+- "READ ME FIRST.txt" points to the launcher's Settings tab, which replaced the Living Server tab, and says the living world's core features are always on. Installed copies are updated through the content patch, which keeps the old file's hash in `Replaces`.
+
+**Living Server**
+- **The living world is always on** (#1096): the features that make the world feel alive no longer have switches. Bot voices, bots remembering you, grats, server firsts, rezzes and corpse runs, deeds and reputation, true rumours, nemeses and frontier alarms; bot personalities, skill that grows, knowing the way, moving like people, personal milestones and body language; the 2003 class mix, builds and concentration range; guild chat, invites, keep claims, dues and merit, alliances and bots in your guild (the Bot guilds switch stays); bot crafters, craft orders and realm commissions (they can no longer be turned off; Classic or Doubled is still your choice); and bots falling when they die. If you had turned any of these off, your world turns it back on once, at the first start of this version. The guild and crafter numbers, the economy ledger and lean server memory are no longer in the Settings tab. Pace and loot, the classic rules, your group, population and chat amounts stay your choice.
+
+**Houses, guilds and the market**
+- Exchange tab: expired bot listings (which can't be bought) are hidden, and the note above the list says how many. (#1118)
+- Realm Exchange: a bot listing's 24 hours now count only while the server runs. Stopping the server pauses every listing, so after a break the listings are still there with the time they had left, and the Exchange tab shows a stopped world's time left as paused. (#1118)
+- Realm Exchange: when the server starts, every bot listing whose time had already run out is cleared at once, instead of a few hundred a minute. (#1118)
+- **Houses, guilds and the market** (#562, package X1 step 1;
+  `UT_HousingGuildMarketPorts`). **Tests only.** Players only: gamebots and companions
+  don't use houses, vaults or consignment merchants.
+  - **House vaults** (`2ff1aaec3`, `42fd3c4f8`): a vault placed this session is removed with its house instead of
+    staying in the world; a vault's contents are read again when its owner changes (house made a guild house, another
+    character at the same vault).
+  - **Crash and data safety** (`12cffd536`, `7098d8ebe`, `e540603f9`, `1b8aec823`): the guild is saved at once when its
+    guild house is removed; moving from an empty consignment slot no longer throws; buying from or withdrawing at a
+    merchant whose money record is missing gives an error and moves no money (a buyer used to pay and get nothing);
+    a house goes to the guild only after its consignment merchant is picked up.
+  - **Guild** (`39b80ce80`, `582ff4db3`, `5c2fdc7bd`): /gc note on an online member sticks; the social window's refresh
+    button works for players; the PvP pet dummy guild is made after the guilds load.
+  - **Emblems** (`fed1f28ec`, `409c19b3d`, `72245d297`): a guild house with the wrong emblem gets the guild's at start-up;
+    a new emblem shows on the consignment merchant's cloak at once; logging out keeps the guild emblem on a member's
+    own house (leaving the guild still clears it).
+  - **Market search** (`5d3ce2325`, `34e3357ca`, `3f6374371`, `c7d2df30e`): fewer allocations and a single-filter fast
+    path, same results in the same order (Realm Exchange and bot economy included).
+- **/rent and /bountyrent** (#562, package X1 step 2, `e4b9e02b1`; owner answer 23A,
+  2026-11-27; `UT_RentCommands`). **Tests only.**
+  Players only: bots don't own houses.
+  - `/rent guild` no longer hands the gold to the player as well as paying the rent, and tells the guild once.
+  - Zero, negative and overflowing amounts are refused (an overflowing amount used to put a wrapped sum in the
+    lockbox); a guild can spend its whole bank on rent; `/rent guild` and `/bountyrent guild` no longer crash for a
+    player with no guild.
+  - `/bountyrent` pays your own house, like `/rent`, instead of the house you stand near; `/bountyrent guild` saves the
+    guild and tells its members; the bounty point worth shows in gold, silver and copper.
+  - New: `/rent personal max`, `/rent guild max`, `/bountyrent personal max` and `/bountyrent guild max` fill the
+    lockbox as far as whole gold pieces or bounty points go.
+  - The guild bank's add and remove take only positive amounts (`Guild.RemoveFromBank`); the bot guild economy moved
+    to it with the same result.
+
+**Docs**
+- **DOL's starter quests sorted against our world** (#578, harvest D-F3; research only, no game change). All 96 quest
+  scripts of DOLSharp `154e150` were matched against the released world's quest rows and dated from period sources: 23
+  are quests we already have, 72 came after 1.65 (1.69, the Catacombs new-user chains and mini quests, 1.75-1.76 and
+  DOL's 2007 rewrites) and one has no period source. So none is ported; whether to take any later ones is the owner's
+  call on #578. [docs/research/DOL-QUESTS-578.md](docs/research/DOL-QUESTS-578.md).
+
+**Logs**
+- **`RVR_ICE_BOMB_TRY`** (#603): one row each time an Albion eight tries the ice-bomb make-up (its roll hit or its scope
+  owes one), with the roll, the owed count, whether the leader fits a slot, the leader's pool and the realm-wide draw, the
+  Ice, Fire and build-less Wizards and support classes they hold, whether it was built and the first slot left empty
+  (`missing=`). rc.5 formed 0 ice-bomb eights in 70 Albion eights and nothing logged why. Budgeted, no names.
+- `SERVER_MEMORY`'s `botDetached=` and `petDetached=` now count in every session (#731). They used to read 0 unless the
+  test-only memory census was switched on, so they couldn't show gamebots and pets held in memory after leaving the world.
+- **`RVR_DEFENSE_BREAKOFF_DECLINED`** (#854): when a warband defending one keep stays although its realm defends another,
+  one budgeted row names the other defence and the first condition that refused (`source-reaction`, `source-holds-relic`,
+  `target-reaction`, `target-not-started`, `target-held`, `source-thin` or `join-refused`) with the defenders, caps and
+  what the source must keep. rc.5 had 60 second-siege moments and no defence-to-defence breakoff, with nothing logged why.
+
+**The original client**
+- **"Not available in this era" on the creation screen** (#634; owner, 2026-11-25: "build the 'Not in this era' text
+  only"). On the original client, the descriptions of the Catacombs classes (Heretic, Warlock, Valkyrie, Vampiir,
+  Bainshee) and the Mauler, and of the Half Ogre, Frostalf, Shar and Minotaur races, read "Not available in this era
+  (Classic and Shrouded Isles)." The buttons stay and the server still refuses those
+  characters, as before. `source/tools/patch_era_creation_text.py` patches only the verified 1.x game.dll (SHA-256
+  `f55ed6b0…`): same-length NUL-padded strings found by byte search with expected counts, a kept backup, verify and
+  restore; 0.37b's Sluaghbinder game.dll (`e1d471bb…`) and every other file are refused. Players get it as a
+  `content-patches.json` entry (installer and Setup apply it with a backup; ROLLBACK, Remove and PREPARE-FOR-UPDATE put
+  the released file back), written by the tool's `content-patch` from the real game.dll (patched SHA-256 `3b32bfc3…`;
+  ten descriptions found, one each, on a copy of the owner's game.dll). `test_patch_era_creation_text.py` on a
+  synthetic game.dll. **Tests only.**
 
 ## 1.2.2 — 2026-11-23
 
