@@ -17,6 +17,29 @@ namespace DOL.UnitTests
     public class UT_RvrCounterBonus : DutyLeaseFixture
     {
         private static readonly RvrTacticsSwitches On = RvrTacticsSwitches.AllOn;
+        private static long _nextKey = 8_800_000_000;
+
+        // This fixture keeps its own keys: RvrFieldTestKit's counter seeds other fixtures' group rolls (RvrAssist.GroupSeed),
+        // so taking keys from it would move their rolls (UT_RvrPlayerGroupProfile600 has a 5% wrong-call roll that depends on it).
+        private static RvrCombatant Head(eRealm realm, eCharacterClass characterClass, int x = 0, int y = 0, bool targetsGroup = false,
+            int health = 100) => new()
+        {
+            Living = DutyLeaseTestKit.Gamebot(realm: realm, objective: "RvR"),
+            Key = System.Threading.Interlocked.Increment(ref _nextKey),
+            Realm = realm, Class = characterClass, Role = RvrRoles.For(characterClass), Level = 50, HealthPercent = health,
+            X = x, Y = y, TargetsGroup = targetsGroup,
+        };
+
+        private static RvrCombatant Foe(eRealm realm, eCharacterClass characterClass, int x = 400, int y = 0, int health = 100) =>
+            Head(realm, characterClass, x, y, targetsGroup: true, health: health);
+
+        private static List<RvrCombatant> AlbionEight() =>
+        [
+            Head(eRealm.Albion, eCharacterClass.Armsman), Head(eRealm.Albion, eCharacterClass.Mercenary, 50),
+            Head(eRealm.Albion, eCharacterClass.Mercenary, 100), Head(eRealm.Albion, eCharacterClass.Paladin, 150),
+            Head(eRealm.Albion, eCharacterClass.Cleric, -300), Head(eRealm.Albion, eCharacterClass.Cleric, -350, 100),
+            Head(eRealm.Albion, eCharacterClass.Sorcerer, -400), Head(eRealm.Albion, eCharacterClass.Minstrel, -200),
+        ];
 
         private static RvrCounterPlan Plan(RvrGroupBuild ours, RvrGroupBuild theirs, bool overlay = false) =>
             RvrBuildCounter.For(ours, theirs, overlay);
