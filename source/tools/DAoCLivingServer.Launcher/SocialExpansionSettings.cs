@@ -99,6 +99,9 @@ public sealed record SocialExpansionSettings
     /// <summary>Archer bots open with Critical Shot and a Hunter's pet waits for it (bot_critical_shot_opener, #569 step 8).
     /// No checkbox: kept as read. On by default (1.2.3).</summary>
     public bool CriticalShotOpener { get; init; } = true;
+    /// <summary>Bots keep long cooldowns (Berserk, Stag, realm abilities, long-recast spells) for dangerous fights
+    /// (bot_long_cooldowns_dangerous_only, #1070). No checkbox: kept as read. On by default (1.3).</summary>
+    public bool LongCooldownsDangerousOnly { get; init; } = true;
     /// <summary>Gamebot party pullers pass over too-far monsters and keep with the party (bot_party_puller_camp_turn, #569
     /// step 9). No checkbox: kept as read. On by default (1.2.3).</summary>
     public bool PartyPullerCampTurn { get; init; } = true;
@@ -264,7 +267,7 @@ public sealed record SocialExpansionSettings
         BotGroupInvites = true, PlayerLootWeight = DefaultPlayerLootWeight, JoinMode = "follow", BotRaidInvites = true,
         BotCrafters = true, BotCraftOrders = true, BotEraClassShares = true, BotEraBuilds = true,
         BotSkillProfiles = true, BotPlaceKnowledge = true, BotMovementHabits = true, LivingMilestones = true,
-        RaidLearnsFromRaiders = true, BardFillsHealerSlot = true, MorganaQuestHelp = true, DeathFall = true, HealerPeriodRules = true, WeaponSetRules = true, HuntingGrounds = true, LeaderFocus = true, CompanionRvrEngage = true, CompanionRvrFormation = true, GroupOrders = true, PartyMainAssist = true, CriticalShotOpener = true, PartyPullerCampTurn = true, ShowBotsAsBots = false,
+        RaidLearnsFromRaiders = true, BardFillsHealerSlot = true, MorganaQuestHelp = true, DeathFall = true, HealerPeriodRules = true, WeaponSetRules = true, HuntingGrounds = true, LeaderFocus = true, CompanionRvrEngage = true, CompanionRvrFormation = true, GroupOrders = true, PartyMainAssist = true, CriticalShotOpener = true, LongCooldownsDangerousOnly = true, PartyPullerCampTurn = true, ShowBotsAsBots = false,
         PopulationNewcomers = true, NewcomerFloor = DefaultNewcomerFloor, NewcomerPerHour = DefaultNewcomerPerHour, PopulationRetire = true,
         SightSizeUp = true, BoardFromContacts = true, BattlegroundReleaseToSpawnKeep = true,
     };
@@ -316,6 +319,7 @@ public sealed record SocialExpansionSettings
         ("bot_party_main_assist", "bots", "Gamebot parties fight one kill target (#569): in a party of autonomous gamebots doing group PvE, the tank's target is the party's kill target and the other members hit it before whoever is hitting them or their own top threat. A member below half health that is being hit fights back, and a member hit by an enemy player fights that player at any health. A monster a groupmate has mesmerized or rooted, an enemy pet and a siege engine are never the kill target. It doesn't apply in realm raids (the raid's own calls win), under the RvR tactics, or with an enemy player in view. Groups with a real player in them keep leader focus (bot_leader_focus), and RvR warbands and companions are unchanged. Log: AUTONOMOUS_PARTY_KILL_TARGET."),
         ("bot_healer_period_rules", "bots", "Bot and companion healers heal like a 1.65 healer (#567): gamebots, your own companion healers and /spawn helpers. A dedicated healer starts at two-thirds health (65%, not 80%), heals the tank first, uses the small heal before the big one outside an emergency, puts a heal over time on the tank as a fight wears it down, and casts a group heal only with three or more hurt and not on the pull. Realm raids, warbands and boss fights keep their own healer rules."),
         ("bot_critical_shot_opener", "bots", "Archer bots open with Critical Shot (#569): a Hunter, Scout or Ranger gamebot, hired companion or /bot companion draws a Critical Shot as its first shot at a target that isn't fighting, running or mezzed, as players pulled, when it has the endurance, and a Hunter keeps its pet at heel for that shot (at most 7 seconds) instead of sending it in first. The draw time, damage and endurance are the player's. Your own character and pet are unchanged."),
+        ("bot_long_cooldowns_dangerous_only", "bots", "Bots keep long cooldowns for dangerous fights (#1070): a gamebot or companion uses an ability or spell with a reuse of 2 minutes or more (Berserk, Stag, long-recast spells) only when its fight is dangerous: one enemy at twice its level or purple to it, yellow-or-higher enemies at 2:1 against its side, its group's average health under 50%, a group member dead in the last 30 s, or in a raid a third of the raiders within 2,000 under 50% or one of them dead in the last 30 s. Grey, green and blue enemies are not counted. A companion also follows its player's own long cooldown. The realm ability actives bots use today keep their own triggers (Ignore Pain, Second Wind, Purge, First Aid and the open-field fight plan's). Never held: a realm ability's own spell cast (Perfect Recovery), heal and resurrection spells whatever their recast, and the 10-minute instant mesmerize and stun a bot uses on three or more adds (#17). Off: bots use them whenever they are ready, as before. Log: BOT_LONG_COOLDOWN."),
         ("bot_party_puller_camp_turn", "bots", "Gamebot party pullers (#569): a monster too far from any spot to shoot it from is passed over for a nearer one instead of the tank walking into its pack, and after 45 seconds of only such monsters the party walks in together toward one (at most twice per camp in 10 minutes); a puller standing beside its leader at the camp starts pulling, and waits with the party while the camp is empty instead of wandering off. Outdoor gamebot parties only; your own group is unchanged. Log: AUTONOMOUS_PARTY_PULL_TOO_FAR, AUTONOMOUS_GROUP_CAMP_ADVANCED, AUTONOMOUS_PARTY_PULLER_ARRIVED_WITH_LEADER, AUTONOMOUS_PARTY_PULLER_EMPTY_CAMP_HOLD."),
         ("bot_weapon_set_rules", "bots", "Bots fight with the weapon set a player would (#569): a party's only tank with Guard fights with its trained shield and guards a member within reach, a bot carrying a two-hander and a one-hander uses the line it trained higher, a hired companion keeps the melee set you readied in its window, and archers stop flipping between bow and melee weapon. Only weapons the bot already carries are used. Gamebots, hired companions and /bot companions alike."),
         ("bot_hunting_grounds", "bots", "Solo gamebots keep a hunting ground (#570), as a player levelled through one zone and its neighbours: a solo gamebot's next camp is far more often in the zone it hunts or a neighbouring one, it hunts the area around a camp whose monster is gone instead of leaving, it pulls the monster standing apart first, the stealth assassins, healers, bards and archers prefer blue targets to yellow, and once most of its kills con green it moves up to a harder spot. Groups, raids, dungeons and Darkness Falls are unchanged; companions are not touched."),
@@ -425,6 +429,7 @@ public sealed record SocialExpansionSettings
         ["bg_release_to_portal_keep"] = Bool(BattlegroundReleaseToSpawnKeep),
         ["bot_party_main_assist"] = Bool(PartyMainAssist),
         ["bot_critical_shot_opener"] = Bool(CriticalShotOpener),
+        ["bot_long_cooldowns_dangerous_only"] = Bool(LongCooldownsDangerousOnly),
         ["bot_party_puller_camp_turn"] = Bool(PartyPullerCampTurn),
         ["bot_show_as_bots"] = Bool(ShowBotsAsBots),
         ["bot_group_invite_player"] = Bool(BotGroupInvites),
@@ -779,6 +784,7 @@ public sealed record SocialExpansionSettings
             BattlegroundReleaseToSpawnKeep = ReadBool("bg_release_to_portal_keep", d.BattlegroundReleaseToSpawnKeep),
             PartyMainAssist = ReadBool("bot_party_main_assist", d.PartyMainAssist),
             CriticalShotOpener = ReadBool("bot_critical_shot_opener", d.CriticalShotOpener),
+            LongCooldownsDangerousOnly = ReadBool("bot_long_cooldowns_dangerous_only", d.LongCooldownsDangerousOnly),
             PartyPullerCampTurn = ReadBool("bot_party_puller_camp_turn", d.PartyPullerCampTurn),
             ShowBotsAsBots = ReadBool("bot_show_as_bots", d.ShowBotsAsBots),
             BotGroupInvites = ReadBool("bot_group_invite_player", d.BotGroupInvites),

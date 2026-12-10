@@ -26,7 +26,7 @@ namespace DOL.AI.Brain
         private long _nextPveAddControlLook;
         private long _nextCelerityLook;
 
-        private static bool IsAddControlSpell(Spell spell) =>
+        public static bool IsAddControlSpell(Spell spell) =>
             spell?.SpellType is eSpellType.Mesmerize or eSpellType.Mez or eSpellType.Stun;
 
         /// <summary>
@@ -37,7 +37,28 @@ namespace DOL.AI.Brain
         public static bool RefusesAddControl(bool ccImmune, bool isMez, bool mezImmune, bool stunImmune, bool protects) =>
             ccImmune || (isMez ? mezImmune : stunImmune || !protects);
 
+        /// <summary>
+        /// The add control, with the bot marked as casting for it (GameBot.PveAddControlCast) so #1070's spell gate lets its
+        /// instant mesmerize and stun through at three or more adds (owner decision 1A on #1070; #17 keeps that trigger).
+        /// </summary>
         private bool TryPveAddControl()
+        {
+            GameBot marked = BotBody;
+            if (marked == null)
+                return TryPveAddControlCore();
+            bool before = marked.PveAddControlCast;
+            marked.PveAddControlCast = true;
+            try
+            {
+                return TryPveAddControlCore();
+            }
+            finally
+            {
+                marked.PveAddControlCast = before;
+            }
+        }
+
+        private bool TryPveAddControlCore()
         {
             GameBot bot = BotBody;
             Group group = bot?.Group;
