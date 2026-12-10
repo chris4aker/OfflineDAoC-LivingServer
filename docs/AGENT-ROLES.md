@@ -1,8 +1,9 @@
 # Who does what: the orchestrator, builders and reviewers
 
-Owner, 2026-12-09: "Fable for orchestration, Sonnet for building and reviews." The owner's main session, on the larger
-model, sets the direction, the roadmap and the questions for the owner. Building and reviewing are done by separate agents
-on the smaller model, each started with a written brief. This file says what each role does, what a brief must contain
+Owner, 2026-12-09: Fable for orchestration, Sonnet for building, Opus for reviews (first "Fable for orchestration, Sonnet
+for building and reviews"; the same evening the reviews moved to Opus, because a review costs a fraction of a build and is
+the quality gate). The owner's main session, on the largest model, sets the direction, the roadmap and the questions for
+the owner. Building and reviewing are done by separate agents, each started with a written brief. This file says what each role does, what a brief must contain
 and what a builder or reviewer does when the brief runs out.
 
 [AGENTS.md](../AGENTS.md) holds the owner's rules and wins where this file and it differ. [CONTRIBUTING.md](CONTRIBUTING.md)
@@ -14,7 +15,7 @@ has claiming and merging, [CI.md](CI.md) the checks, the targeted test runs and 
 |---|---|---|---|
 | Orchestrator (the owner's main session) | Fable | Reads the issues, logs and code; keeps the plan (#1179 for 1.3) and the milestones; asks the owner; records answers on the issues; writes every brief; reads every report; restarts a stalled agent from its pushed draft; handles what a builder or reviewer escalates | Builds a feature or reviews a pull request itself, unless the owner asks |
 | Builder | Sonnet | One issue, one pull request, from a brief: research, the plan comment, the code, the tests, the mutation check, the checks green, the report | Decides a gameplay rule, a default, a size or a trade-off; merges; adds `merge-ready` or `owner-approved-merge` |
-| Reviewer | Sonnet | One pull request, one round, from a brief: reads the whole diff against the issue and the rules, posts the review, adds `merge-ready` when it approves | Builds locally; rewrites the pull request; approves a pull request that needs the owner |
+| Reviewer | Opus | One pull request, one round, from a brief: reads the whole diff against the issue and the rules, posts the review, adds `merge-ready` when it approves | Builds locally; rewrites the pull request; approves a pull request that needs the owner |
 
 - A reviewer is never the agent that built the pull request.
 - One review round per pull request (owner, 2026-12-02): the builder fixes what the review finds, and a reviewer looks
@@ -23,7 +24,7 @@ has claiming and merging, [CI.md](CI.md) the checks, the targeted test runs and 
 
 ## What the orchestrator settles before a builder starts
 
-A builder on the smaller model does best with decisions, not open questions. Before writing a build brief, the
+A builder on the smallest model does best with decisions, not open questions. Before writing a build brief, the
 orchestrator has:
 
 1. **The issue open and current,** with the plan, the acceptance test and its milestone. If the issue is vague or stale,

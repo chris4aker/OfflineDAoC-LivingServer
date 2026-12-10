@@ -150,8 +150,8 @@ In a playable folder:
   - **OPEN-WORK.md:** a pull request edits it only to add or remove its own line; anything more goes on the issue.
   - Fill in the pull request template (`.github/pull_request_template.md`): issue link, period sources, owner
     decisions, tests vs in-game, reruns owed.
-- **Roles: the orchestrator directs, separate agents build and review** (owner, 2026-12-09: "Fable for orchestration,
-  Sonnet for building and reviews"). The owner's main session sets the direction, the roadmap and the questions for the
+- **Roles: the orchestrator directs, separate agents build and review** (owner, 2026-12-09: Fable for orchestration,
+  Sonnet for building, Opus for reviews). The owner's main session sets the direction, the roadmap and the questions for the
   owner, and writes a brief for every build and every review; it does not build or review itself unless the owner asks.
   - A builder or reviewer works from its brief and this file. When a gameplay rule, number, default or wording is open,
     it does not decide: it uses the issue's proposed value as a named, tested constant, or leaves that part unbuilt, and
