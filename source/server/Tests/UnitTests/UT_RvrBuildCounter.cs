@@ -336,27 +336,50 @@ namespace DOL.UnitTests
 
         // ---- the source pin -----------------------------------------------------------------------------------------------------
 
-        /// <summary>
-        /// A SOURCE PIN, not a behaviour test: no file under source/server/GameServer other than RvrBuildCounter.cs, the
-        /// bonus functions (RvrCounterBonus.cs, #1203: the kill, hold and interrupt orders) and the runtime that works the
-        /// plan out and publishes it (RvrEngagementRuntime.cs) names RvrBuildCounter, so the stance, leash, spread, peel and
-        /// True Sight stay unwired until their pieces of #1073 land (each relaxes this pin).
-        /// </summary>
-        [Test]
-        public void Source_pin_only_the_table_the_bonus_functions_and_the_runtime_name_RvrBuildCounter()
+        private static readonly string[] CounterNames =
+            ["RvrBuildCounter", "RvrCounterPlan", "RvrCounterRead", "RvrCounterBonus", "RvrCounterLedger", "RvrCounterStep"];
+
+        private static IEnumerable<string> GameServerFiles(out string root)
         {
             string dir = TestContext.CurrentContext.TestDirectory;
             while (dir != null && !Directory.Exists(Path.Combine(dir, "source", "server", "GameServer")))
                 dir = Path.GetDirectoryName(dir);
             Assert.That(dir, Is.Not.Null, "the repository root above the test directory");
-            string root = Path.Combine(dir, "source", "server", "GameServer");
+            root = Path.Combine(dir, "source", "server", "GameServer");
             string sep = Path.DirectorySeparatorChar.ToString();
-            List<string> files = Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
+            return Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
                 .Where(path => !path.Contains(sep + "obj" + sep) && !path.Contains(sep + "bin" + sep)).ToList();
+        }
+
+        /// <summary>
+        /// A SOURCE PIN, not a behaviour test, in two parts, so the levers of the plan that no piece has wired yet (the stance,
+        /// the watch and engage shifts, the leashes, the spread, the peel radius, True Sight, the melee interrupt range, the
+        /// callout) cannot be wired unnoticed (each piece of #1073 that wires one relaxes this pin on purpose).
+        /// 1. Only these files name the counter table or its plan: the table, the bonus functions and the runtime that works
+        ///    the plan out and publishes it, the group state that holds it, and the three orders (kill: RvrTargetPriority,
+        ///    RvrAssist and the call log in BotBrain.RvrTactics; hold: RvrCrowdControlPlan; interrupt: RvrInterruptPlan).
+        /// 2. Outside the table and the bonus functions, none of them reads a lever of the plan.
+        /// </summary>
+        [Test]
+        public void Source_pin_only_the_wired_files_name_the_counter_and_none_reads_an_unwired_lever()
+        {
+            List<string> files = GameServerFiles(out string root).ToList();
+            string[] allowed =
+            [
+                "RvrBuildCounter.cs", "RvrCounterBonus.cs", "RvrEngagementRuntime.cs", "RvrGroupState.cs", "RvrTargetPriority.cs",
+                "RvrAssist.cs", "RvrCrowdControlPlan.cs", "RvrInterruptPlan.cs", "BotBrain.RvrTactics.cs",
+            ];
             Assert.That(files, Does.Contain(Path.Combine(root, "bots", "autonomous", "RvrBuildCounter.cs")), "the pin does see the file");
-            string[] naming = files.Where(path => Path.GetFileName(path) is not ("RvrBuildCounter.cs" or "RvrCounterBonus.cs" or "RvrEngagementRuntime.cs") &&
-                File.ReadAllText(path).Contains("RvrBuildCounter")).ToArray();
-            Assert.That(naming, Is.Empty, "wiring the table into the stance, leash, spread, peel and True Sight is a later piece of #1073");
+            string[] naming = files.Where(path => CounterNames.Any(name => File.ReadAllText(path).Contains(name)))
+                .Select(Path.GetFileName).Distinct().OrderBy(n => n).ToArray();
+            Assert.That(naming, Is.EqualTo(allowed.OrderBy(n => n).ToArray()),
+                "a file that names the counter is a new consumer of the table: wiring a lever is a later piece of #1073");
+            var lever = new System.Text.RegularExpressions.Regex(
+                @"\b(WatchScalePercent|EngageOddsShift|BackLineSpread|MeleeLeashScalePercent|OtherLeashScalePercent|StealthTargetLeashScalePercent|" +
+                @"PeelCloseRadius|TrueSightWhileRead|MeleeInterruptRange|StealthOverlay)\b|\.Callout\b|Counter[^;]*\.Stance\b");
+            foreach (string path in files.Where(path => naming.Contains(Path.GetFileName(path)) &&
+                         Path.GetFileName(path) is not ("RvrBuildCounter.cs" or "RvrCounterBonus.cs")))
+                Assert.That(lever.Matches(File.ReadAllText(path)).Select(m => m.Value), Is.Empty, Path.GetFileName(path) + " reads an unwired lever");
         }
     }
 }

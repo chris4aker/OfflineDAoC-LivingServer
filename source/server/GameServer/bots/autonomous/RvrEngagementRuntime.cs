@@ -259,24 +259,29 @@ public static class RvrEngagementRuntime
             sightings = runtime.BuildSightings;
             ledger = runtime.BuildLedger;
         }
-        // Nothing in view, nothing remembered and nothing logged: the usual board of a group between fights.
+        // Nothing in view, nothing remembered and nothing logged: the usual board of a group between fights. A counter plan
+        // does not outlive the fight: it is dropped here, whatever the read ledger says (#1203).
         if (board.Enemies.IsDefaultOrEmpty && sightings.IsEmpty && ledger.Build == RvrGroupBuild.Unknown)
+        {
+            DropCounter(runtime, bot, now);
             return;
+        }
         sightings = sightings.Note(board.Enemies, now, CastSeenOf);
         eRealm enemyRealm = RvrEnemyBuild.RealmToRead(board.Enemies);
         RvrBuildSeen seen = sightings.Recent(now, RvrEngagement.SideStrength(board).Count, enemyRealm);
         RvrBuildRead read = RvrEnemyBuild.Read(RvrEnemyBuild.OfRealm(board.Enemies, enemyRealm), seen);
         RvrBuildStep step = RvrEnemyBuild.Track(ledger, read.Build, read.Confidence, now);
         RvrBuildRead ours = RvrEnemyBuild.Read(board.Members);
+        bool allowed = CounterAllowed(bot, board);
         RvrCounterStep counter;
         lock (runtime.Lock)
         {
             runtime.BuildSightings = sightings;
             runtime.BuildLedger = step.Next;
-            counter = RvrCounterBonus.Track(runtime.CounterLedger, read, ours.Build);
+            counter = allowed ? RvrCounterBonus.Track(runtime.CounterLedger, read, ours.Build, now) : RvrCounterBonus.Clear(runtime.CounterLedger, now);
             runtime.CounterLedger = counter.Next;
         }
-        PublishCounter(bot, board, counter, seen, now);
+        PublishCounter(bot, counter, allowed, seen, now);
         if (!step.Log || !Log.IsInfoEnabled)
             return;
         string groupName = GroupName(bot);
@@ -285,29 +290,54 @@ public static class RvrEngagementRuntime
     }
 
     /// <summary>
-    /// #1203: publishes the group's counter plan in its state, where the kill, hold and interrupt orders read it (an
-    /// immutable record swapped in lock-free, as the group's other facts are). Only for an autonomous gamebot group's board
-    /// (not <see cref="RvrTacticsProfile.Off"/> or the player's group) and with the master switch on. While a plan stands it
-    /// is stored again each board, with the sightings it keys on and the time, so a group that stops being observed lets it
-    /// lapse (<see cref="RvrCounterBonus.Of"/>); when it returns to none the state is cleared. RVR_COUNTER_PLAN is written when
-    /// the plan's source changes, and when it returns to none (the caller catches a failure: <see cref="NoteBuildFailure"/>).
+    /// #1203: whether this group has a counter plan: it is in a group, its board's profile is an autonomous gamebot group's
+    /// (<see cref="RvrCounterBonus.Applies"/>) and the master switch (rvr_bot_field_tactics) is on. Observe runs only while one
+    /// of the stance switches (rvr_bot_size_up, rvr_bot_disengage, rvr_bot_regroup; all on by default) is on, so the plan is
+    /// published only then too.
     /// </summary>
-    private static void PublishCounter(GameBot bot, RvrFightBoard board, RvrCounterStep step, RvrBuildSeen seen, long now)
+    private static bool CounterAllowed(GameBot bot, RvrFightBoard board) =>
+        bot?.Group != null && RvrCounterBonus.Applies(board.Profile) && RvrTacticsSwitches.Current.FieldTactics;
+
+    /// <summary>
+    /// #1203: publishes the group's counter plan in its state, where the kill, hold and interrupt orders read it (an
+    /// immutable record swapped in lock-free, as the group's other facts are). While a plan stands (and the group is in the
+    /// counter's scope, <paramref name="allowed"/>) it is stored again each board, with the sightings it keys on and the time,
+    /// so a group that stops being observed lets it lapse (<see cref="RvrCounterBonus.Of"/>); otherwise a stored plan is
+    /// cleared. RVR_COUNTER_PLAN is written when the step says so (the caller catches a failure: <see cref="NoteBuildFailure"/>).
+    /// </summary>
+    private static void PublishCounter(GameBot bot, RvrCounterStep step, bool allowed, RvrBuildSeen seen, long now)
     {
         Group group = bot?.Group;
-        bool allowed = group != null && board.Profile is not (RvrTacticsProfile.Off or RvrTacticsProfile.PlayerGroup) &&
-                       RvrTacticsSwitches.Current.FieldTactics;
-        RvrCounterPlan plan = allowed ? step.Next.Plan : RvrBuildCounter.None;
+        RvrCounterPlan plan = step.Next.Plan;
         if (group != null)
         {
-            bool stored = !RvrFightBoards.StateOf(group).Counter.IsNone;
-            if (!ReferenceEquals(plan, RvrBuildCounter.None))
+            if (allowed && !ReferenceEquals(plan, RvrBuildCounter.None))
                 RvrFightBoards.UpdateState(group, current => current with { Counter = new RvrCounterRead(plan, seen, now) });
-            else if (stored)
+            else if (!RvrFightBoards.StateOf(group).Counter.IsNone)
                 RvrFightBoards.UpdateState(group, current => current with { Counter = RvrCounterRead.None });
         }
-        if (allowed && step.Changed && Log.IsInfoEnabled)
-            Log.Info(RvrCounterBonus.Describe(GroupName(bot), step.Next.Key, plan));
+        if (step.Log && Log.IsInfoEnabled)
+            Log.Info(RvrCounterBonus.Describe(GroupName(bot), step.Next.Key, plan, step.Unlogged));
+    }
+
+    /// <summary>
+    /// #1203: drops the group's counter plan when its fight is over (the early return of <see cref="ObserveBuild"/>): the
+    /// ledger, the stored plan and, when one was written, its closing row. Cheap when there is nothing to drop.
+    /// </summary>
+    private static void DropCounter(Runtime runtime, GameBot bot, long now)
+    {
+        RvrCounterStep step;
+        lock (runtime.Lock)
+        {
+            bool nothing = ReferenceEquals(runtime.CounterLedger.Plan, RvrBuildCounter.None) &&
+                           string.Equals(runtime.CounterLedger.LoggedSource, RvrBuildCounter.None.Source, StringComparison.Ordinal) &&
+                           (bot?.Group == null || RvrFightBoards.StateOf(bot.Group).Counter.IsNone);
+            if (nothing)
+                return;
+            step = RvrCounterBonus.Clear(runtime.CounterLedger, now);
+            runtime.CounterLedger = step.Next;
+        }
+        PublishCounter(bot, step, false, RvrBuildSeen.None, now);
     }
 
     /// <summary>

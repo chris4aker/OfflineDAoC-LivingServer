@@ -717,17 +717,26 @@ namespace DOL.UnitTests
         // ---- no behaviour change ------------------------------------------------------------------------------------------------
 
         [Test]
-        public void Nothing_the_fight_plan_decides_from_carries_the_read()
+        public void Nothing_the_fight_plan_decides_from_carries_the_read_except_through_the_counter_plan()
         {
-            // The read is logged and kept in the group's log bookkeeping only. The plan, the group's stored facts and the
-            // board have no field for it, so no step of RvrFightPlanner.Next can decide from it: every plan is the same
-            // with or without this change. #1203 added the counter plan to the group's state (RvrGroupState.Counter) for the kill,
-            // hold and interrupt orders, by owner decision (#1073); it is named Counter, not for the read.
+            // The read is logged and kept in the group's log bookkeeping. The only way it reaches what the fight plan decides
+            // from is #1203's counter plan, published in RvrGroupState.Counter (a plan made from the read by the counter
+            // table, with the sightings its bonuses key on). So no other record the planner reads has a property of any of the
+            // read's types, and RvrGroupState has exactly that one.
+            Type[] readTypes =
+            [
+                typeof(RvrBuildRead), typeof(RvrBuildCounts), typeof(RvrBuildSeen), typeof(RvrBuildSightings), typeof(RvrBuildLedger),
+                typeof(RvrGroupBuild), typeof(RvrBuildConfidence), typeof(RvrCounterPlan),
+            ];
             Assert.Multiple(() =>
             {
                 foreach (Type type in new[] { typeof(RvrFightPlan), typeof(RvrGroupState), typeof(RvrEngagementFacts), typeof(RvrFightBoard), typeof(RvrSizeUp) })
-                    foreach (string name in type.GetProperties().Select(property => property.Name))
-                        Assert.That(name, Does.Not.Contain("Build"), $"{type.Name}.{name}");
+                {
+                    string[] carriers = type.GetProperties()
+                        .Where(property => readTypes.Contains(property.PropertyType) || property.PropertyType == typeof(RvrCounterRead))
+                        .Select(property => property.Name).ToArray();
+                    Assert.That(carriers, type == typeof(RvrGroupState) ? Is.EqualTo(new[] { "Counter" }) : Is.Empty, type.Name);
+                }
                 // Reading leaves its inputs as they were.
                 RvrFightBoard board = RvrFightBoard.Build(10_000, 51, eRealm.Albion, AlbionSkeleton(), EnchanterGroup(3));
                 RvrFightBoard copy = board with { };

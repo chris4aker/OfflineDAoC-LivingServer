@@ -380,11 +380,14 @@ public static class RvrCrowdControlPlan
 
         // 2c. #603 step 2: each chain subject, best first, goes to the free controller with the best next kind (stun
         // before root), in reach first, then by rank.
-        chain.Sort((a, b) => RvrTargetPriority.HoldScore(b.Subject, counter).CompareTo(RvrTargetPriority.HoldScore(a.Subject, counter)));
-        foreach ((RvrCombatant subject, RvrControlKind from) in chain)
+        // #1203: when the counter plan's hold bonus changes the order of the chain, the stunners (and mezzers) take the
+        // subjects in the bonus order and the rooters take what is left in today's order, so the bonus never decides whom
+        // a rooter holds (owner, 2026-12-10, #1073: mez and stun only, not roots). Without a bonus on any chain subject it
+        // is today's single pass, exactly.
+        void TakeChain(RvrCombatant subject, RvrControlKind from, bool allowRoot)
         {
             if (takenSubjects.Contains(subject.Living))
-                continue;
+                return;
             RvrCombatant best = null;
             RvrControlKind bestKind = RvrControlKind.None;
             bool bestInReach = false;
@@ -393,7 +396,7 @@ public static class RvrCrowdControlPlan
                 if (!Free(member))
                     continue;
                 RvrControlKind kind = BestKind(facts.Member(member), facts.Enemy(subject));
-                if (kind == RvrControlKind.None)
+                if (kind == RvrControlKind.None || kind == RvrControlKind.Root && !allowRoot)
                     continue;
                 bool inReach = InReach(member, facts.Member(member), subject);
                 // Controllers are in rank order, so the first of equal kind and reach wins.
@@ -407,6 +410,24 @@ public static class RvrCrowdControlPlan
             if (best != null)
                 Take(new RvrAssignment(best.Living, subject.Living, now) { Kind = bestKind, ChainFrom = from }, best, subject);
         }
+
+        bool bonusOrder = false;
+        if (!counter.IsNone)
+            foreach ((RvrCombatant subject, _) in chain)
+                if (RvrTargetPriority.HoldScore(subject, counter) != RvrTargetPriority.HoldScore(subject))
+                {
+                    bonusOrder = true;
+                    break;
+                }
+        if (bonusOrder)
+        {
+            chain.Sort((a, b) => RvrTargetPriority.HoldScore(b.Subject, counter).CompareTo(RvrTargetPriority.HoldScore(a.Subject, counter)));
+            foreach ((RvrCombatant subject, RvrControlKind from) in chain)
+                TakeChain(subject, from, allowRoot: false);
+        }
+        chain.Sort((a, b) => RvrTargetPriority.HoldScore(b.Subject).CompareTo(RvrTargetPriority.HoldScore(a.Subject)));
+        foreach ((RvrCombatant subject, RvrControlKind from) in chain)
+            TakeChain(subject, from, allowRoot: true);
 
         // 3. Free controllers, mezzers first (area mezzers before single), each takes the best free subject.
         foreach (RvrCombatant member in controllers)

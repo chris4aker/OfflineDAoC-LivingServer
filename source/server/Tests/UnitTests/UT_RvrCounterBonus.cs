@@ -341,6 +341,83 @@ namespace DOL.UnitTests
             });
         }
 
+        [Test]
+        public void The_rising_enemies_are_called_by_the_plan_too()
+        {
+            // Two rising enemies (Mastery of Concentration) against a tank train: a Skald 70 + 20 and a Warden 80. A rising
+            // enemy the caller noticed takes the call, the best score first: with the plan the Skald, without it the Warden.
+            RvrCombatant skald = Foe(eRealm.Midgard, eCharacterClass.Skald), warden = Foe(eRealm.Hibernia, eCharacterClass.Warden);
+            RvrFieldFacts facts = Facts().Enemy(skald, new RvrEnemyFacts { BigSpell = true })
+                .Enemy(warden, new RvrEnemyFacts { BigSpell = true }).Build();
+            int plain = 0, planned = 0;
+            for (int i = 0; i < 300; i++)
+            {
+                long at = 5_000 + i * 9_973L;
+                RvrFightBoard board = Board(at, AlbionEight(), [skald, warden]);
+                RvrFightBoard withPlan = WithCounter(board, Read(Plan(RvrGroupBuild.Balanced, RvrGroupBuild.TankTrain), RvrBuildSeen.None, at));
+                if (ReferenceEquals(RvrAssist.Plan(Start(at, RvrSkillTier.Veteran), board, On, at, facts).CalledTarget, skald.Living))
+                    plain++;
+                if (ReferenceEquals(RvrAssist.Plan(Start(at, RvrSkillTier.Veteran), withPlan, On, at, facts).CalledTarget, skald.Living))
+                    planned++;
+            }
+            Assert.That(planned - plain, Is.GreaterThanOrEqualTo(100), $"the rising Skald was called {plain} times without the plan and {planned} with it, of 300");
+        }
+
+        // ---- the chain after a mez: stunners by the bonus order, rooters by today's -------------------------------------------
+
+        private static (RvrCombatant Druid, RvrCombatant Enchanter, RvrFightBoard Board, RvrFightPlan Start) ChainBoard(RvrCounterRead counter,
+            long now, params RvrCombatant[] extra)
+        {
+            RvrCombatant druid = Foe(eRealm.Hibernia, eCharacterClass.Druid, 450), enchanter = Foe(eRealm.Hibernia, eCharacterClass.Enchanter, 500);
+            RvrCombatant hero = Foe(eRealm.Hibernia, eCharacterClass.Hero, 420);
+            RvrFightBoard board = Board(now, AlbionEight(), [hero, druid, enchanter]);
+            if (counter != null)
+                board = WithCounter(board, counter with { Seen = SeenBombing(enchanter) });
+            return (druid, enchanter, board, Start(now, RvrSkillTier.Veteran) with { CalledTarget = hero.Living, CalledAt = now });
+        }
+
+        private static RvrFieldFacts ChainFacts(RvrFightBoard board, RvrCombatant druid, RvrCombatant enchanter, RvrMemberFacts controller)
+        {
+            RvrCombatant sorcerer = board.Members.Single(m => m.Class == eCharacterClass.Sorcerer);
+            RvrEnemyFacts immune = new() { MezImmune = true };
+            return Facts().Member(sorcerer, controller).Enemy(druid, immune).Enemy(enchanter, immune).Build();
+        }
+
+        [Test]
+        public void A_stunner_after_a_mez_takes_the_seen_bomber_before_the_healer_only_under_the_plan()
+        {
+            long now = 4_000;
+            RvrCounterRead counter = Read(Plan(RvrGroupBuild.Balanced, RvrGroupBuild.BombGroup), RvrBuildSeen.None, now);
+            var (druid, enchanter, plain, start) = ChainBoard(null, now);
+            var (druid2, enchanter2, planned, start2) = ChainBoard(counter, now);
+            RvrMemberFacts stunner = new() { CanStun = true };
+            Assert.Multiple(() =>
+            {
+                Assert.That(RvrCrowdControlPlan.Plan(start, plain, On, now, ChainFacts(plain, druid, enchanter, stunner)).CrowdControl
+                    .Select(j => j.Subject), Is.EqualTo(new[] { druid.Living }), "today: the healer");
+                Assert.That(RvrCrowdControlPlan.Plan(start2, planned, On, now, ChainFacts(planned, druid2, enchanter2, stunner)).CrowdControl
+                    .Select(j => (j.Subject, j.Kind)), Is.EqualTo(new[] { (enchanter2.Living, RvrControlKind.Stun) }), "the seen bomber");
+            });
+        }
+
+        [Test]
+        public void A_rooter_after_a_mez_still_takes_the_healer_in_todays_order_under_the_plan()
+        {
+            long now = 4_000;
+            RvrCounterRead counter = Read(Plan(RvrGroupBuild.Balanced, RvrGroupBuild.BombGroup), RvrBuildSeen.None, now);
+            var (druid, enchanter, plain, start) = ChainBoard(null, now);
+            var (druid2, enchanter2, planned, start2) = ChainBoard(counter, now);
+            RvrMemberFacts rooter = new() { CanRoot = true };
+            Assert.Multiple(() =>
+            {
+                Assert.That(RvrCrowdControlPlan.Plan(start, plain, On, now, ChainFacts(plain, druid, enchanter, rooter)).CrowdControl
+                    .Select(j => (j.Subject, j.Kind)), Is.EqualTo(new[] { (druid.Living, RvrControlKind.Root) }), "today");
+                Assert.That(RvrCrowdControlPlan.Plan(start2, planned, On, now, ChainFacts(planned, druid2, enchanter2, rooter)).CrowdControl
+                    .Select(j => (j.Subject, j.Kind)), Is.EqualTo(new[] { (druid2.Living, RvrControlKind.Root) }),
+                    "a root never goes by the bonus order (owner, 2026-12-10: mez and stun only)");
+            });
+        }
+
         // ---- the orders: interrupt -----------------------------------------------------------------------------------------
 
         [Test]
@@ -431,37 +508,86 @@ namespace DOL.UnitTests
                 Foe(eRealm.Hibernia, eCharacterClass.Hero), Foe(eRealm.Hibernia, eCharacterClass.Blademaster),
                 Foe(eRealm.Hibernia, eCharacterClass.Champion)]);
 
+        private const long Gap = RvrEnemyBuild.LogGapMilliseconds;
+
         [Test]
         public void The_plan_is_made_again_only_when_the_read_changes_and_compared_by_source()
         {
             RvrBuildRead bomb = BombRead(), tank = TankRead();
             Assert.That(bomb.Build, Is.EqualTo(RvrGroupBuild.BombGroup));
             Assert.That(tank.Build, Is.EqualTo(RvrGroupBuild.TankTrain));
-            RvrCounterStep first = RvrCounterBonus.Track(RvrCounterLedger.Empty, bomb, RvrGroupBuild.Balanced);
-            RvrCounterStep same = RvrCounterBonus.Track(first.Next, bomb, RvrGroupBuild.Balanced);
-            RvrCounterStep ours = RvrCounterBonus.Track(first.Next, bomb, RvrGroupBuild.TankTrain);
-            RvrCounterStep theirs = RvrCounterBonus.Track(first.Next, tank, RvrGroupBuild.Balanced);
-            RvrCounterStep sameSourceOtherKey = RvrCounterBonus.Track(theirs.Next, tank, RvrGroupBuild.BombGroup);
+            long t = 10_000;
+            RvrCounterStep first = RvrCounterBonus.Track(RvrCounterLedger.Empty, bomb, RvrGroupBuild.Balanced, t);
+            RvrCounterStep same = RvrCounterBonus.Track(first.Next, bomb, RvrGroupBuild.Balanced, t + 10 * Gap);
+            RvrCounterStep ours = RvrCounterBonus.Track(first.Next, bomb, RvrGroupBuild.TankTrain, t + 10 * Gap);
+            RvrCounterStep theirs = RvrCounterBonus.Track(first.Next, tank, RvrGroupBuild.Balanced, t + 10 * Gap);
+            RvrCounterStep sameSourceOtherKey = RvrCounterBonus.Track(theirs.Next, tank, RvrGroupBuild.BombGroup, t + 20 * Gap);
             RvrBuildRead gone = RvrEnemyBuild.Read(new List<RvrCombatant>());
-            RvrCounterStep none = RvrCounterBonus.Track(theirs.Next, gone, RvrGroupBuild.Balanced);
+            RvrCounterStep none = RvrCounterBonus.Track(theirs.Next, gone, RvrGroupBuild.Balanced, t + 20 * Gap);
             Assert.Multiple(() =>
             {
-                Assert.That(first.Changed, Is.True);
+                Assert.That(first.Log, Is.True);
                 Assert.That(first.Was, Is.EqualTo("None"));
                 Assert.That(first.Next.Plan.Source, Is.EqualTo("BombGroup/default"));
-                Assert.That(same.Changed, Is.False, "the same read");
+                Assert.That(same.Log, Is.False, "the same read");
                 Assert.That(same.Next.Plan, Is.SameAs(first.Next.Plan), "not worked out again");
-                Assert.That(ours.Changed, Is.True, "our build changed the cell");
+                Assert.That(ours.Log, Is.True, "our build changed the cell");
                 Assert.That(ours.Next.Plan.Source, Is.EqualTo("BombGroup/ours TankTrain"));
                 Assert.That(ours.Was, Is.EqualTo("BombGroup/default"));
-                Assert.That(theirs.Changed, Is.True);
+                Assert.That(theirs.Log, Is.True);
                 Assert.That(theirs.Next.Plan.Source, Is.EqualTo("TankTrain/default"));
                 Assert.That(sameSourceOtherKey.Next.Key.Ours, Is.EqualTo(RvrGroupBuild.BombGroup));
-                Assert.That(sameSourceOtherKey.Changed, Is.False, "a different pair of builds with the same source is no change");
-                Assert.That(none.Changed, Is.True, "back to None is a change");
+                Assert.That(sameSourceOtherKey.Log, Is.False, "a different pair of builds with the same source is no change");
+                Assert.That(none.Log, Is.True, "back to None is a change");
                 Assert.That(none.Next.Plan, Is.SameAs(RvrBuildCounter.None));
                 Assert.That(none.Was, Is.EqualTo("TankTrain/default"));
-                Assert.That(RvrCounterBonus.Track(none.Next, gone, RvrGroupBuild.Balanced).Changed, Is.False);
+                Assert.That(RvrCounterBonus.Track(none.Next, gone, RvrGroupBuild.Balanced, t + 30 * Gap).Log, Is.False);
+            });
+        }
+
+        [Test]
+        public void The_row_is_written_at_most_once_in_two_seconds_and_counts_what_it_skipped_as_the_enemy_build_row_does()
+        {
+            RvrBuildRead bomb = BombRead(), tank = TankRead();
+            RvrBuildRead gone = RvrEnemyBuild.Read(new List<RvrCombatant>());
+            RvrCounterStep first = RvrCounterBonus.Track(RvrCounterLedger.Empty, bomb, RvrGroupBuild.Balanced, 10_000);
+            RvrCounterStep tooSoon = RvrCounterBonus.Track(first.Next, tank, RvrGroupBuild.Balanced, 10_000 + Gap - 1);
+            RvrCounterStep flickered = RvrCounterBonus.Track(tooSoon.Next, bomb, RvrGroupBuild.Balanced, 10_000 + Gap - 1);
+            RvrCounterStep later = RvrCounterBonus.Track(tooSoon.Next, tank, RvrGroupBuild.Balanced, 10_000 + Gap);
+            RvrCounterStep ended = RvrCounterBonus.Track(later.Next, gone, RvrGroupBuild.Balanced, 10_000 + 2 * Gap - 1);
+            Assert.Multiple(() =>
+            {
+                Assert.That(first.Log, Is.True, "the first plan, whatever the clock says");
+                Assert.That(tooSoon.Log, Is.False, "inside the gap");
+                Assert.That(tooSoon.Next.Plan.Source, Is.EqualTo("TankTrain/default"), "the plan itself follows the read at once");
+                Assert.That(tooSoon.Next.LoggedSource, Is.EqualTo("BombGroup/default"), "the ledger holds what was written");
+                Assert.That(tooSoon.Next.Unlogged, Is.EqualTo(1));
+                Assert.That(flickered.Log, Is.False, "back to what was written: nothing to say");
+                Assert.That(later.Log, Is.True, "the gap is over and the plan still differs");
+                Assert.That(later.Unlogged, Is.EqualTo(1));
+                Assert.That(later.Was, Is.EqualTo("BombGroup/default"));
+                Assert.That(ended.Log, Is.False, "a return to None inside the gap waits for the gap");
+                Assert.That(RvrCounterBonus.Track(ended.Next, gone, RvrGroupBuild.Balanced, 10_000 + 2 * Gap).Log, Is.True, "and is written once it is over");
+            });
+        }
+
+        [Test]
+        public void Clearing_a_written_plan_always_writes_its_end_and_clearing_nothing_writes_nothing()
+        {
+            RvrCounterStep written = RvrCounterBonus.Track(RvrCounterLedger.Empty, BombRead(), RvrGroupBuild.Balanced, 10_000);
+            RvrCounterStep cleared = RvrCounterBonus.Clear(written.Next, 10_001);
+            RvrCounterStep again = RvrCounterBonus.Clear(cleared.Next, 10_002);
+            // the player leaves within the same read: the plan comes back and its row is written once the gap is over
+            RvrCounterStep back = RvrCounterBonus.Track(cleared.Next, BombRead(), RvrGroupBuild.Balanced, 10_001 + Gap);
+            Assert.Multiple(() =>
+            {
+                Assert.That(cleared.Log, Is.True, "inside the gap, but the end of a plan is never left out");
+                Assert.That(cleared.Was, Is.EqualTo("BombGroup/default"));
+                Assert.That(cleared.Next.Plan, Is.SameAs(RvrBuildCounter.None));
+                Assert.That(again.Log, Is.False);
+                Assert.That(RvrCounterBonus.Clear(RvrCounterLedger.Empty, 5).Log, Is.False);
+                Assert.That(back.Log, Is.True, "the republish has its row");
+                Assert.That(back.Was, Is.EqualTo("None"));
             });
         }
 
@@ -473,27 +599,40 @@ namespace DOL.UnitTests
             {
                 Counts = bomb.Counts with { Remembered = 1 },
             };
-            RvrCounterStep plain = RvrCounterBonus.Track(RvrCounterLedger.Empty, bomb, RvrGroupBuild.Balanced);
-            RvrCounterStep overlaid = RvrCounterBonus.Track(plain.Next, withRemembered, RvrGroupBuild.Balanced);
+            RvrCounterStep plain = RvrCounterBonus.Track(RvrCounterLedger.Empty, bomb, RvrGroupBuild.Balanced, 10_000);
+            RvrCounterStep overlaid = RvrCounterBonus.Track(plain.Next, withRemembered, RvrGroupBuild.Balanced, 10_000 + Gap);
             Assert.Multiple(() =>
             {
-                Assert.That(overlaid.Changed, Is.True);
+                Assert.That(overlaid.Log, Is.True);
                 Assert.That(overlaid.Next.Plan.Source, Is.EqualTo("BombGroup/default +stealth overlay"));
                 Assert.That(overlaid.Next.Key.Overlay, Is.True);
             });
         }
 
         [Test]
-        public void The_log_row_names_the_group_both_builds_the_source_and_the_callout_and_no_one_by_name()
+        public void The_log_row_names_the_group_both_builds_the_source_the_callout_and_the_skipped_count_and_no_one_by_name()
         {
-            RvrCounterStep step = RvrCounterBonus.Track(RvrCounterLedger.Empty, BombRead(), RvrGroupBuild.TankTrain);
-            RvrCounterStep none = RvrCounterBonus.Track(step.Next, RvrEnemyBuild.Read(new List<RvrCombatant>()), RvrGroupBuild.TankTrain);
+            RvrCounterStep step = RvrCounterBonus.Track(RvrCounterLedger.Empty, BombRead(), RvrGroupBuild.TankTrain, 10_000);
+            RvrCounterStep none = RvrCounterBonus.Clear(step.Next, 20_000);
             Assert.Multiple(() =>
             {
-                Assert.That(RvrCounterBonus.Describe("4711", step.Next.Key, step.Next.Plan), Is.EqualTo(
-                    "RVR_COUNTER_PLAN group=4711 ours=TankTrain theirs=BombGroup source=\"BombGroup/ours TankTrain\" callout=bomb-spread-tanks-dive"));
-                Assert.That(RvrCounterBonus.Describe("4711", none.Next.Key, none.Next.Plan), Is.EqualTo(
-                    "RVR_COUNTER_PLAN group=4711 ours=TankTrain theirs=Unknown source=\"None\" callout=-"));
+                Assert.That(RvrCounterBonus.Describe("4711", step.Next.Key, step.Next.Plan, 0), Is.EqualTo(
+                    "RVR_COUNTER_PLAN group=4711 ours=TankTrain theirs=BombGroup source=\"BombGroup/ours TankTrain\" callout=bomb-spread-tanks-dive unlogged=0"));
+                Assert.That(RvrCounterBonus.Describe("4711", none.Next.Key, none.Next.Plan, 3), Is.EqualTo(
+                    "RVR_COUNTER_PLAN group=4711 ours=TankTrain theirs=Unknown source=\"None\" callout=- unlogged=3"));
+            });
+        }
+
+        [Test]
+        public void Applies_to_an_autonomous_gamebot_groups_profiles_only()
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(RvrCounterBonus.Applies(RvrTacticsProfile.Off), Is.False);
+                Assert.That(RvrCounterBonus.Applies(RvrTacticsProfile.PlayerGroup), Is.False);
+                foreach (RvrTacticsProfile profile in new[] { RvrTacticsProfile.Field, RvrTacticsProfile.Battleground,
+                             RvrTacticsProfile.KeepAttack, RvrTacticsProfile.KeepDefense })
+                    Assert.That(RvrCounterBonus.Applies(profile), Is.True, profile.ToString());
             });
         }
     }
