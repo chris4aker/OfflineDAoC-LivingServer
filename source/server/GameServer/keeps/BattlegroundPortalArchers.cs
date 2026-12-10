@@ -18,12 +18,14 @@ namespace DOL.GS.Keeps
 	/// <c>living_server_world_repairs</c> (a world that already ran #866's repair still runs this one). For each spawn keep
 	/// with no archer in its area it adds that realm's <see cref="Layout"/>, placed relative to the keep. It only adds
 	/// rows; nothing is changed or removed, and archers a GM removes later stay removed.</para>
-	/// <para><b>The layout is not in yet.</b> The counts come from the base world data's Cathal Valley portal keeps
-	/// (<see cref="PeriodCounts"/>), but Cathal Valley's keeps are different buildings from the Thidranki-map ones (wall
-	/// lines 100 to 450 units apart, wall-walks up to 96 higher), so its coordinates cannot be carried over, and the base
-	/// world data has no archer on any spawn keep of regions 250-253 (findings and the open owner question on #1150). No
-	/// coordinates are made up here: while <see cref="Layout"/> is empty the repair adds nothing and does not mark itself
-	/// done, so it runs once when the layout lands.</para>
+	/// <para><b>The layout</b> (owner, 2026-12-09, #1150 answer A): two archers beside each Master Wizard already standing on
+	/// a wall of a realm's spawn keep, one on either side of it along the wall, at the wizard's own height. It is computed
+	/// from <see cref="BattlegroundPortalGuards.Layout"/> by <see cref="Build"/>, so no coordinate is typed in. The wall's
+	/// direction comes from the wizard's heading: the wall wizards face straight out from their wall (18 of the 19 headings
+	/// are within 27 degrees of straight away from the keep, the last within 46), so the wall runs at a right angle to the
+	/// heading. Where two wizards share a wall the line through them agrees. Cathal Valley's coordinates don't fit this map
+	/// (findings on #1150), which is why the wizards' own spots are the start. The positions are derived, not measured: they
+	/// need one look in a test build (a corner wizard whose side step leaves the wall cannot be told from here).</para>
 	/// </summary>
 	public static class BattlegroundPortalArchers
 	{
@@ -48,16 +50,53 @@ namespace DOL.GS.Keeps
 		};
 
 		/// <summary>
-		/// Each realm's archers as offsets from its spawn keep (the keep standing as in <see cref="BattlegroundPortalGuards.Anchors"/>).
-		/// Empty until the wall positions are settled on #1150.
+		/// The side step: how far, along the wall, an archer stands from its wizard (world units). One distance for every
+		/// archer. Chosen against the wizards' own layout: the nearest two wall wizards are 446 apart and the nearest other
+		/// guard (hastener, fighter, ground caster) is at least 262 from any archer, so at 100 an archer never lands on a
+		/// wizard, an archer (the two of one wizard are 200 apart, those of different wizards at least 199) or a guard.
 		/// </summary>
-		public static readonly IReadOnlyDictionary<eRealm, BattlegroundPortalGuards.Spawn[]> Layout =
-			new Dictionary<eRealm, BattlegroundPortalGuards.Spawn[]>
+		public const int SideStep = 100;
+
+		/// <summary>The least horizontal distance an archer keeps from every other placed guard and archer (under <see cref="SideStep"/>).</summary>
+		public const int MinClearance = 90;
+
+		/// <summary>A caster at or above this offset from the keep stands on a wall (the walls are +256 and up; the ground casters are within +/-100).</summary>
+		public const int WallMinDz = 200;
+
+		/// <summary>Whether a spawn is a Master Wizard on a wall. Pure.</summary>
+		public static bool IsWallWizard(BattlegroundPortalGuards.Spawn spawn) =>
+			spawn != null && spawn.ClassType == BattlegroundPortalGuards.StaticCaster && spawn.Dz >= WallMinDz;
+
+		/// <summary>
+		/// The archers beside the wall wizards of a guard layout, as offsets from the keep: for each wall wizard, one archer
+		/// a <see cref="SideStep"/> to either side along the wall, at the wizard's height and heading. The wall runs at a right
+		/// angle to the wizard's heading (a heading h faces (-sin, cos) of h * 2 pi / 4096, so the wall's direction is
+		/// (cos, sin)); positions are rounded to whole units. Pure.
+		/// </summary>
+		public static Dictionary<eRealm, BattlegroundPortalGuards.Spawn[]> Build(IReadOnlyDictionary<eRealm, BattlegroundPortalGuards.Spawn[]> guards)
+		{
+			var layout = new Dictionary<eRealm, BattlegroundPortalGuards.Spawn[]>();
+			foreach (var (realm, spawns) in guards)
 			{
-				[eRealm.Albion] = [],
-				[eRealm.Midgard] = [],
-				[eRealm.Hibernia] = [],
-			};
+				var archers = new List<BattlegroundPortalGuards.Spawn>();
+				foreach (BattlegroundPortalGuards.Spawn wizard in spawns.Where(IsWallWizard))
+				{
+					double angle = wizard.Heading * 2 * Math.PI / 4096;
+					int stepX = (int)Math.Round(SideStep * Math.Cos(angle), MidpointRounding.AwayFromZero);
+					int stepY = (int)Math.Round(SideStep * Math.Sin(angle), MidpointRounding.AwayFromZero);
+					archers.Add(new(StaticArcher, wizard.Dx - stepX, wizard.Dy - stepY, wizard.Dz, wizard.Heading));
+					archers.Add(new(StaticArcher, wizard.Dx + stepX, wizard.Dy + stepY, wizard.Dz, wizard.Heading));
+				}
+				layout[realm] = [.. archers];
+			}
+			return layout;
+		}
+
+		/// <summary>
+		/// Each realm's archers as offsets from its spawn keep (the keep standing as in <see cref="BattlegroundPortalGuards.Anchors"/>):
+		/// two beside each wall wizard of <see cref="BattlegroundPortalGuards.Layout"/>, so 14 Albion, 12 Midgard, 12 Hibernia.
+		/// </summary>
+		public static readonly IReadOnlyDictionary<eRealm, BattlegroundPortalGuards.Spawn[]> Layout = Build(BattlegroundPortalGuards.Layout);
 
 		/// <summary>Whether a layout has archers for all three realms, so the repair has its whole job to do. Pure.</summary>
 		public static bool IsReady(IReadOnlyDictionary<eRealm, BattlegroundPortalGuards.Spawn[]> layout) =>
@@ -134,7 +173,6 @@ namespace DOL.GS.Keeps
 		{
 			try
 			{
-				// No layout yet (#1150): nothing to add, and not marked done, so the repair still runs once when it lands.
 				if (!IsReady(Layout) || AlreadyRan(ServerProperties.Properties.LIVING_SERVER_WORLD_REPAIRS))
 					return true;
 				foreach (ushort region in BattlegroundPortalGuards.Regions)
