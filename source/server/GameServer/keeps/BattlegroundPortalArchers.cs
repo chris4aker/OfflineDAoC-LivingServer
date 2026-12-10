@@ -129,6 +129,12 @@ namespace DOL.GS.Keeps
 			keep != null && spawn != null && mob != null && mob.Region == keep.Region &&
 			mob.X == keep.X + spawn.Dx && mob.Y == keep.Y + spawn.Dy && mob.Z == keep.Z + spawn.Dz;
 
+		/// <summary>Whether a mob row is one of this repair's own archers for this keep: a <c>GuardStaticArcher</c> standing at a
+		/// position of the keep realm's <see cref="Layout"/> (<see cref="IsPlacement"/>). Pure.</summary>
+		public static bool IsOwnArcher(DbKeep keep, DbMob mob) =>
+			keep != null && mob != null && mob.ClassType == StaticArcher && Layout.TryGetValue((eRealm)keep.Realm, out var spawns) &&
+			spawns.Any(spawn => IsPlacement(keep, spawn, mob));
+
 		/// <summary>
 		/// The archer rows to add for this keep, or none. Rows are added only for a battleground's realm spawn keep
 		/// (<see cref="BattlegroundPortalGuards.IsSpawnKeep"/>: never a central keep, also when a realm holds it), standing

@@ -372,4 +372,66 @@ public sealed class UT_BattlegroundRepairInserts1191
         Assert.That(BattlegroundPortalArchers.MissingRows(keep, [foreign], BattlegroundPortalArchers.Layout), Is.Empty);
         Assert.That(BattlegroundPortalArchers.MissingRows(keep, all.Skip(1).Append(foreign), BattlegroundPortalArchers.Layout), Is.Empty);
     }
+
+    // ---- the two repairs in one start, across restarts (reviewer's finding, #1193) ----
+
+    private static bool IsArcherRow(DbMob m) => m.ClassType == BattlegroundPortalArchers.StaticArcher;
+
+    [Test]
+    public void GuardsFailForAKeep_ArchersRunAfterThem_TheNextStartFillsTheGuards_ArchersUntouched()
+    {
+        DbKeep keep = Keep(43);
+        _store.Keeps.Add(keep);
+        int guards = BattlegroundPortalGuards.MissingRows(keep, []).Count;
+        int archers = BattlegroundPortalArchers.MissingRows(keep, [], BattlegroundPortalArchers.Layout).Count;
+        _store.ReturnsFalseFor = row => !IsArcherRow(row);
+        BattlegroundPortalGuards.Run();
+        BattlegroundPortalArchers.Run();
+        Assert.That(IsMarkedDone(Guards), Is.False);
+        Assert.That(IsMarkedDone(Archers), Is.True);
+
+        _store.ReturnsFalseFor = _ => false;
+        BattlegroundPortalGuards.Run();
+        BattlegroundPortalArchers.Run();
+
+        Assert.That(_store.Mobs.Count(m => !IsArcherRow(m)), Is.EqualTo(guards), "the keep's guards are added on the re-run");
+        Assert.That(_store.Mobs.Count(IsArcherRow), Is.EqualTo(archers), "the archers are untouched and not duplicated");
+        Assert.That(_store.Mobs.Select(m => (m.X, m.Y, m.Z, m.ClassType)).Distinct().Count(), Is.EqualTo(guards + archers));
+        Assert.That(IsMarkedDoneEverywhere(Guards), Is.True);
+        Assert.That(IsMarkedDoneEverywhere(Archers), Is.True);
+    }
+
+    /// <summary>Pinned as today (the keep-level skip), pending the owner's answer on a row-by-row top-up of guards.</summary>
+    [Test]
+    public void GuardsFailForSomeRowsOfAKeep_ArchersRunAfterThem_TheNextStartLeavesTheKeepAsItIs()
+    {
+        DbKeep keep = Keep(43);
+        _store.Keeps.Add(keep);
+        List<DbMob> layout = BattlegroundPortalGuards.MissingRows(keep, []);
+        DbMob lost = layout[0];
+        _store.ReturnsFalseFor = row => IsAt(row, lost);
+        BattlegroundPortalGuards.Run();
+        BattlegroundPortalArchers.Run();
+        Assert.That(IsMarkedDone(Guards), Is.False);
+        int rowsAfterFirstStart = _store.Mobs.Count;
+
+        _store.ReturnsFalseFor = _ => false;
+        BattlegroundPortalGuards.Run();
+        BattlegroundPortalArchers.Run();
+
+        Assert.That(_store.Mobs, Has.Count.EqualTo(rowsAfterFirstStart), "a part-filled keep is skipped, as today");
+        Assert.That(_store.Mobs.Any(m => IsAt(m, lost)), Is.False);
+    }
+
+    [Test]
+    public void AnArcherElsewhere_OnAKeepWithNoOtherGuards_StillCountsAsGuards()
+    {
+        DbKeep keep = Keep(43);
+        DbMob own = BattlegroundPortalArchers.MissingRows(keep, [], BattlegroundPortalArchers.Layout)[0];
+        var elsewhere = new DbMob { ClassType = BattlegroundPortalArchers.StaticArcher, Region = keep.Region, X = own.X + 37, Y = own.Y, Z = own.Z };
+        var otherClassAtLayout = new DbMob { ClassType = "DOL.GS.Keeps.GuardArcher", Region = keep.Region, X = own.X, Y = own.Y, Z = own.Z };
+        Assert.That(BattlegroundPortalGuards.MissingRows(keep, [elsewhere]), Is.Empty);
+        Assert.That(BattlegroundPortalGuards.MissingRows(keep, [otherClassAtLayout]), Is.Empty);
+        Assert.That(BattlegroundPortalGuards.MissingRows(keep, [own]), Is.Not.Empty, "the archers repair's own row does not");
+    }
 }

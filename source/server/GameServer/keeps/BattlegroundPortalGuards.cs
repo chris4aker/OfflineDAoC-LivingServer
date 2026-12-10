@@ -139,7 +139,7 @@ namespace DOL.GS.Keeps
 			var rows = new List<DbMob>();
 			if (!IsSpawnKeep(keep) || !Anchors.TryGetValue((eRealm)keep.Realm, out Anchor anchor) || keep.Heading != anchor.Heading)
 				return rows;
-			if ((regionMobs ?? []).Any(mob => IsGuardOf(keep, mob)))
+			if ((regionMobs ?? []).Any(mob => IsGuardOf(keep, mob) && !BattlegroundPortalArchers.IsOwnArcher(keep, mob)))
 				return rows;
 			foreach (Spawn spawn in Layout[(eRealm)keep.Realm])
 			{
