@@ -5,7 +5,7 @@ namespace DOL.GS;
 /// <summary>#1199 (part of #1073): how a bot group stands against an enemy group's build.</summary>
 public enum RvrCounterStance : byte
 {
-    /// <summary>The stance the group would take without the table (today's rules, including KiteMelee, run beside it).</summary>
+    /// <summary>The stance the group would take without the table (today's rules). Only <see cref="RvrBuildCounter.None"/> uses it: every counter cell says HoldGround or Push (KiteMelee, today's rule against a melee-heavy enemy, still runs first beside the table and is not expressed in it).</summary>
     AsToday,
     /// <summary>Engage on the odds, never push, never chase in.</summary>
     HoldGround,
@@ -14,7 +14,8 @@ public enum RvrCounterStance : byte
 }
 
 /// <summary>
-/// #1199: what the counter table says for one pair of builds. Immutable. Every "0 = as today" field changes nothing at 0.
+/// #1199, #1201: what the counter table says for one pair of builds. Immutable. Every "0 = as today" and "100 = as today"
+/// field changes nothing at that value.
 /// Nothing reads a plan yet; the pieces that wire it into the kill order, the stance, the leash, the spread, the peel and
 /// True Sight follow (#1073).
 /// </summary>
@@ -27,6 +28,11 @@ public sealed record RvrCounterPlan
     public double EngageOddsShift { get; init; }
     /// <summary>Kill-order points added for a head carrying the tag.</summary>
     public ImmutableDictionary<RvrKitTag, int> KillOrderBonus { get; init; } = ImmutableDictionary<RvrKitTag, int>.Empty;
+    /// <summary>
+    /// Kill-order points for an enemy seen casting a point-blank spell (0 = none). A head gets the bomber bonus once,
+    /// whether it carries the Bomber tag (<see cref="KillOrderBonus"/>), was seen, or both: never both summed.
+    /// </summary>
+    public int SeenBomberKillBonus { get; init; }
     /// <summary>Kill-order points added for a stealther seen striking a member.</summary>
     public int StrikingStealtherKillBonus { get; init; }
     /// <summary>Hold-order (crowd control) points added for a stealther seen striking a member.</summary>
@@ -41,6 +47,11 @@ public sealed record RvrCounterPlan
     public int MeleeLeashScalePercent { get; init; } = RvrBuildCounter.FullPercent;
     /// <summary>Percent of today's chase leash for everyone else (100 = as today).</summary>
     public int OtherLeashScalePercent { get; init; } = RvrBuildCounter.FullPercent;
+    /// <summary>
+    /// Percent of today's chase leash, distance and time, when the target being chased is an enemy that has gone back into
+    /// stealth (100 = as today).
+    /// </summary>
+    public int StealthTargetLeashScalePercent { get; init; } = RvrBuildCounter.FullPercent;
     /// <summary>Distance within which a peel treats an attacker as close (0 = as today).</summary>
     public int PeelCloseRadius { get; init; }
     /// <summary>True Sight is used while the read stands (its length stays as today).</summary>
@@ -55,44 +66,44 @@ public sealed record RvrCounterPlan
 
 /// <summary>
 /// #1199 (part of #1073): the counter table, as one pure function: our group's build against the enemy's build gives how
-/// our group should fight. The owner approved the table on 2026-12-10 (#1073, #1199). Nothing calls it yet, so no bot
+/// our group should fight. The owner approved the table on 2026-12-10 (#1073, #1201). Nothing calls it yet, so no bot
 /// behaves differently. EVERY NUMBER BELOW IS A DESIGN VALUE approved by the owner on 2026-12-10; the period sources give
-/// directions, not numbers. KiteMelee (today's rule against a melee-heavy enemy) runs beside the table and is not expressed here.
+/// directions, not numbers. KiteMelee (today's rule against a melee-heavy enemy) runs first, beside the table, and is not expressed here (so the TankTrain row says HoldGround: "kite when KiteMelee fires, else hold ground, no Push").
 /// </summary>
 public static class RvrBuildCounter
 {
-    // ---- design values (approved by the owner on 2026-12-10, #1073, #1199) -----------------------------------------------
-    /// <summary>The scale of a lever left as today: 100 percent (design value approved by the owner on 2026-12-10, #1073, #1199).</summary>
+    // ---- design values (approved by the owner on 2026-12-10, #1073, #1201) -----------------------------------------------
+    /// <summary>The scale of a lever left as today: 100 percent (design value approved by the owner on 2026-12-10, #1073, #1201).</summary>
     public const int FullPercent = 100;
-    /// <summary>Watch distance scale while pushing (design value approved by the owner on 2026-12-10, #1073, #1199).</summary>
+    /// <summary>Watch distance scale while pushing (design value approved by the owner on 2026-12-10, #1073, #1201).</summary>
     public const int PushWatchScalePercent = 50;
-    /// <summary>Engage odds threshold shift while pushing (design value approved by the owner on 2026-12-10, #1073, #1199).</summary>
+    /// <summary>Engage odds threshold shift while pushing (design value approved by the owner on 2026-12-10, #1073, #1201).</summary>
     public const double PushEngageOddsShift = -0.05;
-    /// <summary>The short chase leash, in percent (design value approved by the owner on 2026-12-10, #1073, #1199).</summary>
+    /// <summary>The short chase leash, in percent: for the BombGroup default and TankTrain default cells, and for a stealth target (design value approved by the owner on 2026-12-10, #1073, #1201).</summary>
     public const int ShortLeashPercent = 50;
-    /// <summary>Melee chase leash against ranged casters (design value approved by the owner on 2026-12-10, #1073, #1199).</summary>
+    /// <summary>Melee chase leash against ranged casters (design value approved by the owner on 2026-12-10, #1073, #1201).</summary>
     public const int CasterPushMeleeLeashPercent = 150;
-    /// <summary>Kill-order bonus for a Singer against a tank train (design value approved by the owner on 2026-12-10, #1073, #1199).</summary>
+    /// <summary>Kill-order bonus for a Singer against a tank train (design value approved by the owner on 2026-12-10, #1073, #1201).</summary>
     public const int TankTrainSingerKill = 20;
-    /// <summary>Kill-order bonus for a main healer against a tank train (design value approved by the owner on 2026-12-10, #1073, #1199).</summary>
+    /// <summary>Kill-order bonus for a main healer against a tank train (design value approved by the owner on 2026-12-10, #1073, #1201).</summary>
     public const int TankTrainMainHealerKill = 10;
-    /// <summary>Kill-order bonus for a main healer when our group is a tank train too (design value approved by the owner on 2026-12-10, #1073, #1199).</summary>
+    /// <summary>Kill-order bonus for a main healer when our group is a tank train too (design value approved by the owner on 2026-12-10, #1073, #1201).</summary>
     public const int TankTrainMirrorMainHealerKill = 35;
-    /// <summary>Kill-order bonus for a bomber against a bomb group (design value approved by the owner on 2026-12-10, #1073, #1199).</summary>
+    /// <summary>Kill-order bonus for a bomber against a bomb group (design value approved by the owner on 2026-12-10, #1073, #1201).</summary>
     public const int BombGroupBomberKill = 30;
-    /// <summary>Hold-order bonus for a seen bomber (design value approved by the owner on 2026-12-10, #1073, #1199).</summary>
+    /// <summary>Hold-order bonus for a seen bomber (design value approved by the owner on 2026-12-10, #1073, #1201).</summary>
     public const int SeenBomberHold = 30;
-    /// <summary>Interrupt-order bonus for a seen bomber (design value approved by the owner on 2026-12-10, #1073, #1199).</summary>
+    /// <summary>Interrupt-order bonus for a seen bomber (design value approved by the owner on 2026-12-10, #1073, #1201).</summary>
     public const int SeenBomberInterrupt = 1_500;
-    /// <summary>Back-line spread against a bomb group (design value approved by the owner on 2026-12-10, #1073, #1199).</summary>
+    /// <summary>Back-line spread against a bomb group (design value approved by the owner on 2026-12-10, #1073, #1201).</summary>
     public const int BombGroupBackLineSpread = 450;
-    /// <summary>Melee interrupt range when our tanks dive a bomb group (design value approved by the owner on 2026-12-10, #1073, #1199).</summary>
+    /// <summary>Melee interrupt range when our tanks dive a bomb group (design value approved by the owner on 2026-12-10, #1073, #1201).</summary>
     public const int TanksDiveMeleeInterruptRange = 400;
-    /// <summary>Kill-order bonus for a stealther seen striking a member (design value approved by the owner on 2026-12-10, #1073, #1199).</summary>
+    /// <summary>Kill-order bonus for a stealther seen striking a member (design value approved by the owner on 2026-12-10, #1073, #1201).</summary>
     public const int StrikingStealtherKill = 60;
-    /// <summary>Hold-order bonus for a stealther seen striking a member (design value approved by the owner on 2026-12-10, #1073, #1199).</summary>
+    /// <summary>Hold-order bonus for a stealther seen striking a member (design value approved by the owner on 2026-12-10, #1073, #1201).</summary>
     public const int StrikingStealtherHold = 35;
-    /// <summary>Peel close radius against stealthers (design value approved by the owner on 2026-12-10, #1073, #1199).</summary>
+    /// <summary>Peel close radius against stealthers (design value approved by the owner on 2026-12-10, #1073, #1201).</summary>
     public const int StealthPeelCloseRadius = 450;
 
     // ---- callout keys (the later voice piece turns them into chat) --------------------------------------------------------
@@ -137,7 +148,7 @@ public static class RvrBuildCounter
     public static bool StealthOverlay(RvrBuildRead read) =>
         !read.Matches.IsDefault && read.Matches.Contains(RvrGroupBuild.StealthGroup) || read.Counts.Remembered > 0;
 
-    /// <summary>The stealth counters laid on a plan: hold ground (a Push is cancelled), the striking-stealther bonuses (set, not summed: the StealthGroup row already has them, and a second layer must not double them), a leash of at most the short one, the peel radius, True Sight.</summary>
+    /// <summary>The stealth counters laid on a plan: hold ground (a Push is cancelled), the striking-stealther bonuses (set, not summed: the StealthGroup row already has them, and a second layer must not double them), the short leash on a target that has gone back into stealth (the plan's own melee and other leashes are left as they are), the peel radius, True Sight.</summary>
     private static RvrCounterPlan WithStealthOverlay(RvrCounterPlan plan)
     {
         bool push = plan.Stance == RvrCounterStance.Push;
@@ -148,8 +159,8 @@ public static class RvrBuildCounter
             EngageOddsShift = push ? 0 : plan.EngageOddsShift,
             StrikingStealtherKillBonus = StrikingStealtherKill,
             StrikingStealtherHoldBonus = StrikingStealtherHold,
-            MeleeLeashScalePercent = System.Math.Min(plan.MeleeLeashScalePercent, ShortLeashPercent),
-            OtherLeashScalePercent = System.Math.Min(plan.OtherLeashScalePercent, ShortLeashPercent),
+            // The caster-push row's melee 150 stays under the overlay: the literal approved table; an open owner question (#1201).
+            StealthTargetLeashScalePercent = ShortLeashPercent,
             PeelCloseRadius = StealthPeelCloseRadius,
             TrueSightWhileRead = true,
             Callout = plan.Callout.Contains(CalloutStealthersStayTight) ? plan.Callout :
@@ -162,7 +173,7 @@ public static class RvrBuildCounter
 
     private static readonly RvrCounterPlan TankTrainDefault = new()
     {
-        Stance = RvrCounterStance.AsToday,
+        Stance = RvrCounterStance.HoldGround,
         KillOrderBonus = ImmutableDictionary<RvrKitTag, int>.Empty
             .Add(RvrKitTag.Singer, TankTrainSingerKill).Add(RvrKitTag.MainHealer, TankTrainMainHealerKill),
         MeleeLeashScalePercent = ShortLeashPercent,
@@ -173,7 +184,7 @@ public static class RvrBuildCounter
 
     private static readonly RvrCounterPlan TankTrainMirror = new()
     {
-        Stance = RvrCounterStance.AsToday,
+        Stance = RvrCounterStance.HoldGround,
         KillOrderBonus = ImmutableDictionary<RvrKitTag, int>.Empty
             .Add(RvrKitTag.Singer, TankTrainSingerKill).Add(RvrKitTag.MainHealer, TankTrainMirrorMainHealerKill),
         Callout = CalloutTankTrainKillHealers,
@@ -184,6 +195,7 @@ public static class RvrBuildCounter
     {
         Stance = RvrCounterStance.HoldGround,
         KillOrderBonus = ImmutableDictionary<RvrKitTag, int>.Empty.Add(RvrKitTag.Bomber, BombGroupBomberKill),
+        SeenBomberKillBonus = BombGroupBomberKill,
         SeenBomberHoldBonus = SeenBomberHold,
         SeenBomberInterruptBonus = SeenBomberInterrupt,
         BackLineSpread = BombGroupBackLineSpread,
@@ -217,7 +229,7 @@ public static class RvrBuildCounter
 
     private static readonly RvrCounterPlan CastersHold = new()
     {
-        Stance = RvrCounterStance.AsToday,
+        Stance = RvrCounterStance.HoldGround,
         Callout = CalloutCasterHold,
         Source = "RangedCasters/ours RangedCasters",
     };
@@ -227,8 +239,7 @@ public static class RvrBuildCounter
         Stance = RvrCounterStance.HoldGround,
         StrikingStealtherKillBonus = StrikingStealtherKill,
         StrikingStealtherHoldBonus = StrikingStealtherHold,
-        MeleeLeashScalePercent = ShortLeashPercent,
-        OtherLeashScalePercent = ShortLeashPercent,
+        StealthTargetLeashScalePercent = ShortLeashPercent,
         PeelCloseRadius = StealthPeelCloseRadius,
         TrueSightWhileRead = true,
         Callout = CalloutStealthersStayTight,
