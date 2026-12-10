@@ -623,13 +623,14 @@ namespace DOL.UnitTests
                 Assert.That(RvrEnemyBuild.Read(group, memory.Recent(1_000, 8)).Counts.Remembered, Is.Zero, "all three are on the board");
                 Assert.That(RvrEnemyBuild.Read(group, memory.Recent(1_000, 8)).Counts.Stealthers, Is.EqualTo(3), "not counted twice");
                 RvrBuildRead soon = Later(1_000 + RvrEnemyBuild.SeenMilliseconds);
-                Assert.That(soon.Build, Is.EqualTo(RvrGroupBuild.StealthGroup));
+                Assert.That(soon.Matches, Does.Contain(RvrGroupBuild.StealthGroup), "the remembered stealthers still match");
+                Assert.That(soon.Build, Is.EqualTo(RvrGroupBuild.TankTrain), "the four in view are a tank train, which comes first (owner answer 2B)");
                 Assert.That(soon.Counts.Heads, Is.EqualTo(4));
                 Assert.That(soon.Counts.Remembered, Is.EqualTo(3));
                 Assert.That(soon.Counts.SeenHeads, Is.EqualTo(7));
                 RvrBuildRead late = Later(1_001 + RvrEnemyBuild.SeenMilliseconds);
                 Assert.That(late.Counts.Remembered, Is.Zero, "past thirty seconds they are forgotten");
-                Assert.That(late.Build, Is.Not.EqualTo(RvrGroupBuild.StealthGroup));
+                Assert.That(late.Matches, Does.Not.Contain(RvrGroupBuild.StealthGroup));
                 Assert.That(memory.Note(visibleLater, 1_001 + RvrEnemyBuild.SeenMilliseconds).IsEmpty, Is.True, "and dropped from the memory");
                 Assert.That(RvrEnemyBuild.IsFresh(31_000, 1_000), Is.True);
                 Assert.That(RvrEnemyBuild.IsFresh(31_001, 1_000), Is.False);
