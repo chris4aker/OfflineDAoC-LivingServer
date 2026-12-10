@@ -104,6 +104,23 @@ namespace DOL.UnitTests
         }
 
         [Test]
+        public void Source_pin_off_means_off_the_switch_follows_the_file_and_the_path_is_the_server_folder()
+        {
+            // A source pin (the minute step reads the real file system and cannot be pointed elsewhere without a seam).
+            string code = Code();
+            int method = code.IndexOf("private static void Gen2CollectMinute(", StringComparison.Ordinal);
+            int present = code.IndexOf("bool present = File.Exists(Gen2CollectPath);", method, StringComparison.Ordinal);
+            int on = code.IndexOf("_gen2CollectOn = present;", method, StringComparison.Ordinal);
+            int due = code.IndexOf("if (!Gen2CollectDue(_gen2CollectOn,", method, StringComparison.Ordinal);
+            Assert.That(method, Is.GreaterThan(0));
+            Assert.That(present, Is.GreaterThan(method), "present comes from File.Exists");
+            Assert.That(on, Is.GreaterThan(present));
+            Assert.That(due, Is.GreaterThan(on), "the switch is set before the due check");
+            Assert.That(code, Does.Contain("Gen2CollectPath = Path.Combine(AppContext.BaseDirectory, Gen2CollectEnableFileName);"));
+            Assert.That(code, Does.Contain("_gen2CollectOn = File.Exists(Gen2CollectPath);"), "at start-up too");
+        }
+
+        [Test]
         public void The_switch_file_name_and_defaults()
         {
             Assert.That(ServerMemoryDiagnostics.Gen2CollectEnableFileName, Is.EqualTo("gen2-collect.on"));

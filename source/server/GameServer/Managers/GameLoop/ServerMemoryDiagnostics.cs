@@ -117,8 +117,9 @@ namespace DOL.GS
         }
 
         // #1195 (2026-12-10): a test switch for the question on #731, "is the memory growth garbage nobody collects?". With
-        // runtime\server\gen2-collect.on present, a background (non-blocking, non-compacting) gen2 collection is asked for
-        // when none of any kind has run for the interval; SERVER_GC_INDUCED logs the figures just before it. A test run only:
+        // runtime\server\gen2-collect.on present, a background gen2 collection is asked for (never a blocking or
+        // compacting one; the runtime can still run a full collection as blocking by its own rules, e.g. when it judges gen 2 too
+        // fragmented: SERVER_GC_PAUSE and lastBlockingGen2 would show it) when none of any kind has run for the interval; SERVER_GC_INDUCED logs the figures just before it. A test run only:
         // a release never contains the file (build_release_037.py, the test-folder install and Setup all refuse ".on" files).
         public const string Gen2CollectEnableFileName = "gen2-collect.on";
         public const int Gen2CollectDefaultMinutes = 30, Gen2CollectMinMinutes = 5, Gen2CollectMaxMinutes = 240;
