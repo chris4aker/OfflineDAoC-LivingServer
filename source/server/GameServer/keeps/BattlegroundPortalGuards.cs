@@ -29,6 +29,9 @@ namespace DOL.GS.Keeps
 
 		public const string LogTag = "BG_PORTAL_GUARDS_ADDED";
 
+		/// <summary>The error line's tag: some rows of a keep could not be added, so the repair is not marked done (#1191).</summary>
+		public const string FailedTag = "BG_PORTAL_GUARDS_FAILED";
+
 		/// <summary>A portal keep's area radius (<c>KeepArea.PK_RADIUS</c>).</summary>
 		public const int PortalKeepRadius = 4000;
 
@@ -113,6 +116,38 @@ namespace DOL.GS.Keeps
 		public static string WithRepair(string repairs) =>
 			AlreadyRan(repairs) ? repairs : string.IsNullOrWhiteSpace(repairs) ? RepairName : repairs.Trim() + "," + RepairName;
 
+		/// <summary>
+		/// The "started, not finished" entry in <c>living_server_world_repairs</c> (#1191, owner 2026-12-10): the repair's name,
+		/// <c>-started:</c> and the ids of the keeps it began inserting into and has not completed, joined by <c>+</c>, for
+		/// example <c>bg-portal-guards-1.2.3-started:42+43</c>. Written before a keep's first insert and removed once all its
+		/// rows are present; it is never equal to <see cref="RepairName"/>, so it cannot mark the repair done.
+		/// </summary>
+		public const string StartedPrefix = RepairName + "-started:";
+
+		private static IEnumerable<string> Entries(string repairs) =>
+			(repairs ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+		/// <summary>The keep ids in the started entry of this world's repair list. Pure.</summary>
+		public static HashSet<int> StartedKeeps(string repairs)
+		{
+			var ids = new HashSet<int>();
+			foreach (string entry in Entries(repairs).Where(e => e.StartsWith(StartedPrefix, StringComparison.OrdinalIgnoreCase)))
+				foreach (string id in entry[StartedPrefix.Length..].Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+					if (int.TryParse(id, out int keepId))
+						ids.Add(keepId);
+			return ids;
+		}
+
+		/// <summary>The repair list with the started entry replaced by these keep ids (removed when there are none). Pure.</summary>
+		public static string WithStarted(string repairs, IEnumerable<int> keepIds)
+		{
+			List<string> entries = Entries(repairs).Where(e => !e.StartsWith(StartedPrefix, StringComparison.OrdinalIgnoreCase)).ToList();
+			int[] ids = keepIds.Distinct().OrderBy(id => id).ToArray();
+			if (ids.Length > 0)
+				entries.Add(StartedPrefix + string.Join("+", ids));
+			return string.Join(",", entries);
+		}
+
 		/// <summary>A battleground's realm spawn keep: in a bracketed battleground, a portal keep, owned by a realm. Pure.</summary>
 		public static bool IsSpawnKeep(DbKeep keep) =>
 			keep != null && Regions.Contains(keep.Region) && keep.BaseLevel >= 100 &&
@@ -129,14 +164,35 @@ namespace DOL.GS.Keeps
 
 		/// <summary>
 		/// The guard rows to add for this keep, or none: the keep's realm layout, when the keep stands with the heading the
-		/// layout was taken at (a keep turned another way would put the guards off its walls) and has no guard yet. Pure.
+		/// layout was taken at (a keep turned another way would put the guards off its walls) and has no guard yet. The
+		/// archers repair's own rows (#1191: <see cref="BattlegroundPortalArchers.IsOwnArcher"/>) are not guards here: it
+		/// runs in the same start and would otherwise hide a keep whose guard inserts failed. Pure.
 		/// </summary>
 		public static List<DbMob> MissingRows(DbKeep keep, IEnumerable<DbMob> regionMobs)
 		{
+			List<DbMob> rows = LayoutRows(keep);
+			if (rows.Count > 0 && (regionMobs ?? []).Any(mob => IsGuardOf(keep, mob) && !BattlegroundPortalArchers.IsOwnArcher(keep, mob)))
+				return [];
+			return rows;
+		}
+
+		/// <summary>
+		/// For a keep this repair itself started (#1191, <see cref="StartedKeeps"/>): the layout rows that no guard row of the
+		/// same class stands at exactly, so a re-run adds only what is missing and never duplicates a row. Pure.
+		/// </summary>
+		public static List<DbMob> TopUpRows(DbKeep keep, IEnumerable<DbMob> regionMobs)
+		{
+			var present = new HashSet<(string, int, int, int)>(
+				(regionMobs ?? []).Where(mob => mob != null && keep != null && mob.Region == keep.Region)
+					.Select(mob => (mob.ClassType, mob.X, mob.Y, mob.Z)));
+			return LayoutRows(keep).Where(row => !present.Contains((row.ClassType, row.X, row.Y, row.Z))).ToList();
+		}
+
+		/// <summary>The keep's whole layout as rows, or none when the keep is not a spawn keep the layout fits. Pure.</summary>
+		private static List<DbMob> LayoutRows(DbKeep keep)
+		{
 			var rows = new List<DbMob>();
 			if (!IsSpawnKeep(keep) || !Anchors.TryGetValue((eRealm)keep.Realm, out Anchor anchor) || keep.Heading != anchor.Heading)
-				return rows;
-			if ((regionMobs ?? []).Any(mob => IsGuardOf(keep, mob)))
 				return rows;
 			foreach (Spawn spawn in Layout[(eRealm)keep.Realm])
 			{
@@ -166,6 +222,69 @@ namespace DOL.GS.Keeps
 			$"{LogTag} keep=\"{keep.Name}\" id={keep.KeepID} region={keep.Region} realm={keep.Realm} added={added} " +
 			"reason=no-spawn-guards";
 
+		/// <summary>The error when some of a keep's rows could not be added (#1191): the repair then stays undone.</summary>
+		public static string FailedLine(DbKeep keep, int added, int missing) =>
+			$"{FailedTag} repair={RepairName} keep=\"{keep.Name}\" id={keep.KeepID} region={keep.Region} realm={keep.Realm} " +
+			$"added={added} missing={missing}; not marked done, tried again next start";
+
+		/// <summary>
+		/// Adds the rows one at a time and returns how many were really added (#1191). A row whose insert returns false or
+		/// throws is not counted and does not stop the others. Never throws.
+		/// </summary>
+		public static int AddRows(IEnumerable<DbMob> rows)
+		{
+			int added = 0;
+			foreach (DbMob row in rows)
+			{
+				try
+				{
+					if (GameServer.Database.AddObject(row))
+						added++;
+				}
+				catch (Exception exception)
+				{
+					log.Error($"{FailedTag} repair={RepairName} a guard row at {row.X},{row.Y},{row.Z} in region {row.Region} could not be added", exception);
+				}
+			}
+			return added;
+		}
+
+		public static string TopUpLine(DbKeep keep, int added) =>
+			$"{LogTag} keep=\"{keep.Name}\" id={keep.KeepID} region={keep.Region} realm={keep.Realm} added={added} " +
+			"reason=top-up-after-failed-run";
+
+		/// <summary>
+		/// Writes the repair list with the started entry set to these keep ids (<see cref="StartedPrefix"/>), the same
+		/// property row as the done marker. False, with the row and the memory unchanged, when it cannot be written. Never throws.
+		/// </summary>
+		private static bool SaveStarted(IEnumerable<int> keepIds)
+		{
+			try
+			{
+				string current = ServerProperties.Properties.LIVING_SERVER_WORLD_REPAIRS;
+				string value = WithStarted(current, keepIds);
+				if (value == (current ?? string.Empty))
+					return true;
+				DbServerProperty row = DOLDB<DbServerProperty>.SelectObject(DB.Column("Key").IsEqualTo(ServerProperties.Properties.LIVING_SERVER_WORLD_REPAIRS_KEY));
+				if (row == null)
+					return false;
+				string previous = row.Value;
+				row.Value = value;
+				if (!GameServer.Database.SaveObject(row))
+				{
+					row.Value = previous;
+					return false;
+				}
+				ServerProperties.Properties.LIVING_SERVER_WORLD_REPAIRS = value;
+				return true;
+			}
+			catch (Exception exception)
+			{
+				log.Error($"{FailedTag} repair={RepairName} the started-keeps entry could not be saved", exception);
+				return false;
+			}
+		}
+
 		/// <summary>From the server start, before the world reads its mobs. Never stops the start.</summary>
 		public static bool Run()
 		{
@@ -173,6 +292,8 @@ namespace DOL.GS.Keeps
 			{
 				if (AlreadyRan(ServerProperties.Properties.LIVING_SERVER_WORLD_REPAIRS))
 					return true;
+				bool complete = true;
+				HashSet<int> started = StartedKeeps(ServerProperties.Properties.LIVING_SERVER_WORLD_REPAIRS);
 				foreach (ushort region in Regions)
 				{
 					IList<DbKeep> keeps = DOLDB<DbKeep>.SelectObjects(DB.Column("Region").IsEqualTo(region));
@@ -181,17 +302,61 @@ namespace DOL.GS.Keeps
 					IList<DbMob> mobs = DOLDB<DbMob>.SelectObjects(DB.Column("Region").IsEqualTo(region));
 					foreach (DbKeep keep in keeps.Where(IsSpawnKeep))
 					{
-						List<DbMob> rows = MissingRows(keep, mobs);
+						// A keep this repair started is topped up row by row; any other keep keeps the rule that a keep with
+						// guards is left alone (a keep inserted into without a record could not be told apart later).
+						bool topUp = started.Contains(keep.KeepID);
+						List<DbMob> rows = topUp ? TopUpRows(keep, mobs) : MissingRows(keep, mobs);
 						if (rows.Count == 0)
 						{
-							log.Info($"{LogTag} keep=\"{keep.Name}\" id={keep.KeepID} region={region}: has its guards; nothing to do");
+							if (topUp)
+							{
+								started.Remove(keep.KeepID);
+								if (SaveStarted(started))
+									log.Info($"{LogTag} keep=\"{keep.Name}\" id={keep.KeepID} region={region}: top-up found every row present");
+								else
+								{
+									started.Add(keep.KeepID);
+									complete = false;
+									log.Error($"{FailedTag} repair={RepairName} keep=\"{keep.Name}\" id={keep.KeepID} region={region}: the started entry could not be cleared; not marked done");
+								}
+							}
+							else
+								log.Info($"{LogTag} keep=\"{keep.Name}\" id={keep.KeepID} region={region}: has its guards; nothing to do");
 							continue;
 						}
-						GameServer.Database.AddObject(rows);
-						log.Info(AddedLine(keep, rows.Count));
+						if (!topUp)
+						{
+							started.Add(keep.KeepID);
+							if (!SaveStarted(started))
+							{
+								started.Remove(keep.KeepID);
+								complete = false;
+								log.Error($"{FailedTag} repair={RepairName} keep=\"{keep.Name}\" id={keep.KeepID} region={region}: the started entry could not be saved, so no row was added to this keep; not marked done");
+								continue;
+							}
+						}
+						int added = AddRows(rows);
+						if (added < rows.Count)
+						{
+							complete = false;
+							log.Error(FailedLine(keep, added, rows.Count - added));
+						}
+						else
+						{
+							started.Remove(keep.KeepID);
+							if (!SaveStarted(started))
+							{
+								started.Add(keep.KeepID);
+								complete = false;
+								log.Error($"{FailedTag} repair={RepairName} keep=\"{keep.Name}\" id={keep.KeepID} region={region}: the started entry could not be cleared; not marked done");
+							}
+						}
+						if (added > 0)
+							log.Info(topUp ? TopUpLine(keep, added) : AddedLine(keep, added));
 					}
 				}
-				MarkDone();
+				if (complete && started.Count == 0)
+					MarkDone();
 			}
 			catch (Exception exception)
 			{
@@ -202,7 +367,7 @@ namespace DOL.GS.Keeps
 
 		private static void MarkDone()
 		{
-			string done = WithRepair(ServerProperties.Properties.LIVING_SERVER_WORLD_REPAIRS);
+			string done = WithRepair(WithStarted(ServerProperties.Properties.LIVING_SERVER_WORLD_REPAIRS, []));
 			DbServerProperty row = DOLDB<DbServerProperty>.SelectObject(DB.Column("Key").IsEqualTo(ServerProperties.Properties.LIVING_SERVER_WORLD_REPAIRS_KEY));
 			if (row != null)
 			{
