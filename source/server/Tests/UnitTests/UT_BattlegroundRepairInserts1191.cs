@@ -580,7 +580,7 @@ public sealed class UT_BattlegroundRepairInserts1191
         _store.ReturnsFalseFor = _ =>
         {
             seenAtFirstInsert ??= _store.Property.Value;
-            return false;
+            return true; // every insert fails
         };
         BattlegroundPortalGuards.Run();
         Assert.That(seenAtFirstInsert, Does.Contain(BattlegroundPortalGuards.StartedPrefix + keep.KeepID),
