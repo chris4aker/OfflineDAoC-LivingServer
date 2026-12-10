@@ -1059,7 +1059,7 @@ public static partial class AutonomousRvrEventLayer
         ActiveEvent other = joinRefused ?? Events.Values
             .Where(active => active != defense && active.DefenderRealm == realm)
             .OrderBy(active => active.DefenseReaction ? 1 : 0)
-            .ThenBy(active => active.BattleStarted ? 0 : 1)
+            .ThenBy(active => DefendersCalled(active) ? 0 : 1)
             .ThenBy(active => active.Defenders.Values.Sum())
             .FirstOrDefault();
         if (other == null || !RvrLogBudget.Take("RVR_DEFENSE_BREAKOFF_DECLINED", GameLoop.GameLoopTime, 6)) return;
@@ -1067,16 +1067,32 @@ public static partial class AutonomousRvrEventLayer
         int sourceDefenders = defense.Defenders.Values.Sum(), sourceCap = DefenderCapFor(defense);
         int relics = MountedRelicsAt(defense.Target);
         string reason = joinRefused != null ? "join-refused" : RealmEventPolicy.DefenderBreakOffRefusal(defense.DefenseReaction,
-            relics, other.DefenseReaction, other.BattleStarted, homeDefenders, homeCap, sourceDefenders, sourceCap, memberCount);
-        Log.Info($"RVR_DEFENSE_BREAKOFF_DECLINED force={groupId} realm={GlobalConstants.RealmToName(realm)} from={defense.TargetId} " +
-                 $"to={other.TargetId} reason={reason} size={memberCount} targetStarted={(other.BattleStarted ? "yes" : "no")} " +
-                 $"targetDefenders={homeDefenders}/{homeCap} sourceDefenders={sourceDefenders}/{sourceCap} " +
-                 $"sourceNeeds={RealmEventPolicy.SourceKeepsAtLeast(sourceDefenders, sourceCap)} sourceRelics={relics} " +
-                 $"otherDefenses={Events.Values.Count(active => active != defense && active.DefenderRealm == realm)}");
+            relics, other.DefenseReaction, DefendersCalled(other), homeDefenders, homeCap, sourceDefenders, sourceCap, memberCount);
+        Log.Info(DefenseBreakOffDeclinedRow(groupId, GlobalConstants.RealmToName(realm), defense.TargetId, other.TargetId, reason,
+            memberCount, other.BattleStarted, DefendersCalled(other), homeDefenders, homeCap, sourceDefenders, sourceCap, relics,
+            Events.Values.Count(active => active != defense && active.DefenderRealm == realm)));
     }
 
     /// <summary>
-    /// #854: a warband defending one keep of its realm answers another of its realm's keeps whose siege has begun and whose
+    /// The text of the <c>RVR_DEFENSE_BREAKOFF_DECLINED</c> row. <c>targetStarted</c> is the target's battle;
+    /// <c>targetMarching</c> (#854) is whether its defenders are called, i.e. its attackers have marched (or been seen) or its
+    /// battle has begun (<see cref="RealmEventPolicy.DefendersCalled"/>). Pure.
+    /// </summary>
+    public static string DefenseBreakOffDeclinedRow(string groupId, string realmName, string from, string to, string reason,
+        int size, bool targetStarted, bool targetMarching, int homeDefenders, int homeCap, int sourceDefenders, int sourceCap,
+        int relics, int otherDefenses) =>
+        $"RVR_DEFENSE_BREAKOFF_DECLINED force={groupId} realm={realmName} from={from} to={to} reason={reason} size={size} " +
+        $"targetStarted={(targetStarted ? "yes" : "no")} targetMarching={(targetMarching ? "yes" : "no")} " +
+        $"targetDefenders={homeDefenders}/{homeCap} sourceDefenders={sourceDefenders}/{sourceCap} " +
+        $"sourceNeeds={RealmEventPolicy.SourceKeepsAtLeast(sourceDefenders, sourceCap)} sourceRelics={relics} otherDefenses={otherDefenses}";
+
+    /// <summary>Whether this siege's defenders are called: its attackers marched (or were seen attacking) or its battle began.
+    /// The same condition that lets ordinary defenders respond (<see cref="RealmEventPolicy.CanRespond"/>).</summary>
+    private static bool DefendersCalled(ActiveEvent active) => RealmEventPolicy.DefendersCalled(active.AttackObserved, active.BattleStarted);
+
+    /// <summary>
+    /// #854: a warband defending one keep of its realm answers another of its realm's keeps whose attackers are marching or
+    /// whose siege has begun (DefendersCalled; never one whose army still gathers at its border keep) and whose
     /// defense is under half its cap, while the defense it leaves keeps at least half its own (RealmEventPolicy.
     /// DefenderBreaksOffToDefend, the thresholds of the owner's home-defense-first rule of 2026-10-20). A player-attack
     /// defense keeps its own redirect rule (CanRedirectDefense) and is neither a source nor a target here. A keep that holds
@@ -1086,7 +1102,7 @@ public static partial class AutonomousRvrEventLayer
     private static ActiveEvent OtherDefenseTarget(ActiveEvent defense, eRealm realm, int memberCount) =>
         !SiegeScheduling || defense.DefenseReaction || defense.DefenderRealm != realm ||
         !RealmEventPolicy.DefenseSendsHelp(MountedRelicsAt(defense.Target)) ? null : Events.Values
-            .Where(active => active != defense && active.DefenderRealm == realm && !active.DefenseReaction && active.BattleStarted)
+            .Where(active => active != defense && active.DefenderRealm == realm && !active.DefenseReaction && DefendersCalled(active))
             .OrderBy(active => active.Defenders.Values.Sum())
             .FirstOrDefault(active => RealmEventPolicy.DefenderBreaksOffToDefend(active.Defenders.Values.Sum(), DefenderCapFor(active),
                 defense.Defenders.Values.Sum(), DefenderCapFor(defense), memberCount));

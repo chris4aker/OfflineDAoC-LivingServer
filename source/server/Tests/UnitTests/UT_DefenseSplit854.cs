@@ -253,6 +253,143 @@ public class UT_DefenseSplit854
         });
     }
 
+    // ---- Owner, 2026-12-10 (#854, decision A): a defending warband may break off to another keep of its realm under siege when
+    // that keep's attackers are marching or its battle has begun, never while its army still gathers at its border keep. The
+    // states are the game's own: ForceStart with StagedAssault opens an event in its muster (BeginMuster: Marching false,
+    // AttackObserved false), and the real GiveMarchOrder gives the march order and calls the defenders (CallDefendersAtMarch).
+
+    private static void MarchOrder(object active, long now) =>
+        typeof(L).GetMethod("GiveMarchOrder", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, [active, now, "test: the army marched"]);
+
+    /// <summary>Dun Bolg's battle is on (Albion); Dun Crauchon (Midgard) has not started: its army still musters, or it has
+    /// been given its march order when <paramref name="marching"/>.</summary>
+    private (L.LiveObjective Bolg, L.LiveObjective Crauchon, L.LiveObjective[] All, long Now) SecondSiegeNotStarted(bool marching)
+    {
+        string id = Guid.NewGuid().ToString("N");
+        long now = GameLoop.GameLoopTime;
+        var bolg = Keep(id + "-bolg", "Dun Bolg", 100);
+        var crauchon = Keep(id + "-crauchon", "Dun Crauchon", 60_000);
+        Assert.That(L.ForceStart(bolg, eRealm.Albion, now, out string why1), Is.True, why1);
+        Assert.That(L.ForceStart(crauchon, eRealm.Midgard, now, out string why2), Is.True, why2);
+        BattleOn(Event(bolg.Id), now);
+        if (marching) MarchOrder(Event(crauchon.Id), now);
+        var second = Event(crauchon.Id);
+        Assert.That((bool)second.GetType().GetField("BattleStarted").GetValue(second), Is.False, "the second siege has not started");
+        Assert.That((bool)second.GetType().GetField("Marching").GetValue(second), Is.EqualTo(marching), "marching or mustering");
+        Assert.That((bool)second.GetType().GetField("AttackObserved").GetValue(second), Is.EqualTo(marching), "defenders are called once it marches");
+        return (bolg, crauchon, [bolg, crauchon], now);
+    }
+
+    private static L.Force HeldAt(object bolgEvent, string moverId, int others = 12)
+    {
+        var mover = new L.Force(moverId, eRealm.Hibernia, 8, 50, 1);
+        var held = Defenders(bolgEvent);
+        for (int i = 0; i < others; i++) held[$"hib-{i}"] = 8;
+        held[mover.GroupId] = 8;
+        return mover;
+    }
+
+    [Test]
+    public void NoOneBreaksOffToASiegeWhoseArmyStillMusters()
+    {
+        var (bolg, crauchon, all, now) = SecondSiegeNotStarted(marching: false);
+        var mover = HeldAt(Event(bolg.Id), "hib-muster-mover"); // 104 at Dun Bolg, 0 at Dun Crauchon
+
+        Assert.That(L.HomeDefenseCalls(mover.GroupId, eRealm.Hibernia, 8), Is.False, "no enemy is marching on Dun Crauchon yet");
+        var plan = L.ChooseOrJoin(mover, all, now + 1, 0);
+        Assert.Multiple(() =>
+        {
+            Assert.That(plan?.TargetId, Is.EqualTo(bolg.Id), "stays committed");
+            Assert.That(Defenders(Event(crauchon.Id)), Is.Empty);
+            Assert.That(Defenders(Event(bolg.Id)).ContainsKey(mover.GroupId), Is.True);
+        });
+    }
+
+    [Test]
+    public void AWarbandBreaksOffToAnEmptySiegeOnceItsArmyMarches()
+    {
+        var (bolg, crauchon, all, now) = SecondSiegeNotStarted(marching: true);
+        var mover = HeldAt(Event(bolg.Id), "hib-march-mover"); // the logged case: a full defence, an empty one marching
+
+        Assert.That(L.HomeDefenseCalls(mover.GroupId, eRealm.Hibernia, 8), Is.True, "the defence its attackers march on calls the warband");
+        var plan = L.ChooseOrJoin(mover, all, now + 1, 0);
+        var crauchonEvent = Event(crauchon.Id);
+        Assert.Multiple(() =>
+        {
+            Assert.That(plan?.TargetId, Is.EqualTo(crauchon.Id));
+            Assert.That(plan?.Intent, Is.EqualTo(L.Intent.DefendEvent));
+            Assert.That(Defenders(crauchonEvent).ContainsKey(mover.GroupId), Is.True, "counted among its defenders");
+            Assert.That(Defenders(Event(bolg.Id)).ContainsKey(mover.GroupId), Is.False);
+            Assert.That(Defenders(Event(bolg.Id)).Values, Has.Count.EqualTo(12), "Dun Bolg keeps the rest");
+            Assert.That((bool)crauchonEvent.GetType().GetField("DefenseMustering").GetValue(crauchonEvent), Is.True, "its defence muster is on");
+        });
+    }
+
+    [Test]
+    public void ASecondWarbandIsRefusedOnceTheMarchedOnKeepIsHeldOrTheSourceWouldGoThin()
+    {
+        var (bolg, crauchon, all, now) = SecondSiegeNotStarted(marching: true);
+        var first = HeldAt(Event(bolg.Id), "hib-first");
+        var second = new L.Force("hib-second", eRealm.Hibernia, 8, 50, 1);
+        Defenders(Event(bolg.Id))[second.GroupId] = 8;
+        Assert.That(L.ChooseOrJoin(first, all, now + 1, 0)?.TargetId, Is.EqualTo(crauchon.Id));
+        Assert.That(L.HomeDefenseCalls(second.GroupId, eRealm.Hibernia, 8), Is.True, "8 of 96 at Dun Crauchon: another may go");
+
+        var target = Defenders(Event(crauchon.Id));
+        for (int i = 0; i < 5; i++) target[$"hib-at-crauchon-{i}"] = 8; // 48 of 96: half its cap
+        Assert.That(L.HomeDefenseCalls(second.GroupId, eRealm.Hibernia, 8), Is.False, "target-held: half its cap draws no one");
+
+        target.Clear();
+        var held = Defenders(Event(bolg.Id));
+        foreach (string key in held.Keys.Where(k => k != second.GroupId).Skip(1).ToArray()) held.Remove(key); // 16 left at Dun Bolg
+        Assert.That(L.HomeDefenseCalls(second.GroupId, eRealm.Hibernia, 8), Is.False, "source-thin: Dun Bolg would be stripped");
+    }
+
+    [Test]
+    public void APlayerAttackReactionIsNeitherHelpedNorDrawnFrom()
+    {
+        var (bolg, crauchon, all, now) = SecondSiegeNotStarted(marching: true);
+        var mover = HeldAt(Event(bolg.Id), "hib-reaction-mover");
+        var target = Event(crauchon.Id);
+        target.GetType().GetField("DefenseReaction").SetValue(target, true);
+        Assert.That(L.HomeDefenseCalls(mover.GroupId, eRealm.Hibernia, 8), Is.False, "target-reaction: it keeps its own redirect rule");
+
+        target.GetType().GetField("DefenseReaction").SetValue(target, false);
+        Event(bolg.Id).GetType().GetField("DefenseReaction").SetValue(Event(bolg.Id), true);
+        Assert.That(L.HomeDefenseCalls(mover.GroupId, eRealm.Hibernia, 8), Is.False, "source-reaction: a player-attack defence sends nobody");
+    }
+
+    [Test]
+    public void ARelicKeepSendsNobodyToAMarchedOnKeep()
+    {
+        var (bolg, crauchon, all, now) = SecondSiegeNotStarted(marching: true);
+        MakeRelicKeep(Event(bolg.Id));
+        var mover = HeldAt(Event(bolg.Id), "hib-relic-march-mover", 20);
+        RelicsMountedAt(bolg.Id);
+        Assert.That(L.HomeDefenseCalls(mover.GroupId, eRealm.Hibernia, 8), Is.False, "source-holds-relic");
+        RelicsMountedAt();
+        Assert.That(L.HomeDefenseCalls(mover.GroupId, eRealm.Hibernia, 8), Is.True, "the relic taken: it may go");
+    }
+
+    [Test]
+    public void TheBreakoffRowIsWrittenWithTheDefenceLeft()
+    {
+        // The row needs a live logger, which unit tests do not have: its text is pinned in the source.
+        string root = TestContext.CurrentContext.TestDirectory;
+        const string relative = "source/server/GameServer/bots/autonomous/AutonomousRvrEventLayer.cs";
+        for (int i = 0; i < 10 && root != null && !File.Exists(Path.Combine(root, relative)); i++)
+            root = Path.GetDirectoryName(root);
+        if (root == null || !File.Exists(Path.Combine(root, relative)))
+            Assert.Fail($"{relative} not found above the test folder.");
+        string source = Regex.Replace(File.ReadAllText(Path.Combine(root, relative)), @"\s+", " ");
+        Assert.Multiple(() =>
+        {
+            Assert.That(source, Does.Contain("RVR_HOME_DEFENSE_BREAKOFF force={force.GroupId}"));
+            Assert.That(source, Does.Contain("$\"defenseLeft={defense.Defenders.Values.Sum()}/{DefenderCapFor(defense)}\""));
+            Assert.That(source, Does.Contain("&& !active.DefenseReaction && DefendersCalled(active))"), "the breakoff target filter");
+        });
+    }
+
     [Test]
     public void ThePulseRecruitsTheEmptiestDefenseFirst()
     {

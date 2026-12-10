@@ -62,9 +62,17 @@ namespace DOL.GS
         public static bool OpensStrike(bool relic, int defendersNear, double roll, double share) =>
             !relic && defendersNear >= 0 && defendersNear <= StrikeThinDefenders && roll < share;
 
+        /// <summary>
+        /// Whether a siege's defenders are called (#854): its attackers have been seen marching (or attacking), or its battle has
+        /// begun. The one definition of the condition under which the keep's realm answers: <see cref="CanRespond"/> uses it for
+        /// ordinary defenders and the event layer for a defending warband's breakoff to another defence. A siege whose army still
+        /// gathers at its own border keep is not called. Pure.
+        /// </summary>
+        public static bool DefendersCalled(bool attackObserved, bool battleStarted) => attackObserved || battleStarted;
+
         public static bool CanRespond(bool defender, bool attackObserved, bool battleStarted, bool thirdRealmIntervenes,
             long sinceBattleMilliseconds) =>
-            defender ? attackObserved || battleStarted
+            defender ? DefendersCalled(attackObserved, battleStarted)
                 : thirdRealmIntervenes && battleStarted && sinceBattleMilliseconds >= ThirdRealmDelayMilliseconds;
 
         /// <summary>
@@ -112,8 +120,8 @@ namespace DOL.GS
             defenders * 2 < defenderCap && attackers - forceSize >= (Math.Max(attackers, marchedAttackers) + 1) / 2;
 
         /// <summary>
-        /// The same rule for a defending warband (#854): it leaves one defense of its realm for another that has begun and is
-        /// under half its cap, only while the defense it leaves keeps at least half of the larger of its defenders and its cap.
+        /// The same rule for a defending warband (#854): it leaves one defense of its realm for another whose attackers are
+        /// marching or whose battle has begun (<see cref="DefendersCalled"/>) and that is under half its cap, only while the defense it leaves keeps at least half of the larger of its defenders and its cap.
         /// rc.3 PC log (build 1226c04e6f56): Dun Crauchon fell with 2 of 96 defenders while 89-121 Hibernians held Dun Bolg, and
         /// Caer Berkstead with 0 of 87 while Midgard held Fensalir Faste with 111 against 52.
         /// </summary>
@@ -133,17 +141,17 @@ namespace DOL.GS
         /// a warband defending one keep from answering another of its realm's defences, in the order the event layer checks
         /// them, or <c>none</c> when it would move (then exactly when <see cref="DefenderBreaksOffToDefend"/> holds with the
         /// gates open): <c>source-reaction</c> (the defence it holds answers a player attack), <c>source-holds-relic</c> (89A,
-        /// <see cref="DefenseSendsHelp"/>), <c>target-reaction</c>, <c>target-not-started</c> (that siege's battle hasn't begun),
-        /// <c>target-held</c> (the other defence has at least half its cap) and <c>source-thin</c> (leaving would put the
+        /// <see cref="DefenseSendsHelp"/>), <c>target-reaction</c>, <c>target-not-marching</c> (that siege's attackers have not marched and its battle hasn't begun: its
+        /// defenders are not called yet, <see cref="DefendersCalled"/>), <c>target-held</c> (the other defence has at least half its cap) and <c>source-thin</c> (leaving would put the
         /// source under <see cref="SourceKeepsAtLeast"/>). Pure; changes no threshold.
         /// </summary>
         public static string DefenderBreakOffRefusal(bool sourceReaction, int sourceMountedRelics, bool targetReaction,
-            bool targetStarted, int homeDefenders, int homeCap, int sourceDefenders, int sourceCap, int forceSize)
+            bool targetCalled, int homeDefenders, int homeCap, int sourceDefenders, int sourceCap, int forceSize)
         {
             if (sourceReaction) return "source-reaction";
             if (!DefenseSendsHelp(sourceMountedRelics)) return "source-holds-relic";
             if (targetReaction) return "target-reaction";
-            if (!targetStarted) return "target-not-started";
+            if (!targetCalled) return "target-not-marching";
             if (homeDefenders * 2 >= homeCap) return "target-held";
             if (!DefenderBreaksOffToDefend(homeDefenders, homeCap, sourceDefenders, sourceCap, forceSize)) return "source-thin";
             return "none";
