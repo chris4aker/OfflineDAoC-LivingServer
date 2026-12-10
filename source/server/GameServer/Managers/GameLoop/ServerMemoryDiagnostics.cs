@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.Tracing;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -115,6 +116,40 @@ namespace DOL.GS
             return count;
         }
 
+        // #1195 (2026-12-10): a test switch for the question on #731, "is the memory growth garbage nobody collects?". With
+        // runtime\server\gen2-collect.on present, a background gen2 collection is asked for (never a blocking or
+        // compacting one; the runtime can still run a full collection as blocking by its own rules, e.g. when it judges gen 2 too
+        // fragmented: SERVER_GC_PAUSE and lastBlockingGen2 would show it) when none of any kind has run for the interval; SERVER_GC_INDUCED logs the figures just before it. A test run only:
+        // a release never contains the file (build_release_037.py, the test-folder install and Setup all refuse ".on" files).
+        public const string Gen2CollectEnableFileName = "gen2-collect.on";
+        public const int Gen2CollectDefaultMinutes = 30, Gen2CollectMinMinutes = 5, Gen2CollectMaxMinutes = 240;
+        private const int ClockCap = 1_000_000;
+        private static readonly string Gen2CollectPath = Path.Combine(AppContext.BaseDirectory, Gen2CollectEnableFileName);
+        private static bool _gen2CollectOn;
+        private static int _gen2CollectInterval = Gen2CollectDefaultMinutes;
+        private static int _gen2Seen, _minutesSinceGen2, _minutesSinceAsked = ClockCap;
+
+        /// <summary>
+        /// The interval in minutes from the text of gen2-collect.on: a whole number from 5 to 240 (spaces around it allowed);
+        /// empty, not a number, not whole or out of range gives 30.
+        /// </summary>
+        public static int Gen2CollectInterval(string text) =>
+            int.TryParse(text?.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int minutes) &&
+            minutes >= Gen2CollectMinMinutes && minutes <= Gen2CollectMaxMinutes ? minutes : Gen2CollectDefaultMinutes;
+
+        /// <summary>
+        /// Whether a background gen2 collection is due: the switch is on, no gen2 collection of any kind has run for the
+        /// interval, and this switch has not asked for one within the interval either.
+        /// </summary>
+        public static bool Gen2CollectDue(bool on, int intervalMinutes, int minutesSinceGen2, int minutesSinceAsked) =>
+            on && minutesSinceGen2 >= intervalMinutes && minutesSinceAsked >= intervalMinutes;
+
+        private static int ReadGen2CollectInterval()
+        {
+            try { return Gen2CollectInterval(File.ReadAllText(Gen2CollectPath)); }
+            catch { return Gen2CollectDefaultMinutes; }
+        }
+
         public static void EnsureStarted()
         {
             if (Interlocked.Exchange(ref _started, 1) == 1) return;
@@ -123,6 +158,9 @@ namespace DOL.GS
             _lastGen0 = GC.CollectionCount(0);
             _lastGen1 = GC.CollectionCount(1);
             _lastGen2 = GC.CollectionCount(2);
+            _gen2Seen = _lastGen2;
+            _gen2CollectOn = File.Exists(Gen2CollectPath);
+            if (_gen2CollectOn) _gen2CollectInterval = ReadGen2CollectInterval();
             _lastReportTicks = Stopwatch.GetTimestamp();
             RegisterCache("zoneRoutes", () => AutonomousZoneRoads.RememberedRoutes);
             RegisterCache("zoneSteps", () => AutonomousZoneItinerary.RememberedSteps);
@@ -141,7 +179,8 @@ namespace DOL.GS
                 // The garbage collector's two variables as the server was started with them; "default" when unset. The launcher
                 // set them with its "Lean server memory" option in 1.2-1.2.3 and no longer does (#1167).
                 $"gcHeapCount={Environment.GetEnvironmentVariable("DOTNET_GCHeapCount") ?? "default"} " +
-                $"gcConserveMemory={Environment.GetEnvironmentVariable("DOTNET_GCConserveMemory") ?? "default"}");
+                $"gcConserveMemory={Environment.GetEnvironmentVariable("DOTNET_GCConserveMemory") ?? "default"} " +
+                $"gen2Collect={(_gen2CollectOn ? _gen2CollectInterval.ToString(CultureInfo.InvariantCulture) : "off")}");
         }
 
         /// <summary>Called once a minute from the game loop's work report.</summary>
@@ -149,9 +188,51 @@ namespace DOL.GS
         {
             if (Volatile.Read(ref _started) == 0) return;
             GCMemoryInfo info = GC.GetGCMemoryInfo();
+            Gen2CollectMinute(info);
             TrySnapshot(info);
             if (++_minutes % ReportMinutes != 0) return;
             Report(info);
+        }
+
+        /// <summary>
+        /// #1195: once a minute, on the thread that calls Minute() (the game loop's). Gathers the clocks, asks the pure rule and
+        /// acts. A non-blocking request returns at once; the collection runs on the GC's background thread. With the file absent
+        /// this is two integer updates and one File.Exists (no allocation of its own: the path is built once).
+        /// </summary>
+        private static void Gen2CollectMinute(GCMemoryInfo info)
+        {
+            int count = GC.CollectionCount(2);
+            if (count != _gen2Seen) { _gen2Seen = count; _minutesSinceGen2 = 0; }
+            else if (_minutesSinceGen2 < ClockCap) _minutesSinceGen2++;
+            if (_minutesSinceAsked < ClockCap) _minutesSinceAsked++;
+            bool present = File.Exists(Gen2CollectPath);
+            if (present && !_gen2CollectOn) _gen2CollectInterval = ReadGen2CollectInterval();
+            _gen2CollectOn = present;
+            if (!Gen2CollectDue(_gen2CollectOn, _gen2CollectInterval, _minutesSinceGen2, _minutesSinceAsked)) return;
+            try
+            {
+                LogGen2Induced(info);
+                GC.Collect(2, GCCollectionMode.Forced, blocking: false);
+            }
+            catch (Exception exception) { Log.Warn("SERVER_GC_INDUCED failed", exception); }
+            _minutesSinceAsked = 0;
+        }
+
+        /// <summary>SERVER_GC_INDUCED: the figures just before the collection is asked for (same sources as SERVER_MEMORY).</summary>
+        private static void LogGen2Induced(GCMemoryInfo info)
+        {
+            ReadOnlySpan<GCGenerationInfo> generations = info.GenerationInfo;
+            long gen2Mb = generations.Length > 2 ? generations[2].SizeAfterBytes / 1048576 : -1;
+            int handles = -1;
+            try
+            {
+                using CountedProcess counted = HandleOwners.CurrentProcess();
+                handles = counted.Value.HandleCount;
+            }
+            catch { }
+            Log.Info(FormattableString.Invariant(
+                $"SERVER_GC_INDUCED minutesSinceGen2={_minutesSinceGen2} intervalMinutes={_gen2CollectInterval} heapMB={info.HeapSizeBytes / 1048576} ") +
+                FormattableString.Invariant($"gen2MB={gen2Mb} botDetached={CountDetached<GameBot>()} petDetached={CountDetached<GameSummonedPet>()} handles={handles}"));
         }
 
         private static void Report(GCMemoryInfo info)
