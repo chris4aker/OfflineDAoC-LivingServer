@@ -79,6 +79,8 @@ public sealed record RvrCombatant
     /// <summary>A real player (not a bot).</summary>
     public bool IsPlayer { get; init; }
     public bool IsPet { get; init; }
+    /// <summary>#1192: a player or a bot, not a monster, a guard or a pet. Set only by the danger read (BotFightDanger); false elsewhere.</summary>
+    public bool IsPlayerOrBot { get; init; }
     public int Level { get; init; }
     public int HealthPercent { get; init; } = 100;
     public bool UsesPower { get; init; }
