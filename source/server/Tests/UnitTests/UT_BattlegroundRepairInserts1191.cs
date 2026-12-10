@@ -328,9 +328,9 @@ public sealed class UT_BattlegroundRepairInserts1191
         Assert.That(IsMarkedDoneEverywhere(Archers), Is.True);
     }
 
-    /// The guards: a re-run fills a keep the failed run did not reach (it is in the started entry, see the started-record
-    /// tests below for a part-filled keep).
-    /// cannot be told from the Thidranki guard rows the repair's layout was taken from.
+    /// <summary>
+    /// The guards: a re-run fills a keep the failed run did not reach (it is in the started entry; the started-record
+    /// tests below cover a part-filled keep).
     /// </summary>
     [Test]
     public void Guards_ARerun_FillsAKeepTheFailedRunLeftEmpty_AndDoesNotTouchTheFirst()
