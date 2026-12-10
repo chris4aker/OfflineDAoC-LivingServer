@@ -45,6 +45,10 @@ public static class RvrEngagementRuntime
         public long OrderUntil;
         public long RegroupStartedAt;
         public string RegroupReason = string.Empty;
+        /// <summary>#1072: what the group saw lately that bears on the enemy's build (logging only).</summary>
+        public RvrBuildSightings BuildSightings = RvrBuildSightings.Empty;
+        /// <summary>#1072: the enemy build last logged (RVR_ENEMY_BUILD).</summary>
+        public RvrBuildLedger BuildLedger = RvrBuildLedger.Empty;
     }
 
     private static readonly ConditionalWeakTable<Group, Runtime> Groups = new();
@@ -166,6 +170,17 @@ public static class RvrEngagementRuntime
                 runtime.UpkeepUntil = Math.Max(runtime.UpkeepUntil, now + UpkeepMilliseconds);
         }
 
+        // #1072: the group's read of the enemy's build, logged on a change. Logging only: nothing below reads it, and
+        // nothing it does may stop the group acting on its board.
+        try
+        {
+            ObserveBuild(runtime, bot, board, now);
+        }
+        catch (Exception exception)
+        {
+            NoteBuildFailure(exception);
+        }
+
         RvrGroupState state = RvrFightBoards.UpdateState(group, current => current.WithEngagement(f =>
         {
             f = Contact(f, board);
@@ -209,6 +224,69 @@ public static class RvrEngagementRuntime
             EndRegroup(group, runtime, groupName, board, plan, reason, now);
         if (plan.Stance == RvrStance.Regroup && previous != RvrStance.Regroup)
             BeginRegroup(bot, runtime, groupName, board, plan, reason, relayFrom, now);
+    }
+
+    // ---- #1072: the enemy's build (logging only) ----------------------------------------------------------------------
+
+    private static long _buildFailures;
+
+    /// <summary>#1072: how many build reads threw (and were dropped) since start.</summary>
+    public static long BuildFailures => System.Threading.Interlocked.Read(ref _buildFailures);
+
+    private static void NoteBuildFailure(Exception exception)
+    {
+        long failures = System.Threading.Interlocked.Increment(ref _buildFailures);
+        // The read threw and was dropped; the group acted on its board without it. The first and every 1,000th are logged.
+        if (failures == 1 || failures % 1_000 == 0)
+            Log.Warn($"RVR_ENEMY_BUILD_FAILED failures={failures}", exception);
+    }
+
+    /// <summary>
+    /// #1072: reads the enemy group's build from the board the group just acted on and what the group saw in the last
+    /// 30 s (<see cref="RvrBuildSightings"/>), and writes RVR_ENEMY_BUILD when the read changed (<see cref="RvrEnemyBuild.Track"/>).
+    /// It reads the board's enemies only (visible ones), stores nothing on the plan or the group's facts, and nothing reads
+    /// what it keeps: no behaviour changes.
+    /// </summary>
+    private static void ObserveBuild(Runtime runtime, GameBot bot, RvrFightBoard board, long now)
+    {
+        RvrBuildSightings sightings;
+        RvrBuildLedger ledger;
+        lock (runtime.Lock)
+        {
+            sightings = runtime.BuildSightings;
+            ledger = runtime.BuildLedger;
+        }
+        // Nothing in view, nothing remembered and nothing logged: the usual board of a group between fights.
+        if (board.Enemies.IsDefaultOrEmpty && sightings.IsEmpty && ledger.Build == RvrGroupBuild.Unknown)
+            return;
+        sightings = sightings.Note(board.Enemies, now, CastSeenOf);
+        eRealm enemyRealm = RvrEnemyBuild.RealmToRead(board.Enemies);
+        RvrBuildRead read = RvrEnemyBuild.Read(RvrEnemyBuild.OfRealm(board.Enemies, enemyRealm),
+            sightings.Recent(now, RvrEngagement.SideStrength(board).Count, enemyRealm));
+        RvrBuildStep step = RvrEnemyBuild.Track(ledger, read.Build, read.Confidence, now);
+        lock (runtime.Lock)
+        {
+            runtime.BuildSightings = sightings;
+            runtime.BuildLedger = step.Next;
+        }
+        if (!step.Log || !Log.IsInfoEnabled)
+            return;
+        string groupName = GroupName(bot);
+        Log.Info(RvrEnemyBuild.Describe(groupName, board.Realm, board.RegionId, enemyRealm, read, step.Was,
+            RvrEnemyBuild.Read(board.Members), board.Plan.SkillTier, step.Unlogged, RvrFights.IdOfGroup(groupName)));
+    }
+
+    /// <summary>
+    /// #1072: what a member can see an enemy on the board casting now: a point-blank area damage spell with a cast time, or
+    /// a bolt at a member from beyond <see cref="RvrEnemyBuild.LongBoltRange"/> (<see cref="RvrEnemyBuild.CastSeen"/>).
+    /// </summary>
+    private static RvrCastSeen CastSeenOf(RvrCombatant enemy)
+    {
+        if (enemy?.Living is not { IsCasting: true } living || living.CurrentSpellHandler?.Spell is not { } spell)
+            return RvrCastSeen.None;
+        bool pointBlank = spell.IsPBAoE && spell.CastTime > 0 && spell.Target == eSpellTarget.ENEMY && BotCasterPriority.IsDamage(spell);
+        double distance = enemy.Target is { } target ? Vector2.Distance(new Vector2(enemy.X, enemy.Y), new Vector2(target.X, target.Y)) : 0;
+        return RvrEnemyBuild.CastSeen(pointBlank, spell.SpellType == eSpellType.Bolt, enemy.TargetsGroup, distance);
     }
 
     private static void KeepOrder(Group group, Runtime runtime, RvrFightPlan plan, long now)
