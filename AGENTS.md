@@ -121,7 +121,8 @@ In a playable folder:
   1-5 today, then 6 and 8"; in the 1.2.3 push about 10 agents queued 28 builds behind one lock on a 2-CPU box, and
   work that was committed but never pushed was nearly lost to a restart).
   - **At most 3-4 build-heavy agents at once** (agents that run `dotnet build` or `dotnet test`). Docs, research and
-    Python-only agents don't count.
+    Python-only agents don't count. The owner's sessions run under a stricter limit since 2026-12-02: two agents at
+    once, builders and reviewers together ([docs/AGENT-ROLES.md](docs/AGENT-ROLES.md)).
   - **Locally, run the build and the targeted tests only** (`dotnet test --filter` on the classes you touched). The full
     suite is CI's job: every push runs it. Don't run the dotnet build at all unless you changed C#.
   - Share the build machine: `flock /tmp/dotnet.lock dotnet build ... -nodeReuse:false -p:UseSharedCompilation=false`.
@@ -153,9 +154,9 @@ In a playable folder:
 - **Roles: the orchestrator directs, separate agents build and review** (owner, 2026-12-09: Fable for orchestration,
   Sonnet for building, Opus for reviews). The owner's main session sets the direction, the roadmap and the questions for the
   owner, and writes a brief for every build and every review; it does not build or review itself unless the owner asks.
-  - A builder or reviewer works from its brief and this file. When a gameplay rule, number, default or wording is open,
-    it does not decide: it uses the issue's proposed value as a named, tested constant, or leaves that part unbuilt, and
-    reports the question.
+  - A builder or reviewer works from its brief and this file. When a gameplay rule, number, default, size or wording
+    is open, it does not decide and does not build that part ("Owner decisions come before the code", above): it asks on
+    the issue with `needs-owner`, builds the rest and reports the question.
   - A reviewer is never the agent that built the pull request.
   - [docs/AGENT-ROLES.md](docs/AGENT-ROLES.md) has what each role does, what every brief contains, what to do when
     stuck, the review checklist and the report format.
