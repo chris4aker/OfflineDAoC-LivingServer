@@ -371,7 +371,9 @@ namespace DOL.UnitTests
             {
                 Assert.That(bot, Does.Contain("if (BotFightDanger.HoldsSpell(this, spell, spellCastingAbilityHandler != null)) return false;"),
                     "a cast that carries a spell-casting ability handler is a realm ability's: not held");
-                Assert.That(bot, Does.Contain("return left == 0 && skill is Spell spell && BotFightDanger.HoldsSpell(this, spell) ? BotFightDanger.HeldSpellMilliseconds : left;"));
+                Assert.That(bot, Does.Contain("return left == 0 && skill is Spell held && BotFightDanger.HoldsSpell(this, held) ? BotFightDanger.HeldSpellMilliseconds : left;"));
+                Assert.That(bot, Does.Contain("_castPass is { } pass && pass.Covers(spell, GameLoop.GameLoopTime)"), "the cast start reads the pass");
+                Assert.That(bot, Does.Contain("_castPass = BotFightDanger.CastPass.For(spell, GameLoop.GameLoopTime);"), "CastSpell records it");
                 Assert.That(world, Does.Contain("spell != null && IsLongCooldown(spell.RecastDelay) && Enabled && bot is { InCombat: true } &&"),
                     "only a long recast, only with the switch on, only in a fight");
                 Assert.That(world, Does.Contain("if (bot == null || !Enabled || !IsLongCooldown(reuseMilliseconds) || keepsOwnTrigger)\n            return false;"),
@@ -479,6 +481,47 @@ namespace DOL.UnitTests
         }
     }
 
+    [TestFixture]
+    public class UT_ThreatScaledCooldowns1070CastPass
+    {
+        private static Spell SpellOf(eSpellType type, int recastSeconds, int id) =>
+            new(new DOL.Database.DbSpell { SpellID = id, Name = type + " test", Type = type.ToString(), Target = eSpellTarget.ENEMY.ToString(), Range = 1500, RecastDelay = recastSeconds, Damage = 10 }, 50);
+
+        [Test]
+        public void APassIsNeededOnlyForALongSpellExemptByItsCallContext() => Assert.Multiple(() =>
+        {
+            Spell damage = SpellOf(eSpellType.DirectDamage, 1800, 1), shortDamage = SpellOf(eSpellType.DirectDamage, 60, 2);
+            Spell mez = SpellOf(eSpellType.Mesmerize, 600, 3), heal = SpellOf(eSpellType.Heal, 600, 4);
+            Assert.That(D.NeedsCastPass(true, damage, true, false), Is.True, "a realm ability's long spell");
+            Assert.That(D.NeedsCastPass(true, mez, false, true), Is.True, "the add control's mesmerize");
+            Assert.That(D.NeedsCastPass(true, damage, false, true), Is.False, "the add control passes only a mesmerize or stun");
+            Assert.That(D.NeedsCastPass(true, damage, false, false), Is.False, "no exemption: held, no pass");
+            Assert.That(D.NeedsCastPass(false, damage, true, false), Is.False, "switch off: never a pass");
+            Assert.That(D.NeedsCastPass(true, shortDamage, true, false), Is.False, "a short recast needs none");
+            Assert.That(D.NeedsCastPass(true, heal, true, false), Is.False, "a heal is exempt by the spell alone");
+            Assert.That(D.NeedsCastPass(true, null, true, true), Is.False);
+        });
+
+        [Test]
+        public void APassCoversItsOwnSpellUntilItExpiresAndNothingElse() => Assert.Multiple(() =>
+        {
+            Spell a = SpellOf(eSpellType.Mesmerize, 600, 10), b = SpellOf(eSpellType.Mesmerize, 600, 11);
+            Spell copyOfA = SpellOf(eSpellType.Mesmerize, 600, 10);
+            D.CastPass pass = D.CastPass.For(a, 1_000);
+            Assert.That(pass.Covers(a, 1_000), Is.True);
+            Assert.That(pass.Covers(copyOfA, 2_000), Is.True, "the same spell id");
+            Assert.That(pass.Covers(b, 1_000), Is.False, "a different spell is never covered");
+            Assert.That(pass.Covers(a, 1_000 + D.CastPassMilliseconds - 1), Is.True);
+            Assert.That(pass.Covers(a, 1_000 + D.CastPassMilliseconds), Is.False, "expired");
+            Assert.That(pass.Covers(null, 1_000), Is.False);
+            Spell noIdA = SpellOf(eSpellType.Mesmerize, 600, 0), noIdB = SpellOf(eSpellType.Mesmerize, 600, 0);
+            D.CastPass noId = D.CastPass.For(noIdA, 0);
+            Assert.That(noId.Covers(noIdA, 1), Is.True, "no id: the same object");
+            Assert.That(noId.Covers(noIdB, 1), Is.False, "no id: another object is not covered");
+            Assert.That(D.CastPassMilliseconds, Is.EqualTo(3_000));
+        });
+    }
+
     /// <summary>The live check of the realm-ability exemption: real gamebots on the rehearsal world's clock.</summary>
     [TestFixture, NonParallelizable, Category("Rehearsal")]
     public sealed class UT_ThreatScaledCooldowns1070Live
@@ -496,6 +539,38 @@ namespace DOL.UnitTests
                 Assert.That(result.GateLetsRealmAbilityThrough, Is.True, "a realm ability's cast is not held: " + result.Row);
                 Assert.That(result.GateLetsRezThrough, Is.True, result.Row);
                 Assert.That(result.Raised, Is.True, "Perfect Recovery raised the mate: " + result.Row);
+            });
+        }
+
+        [Test]
+        public void AnAddControlMezThroughTheQueueIsNotHeldAtTheCastStart()
+        {
+            var r = DOL.GS.Tests.Rehearsal.RvrFightRehearsal.AddControlMezThroughTheQueue(520);
+            TestContext.Progress.WriteLine(r.Row);
+            Assert.Multiple(() =>
+            {
+                Assert.That(r.NotDangerous, Is.True, "the fight reads as not dangerous: " + r.Row);
+                Assert.That(r.ControlCast, Is.False, "control: the same spell cast directly is held: " + r.Row);
+                Assert.That(r.ControlTimerRunning, Is.False, r.Row);
+                Assert.That(r.Cast, Is.True, "marked as the add control's cast it is accepted: " + r.Row);
+                Assert.That(r.TimerMs, Is.GreaterThan(60_000), "the spell's own recast timer runs, so the cast started: " + r.Row);
+                Assert.That(r.EnemyMezzed, Is.True, "the enemy is mezzed: " + r.Row);
+                Assert.That(r.OtherSpellTimerMs, Is.Zero, "another spell is not let through by the pass: " + r.Row);
+            });
+        }
+
+        [Test]
+        public void ARealmAbilitysDamageSpellThroughTheQueueIsNotHeldAtTheCastStart()
+        {
+            var r = DOL.GS.Tests.Rehearsal.RvrFightRehearsal.RealmAbilityDamageSpellThroughTheQueue(520);
+            TestContext.Progress.WriteLine(r.Row);
+            Assert.Multiple(() =>
+            {
+                Assert.That(r.NotDangerous, Is.True, r.Row);
+                Assert.That(r.IsHealOrResurrection, Is.False, "the spell is damage: fix 3 does not apply: " + r.Row);
+                Assert.That(r.WithoutHandler, Is.False, "control: without the handler it is held: " + r.Row);
+                Assert.That(r.Cast, Is.True, r.Row);
+                Assert.That(r.AbilityTimerMs, Is.GreaterThan(60_000), "the cast started: the ability's timer runs: " + r.Row);
             });
         }
     }

@@ -1205,6 +1205,114 @@ namespace DOL.GS.Tests.Rehearsal
             return new LateRaiseResult(raised, !read.Dangerous, holdsPlain, letsRealm, letsRez, age, row);
         }
 
+        public sealed record CastStartPassResult(bool NotDangerous, bool ControlCast, bool ControlTimerRunning, bool Cast, long TimerMs,
+            bool EnemyMezzed, long OtherSpellTimerMs, string Row);
+
+        /// <summary>
+        /// #1070 (second review of #1183): a bot's cast is only queued; the casting component asks the cooldown again at the cast
+        /// start. A Healer in an even fight (one yellow enemy against three mates, not dangerous) casts a 10-minute instant
+        /// mesmerize. Control: cast directly it is held and nothing starts. Marked as the add control's cast it passes
+        /// <c>GameBot.CastSpell</c> and, through the queue, the cast start: the enemy is mezzed and the spell's own recast timer runs.
+        /// A second 10-minute mesmerize (another id) cast right after, unmarked, is still held: a pass covers one spell only.
+        /// </summary>
+        public static CastStartPassResult AddControlMezThroughTheQueue(int seed)
+        {
+            using var world = new RvrFightWorld(seed);
+            Region region = world.AddRegion(FrontierRegion, FrontierZone, "Hadrian's Wall flat stand-in (rehearsal)");
+            GameBot caster = world.NewBot(eRealm.Midgard, eCharacterClass.Healer, 50, "MHealer");
+            GameBot warrior = world.NewBot(eRealm.Midgard, eCharacterClass.Warrior, 50, "MWarrior");
+            GameBot savage = world.NewBot(eRealm.Midgard, eCharacterClass.Savage, 50, "MSavage");
+            GameBot enemy = world.NewBot(eRealm.Albion, eCharacterClass.Armsman, 50, "MArmsman");
+            world.Place(caster, region, 40_000, 40_000, 0, 1024);
+            world.Place(warrior, region, 40_400, 40_000, 0, 1024);
+            world.Place(savage, region, 40_400, 40_200, 0, 1024);
+            world.Place(enemy, region, 40_550, 40_100, 0, 3072);
+            world.Form(new List<GameLiving> { caster, warrior, savage });
+            foreach (GameBot bot in new[] { caster, warrior, savage, enemy })
+                bot.Brain?.Stop();
+            Spell Mez(int id) => new(new DOL.Database.DbSpell
+            {
+                SpellID = id, Name = "Instant mez " + id, Type = eSpellType.Mesmerize.ToString(), Target = eSpellTarget.ENEMY.ToString(),
+                Range = 1500, CastTime = 0, Duration = 30, RecastDelay = 600, Value = 0, Power = 0,
+            }, 50);
+            Spell mez = Mez(910_001), other = Mez(910_002);
+            Hit(enemy, caster, 1);
+            world.Run(1.1);
+            Hit(enemy, caster, 1);
+            BotFightDangerRead read = BotFightDanger.ReadFor(caster);
+            caster.TargetObject = enemy;
+            bool control = caster.CastSpell(mez, GlobalSpellsLines.RealmSpellsSpellLine, null, false);
+            world.Run(1.5);
+            bool controlTimer = caster.GetSkillDisabledDuration(mez) > 60_000;
+            Hit(enemy, caster, 1);
+            caster.PveAddControlCast = true;
+            bool cast;
+            try
+            {
+                cast = caster.CastSpell(mez, GlobalSpellsLines.RealmSpellsSpellLine, null, false);
+            }
+            finally
+            {
+                caster.PveAddControlCast = false; // as TryPveAddControl does, before the component's next tick
+            }
+            world.Run(1.5);
+            long timer = caster.GetSkillDisabledDuration(mez);
+            bool mezzed = enemy.IsMezzed;
+            bool otherCast = caster.CastSpell(other, GlobalSpellsLines.RealmSpellsSpellLine, null, false);
+            world.Run(1.5);
+            long otherTimer = otherCast ? caster.GetSkillDisabledDuration(other) : 0;
+            string row = $"cast start pass: dangerous={read.Dangerous}({read.Reason}) controlCast={control} controlTimer={controlTimer} cast={cast} " +
+                         $"timerMs={timer} mezzed={mezzed} otherCast={otherCast} otherTimerMs={otherTimer}";
+            return new CastStartPassResult(!read.Dangerous, control, controlTimer, cast, timer, mezzed, otherCast ? otherTimer : 0, row);
+        }
+
+        public sealed record RealmCastStartResult(bool NotDangerous, bool IsHealOrResurrection, bool WithoutHandler, bool Cast,
+            long AbilityTimerMs, string Row);
+
+        /// <summary>
+        /// #1070 (second review of #1183): a long-recast spell that is not a heal or resurrection, cast with the Healer's real
+        /// Perfect Recovery ability as its spell-casting ability handler (the test spell stands in for any bot realm ability that
+        /// casts a spell), runs through the queue to the cast start: the ability's timer runs. Control: the same spell without
+        /// the handler is held in the same fight. Fix 3 cannot satisfy this, the spell is damage.
+        /// </summary>
+        public static RealmCastStartResult RealmAbilityDamageSpellThroughTheQueue(int seed)
+        {
+            using var world = new RvrFightWorld(seed);
+            Region region = world.AddRegion(FrontierRegion, FrontierZone, "Hadrian's Wall flat stand-in (rehearsal)");
+            GameBot healer = world.NewBot(eRealm.Midgard, eCharacterClass.Healer, 50, "NHealer");
+            GameBot warrior = world.NewBot(eRealm.Midgard, eCharacterClass.Warrior, 50, "NWarrior");
+            GameBot savage = world.NewBot(eRealm.Midgard, eCharacterClass.Savage, 50, "NSavage");
+            GameBot enemy = world.NewBot(eRealm.Albion, eCharacterClass.Armsman, 50, "NArmsman");
+            world.Place(healer, region, 40_000, 40_000, 0, 1024);
+            world.Place(warrior, region, 40_400, 40_000, 0, 1024);
+            world.Place(savage, region, 40_400, 40_200, 0, 1024);
+            world.Place(enemy, region, 40_550, 40_100, 0, 3072);
+            world.Form(new List<GameLiving> { healer, warrior, savage });
+            foreach (GameBot bot in new[] { healer, warrior, savage, enemy })
+                bot.Brain?.Stop();
+            new RvrFightActives().Grant(new[] { healer });
+            var pr = healer.GetAbility(RvrRealmActives.PerfectRecovery) as DOL.GS.RealmAbilities.TimedRealmAbility;
+            var handler = pr as ISpellCastingAbilityHandler;
+            var spell = new Spell(new DOL.Database.DbSpell
+            {
+                SpellID = 910_003, Name = "Long damage", Type = eSpellType.DirectDamage.ToString(), Target = eSpellTarget.ENEMY.ToString(),
+                Range = 1500, CastTime = 0, RecastDelay = 1800, Damage = 10, Power = 0,
+            }, 50);
+            Hit(enemy, healer, 1);
+            world.Run(1.1);
+            Hit(enemy, healer, 1);
+            BotFightDangerRead read = BotFightDanger.ReadFor(healer);
+            healer.TargetObject = enemy;
+            bool without = healer.CastSpell(spell, GlobalSpellsLines.RealmSpellsSpellLine, null, false);
+            world.Run(1.5);
+            bool cast = handler != null && healer.CastSpell(spell, GlobalSpellsLines.RealmSpellsSpellLine, handler, false);
+            world.Run(1.5);
+            long timer = pr != null ? healer.GetSkillDisabledDuration(pr) : 0;
+            string row = $"realm cast start: dangerous={read.Dangerous}({read.Reason}) healOrRez={BotFightDanger.IsHealOrResurrection(spell)} " +
+                         $"withoutHandler={without} withHandler={cast} abilityTimerMs={timer}";
+            return new RealmCastStartResult(!read.Dangerous, BotFightDanger.IsHealOrResurrection(spell), without, cast, timer, row);
+        }
+
         /// <summary>
         /// Scenario 7: (a) a Midgard Healer, Warrior and Savage in a fight with an Albion Armsman; the Warrior falls, and the
         /// Healer's Perfect Recovery (through its own realm-ability turn) raises it at once at full health and goes on its

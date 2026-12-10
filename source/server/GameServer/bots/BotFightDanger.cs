@@ -142,6 +142,33 @@ public static partial class BotFightDanger
         realmAbilityCast || IsHealOrResurrection(spell) ||
         addControlCast && DOL.AI.Brain.BotBrain.IsAddControlSpell(spell);
 
+    /// <summary>
+    /// A bot's cast is only queued by <c>GameBot.CastSpell</c>; the casting component starts it on its next tick and asks
+    /// <c>GetSkillDisabledDuration</c> again then, when the call context (a realm ability's handler, the add control's
+    /// flag) is gone. A cast that needed its exemption from that context leaves a pass for the spell, good for this long.
+    /// </summary>
+    public const long CastPassMilliseconds = 3_000;
+
+    /// <summary>
+    /// Whether a cast just handed to the casting component needs a pass for the cast start (pure): the switch is on, the spell
+    /// is a long-recast spell, and its exemption came from the call context (a realm ability's cast, or the add control's
+    /// mesmerize or stun). Heals and resurrections are exempt by the spell alone and need none.
+    /// </summary>
+    public static bool NeedsCastPass(bool enabled, Spell spell, bool realmAbilityCast, bool addControlCast) =>
+        enabled && spell != null && IsLongCooldown(spell.RecastDelay) && !IsHealOrResurrection(spell) &&
+        SpellKeepsOwnTrigger(spell, realmAbilityCast, addControlCast);
+
+    /// <summary>One bot's pass for one spell, until <see cref="ExpiresAt"/> on the game clock. Immutable.</summary>
+    public sealed record CastPass(Spell Spell, int SpellId, long ExpiresAt)
+    {
+        /// <summary>Whether this pass covers <paramref name="spell"/> at <paramref name="now"/> (pure): unexpired, and the same
+        /// spell (its id, or the same object for a spell with no id). Another spell is never covered.</summary>
+        public bool Covers(Spell spell, long now) =>
+            spell != null && now < ExpiresAt && (ReferenceEquals(spell, Spell) || SpellId != 0 && spell.ID == SpellId);
+
+        public static CastPass For(Spell spell, long now) => new(spell, spell.ID, now + CastPassMilliseconds);
+    }
+
     /// <summary>The con of an enemy to the bot (the con table both the players and the camp planner read). Pure.</summary>
     public static ConColor ConOf(int botLevel, int enemyLevel) => AutonomousPveBossDanger.ConTo(botLevel, enemyLevel);
 
