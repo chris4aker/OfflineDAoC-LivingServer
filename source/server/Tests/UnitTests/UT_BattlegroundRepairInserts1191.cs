@@ -17,8 +17,8 @@ namespace DOL.GS.Tests;
 /// BattlegroundPortalArchers (#1150), check every insert. The count logged is the count added; a row that fails (returns
 /// false or throws) is reported with the keep and the number missing, and the repair is not marked done, so it runs again
 /// at the next start; a failure never stops the start. For the archers a re-run adds only the positions still missing;
-/// for the guards a re-run fills the keeps the failed run did not reach (a half-filled keep keeps today's rule, see
-/// the class comment of the guards' test below). Tests only.
+/// for the guards the repair saves the keeps it started (owner, 2026-12-10, 1B) and a re-run tops those up row by row,
+/// while a keep it did not start keeps today's rule. Tests only.
 /// </summary>
 [TestFixture, NonParallelizable]
 public sealed class UT_BattlegroundRepairInserts1191
@@ -52,11 +52,16 @@ public sealed class UT_BattlegroundRepairInserts1191
         public Func<DbMob, bool> ReturnsFalseFor = _ => false;
         public Func<DbMob, bool> ThrowsFor = _ => false;
         public int AddCalls;
+        public bool SaveFails;
+        public int SaveCalls;
 
         protected override object Invoke(MethodInfo method, object[] args)
         {
             switch (method.Name)
             {
+                case nameof(IObjectDatabase.SaveObject):
+                    SaveCalls++;
+                    return !SaveFails;
                 case nameof(IObjectDatabase.SelectObjects):
                 {
                     Type type = method.GetGenericArguments()[0];
@@ -323,9 +328,8 @@ public sealed class UT_BattlegroundRepairInserts1191
         Assert.That(IsMarkedDoneEverywhere(Archers), Is.True);
     }
 
-    /// <summary>
-    /// The guards: a re-run fills a keep the failed run did not reach (none of its rows were added). A keep the failed
-    /// run left part-filled keeps today's rule (a keep with guards is left as it is), because a guard row this repair adds
+    /// The guards: a re-run fills a keep the failed run did not reach (it is in the started entry, see the started-record
+    /// tests below for a part-filled keep).
     /// cannot be told from the Thidranki guard rows the repair's layout was taken from.
     /// </summary>
     [Test]
@@ -401,28 +405,6 @@ public sealed class UT_BattlegroundRepairInserts1191
         Assert.That(IsMarkedDoneEverywhere(Archers), Is.True);
     }
 
-    /// <summary>Pinned as today (the keep-level skip), pending the owner's answer on a row-by-row top-up of guards.</summary>
-    [Test]
-    public void GuardsFailForSomeRowsOfAKeep_ArchersRunAfterThem_TheNextStartLeavesTheKeepAsItIs()
-    {
-        DbKeep keep = Keep(43);
-        _store.Keeps.Add(keep);
-        List<DbMob> layout = BattlegroundPortalGuards.MissingRows(keep, []);
-        DbMob lost = layout[0];
-        _store.ReturnsFalseFor = row => IsAt(row, lost);
-        BattlegroundPortalGuards.Run();
-        BattlegroundPortalArchers.Run();
-        Assert.That(IsMarkedDone(Guards), Is.False);
-        int rowsAfterFirstStart = _store.Mobs.Count;
-
-        _store.ReturnsFalseFor = _ => false;
-        BattlegroundPortalGuards.Run();
-        BattlegroundPortalArchers.Run();
-
-        Assert.That(_store.Mobs, Has.Count.EqualTo(rowsAfterFirstStart), "a part-filled keep is skipped, as today");
-        Assert.That(_store.Mobs.Any(m => IsAt(m, lost)), Is.False);
-    }
-
     [Test]
     public void AnArcherElsewhere_OnAKeepWithNoOtherGuards_StillCountsAsGuards()
     {
@@ -433,5 +415,176 @@ public sealed class UT_BattlegroundRepairInserts1191
         Assert.That(BattlegroundPortalGuards.MissingRows(keep, [elsewhere]), Is.Empty);
         Assert.That(BattlegroundPortalGuards.MissingRows(keep, [otherClassAtLayout]), Is.Empty);
         Assert.That(BattlegroundPortalGuards.MissingRows(keep, [own]), Is.Not.Empty, "the archers repair's own row does not");
+    }
+
+    // ---- the guards' started record (#1191, owner 2026-12-10, decision 1B) ----
+
+    private string[] StartedEntries() =>
+        _store.Property.Value.Split(',', StringSplitOptions.RemoveEmptyEntries).Where(e => e.StartsWith(BattlegroundPortalGuards.StartedPrefix)).ToArray();
+
+    private HashSet<int> StartedIds() => BattlegroundPortalGuards.StartedKeeps(_store.Property.Value);
+
+    private Func<DbMob, bool> InSet(IEnumerable<DbMob> rows)
+    {
+        var set = rows.Select(r => (r.X, r.Y, r.Z)).ToHashSet();
+        return row => set.Contains((row.X, row.Y, row.Z));
+    }
+
+    [Test]
+    public void TheStartedEntry_IsAPlainEntryOfTheRepairList_NeverTheDoneMarker()
+    {
+        string list = BattlegroundPortalGuards.WithStarted("a,b", [43, 42, 43]);
+        Assert.That(list, Is.EqualTo("a,b," + BattlegroundPortalGuards.RepairName + "-started:42+43"));
+        Assert.That(BattlegroundPortalGuards.AlreadyRan(list), Is.False);
+        Assert.That(BattlegroundPortalGuards.StartedKeeps(list), Is.EquivalentTo(new[] { 42, 43 }));
+        Assert.That(BattlegroundPortalGuards.WithStarted(list, [42]), Is.EqualTo("a,b," + BattlegroundPortalGuards.RepairName + "-started:42"));
+        Assert.That(BattlegroundPortalGuards.WithStarted(list, []), Is.EqualTo("a,b"));
+        Assert.That(BattlegroundPortalGuards.StartedKeeps(null), Is.Empty);
+        Assert.That(BattlegroundPortalGuards.AlreadyRan(BattlegroundPortalGuards.WithRepair(list)), Is.True);
+    }
+
+    [TestCase(false), TestCase(true)]
+    public void Guards_PartFilledKeep_NextStartAddsExactlyTheMissingRows_ClearsTheListAndMarksDone(bool theInsertsThrew)
+    {
+        DbKeep keep = Keep(43);
+        _store.Keeps.Add(keep);
+        List<DbMob> layout = BattlegroundPortalGuards.MissingRows(keep, []);
+        Func<DbMob, bool> lost = InSet(layout.Take(4));
+        if (theInsertsThrew) _store.ThrowsFor = lost; else _store.ReturnsFalseFor = lost;
+        BattlegroundPortalGuards.Run();
+        Assert.That(_store.Mobs, Has.Count.EqualTo(layout.Count - 4));
+        Assert.That(IsMarkedDone(Guards), Is.False);
+        Assert.That(StartedIds(), Is.EquivalentTo(new[] { keep.KeepID }), "the keep stays in the started entry");
+
+        _store.ReturnsFalseFor = _ => false;
+        _store.ThrowsFor = _ => false;
+        int before = _store.AddCalls;
+        BattlegroundPortalGuards.Run();
+
+        Assert.That(_store.AddCalls - before, Is.EqualTo(4), "exactly the missing rows");
+        Assert.That(_store.Mobs, Has.Count.EqualTo(layout.Count));
+        Assert.That(_store.Mobs.Select(m => (m.X, m.Y, m.Z, m.ClassType)).Distinct().Count(), Is.EqualTo(layout.Count), "no duplicate");
+        Assert.That(StartedEntries(), Is.Empty);
+        Assert.That(IsMarkedDoneEverywhere(Guards), Is.True);
+        Assert.That(Lines(BattlegroundPortalGuards.LogTag).Any(l => l.Contains("top-up") && l.Contains("added=4")), Is.True);
+    }
+
+    [Test]
+    public void Guards_TopUpFailsAgain_KeepStaysStartedAndNotDone_TheThirdStartFinishes()
+    {
+        DbKeep keep = Keep(43);
+        _store.Keeps.Add(keep);
+        List<DbMob> layout = BattlegroundPortalGuards.MissingRows(keep, []);
+        _store.ReturnsFalseFor = InSet(layout.Take(4));
+        BattlegroundPortalGuards.Run();
+        _store.ReturnsFalseFor = InSet(layout.Take(1));
+        BattlegroundPortalGuards.Run();
+        Assert.That(_store.Mobs, Has.Count.EqualTo(layout.Count - 1));
+        Assert.That(StartedIds(), Is.EquivalentTo(new[] { keep.KeepID }));
+        Assert.That(IsMarkedDone(Guards), Is.False);
+        Assert.That(Number(Lines(BattlegroundPortalGuards.FailedTag).Last(), "missing"), Is.EqualTo(1));
+
+        _store.ReturnsFalseFor = _ => false;
+        BattlegroundPortalGuards.Run();
+
+        Assert.That(_store.Mobs, Has.Count.EqualTo(layout.Count));
+        Assert.That(_store.Mobs.Select(m => (m.X, m.Y, m.Z, m.ClassType)).Distinct().Count(), Is.EqualTo(layout.Count));
+        Assert.That(StartedEntries(), Is.Empty);
+        Assert.That(IsMarkedDoneEverywhere(Guards), Is.True);
+    }
+
+    [Test]
+    public void StartUpSequence_GuardsPartFillAKeep_ArchersRun_NextStartCompletesTheGuards_ArchersUntouched()
+    {
+        DbKeep keep = Keep(43);
+        _store.Keeps.Add(keep);
+        List<DbMob> layout = BattlegroundPortalGuards.MissingRows(keep, []);
+        int archers = BattlegroundPortalArchers.MissingRows(keep, [], BattlegroundPortalArchers.Layout).Count;
+        _store.ReturnsFalseFor = InSet(layout.Skip(5));
+        BattlegroundPortalGuards.Run();
+        BattlegroundPortalArchers.Run();
+        _store.ReturnsFalseFor = _ => false;
+        BattlegroundPortalGuards.Run();
+        BattlegroundPortalArchers.Run();
+
+        Assert.That(_store.Mobs.Count(m => !IsArcherRow(m)), Is.EqualTo(layout.Count));
+        Assert.That(_store.Mobs.Count(IsArcherRow), Is.EqualTo(archers));
+        Assert.That(_store.Mobs.Select(m => (m.X, m.Y, m.Z, m.ClassType)).Distinct().Count(), Is.EqualTo(layout.Count + archers));
+        Assert.That(IsMarkedDoneEverywhere(Guards), Is.True);
+        Assert.That(IsMarkedDoneEverywhere(Archers), Is.True);
+    }
+
+    [Test]
+    public void Thidranki_AKeepNotInTheStartedList_WithGuardsAndOneMissing_IsLeftAlone()
+    {
+        DbKeep keep = Keep(12);
+        _store.Keeps.Add(keep);
+        List<DbMob> layout = BattlegroundPortalGuards.MissingRows(keep, []);
+        _store.Mobs.AddRange(layout.Skip(1)); // as if a base guard had been removed before the repair ever ran
+        BattlegroundPortalGuards.Run();
+        Assert.That(_store.Mobs, Has.Count.EqualTo(layout.Count - 1));
+        Assert.That(_store.AddCalls, Is.EqualTo(0));
+        Assert.That(StartedEntries(), Is.Empty);
+        Assert.That(IsMarkedDoneEverywhere(Guards), Is.True);
+    }
+
+    [Test]
+    public void TheStartedEntryCannotBeWritten_NoRowIsInserted_TheErrorIsLogged_NotDone()
+    {
+        DbKeep keep = Keep(43);
+        _store.Keeps.Add(keep);
+        _store.SaveFails = true;
+        Assert.That(BattlegroundPortalGuards.Run(), Is.True);
+        Assert.That(_store.AddCalls, Is.EqualTo(0));
+        Assert.That(_store.Mobs, Is.Empty);
+        Assert.That(Lines(BattlegroundPortalGuards.FailedTag).Any(l => l.Contains($"id={keep.KeepID}") && l.Contains("started entry")), Is.True);
+        Assert.That(IsMarkedDone(Guards), Is.False);
+        Assert.That(StartedEntries(), Is.Empty);
+    }
+
+    [Test]
+    public void AWorldAlreadyMarkedDone_RunsNothing_AndGetsNoStartedList()
+    {
+        _store.Keeps.Add(Keep(43));
+        string done = "other-repair," + BattlegroundPortalGuards.RepairName;
+        _store.Property.Value = done;
+        ServerProperties.Properties.LIVING_SERVER_WORLD_REPAIRS = done;
+        BattlegroundPortalGuards.Run();
+        Assert.That(_store.AddCalls, Is.EqualTo(0));
+        Assert.That(_store.SaveCalls, Is.EqualTo(0));
+        Assert.That(_store.Property.Value, Is.EqualTo(done));
+        Assert.That(ServerProperties.Properties.LIVING_SERVER_WORLD_REPAIRS, Is.EqualTo(done));
+    }
+
+    [Test]
+    public void KilledBetweenStartedAndTheFirstInsert_TheReRunFillsTheKeepCompletely_AndClearsTheList()
+    {
+        DbKeep keep = Keep(43);
+        _store.Keeps.Add(keep);
+        string started = BattlegroundPortalGuards.WithStarted("", [keep.KeepID]);
+        _store.Property.Value = started;
+        ServerProperties.Properties.LIVING_SERVER_WORLD_REPAIRS = started;
+        int guards = BattlegroundPortalGuards.MissingRows(keep, []).Count;
+        BattlegroundPortalGuards.Run();
+        Assert.That(_store.Mobs, Has.Count.EqualTo(guards));
+        Assert.That(StartedEntries(), Is.Empty);
+        Assert.That(IsMarkedDoneEverywhere(Guards), Is.True);
+    }
+
+    [Test]
+    public void WrittenBeforeTheFirstInsert_AndTheListIsNotEmptyWhileRowsAreMissing()
+    {
+        DbKeep keep = Keep(43);
+        _store.Keeps.Add(keep);
+        string seenAtFirstInsert = null;
+        _store.ReturnsFalseFor = _ =>
+        {
+            seenAtFirstInsert ??= _store.Property.Value;
+            return false;
+        };
+        BattlegroundPortalGuards.Run();
+        Assert.That(seenAtFirstInsert, Does.Contain(BattlegroundPortalGuards.StartedPrefix + keep.KeepID),
+            "the keep id is saved before its first insert");
+        Assert.That(IsMarkedDone(Guards), Is.False, "never done while the started list holds a keep");
     }
 }
