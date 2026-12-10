@@ -137,6 +137,15 @@ class ReleaseServerSettings(unittest.TestCase):
         self.assertIn("epic_earthmender_mutual_heal", SETTINGS_FILE["KeptOff"])
         self.assertEqual(SETTINGS_FILE["Settings"]["epic_earthmender_class_puzzle"], "True", "the class puzzle stays on")
 
+    def test_battleground_release_ships_on_with_its_upgrade_line(self):
+        """#1149 (owner 2026-12-09, 8A): bg_release_to_portal_keep on in the code, in the release world and in the
+        launcher's tab keys, and moved once from the untouched off on older worlds."""
+        self.assertEqual(upgrade_changes("1.3").get("bg_release_to_portal_keep"), ("False", "True"))
+        self.assertEqual(code_defaults()["bg_release_to_portal_keep"], "True")
+        self.assertEqual(SETTINGS_FILE["Settings"]["bg_release_to_portal_keep"], "True")
+        self.assertNotIn("bg_release_to_portal_keep", SETTINGS_FILE["KeptOff"])
+        self.assertIn("bg_release_to_portal_keep", launcher_tab_keys())
+
     def test_the_developers_rows_are_replaced_and_checked(self):
         with tempfile.TemporaryDirectory() as tmp, closing(sqlite3.connect(Path(tmp) / "w.db")) as con:
             server_property_table(con)

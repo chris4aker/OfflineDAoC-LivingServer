@@ -20,7 +20,8 @@ public class LauncherSettingsRedesignTests
     /// <summary>
     /// Every key the settings save wrote before #1084 (main 94792d13e: SocialExpansionSettings.ToStoredValues, the Options tab's
     /// rates, announcements, GM and lean memory, and the Bot Goals file), with its store and value format. Pinned here: a key
-    /// that drops out of the save, moves store or changes format fails EveryKeyTheSaveWroteIsStillWrittenTheSameWay.
+    /// that drops out of the save, moves store or changes format fails EveryKeyTheSaveWroteIsStillWrittenTheSameWay, unless it
+    /// is listed in <see cref="RemovedSince"/> with the decision that removed it.
     /// </summary>
     private static readonly (string Key, string Format)[] LivingServerKeysBefore =
     [
@@ -125,11 +126,19 @@ public class LauncherSettingsRedesignTests
         ("bot-goals.json", "bot-goals.json", "Json"),
     ];
 
+    /// <summary>Keys the save no longer writes, each by an owner decision. #1167 (owner, 2026-12-07, 1A): lean server memory.</summary>
+    private static readonly (string Store, string Key)[] RemovedSince =
+    [
+        ("offline_local_options", "LeanServerMemory"),
+    ];
+
     /// <summary>New in #1083: written to ServerProperty in the XP rates' form.</summary>
     private static readonly (string Store, string Key, string Format)[] NewKeys =
     [
         ("ServerProperty", "item_drop_rate", "Rate"),
         ("ServerProperty", "money_drop", "Rate"),
+        // 1.3 (#1149): release at the battleground spawn keep, on by default; no control, kept as read.
+        ("ServerProperty", "bg_release_to_portal_keep", "Bool"),
     ];
 
     /// <summary>The Living Server keys the old tab had no control for (saved back as read); pinned so no control is lost to it.</summary>
@@ -139,6 +148,7 @@ public class LauncherSettingsRedesignTests
         "bot_leader_focus", "bot_companion_rvr_engage", "bot_group_orders", "bot_companion_rvr_formation", "bot_party_main_assist",
         "bot_critical_shot_opener", "bot_party_puller_camp_turn", "raid_learns_from_raiders", "bot_bard_fills_healer_slot",
         "bot_morgana_quest_help", "population_newcomers", "population_newcomer_floor", "population_newcomer_per_hour", "population_retire",
+        "bg_release_to_portal_keep", // new in 1.3 (#1149), without a control from the start
     ];
 
     [SetUp] public void Setup()
@@ -234,9 +244,13 @@ public class LauncherSettingsRedesignTests
         Assert.That(before, Has.Count.EqualTo(95), "88 Living Server keys and 7 others were written before #1084");
         var after = LauncherSettingsCatalog.WrittenKeys();
         foreach (var (store, key, _) in before)
-            Assert.That(after, Does.Contain((store, key)), $"{key} ({store}) is no longer written");
+        {
+            if (RemovedSince.Contains((store, key))) Assert.That(after, Does.Not.Contain((store, key)), $"{key} ({store}) was removed and is written again");
+            else Assert.That(after, Does.Contain((store, key)), $"{key} ({store}) is no longer written");
+        }
+        Assert.That(RemovedSince, Is.SubsetOf(before.Select(k => (k.Item1, k.Item2))), "only a key that was written can be listed as removed");
         var added = after.Except(before.Select(k => (k.Item1, k.Item2))).ToList();
-        Assert.That(added, Is.EquivalentTo(NewKeys.Select(k => (k.Store, k.Key))), "only the two loot rates are new");
+        Assert.That(added, Is.EquivalentTo(NewKeys.Select(k => (k.Store, k.Key))), "only the two loot rates and #1149's battleground release are new");
         // Every catalog setting with a key is one of the written keys (no control writes nowhere).
         foreach (SettingInfo item in LauncherSettingsCatalog.Items.Where(item => item.Key != ""))
             Assert.That(after, Does.Contain((item.Store, item.Key)), item.Id + " has a control but no save writes it");
@@ -272,7 +286,7 @@ public class LauncherSettingsRedesignTests
         Assert.That((rows["rvr_battleground_announcements"].Category, rows["rvr_battleground_announcements"].Value), Is.EqualTo(("autonomous", "False")));
         Assert.That((rows["item_drop_rate"].Category, rows["item_drop_rate"].Value, rows["item_drop_rate"].DefaultValue), Is.EqualTo(("rates", "0.25", "1")));
         Assert.That((rows["money_drop"].Category, rows["money_drop"].Value), Is.EqualTo(("rates", "0.5")));
-        Assert.That((LocalOption("MakeMeGM"), LocalOption("LeanServerMemory")), Is.EqualTo(("true", "true")));
+        Assert.That((LocalOption("MakeMeGM"), LocalOption("LeanServerMemory")), Is.EqualTo(("true", (string?)null)), "#1167: lean server memory is never written");
         Assert.That(BotGoalSettings.Load(GoalsPath).Level50.RvR, Is.EqualTo(50), "the bot goals were saved to bot-goals.json");
         // A Living Server row keeps the player's-choice marker (DefaultValue '') it always had.
         Assert.That(rows["bot_guilds_enabled"].DefaultValue, Is.EqualTo(""));
@@ -304,7 +318,7 @@ public class LauncherSettingsRedesignTests
         foreach (string key in stored)
             Assert.That(controlled.Contains(key) ^ KeptAsReadBefore.Contains(key), Is.True, key + ": a control, or kept as read, never both");
         // The old Options tab's controls, the loot rates, the bot goals and the old buttons are all there.
-        foreach (string id in new[] { "xp_rate", "bot_xp_rate", "MakeMeGM", "LeanServerMemory", "rvr_battleground_announcements",
+        foreach (string id in new[] { "xp_rate", "bot_xp_rate", "MakeMeGM", "rvr_battleground_announcements",
                      "pve_realm_event_announcements", "item_drop_rate", "money_drop", "bot_goals", "action.reset_keeps", "action.economy_page",
                      "action.herald", "action.all_off" })
             Assert.That(items.Count(item => item.Id == id), Is.EqualTo(1), id);

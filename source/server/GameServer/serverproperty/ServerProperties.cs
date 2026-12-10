@@ -1514,9 +1514,10 @@ namespace DOL.GS.ServerProperties
 		public static int PVP_REALM_TIMER_MINUTES;
 
 		/// <summary>
-		/// Whether releasing in a battleground should teleport the player to the portal keep
+		/// Whether releasing in a battleground should teleport the player to the portal keep. On by default since 1.3
+		/// (owner 2026-12-09, #1149, 8A); the rule is <see cref="DOL.GS.BattlegroundPlayerRelease"/>.
 		/// </summary>
-		[ServerProperty("pvp", "bg_release_to_portal_keep", "Whether releasing in a battleground should teleport the player to the portal keep", false)]
+		[ServerProperty("pvp", "bg_release_to_portal_keep", "Release in a battleground (#1149): a player who dies in a battleground and is not above its level cap releases at their realm's spawn keep there, with no bind needed, instead of at their bind outside. A character above the cap still releases to its bind, outside the battleground. Gamebots release at their spawn keep either way. False gives the period release to the bind back.", true)]
 		public static bool BG_RELEASE_TO_PORTAL_KEEP;
 
 		#endregion
