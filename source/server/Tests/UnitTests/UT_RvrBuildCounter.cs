@@ -39,7 +39,7 @@ namespace DOL.UnitTests
         private static void AssertPlan(RvrCounterPlan plan, RvrCounterStance stance, string callout, string source,
             int watch = 100, double shift = 0, (RvrKitTag Tag, int Points)[] kill = null, int strikeKill = 0, int strikeHold = 0,
             int bombHold = 0, int bombInterrupt = 0, int spread = 0, int meleeLeash = 100, int otherLeash = 100, int peel = 0,
-            bool trueSight = false, int meleeInterrupt = 0)
+            bool trueSight = false, int meleeInterrupt = 0, int stealthTargetLeash = 100, int seenBomberKill = 0)
         {
             ImmutableDictionary<RvrKitTag, int> expected = (kill ?? Array.Empty<(RvrKitTag, int)>())
                 .ToImmutableDictionary(k => k.Tag, k => k.Points);
@@ -49,6 +49,8 @@ namespace DOL.UnitTests
                 Assert.That(plan.WatchScalePercent, Is.EqualTo(watch), "WatchScalePercent");
                 Assert.That(plan.EngageOddsShift, Is.EqualTo(shift), "EngageOddsShift");
                 Assert.That(plan.KillOrderBonus, Is.EquivalentTo(expected), "KillOrderBonus");
+                Assert.That(plan.SeenBomberKillBonus, Is.EqualTo(seenBomberKill), "SeenBomberKillBonus");
+                Assert.That(plan.StealthTargetLeashScalePercent, Is.EqualTo(stealthTargetLeash), "StealthTargetLeashScalePercent");
                 Assert.That(plan.StrikingStealtherKillBonus, Is.EqualTo(strikeKill), "StrikingStealtherKillBonus");
                 Assert.That(plan.StrikingStealtherHoldBonus, Is.EqualTo(strikeHold), "StrikingStealtherHoldBonus");
                 Assert.That(plan.SeenBomberHoldBonus, Is.EqualTo(bombHold), "SeenBomberHoldBonus");
@@ -84,7 +86,7 @@ namespace DOL.UnitTests
         public void Theirs_TankTrain_default()
         {
             foreach (RvrGroupBuild ours in Others(RvrGroupBuild.TankTrain))
-                AssertPlan(RvrBuildCounter.For(ours, RvrGroupBuild.TankTrain, false), RvrCounterStance.AsToday, "tank-train-kite",
+                AssertPlan(RvrBuildCounter.For(ours, RvrGroupBuild.TankTrain, false), RvrCounterStance.HoldGround, "tank-train-kite",
                     "TankTrain/default", kill: new[] { (RvrKitTag.Singer, 20), (RvrKitTag.MainHealer, 10) },
                     meleeLeash: 50, otherLeash: 50);
         }
@@ -92,7 +94,7 @@ namespace DOL.UnitTests
         [Test]
         public void Theirs_TankTrain_ours_TankTrain()
         {
-            AssertPlan(RvrBuildCounter.For(RvrGroupBuild.TankTrain, RvrGroupBuild.TankTrain, false), RvrCounterStance.AsToday,
+            AssertPlan(RvrBuildCounter.For(RvrGroupBuild.TankTrain, RvrGroupBuild.TankTrain, false), RvrCounterStance.HoldGround,
                 "tank-train-kill-healers", "TankTrain/ours TankTrain",
                 kill: new[] { (RvrKitTag.Singer, 20), (RvrKitTag.MainHealer, 35) });
         }
@@ -102,7 +104,7 @@ namespace DOL.UnitTests
         {
             foreach (RvrGroupBuild ours in Others(RvrGroupBuild.TankTrain))
                 AssertPlan(RvrBuildCounter.For(ours, RvrGroupBuild.BombGroup, false), RvrCounterStance.HoldGround, "bomb-spread",
-                    "BombGroup/default", kill: new[] { (RvrKitTag.Bomber, 30) }, bombHold: 30, bombInterrupt: 1_500, spread: 450,
+                    "BombGroup/default", kill: new[] { (RvrKitTag.Bomber, 30) }, seenBomberKill: 30, bombHold: 30, bombInterrupt: 1_500, spread: 450,
                     meleeLeash: 50, otherLeash: 50);
         }
 
@@ -111,7 +113,7 @@ namespace DOL.UnitTests
         {
             AssertPlan(RvrBuildCounter.For(RvrGroupBuild.TankTrain, RvrGroupBuild.BombGroup, false), RvrCounterStance.Push,
                 "bomb-spread-tanks-dive", "BombGroup/ours TankTrain", watch: 50, shift: -0.05,
-                kill: new[] { (RvrKitTag.Bomber, 30) }, bombHold: 30, bombInterrupt: 1_500, spread: 450,
+                kill: new[] { (RvrKitTag.Bomber, 30) }, seenBomberKill: 30, bombHold: 30, bombInterrupt: 1_500, spread: 450,
                 meleeLeash: 100, otherLeash: 100, meleeInterrupt: 400);
         }
 
@@ -127,7 +129,7 @@ namespace DOL.UnitTests
         public void Theirs_RangedCasters_ours_RangedCasters()
         {
             AssertPlan(RvrBuildCounter.For(RvrGroupBuild.RangedCasters, RvrGroupBuild.RangedCasters, false),
-                RvrCounterStance.AsToday, "caster-hold", "RangedCasters/ours RangedCasters");
+                RvrCounterStance.HoldGround, "caster-hold", "RangedCasters/ours RangedCasters");
         }
 
         [Test]
@@ -135,8 +137,8 @@ namespace DOL.UnitTests
         {
             foreach (RvrGroupBuild ours in AllBuilds)
                 AssertPlan(RvrBuildCounter.For(ours, RvrGroupBuild.StealthGroup, false), RvrCounterStance.HoldGround,
-                    "stealthers-stay-tight", "StealthGroup/default", strikeKill: 60, strikeHold: 35, meleeLeash: 50,
-                    otherLeash: 50, peel: 450, trueSight: true);
+                    "stealthers-stay-tight", "StealthGroup/default", strikeKill: 60, strikeHold: 35,
+                    stealthTargetLeash: 50, peel: 450, trueSight: true);
         }
 
         [Test]
@@ -162,11 +164,11 @@ namespace DOL.UnitTests
             AssertPlan(RvrBuildCounter.For(RvrGroupBuild.Balanced, RvrGroupBuild.TankTrain, true), RvrCounterStance.HoldGround,
                 "tank-train-kite+stealthers-stay-tight", "TankTrain/default +stealth overlay",
                 kill: new[] { (RvrKitTag.Singer, 20), (RvrKitTag.MainHealer, 10) }, strikeKill: 60, strikeHold: 35,
-                meleeLeash: 50, otherLeash: 50, peel: 450, trueSight: true);
+                meleeLeash: 50, otherLeash: 50, stealthTargetLeash: 50, peel: 450, trueSight: true);
             AssertPlan(RvrBuildCounter.For(RvrGroupBuild.TankTrain, RvrGroupBuild.TankTrain, true), RvrCounterStance.HoldGround,
                 "tank-train-kill-healers+stealthers-stay-tight", "TankTrain/ours TankTrain +stealth overlay",
                 kill: new[] { (RvrKitTag.Singer, 20), (RvrKitTag.MainHealer, 35) }, strikeKill: 60, strikeHold: 35,
-                meleeLeash: 50, otherLeash: 50, peel: 450, trueSight: true);
+                stealthTargetLeash: 50, peel: 450, trueSight: true);
         }
 
         [Test]
@@ -174,23 +176,25 @@ namespace DOL.UnitTests
         {
             AssertPlan(RvrBuildCounter.For(RvrGroupBuild.TankTrain, RvrGroupBuild.BombGroup, true), RvrCounterStance.HoldGround,
                 "bomb-spread-tanks-dive+stealthers-stay-tight", "BombGroup/ours TankTrain +stealth overlay",
-                kill: new[] { (RvrKitTag.Bomber, 30) }, strikeKill: 60, strikeHold: 35, bombHold: 30, bombInterrupt: 1_500,
-                spread: 450, meleeLeash: 50, otherLeash: 50, peel: 450, trueSight: true, meleeInterrupt: 400);
+                kill: new[] { (RvrKitTag.Bomber, 30) }, seenBomberKill: 30, strikeKill: 60, strikeHold: 35, bombHold: 30,
+                bombInterrupt: 1_500, spread: 450, meleeLeash: 100, otherLeash: 100, stealthTargetLeash: 50, peel: 450,
+                trueSight: true, meleeInterrupt: 400);
             AssertPlan(RvrBuildCounter.For(RvrGroupBuild.Balanced, RvrGroupBuild.BombGroup, true), RvrCounterStance.HoldGround,
                 "bomb-spread+stealthers-stay-tight", "BombGroup/default +stealth overlay",
-                kill: new[] { (RvrKitTag.Bomber, 30) }, strikeKill: 60, strikeHold: 35, bombHold: 30, bombInterrupt: 1_500,
-                spread: 450, meleeLeash: 50, otherLeash: 50, peel: 450, trueSight: true);
+                kill: new[] { (RvrKitTag.Bomber, 30) }, seenBomberKill: 30, strikeKill: 60, strikeHold: 35, bombHold: 30,
+                bombInterrupt: 1_500, spread: 450, meleeLeash: 50, otherLeash: 50, stealthTargetLeash: 50, peel: 450,
+                trueSight: true);
         }
 
         [Test]
-        public void The_overlay_on_Theirs_RangedCasters_cancels_the_Push_and_the_melee_leash_of_150_drops_to_50()
+        public void The_overlay_on_Theirs_RangedCasters_cancels_the_Push_and_the_caster_row_keeps_its_melee_leash_of_150()
         {
             AssertPlan(RvrBuildCounter.For(RvrGroupBuild.Balanced, RvrGroupBuild.RangedCasters, true), RvrCounterStance.HoldGround,
                 "caster-push+stealthers-stay-tight", "RangedCasters/default +stealth overlay", strikeKill: 60, strikeHold: 35,
-                meleeLeash: 50, otherLeash: 50, peel: 450, trueSight: true);
+                meleeLeash: 150, otherLeash: 100, stealthTargetLeash: 50, peel: 450, trueSight: true);
             AssertPlan(RvrBuildCounter.For(RvrGroupBuild.RangedCasters, RvrGroupBuild.RangedCasters, true), RvrCounterStance.HoldGround,
                 "caster-hold+stealthers-stay-tight", "RangedCasters/ours RangedCasters +stealth overlay", strikeKill: 60,
-                strikeHold: 35, meleeLeash: 50, otherLeash: 50, peel: 450, trueSight: true);
+                strikeHold: 35, stealthTargetLeash: 50, peel: 450, trueSight: true);
         }
 
         [Test]
@@ -198,7 +202,7 @@ namespace DOL.UnitTests
         {
             AssertPlan(RvrBuildCounter.For(RvrGroupBuild.Balanced, RvrGroupBuild.StealthGroup, true), RvrCounterStance.HoldGround,
                 "stealthers-stay-tight", "StealthGroup/default +stealth overlay", strikeKill: 60, strikeHold: 35,
-                meleeLeash: 50, otherLeash: 50, peel: 450, trueSight: true);
+                stealthTargetLeash: 50, peel: 450, trueSight: true);
         }
 
         [Test]
@@ -207,23 +211,51 @@ namespace DOL.UnitTests
             foreach (RvrGroupBuild theirs in new[] { RvrGroupBuild.Unknown, RvrGroupBuild.Balanced, RvrGroupBuild.Zerg })
                 foreach (RvrGroupBuild ours in AllBuilds)
                     AssertPlan(RvrBuildCounter.For(ours, theirs, true), RvrCounterStance.HoldGround, "stealthers-stay-tight",
-                        "None +stealth overlay", strikeKill: 60, strikeHold: 35, meleeLeash: 50, otherLeash: 50, peel: 450,
+                        "None +stealth overlay", strikeKill: 60, strikeHold: 35, stealthTargetLeash: 50, peel: 450,
                         trueSight: true);
         }
 
         [Test]
-        public void A_leash_already_under_the_cap_is_not_raised_by_the_overlay()
+        public void The_overlay_leaves_the_melee_and_other_leashes_as_the_plan_has_them_and_sets_the_stealth_target_leash()
         {
-            // The overlay takes the smaller of the leash and 50 percent: no cell has a leash under 50, so the cap never raises one.
+            // The leash is per target: only a target that has gone back into stealth gets the short one (#1201).
             foreach (RvrGroupBuild theirs in AllBuilds)
                 foreach (RvrGroupBuild ours in AllBuilds)
                 {
                     RvrCounterPlan plain = RvrBuildCounter.For(ours, theirs, false);
                     RvrCounterPlan overlaid = RvrBuildCounter.For(ours, theirs, true);
-                    Assert.That(overlaid.MeleeLeashScalePercent, Is.EqualTo(Math.Min(plain.MeleeLeashScalePercent, 50)), $"{ours} against {theirs}");
-                    Assert.That(overlaid.OtherLeashScalePercent, Is.EqualTo(Math.Min(plain.OtherLeashScalePercent, 50)), $"{ours} against {theirs}");
+                    Assert.That(overlaid.MeleeLeashScalePercent, Is.EqualTo(plain.MeleeLeashScalePercent), $"{ours} against {theirs}");
+                    Assert.That(overlaid.OtherLeashScalePercent, Is.EqualTo(plain.OtherLeashScalePercent), $"{ours} against {theirs}");
+                    Assert.That(overlaid.StealthTargetLeashScalePercent, Is.EqualTo(50), $"{ours} against {theirs}");
+                    Assert.That(plain.StealthTargetLeashScalePercent, Is.EqualTo(theirs == RvrGroupBuild.StealthGroup ? 50 : 100), $"{ours} against {theirs}");
                     Assert.That(overlaid.WatchScalePercent, Is.EqualTo(plain.Stance == RvrCounterStance.Push ? 100 : plain.WatchScalePercent));
                 }
+        }
+
+        [Test]
+        public void The_16_cells_by_stance()
+        {
+            RvrGroupBuild[] oursColumns = { RvrGroupBuild.TankTrain, RvrGroupBuild.BombGroup, RvrGroupBuild.RangedCasters, RvrGroupBuild.Balanced };
+            foreach (RvrGroupBuild ours in oursColumns)
+            {
+                string cell = $"ours {ours}";
+                Assert.That(RvrBuildCounter.For(ours, RvrGroupBuild.TankTrain, false).Stance, Is.EqualTo(RvrCounterStance.HoldGround), "TankTrain row, " + cell);
+                Assert.That(RvrBuildCounter.For(ours, RvrGroupBuild.BombGroup, false).Stance,
+                    Is.EqualTo(ours == RvrGroupBuild.TankTrain ? RvrCounterStance.Push : RvrCounterStance.HoldGround), "BombGroup row, " + cell);
+                Assert.That(RvrBuildCounter.For(ours, RvrGroupBuild.RangedCasters, false).Stance,
+                    Is.EqualTo(ours == RvrGroupBuild.RangedCasters ? RvrCounterStance.HoldGround : RvrCounterStance.Push), "RangedCasters row, " + cell);
+                Assert.That(RvrBuildCounter.For(ours, RvrGroupBuild.StealthGroup, false).Stance, Is.EqualTo(RvrCounterStance.HoldGround), "StealthGroup row, " + cell);
+            }
+        }
+
+        [Test]
+        public void SeenBomberKillBonus_is_30_in_both_BombGroup_cells_and_0_in_every_other_cell()
+        {
+            foreach (RvrGroupBuild theirs in AllBuilds)
+                foreach (RvrGroupBuild ours in AllBuilds)
+                    foreach (bool overlay in new[] { false, true })
+                        Assert.That(RvrBuildCounter.For(ours, theirs, overlay).SeenBomberKillBonus, Is.EqualTo(theirs == RvrGroupBuild.BombGroup ? 30 : 0),
+                            $"{ours} against {theirs}, overlay {overlay}");
         }
 
         // ---- StealthOverlay(read), from real classes ---------------------------------------------------------------------
