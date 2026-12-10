@@ -133,6 +133,32 @@ python tools\perf\ai_profile_report.py runtime\server\logs\server.log --skip-min
 - `--timeline-csv file.csv` also writes the per-minute numbers as CSV, for a chart.
 - The exit code is 1 when the run failed its gate.
 
+## A test switch for the memory question (gen2-collect.on)
+
+With a file named `gen2-collect.on` in `runtime\server` (beside `memory-census.on`), the server asks for a background gen-2
+collection when no gen-2 collection of any kind has run for the interval, and writes one `SERVER_GC_INDUCED` row with the
+figures just before it (minutesSinceGen2, intervalMinutes, heapMB, gen2MB, botDetached, petDetached, handles); the next
+`SERVER_MEMORY` and `SERVER_HANDLE_OWNERS` rows show the after. The file's text may hold a whole number of minutes from 5 to
+240; anything else, or an empty file, means 30. The switch asks for a background collection and never asks for a blocking or compacting one. The runtime can still decide by its
+own rules to run a blocking collection (for example when it judges gen 2 too fragmented after an earlier sweep); if that
+happens it shows as a `SERVER_GC_PAUSE` row and a change in `lastBlockingGen2` on the `SERVER_MEMORY` rows. The
+`SERVER_MEMORY_DIAGNOSTICS started` row says `gen2Collect=off` or the interval. It is a test switch for the question on #731
+(is the memory growth garbage that nobody collects?). A release never contains the file: the release build, the test-folder
+install and Setup all leave out `.on` files.
+
+The interval is read only when the file appears: to change it, delete the file, wait a minute, and create it again with the new
+number. Deleting the file stops the switch within a minute.
+
+How to read a run. If the growth is uncollected garbage, after each `SERVER_GC_INDUCED` the next `SERVER_MEMORY` row shows:
+- `botDetached` and `petDetached` near zero;
+- `handles` (and `osEvents` in `SERVER_HANDLE_OWNERS`) falling within minutes;
+- `liveMB` staying level and `fragmentedMB` jumping;
+- `gen2MB` and `privateMB` may not fall (a background collection frees space without compacting); the sign is that `gen2MB` stops climbing.
+
+If something holds the objects:
+- `botDetached`, `petDetached` and `handles` keep their level and slope;
+- `fragmentedMB` does not jump.
+
 ## The budget
 
 `ai_budget_ms` (default 4.0) is declared and written by Setup, but **nothing reads it today**: changing it changes nothing. Its description now says so. The plan (audit §8.4):
