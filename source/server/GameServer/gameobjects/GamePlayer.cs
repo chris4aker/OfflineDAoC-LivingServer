@@ -1462,7 +1462,8 @@ namespace DOL.GS
                     DbBattleground battleground = GameServer.KeepManager.GetBattleground(CurrentRegionID);
 
                     // Battlegrounds caps.
-                    if (Properties.BG_RELEASE_TO_PORTAL_KEEP && battleground != null && Level <= battleground.MaxLevel)
+                    // Living Server (#1149): the rule is BattlegroundPlayerRelease, on by default since 1.3.
+                    if (BattlegroundPlayerRelease.ToSpawnKeep(Properties.BG_RELEASE_TO_PORTAL_KEEP, battleground != null, Level, battleground?.MaxLevel ?? 0))
                         releaseCommand = eReleaseType.Battleground;
                     else
                         releaseCommand = eReleaseType.Bind;
