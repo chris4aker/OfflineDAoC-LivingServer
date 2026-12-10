@@ -10,7 +10,7 @@ rows marked **ships**, and removes the fields listed under *Dropped* (they could
 bot's, a guild's or an account's name, or free text). How a field is judged: `tools/grafana/privacy.py`;
 the reviewed exceptions: `tools/grafana/row-policy.json`.
 
-- Rows in code: **842**; pending (#625, not on main yet): **0**; shipped by the pipeline: **808**.
+- Rows in code: **843**; pending (#625, not on main yet): **0**; shipped by the pipeline: **809**.
 - *Frequency* is filled where the code or the policy states it; `-` means per event, not stated.
 - *Written in* names the files (search them for the marker); *Meaning* is the comment above the first writing site,
   cut to its first sentence.
@@ -265,6 +265,7 @@ the reviewed exceptions: `tools/grafana/row-policy.json`.
 | `BOT_LED_LOOT` | server.log | **ships** | `bots/autonomous/BotLedGroups.cs` | `gain`, `item`, `reason`, `to` | - | - | - |
 | `BOT_LED_PLAYER_LEFT` | server.log | **ships** | `bots/autonomous/AutonomousBotGroupCoordinator.BotLed.cs` | `group`, `leasesReleased`, `player`, `reason` | `player` | - | - |
 | `BOT_LED_RECRUIT` | server.log | **ships** | `bots/autonomous/AutonomousBotGroupCoordinator.Replacement.cs` | `group`, `holds`, `hosting`, `kind`, `left`, `level`, `members`, `outcome`, `phase`, `reason`, `recruit`, `role`, `seconds`, `tries` | `hosting`, `left`, `recruit` | - | - |
+| `BOT_LONG_COOLDOWN` | server.log | **ships** | `bots/BotFightDanger.cs` | `ability`, `action`, `classId`, `enemies`, `groupHealth`, `highestCon`, `kind`, `level`, `raiders`, `raidersHurt`, `reason`, `region`, `reuseSeconds`, `side`, `spellId` | - | - | The log row for one long cooldown held back or released. |
 | `BOT_MILESTONE_ARC` | server.log | **ships** | `bots/autonomous/BotMilestonesRuntime.cs` | `arc`, `progress`, `reason`, `state` | - | - | - |
 | `BOT_MILESTONE_PROGRESS` | server.log | **ships** | `bots/autonomous/BotMilestonesRuntime.cs` | `arc`, `count`, `point`, `progress` | - | - | - |
 | `BOT_MILESTONE_REACHED` | server.log | **ships** | `bots/autonomous/BotMilestonesRuntime.cs` | `announce`, `arc`, `dry_kills`, `sought`, `source`, `started`, `trophy` | - | - | - |
