@@ -342,15 +342,18 @@ public readonly record struct RvrBuildStep(RvrBuildLedger Next, bool Log, RvrGro
 /// tank group (Hibernia's 2 Bards, 2 Druids, 2 Blademasters, 2 Heroes; Midgard's "2-3 healers, a shammy and for the rest
 /// tanks"), the caster group (3-4 Enchanters behind a slam tank), stealth groups of 3-8, the zerg, and the skeleton
 /// everyone else ran. The period names the builds; it gives no numbers for telling them apart. EVERY THRESHOLD BELOW IS A
-/// DESIGN VALUE, as proposed on #1072, until the owner answers on #1071.
+/// DESIGN VALUE, as proposed on #1072; the owner answered the open questions on #1072 on 2026-12-09 (the precedence and the
+/// zerg ratio's floor changed: #1188; the rest stood as proposed).
 /// </summary>
 public static class RvrEnemyBuild
 {
-    // ---- thresholds (design values; #1072's proposed lines) ------------------------------------------------------------
+    // ---- thresholds (design values; #1072's proposed lines, answered by the owner on 2026-12-09) ------------------------------------------------------------
     /// <summary>A zerg is more than this many heads (a full group is eight) ...</summary>
     public const int ZergHeads = 8;
     /// <summary>... or this many percent of the reading side's own heads, or more (1.5x).</summary>
     public const int ZergRatioPercent = 150;
+    /// <summary>The ratio counts only when the reading side sees at least this many enemy heads (owner, 2026-12-09, #1072 answer 4B: #1188).</summary>
+    public const int ZergRatioMinHeads = 5;
     /// <summary>A stealth group is this many stealthers seen within <see cref="SeenMilliseconds"/> ...</summary>
     public const int StealthGroupStealthers = 3;
     /// <summary>... or this share of the seen heads, in percent.</summary>
@@ -382,13 +385,13 @@ public static class RvrEnemyBuild
     public const long LogGapMilliseconds = 2_000;
 
     /// <summary>
-    /// Which build a side is when two rules match, first wins (Balanced is what is left). The order is an owner decision
-    /// (#1072); until it is made: a zerg is a zerg whatever it is made of (#1071: it stays on the odds rules), then the
-    /// builds that kill a group that misreads them (stealth, the bomb), then the train, then the casters.
+    /// Which build a side is when two rules match, first wins (Balanced is what is left). The order is the owner's decision
+    /// of 2026-12-09 (#1072 answer 2B, #1188): a zerg is a zerg whatever it is made of (#1071: it stays on the odds rules),
+    /// then the bomb, then the tank train, then stealth, then the casters.
     /// </summary>
     public static ImmutableArray<RvrGroupBuild> Precedence { get; } =
     [
-        RvrGroupBuild.Zerg, RvrGroupBuild.StealthGroup, RvrGroupBuild.BombGroup, RvrGroupBuild.TankTrain,
+        RvrGroupBuild.Zerg, RvrGroupBuild.BombGroup, RvrGroupBuild.TankTrain, RvrGroupBuild.StealthGroup,
         RvrGroupBuild.RangedCasters,
     ];
 
@@ -511,7 +514,7 @@ public static class RvrEnemyBuild
             case RvrGroupBuild.Zerg:
                 if (c.Heads > ZergHeads)
                     return $"heads {c.Heads} over {ZergHeads}";
-                if (c.OurHeads > 0 && c.Heads * 100 >= ZergRatioPercent * c.OurHeads)
+                if (c.OurHeads > 0 && c.Heads >= ZergRatioMinHeads && c.Heads * 100 >= ZergRatioPercent * c.OurHeads)
                     return $"heads {c.Heads} to our {c.OurHeads}";
                 return null;
             case RvrGroupBuild.StealthGroup:
