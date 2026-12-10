@@ -172,7 +172,7 @@ namespace DOL.UnitTests
         }
 
         [Test]
-        public void The_overlay_on_Theirs_BombGroup_cancels_a_Push_and_caps_the_leash()
+        public void The_overlay_on_Theirs_BombGroup_cancels_a_Push_and_leaves_the_rows_leashes()
         {
             AssertPlan(RvrBuildCounter.For(RvrGroupBuild.TankTrain, RvrGroupBuild.BombGroup, true), RvrCounterStance.HoldGround,
                 "bomb-spread-tanks-dive+stealthers-stay-tight", "BombGroup/ours TankTrain +stealth overlay",

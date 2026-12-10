@@ -66,44 +66,44 @@ public sealed record RvrCounterPlan
 
 /// <summary>
 /// #1199 (part of #1073): the counter table, as one pure function: our group's build against the enemy's build gives how
-/// our group should fight. The owner approved the table on 2026-12-10 (#1073, #1199). Nothing calls it yet, so no bot
+/// our group should fight. The owner approved the table on 2026-12-10 (#1073, #1201). Nothing calls it yet, so no bot
 /// behaves differently. EVERY NUMBER BELOW IS A DESIGN VALUE approved by the owner on 2026-12-10; the period sources give
 /// directions, not numbers. KiteMelee (today's rule against a melee-heavy enemy) runs first, beside the table, and is not expressed here (so the TankTrain row says HoldGround: "kite when KiteMelee fires, else hold ground, no Push").
 /// </summary>
 public static class RvrBuildCounter
 {
-    // ---- design values (approved by the owner on 2026-12-10, #1073, #1199) -----------------------------------------------
-    /// <summary>The scale of a lever left as today: 100 percent (design value approved by the owner on 2026-12-10, #1073, #1199).</summary>
+    // ---- design values (approved by the owner on 2026-12-10, #1073, #1201) -----------------------------------------------
+    /// <summary>The scale of a lever left as today: 100 percent (design value approved by the owner on 2026-12-10, #1073, #1201).</summary>
     public const int FullPercent = 100;
-    /// <summary>Watch distance scale while pushing (design value approved by the owner on 2026-12-10, #1073, #1199).</summary>
+    /// <summary>Watch distance scale while pushing (design value approved by the owner on 2026-12-10, #1073, #1201).</summary>
     public const int PushWatchScalePercent = 50;
-    /// <summary>Engage odds threshold shift while pushing (design value approved by the owner on 2026-12-10, #1073, #1199).</summary>
+    /// <summary>Engage odds threshold shift while pushing (design value approved by the owner on 2026-12-10, #1073, #1201).</summary>
     public const double PushEngageOddsShift = -0.05;
-    /// <summary>The short chase leash, in percent: for the BombGroup default and TankTrain default cells, and for a stealth target (design value approved by the owner on 2026-12-10, #1073, #1199).</summary>
+    /// <summary>The short chase leash, in percent: for the BombGroup default and TankTrain default cells, and for a stealth target (design value approved by the owner on 2026-12-10, #1073, #1201).</summary>
     public const int ShortLeashPercent = 50;
-    /// <summary>Melee chase leash against ranged casters (design value approved by the owner on 2026-12-10, #1073, #1199).</summary>
+    /// <summary>Melee chase leash against ranged casters (design value approved by the owner on 2026-12-10, #1073, #1201).</summary>
     public const int CasterPushMeleeLeashPercent = 150;
-    /// <summary>Kill-order bonus for a Singer against a tank train (design value approved by the owner on 2026-12-10, #1073, #1199).</summary>
+    /// <summary>Kill-order bonus for a Singer against a tank train (design value approved by the owner on 2026-12-10, #1073, #1201).</summary>
     public const int TankTrainSingerKill = 20;
-    /// <summary>Kill-order bonus for a main healer against a tank train (design value approved by the owner on 2026-12-10, #1073, #1199).</summary>
+    /// <summary>Kill-order bonus for a main healer against a tank train (design value approved by the owner on 2026-12-10, #1073, #1201).</summary>
     public const int TankTrainMainHealerKill = 10;
-    /// <summary>Kill-order bonus for a main healer when our group is a tank train too (design value approved by the owner on 2026-12-10, #1073, #1199).</summary>
+    /// <summary>Kill-order bonus for a main healer when our group is a tank train too (design value approved by the owner on 2026-12-10, #1073, #1201).</summary>
     public const int TankTrainMirrorMainHealerKill = 35;
-    /// <summary>Kill-order bonus for a bomber against a bomb group (design value approved by the owner on 2026-12-10, #1073, #1199).</summary>
+    /// <summary>Kill-order bonus for a bomber against a bomb group (design value approved by the owner on 2026-12-10, #1073, #1201).</summary>
     public const int BombGroupBomberKill = 30;
-    /// <summary>Hold-order bonus for a seen bomber (design value approved by the owner on 2026-12-10, #1073, #1199).</summary>
+    /// <summary>Hold-order bonus for a seen bomber (design value approved by the owner on 2026-12-10, #1073, #1201).</summary>
     public const int SeenBomberHold = 30;
-    /// <summary>Interrupt-order bonus for a seen bomber (design value approved by the owner on 2026-12-10, #1073, #1199).</summary>
+    /// <summary>Interrupt-order bonus for a seen bomber (design value approved by the owner on 2026-12-10, #1073, #1201).</summary>
     public const int SeenBomberInterrupt = 1_500;
-    /// <summary>Back-line spread against a bomb group (design value approved by the owner on 2026-12-10, #1073, #1199).</summary>
+    /// <summary>Back-line spread against a bomb group (design value approved by the owner on 2026-12-10, #1073, #1201).</summary>
     public const int BombGroupBackLineSpread = 450;
-    /// <summary>Melee interrupt range when our tanks dive a bomb group (design value approved by the owner on 2026-12-10, #1073, #1199).</summary>
+    /// <summary>Melee interrupt range when our tanks dive a bomb group (design value approved by the owner on 2026-12-10, #1073, #1201).</summary>
     public const int TanksDiveMeleeInterruptRange = 400;
-    /// <summary>Kill-order bonus for a stealther seen striking a member (design value approved by the owner on 2026-12-10, #1073, #1199).</summary>
+    /// <summary>Kill-order bonus for a stealther seen striking a member (design value approved by the owner on 2026-12-10, #1073, #1201).</summary>
     public const int StrikingStealtherKill = 60;
-    /// <summary>Hold-order bonus for a stealther seen striking a member (design value approved by the owner on 2026-12-10, #1073, #1199).</summary>
+    /// <summary>Hold-order bonus for a stealther seen striking a member (design value approved by the owner on 2026-12-10, #1073, #1201).</summary>
     public const int StrikingStealtherHold = 35;
-    /// <summary>Peel close radius against stealthers (design value approved by the owner on 2026-12-10, #1073, #1199).</summary>
+    /// <summary>Peel close radius against stealthers (design value approved by the owner on 2026-12-10, #1073, #1201).</summary>
     public const int StealthPeelCloseRadius = 450;
 
     // ---- callout keys (the later voice piece turns them into chat) --------------------------------------------------------
