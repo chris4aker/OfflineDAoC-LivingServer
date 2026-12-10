@@ -207,16 +207,20 @@ namespace DOL.UnitTests
                     Assert.That(D.KeepsOwnTrigger(key), Is.True, key);
                     Assert.That(D.Allows(1_800_000, D.KeepsOwnTrigger(key), calm), Is.True, key + " needs no dangerous fight");
                 }
-                // the open-field fight plan's six keep their own triggers until the owner answers the question on #1070
+                // #1192 (owner, 2026-12-09, on #1070): of the open-field fight plan's six, True Sight, Vanish and Perfect
+                // Recovery keep their own triggers; Speed of Sound on the charge, Mastery of Concentration and Bunker of Faith
+                // also need a dangerous fight
+                string[] gated = { RvrRealmActives.SpeedOfSound, RvrRealmActives.MasteryOfConcentration, RvrRealmActives.BunkerOfFaith };
                 foreach (string key in RvrRealmActives.Keys)
                 {
-                    Assert.That(D.KeepsOwnTrigger(key), Is.True, key);
-                    Assert.That(D.Allows(900_000, D.KeepsOwnTrigger(key), calm), Is.True, key);
+                    bool gate = gated.Contains(key);
+                    Assert.That(D.KeepsOwnTrigger(key), Is.EqualTo(!gate), key);
+                    Assert.That(D.Allows(900_000, D.KeepsOwnTrigger(key), calm), Is.EqualTo(!gate), key);
                 }
                 Assert.That(RvrRealmActives.Keys, Has.Length.EqualTo(6));
                 // every active a bot can use today is accounted for; any other active on a long reuse waits
                 foreach (string key in AutonomousBotRealmAbilities.UsableActives)
-                    Assert.That(D.KeepsOwnTrigger(key), Is.True, key);
+                    Assert.That(D.KeepsOwnTrigger(key), Is.EqualTo(!gated.Contains(key)), key);
                 Assert.That(D.KeepsOwnTrigger("AtlasOF_RagingPower") || D.KeepsOwnTrigger("AtlasOF_SomeNewActive"), Is.False);
                 Assert.That(D.Allows(900_000, D.KeepsOwnTrigger("AtlasOF_RagingPower"), calm), Is.False, "an active without a trigger of its own waits");
                 Assert.That(D.KeepsOwnTrigger(Abilities.Berserk) || D.KeepsOwnTrigger(Abilities.Stag) || D.KeepsOwnTrigger(null), Is.False);
