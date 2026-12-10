@@ -236,6 +236,8 @@ public static class RvrCrowdControlPlan
         var chain = new List<(RvrCombatant Subject, RvrControlKind From)>();
         var requeue = new List<(RvrAssignment Job, RvrCombatant Member, RvrCombatant Subject)>();
         RvrSkillTier tier = plan.SkillTier;
+        // #1203: the counter table's plan for this group; its hold bonuses go on a mez or a stun, never a root.
+        RvrCounterRead counter = RvrCounterBonus.Of(board);
 
         void Take(RvrAssignment job, RvrCombatant member, RvrCombatant subject)
         {
@@ -378,7 +380,7 @@ public static class RvrCrowdControlPlan
 
         // 2c. #603 step 2: each chain subject, best first, goes to the free controller with the best next kind (stun
         // before root), in reach first, then by rank.
-        chain.Sort((a, b) => RvrTargetPriority.HoldScore(b.Subject).CompareTo(RvrTargetPriority.HoldScore(a.Subject)));
+        chain.Sort((a, b) => RvrTargetPriority.HoldScore(b.Subject, counter).CompareTo(RvrTargetPriority.HoldScore(a.Subject, counter)));
         foreach ((RvrCombatant subject, RvrControlKind from) in chain)
         {
             if (takenSubjects.Contains(subject.Living))
@@ -426,7 +428,7 @@ public static class RvrCrowdControlPlan
                     continue;
                 // #861: a subject within the member's reach before any out of it, then by score.
                 bool inReach = InReach(member, memberFacts, subject);
-                double score = kind == RvrControlKind.Root ? RvrTargetPriority.RootScore(subject) : RvrTargetPriority.HoldScore(subject);
+                double score = kind == RvrControlKind.Root ? RvrTargetPriority.RootScore(subject) : RvrTargetPriority.HoldScore(subject, counter);
                 if (inReach && !bestInReach || inReach == bestInReach && score > bestScore)
                 {
                     best = subject;

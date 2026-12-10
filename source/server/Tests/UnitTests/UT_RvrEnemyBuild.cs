@@ -721,7 +721,8 @@ namespace DOL.UnitTests
         {
             // The read is logged and kept in the group's log bookkeeping only. The plan, the group's stored facts and the
             // board have no field for it, so no step of RvrFightPlanner.Next can decide from it: every plan is the same
-            // with or without this change. #1073 adds the field, by owner decision.
+            // with or without this change. #1203 added the counter plan to the group's state (RvrGroupState.Counter) for the kill,
+            // hold and interrupt orders, by owner decision (#1073); it is named Counter, not for the read.
             Assert.Multiple(() =>
             {
                 foreach (Type type in new[] { typeof(RvrFightPlan), typeof(RvrGroupState), typeof(RvrEngagementFacts), typeof(RvrFightBoard), typeof(RvrSizeUp) })
