@@ -171,6 +171,7 @@ public static partial class BotFightDanger
         Realm = living.Realm,
         IsPlayer = living is GamePlayer,
         IsPet = living is GameNPC { Brain: IControlledBrain } and not GameBot,
+        IsPlayerOrBot = living is GamePlayer or GameBot,
         Level = living.Level,
         HealthPercent = living.HealthPercent,
     };
@@ -236,6 +237,7 @@ public static partial class BotFightDanger
         {
             Enabled = Enabled,
             BotLevel = bot.Level,
+            BotRealm = bot.Realm,
             Enemies = enemies,
             Side = side,
             SinceGroupDeath = sinceGroupDeath,

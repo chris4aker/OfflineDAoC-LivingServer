@@ -17,6 +17,8 @@ public enum BotFightDangerReason
     StrongEnemy,
     /// <summary>Enemies that con yellow or higher number at least twice the bot's side.</summary>
     Outnumbered,
+    /// <summary>RvR only (#1192): enemy-realm players and bots that con yellow or higher number at least as many as the bot's side.</summary>
+    EnemyRealmGroup,
     /// <summary>A group member died in the last 30 s.</summary>
     GroupDeath,
     /// <summary>The living group's average health is under 50%.</summary>
@@ -38,6 +40,8 @@ public sealed record BotFightFacts
     /// <summary>bot_long_cooldowns_dangerous_only.</summary>
     public bool Enabled { get; init; } = true;
     public int BotLevel { get; init; }
+    /// <summary>The bot's realm (#1192: the enemy-realm line needs it; none switches that line off).</summary>
+    public eRealm BotRealm { get; init; }
     /// <summary>The enemies engaged with the bot or its group: monsters, guards, enemy players and bots, their pets.</summary>
     public IReadOnlyList<RvrCombatant> Enemies { get; init; } = Array.Empty<RvrCombatant>();
     /// <summary>The bot's side: its living group members near it, the bot included (the bot alone when solo).</summary>
@@ -65,7 +69,7 @@ public readonly record struct BotFightDangerRead(bool Dangerous, BotFightDangerR
 ///
 /// A long cooldown is a reuse of 2 minutes or more: Berserk, Stag, any spell with such a recast, and a realm ability
 /// active that has no trigger of its own (<see cref="KeepsOwnTrigger"/>: Ignore Pain, Second Wind and Purge by owner
-/// decision D, 2026-12-09; First Aid; and for now the open-field fight plan's six). A fight is dangerous when any line of
+/// decision D, 2026-12-09; First Aid; and the fight plan's True Sight, Vanish and Perfect Recovery, #1192). A fight is dangerous when any line of
 /// <see cref="Read"/> holds. Companions and autonomous gamebots both, in PvE and RvR; never the player's own character.
 ///
 /// This file is the pure part. BotFightDanger.World.cs reads the game into <see cref="BotFightFacts"/>, at most once a
@@ -103,20 +107,19 @@ public static partial class BotFightDanger
     /// <list type="bullet">
     /// <item>The emergency self-saves of owner decision D (Ignore Pain, Second Wind, Purge), each on its own trigger.</item>
     /// <item>First Aid, which a bot uses only out of combat.</item>
-    /// <item>The open-field fight plan's six (<see cref="RvrRealmActives.Keys"/>: Speed of Sound, Mastery of Concentration,
-    /// Bunker of Faith, Perfect Recovery, Vanish, True Sight), for now. Each fires on its own read of the RvR fight board (the
-    /// engage, two interrupts, a death, a retreat from a lost fight, an assassin's strike), decided under #531 and owner
-    /// answer 71A. Putting #1070's lines on top held True Sight against a lone assassin and Vanish on a retreat from one
-    /// enemy, and would hold Speed of Sound on an even engage, against docs/rvr-audit-1.2.3/reference.md 3.2. That
-    /// conflict is asked of the owner on #1070; until it is answered they keep their triggers.</item>
+    /// <item>Three of the open-field fight plan's six (<see cref="RvrRealmActives.Keys"/>), by the owner's decision on #1070
+    /// (2026-12-09, #1192): True Sight (owner answer 71A: an enemy assassin has struck), Vanish (it fires when a retreat
+    /// begins, #531) and Perfect Recovery (a resurrection). The retreat use of Speed of Sound does not pass
+    /// <see cref="Holds"/> at all (<see cref="RvrRealmActives.TrySpeedOfSoundOnRetreat"/>).</item>
     /// </list>
-    /// Any other active on a long reuse waits for a dangerous fight.
+    /// Any other active on a long reuse waits for a dangerous fight, among them Speed of Sound on the charge, Mastery of
+    /// Concentration and Bunker of Faith (on top of their own triggers).
     /// </summary>
     public static bool KeepsOwnTrigger(string abilityKey) => abilityKey is
         AutonomousBotRealmAbilities.IgnorePain or AutonomousBotRealmAbilities.IgnorePainTank or
         AutonomousBotRealmAbilities.SecondWind or AutonomousBotRealmAbilities.Purge or
-        AutonomousBotRealmAbilities.PurgeReduced or AutonomousBotRealmAbilities.FirstAid ||
-        abilityKey != null && RvrRealmActives.Handles(abilityKey);
+        AutonomousBotRealmAbilities.PurgeReduced or AutonomousBotRealmAbilities.FirstAid or
+        RvrRealmActives.TrueSight or RvrRealmActives.Vanish or RvrRealmActives.PerfectRecovery;
 
     /// <summary>
     /// A heal or a resurrection (owner decision 2A on #1070, 2026-12-09): the spell types the server calls healing
@@ -177,7 +180,7 @@ public static partial class BotFightDanger
 
     /// <summary>
     /// Whether the fight is dangerous to this bot, and which line says so. Pure and deterministic. In order:
-    /// the switch off (dangerous: today's behaviour); one strong enemy; outnumbered 2:1; a group death; the group hurt; in
+    /// the switch off (dangerous: today's behaviour); one strong enemy; outnumbered 2:1; an enemy-realm group at least as big as the bot's side (#1192); a group death; the group hurt; in
     /// a raid, a raider's death or a third of the raiders hurt; a companion's player using a long cooldown.
     /// </summary>
     public static BotFightDangerRead Read(BotFightFacts facts)
@@ -189,6 +192,7 @@ public static partial class BotFightDanger
         var counted = new List<RvrCombatant>();
         ConColor highest = ConColor.UNKNOWN;
         bool strong = false;
+        int enemyRealmHeads = 0;
         int botLevel = Math.Max(0, facts.BotLevel);
         foreach (RvrCombatant enemy in facts.Enemies ?? Array.Empty<RvrCombatant>())
         {
@@ -200,6 +204,9 @@ public static partial class BotFightDanger
             if (!Counts(con))
                 continue;
             counted.Add(enemy);
+            // #1192: an enemy realm's players and bots (never a monster or a guard: they are not IsPlayerOrBot)
+            if (enemy.IsPlayerOrBot && enemy.Realm != eRealm.None && enemy.Realm != facts.BotRealm)
+                enemyRealmHeads++;
             if (con >= ConColor.PURPLE || botLevel > 0 && enemy.Level >= StrongEnemyLevelFactor * botLevel)
                 strong = true;
         }
@@ -224,6 +231,8 @@ public static partial class BotFightDanger
             reason = BotFightDangerReason.StrongEnemy;
         else if (enemies.Count > 0 && enemies.Count >= OutnumberedFactor * sideHeads)
             reason = BotFightDangerReason.Outnumbered;
+        else if (facts.BotRealm != eRealm.None && enemyRealmHeads > 0 && enemyRealmHeads >= sideHeads)
+            reason = BotFightDangerReason.EnemyRealmGroup;
         else if (Recent(facts.SinceGroupDeath, DeathWindowMilliseconds))
             reason = BotFightDangerReason.GroupDeath;
         else if (groupHealth < HurtHealthPercent)

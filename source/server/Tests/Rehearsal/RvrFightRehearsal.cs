@@ -1313,6 +1313,60 @@ namespace DOL.GS.Tests.Rehearsal
             return new RealmCastStartResult(!read.Dangerous, BotFightDanger.IsHealOrResurrection(spell), without, cast, timer, row);
         }
 
+        public sealed record BunkerGateResult(bool Wanted, bool Dangerous, BotFightDangerReason Reason, int Enemies, int Side,
+            bool EffectOnBot, long TimerMs, string Row);
+
+        /// <summary>
+        /// #1192: the live path of a gated realm active. An Albion Cleric with an Armsman and a Mercenary, level 50 and in a
+        /// group, meets Midgard level 50 bots (yellow, as the game's con table gives). The Armsman falls and the fight goes on
+        /// for 31 seconds, past the death window, so Bunker of Faith's own trigger (a mate lies dead within 1,500, two living
+        /// near, the group in contact) holds while the fight reads as not dangerous or dangerous only by the enemy-realm
+        /// line. <paramref name="enemyCount"/> enemies are engaged: one is smaller than the Cleric's side of two, two is equal.
+        /// The Cleric's own realm-ability turn (<c>AutonomousBotRealmAbilities.UseActives</c>) then runs on the real clock:
+        /// the effect is on the Cleric and the 30-minute timer runs, or nothing starts.
+        /// </summary>
+        public static BunkerGateResult BunkerOfFaithAgainst(int seed, int enemyCount)
+        {
+            using var world = new RvrFightWorld(seed);
+            Region region = world.AddRegion(FrontierRegion, FrontierZone, "Hadrian's Wall flat stand-in (rehearsal)");
+            GameBot cleric = world.NewBot(eRealm.Albion, eCharacterClass.Cleric, 50, "BCleric");
+            GameBot armsman = world.NewBot(eRealm.Albion, eCharacterClass.Armsman, 50, "BArmsman");
+            GameBot mercenary = world.NewBot(eRealm.Albion, eCharacterClass.Mercenary, 50, "BMercenary");
+            var foes = new List<GameBot> { world.NewBot(eRealm.Midgard, eCharacterClass.Warrior, 50, "BWarrior") };
+            if (enemyCount >= 2)
+                foes.Add(world.NewBot(eRealm.Midgard, eCharacterClass.Savage, 50, "BSavage"));
+            world.Place(cleric, region, 40_000, 40_000, 0, 1024);
+            world.Place(armsman, region, 40_400, 40_000, 0, 1024);
+            world.Place(mercenary, region, 40_400, 40_200, 0, 1024);
+            world.Place(foes[0], region, 40_550, 40_100, 0, 3072);
+            if (foes.Count > 1)
+                world.Place(foes[1], region, 40_550, 39_900, 0, 3072);
+            world.Form(new List<GameLiving> { cleric, armsman, mercenary });
+            foreach (GameBot bot in new[] { cleric, armsman, mercenary }.Concat(foes))
+                bot.Brain?.Stop();
+            new RvrFightActives().Grant(new[] { cleric });
+            var bunker = (DOL.GS.RealmAbilities.TimedRealmAbility)cleric.GetAbility(RvrRealmActives.BunkerOfFaith);
+            Hit(foes[0], cleric, 1);
+            armsman.TakeDamage(foes[0], eDamageType.Slash, armsman.Health + 10, 0);
+            bool armsmanDown = !armsman.IsAlive;
+            world.Run(31);
+            foreach (GameBot foe in foes)
+            {
+                foe.TargetObject = cleric;
+                Hit(foe, cleric, 1);
+            }
+            RvrFightBoards.Get(cleric);
+            bool wanted = RvrRealmActives.Wanted(cleric, RvrRealmActives.BunkerOfFaith);
+            BotFightDangerRead read = BotFightDanger.ReadFor(cleric);
+            AutonomousBotRealmAbilities.UseActives(cleric);
+            world.Run(1.5);
+            bool effect = cleric.effectListComponent.GetEffects().Any(e => e is DOL.GS.Effects.BunkerOfFaithECSEffect);
+            long timer = bunker != null ? cleric.GetSkillDisabledDuration(bunker) : -1;
+            string row = $"bunker gate: enemies={foes.Count} armsmanDown={armsmanDown} tactics={BotBrain.RvrTacticsApplyTo(cleric)} wanted={wanted} " +
+                         $"dangerous={read.Dangerous}({read.Reason}) counted={read.Enemies} side={read.Side} effectOnBot={effect} timerMs={timer}";
+            return new BunkerGateResult(wanted && armsmanDown, read.Dangerous, read.Reason, read.Enemies, read.Side, effect, timer, row);
+        }
+
         /// <summary>
         /// Scenario 7: (a) a Midgard Healer, Warrior and Savage in a fight with an Albion Armsman; the Warrior falls, and the
         /// Healer's Perfect Recovery (through its own realm-ability turn) raises it at once at full health and goes on its
