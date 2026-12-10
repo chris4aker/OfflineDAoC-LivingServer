@@ -1,0 +1,360 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.IO;
+using System.Linq;
+using DOL.GS;
+using NUnit.Framework;
+
+namespace DOL.UnitTests
+{
+    /// <summary>
+    /// #1199 (part of #1073): the counter table as a pure function (RvrBuildCounter). Tests only: nothing reads the table yet,
+    /// so nothing here has been seen in a PC log. Every number is pinned as a literal, so a change to a design value is a
+    /// deliberate one. The reads for StealthOverlay are made from real classes with the sightings memory, as the game makes them.
+    /// </summary>
+    [TestFixture]
+    public class UT_RvrBuildCounter
+    {
+        private static readonly RvrGroupBuild[] AllBuilds = Enum.GetValues<RvrGroupBuild>();
+        private static long _nextKey = 7_300_000_000;
+
+        private static RvrCombatant Head(eCharacterClass characterClass, bool attacking = false, bool targetsGroup = false) => new()
+        {
+            Key = ++_nextKey, Realm = eRealm.Albion, Class = characterClass, Role = RvrRoles.For(characterClass), Level = 50,
+            Attacking = attacking, TargetsGroup = targetsGroup,
+        };
+
+        private static List<RvrCombatant> Group(params eCharacterClass[] classes) => classes.Select(c => Head(c)).ToList();
+
+        private static List<RvrCombatant> AlbionSkeleton() => Group(eCharacterClass.Cleric, eCharacterClass.Cleric,
+            eCharacterClass.Sorcerer, eCharacterClass.Theurgist, eCharacterClass.Paladin, eCharacterClass.Minstrel,
+            eCharacterClass.Mercenary, eCharacterClass.Mercenary);
+
+        private static RvrBuildSeen Seen() => new() { OurHeads = 8 };
+
+        private static IEnumerable<RvrGroupBuild> Others(params RvrGroupBuild[] listed) => AllBuilds.Where(b => !listed.Contains(b));
+
+        /// <summary>Asserts every field of a plan; what a call leaves out is "as today".</summary>
+        private static void AssertPlan(RvrCounterPlan plan, RvrCounterStance stance, string callout, string source,
+            int watch = 100, double shift = 0, (RvrKitTag Tag, int Points)[] kill = null, int strikeKill = 0, int strikeHold = 0,
+            int bombHold = 0, int bombInterrupt = 0, int spread = 0, int meleeLeash = 100, int otherLeash = 100, int peel = 0,
+            bool trueSight = false, int meleeInterrupt = 0, int stealthTargetLeash = 100, int seenBomberKill = 0)
+        {
+            ImmutableDictionary<RvrKitTag, int> expected = (kill ?? Array.Empty<(RvrKitTag, int)>())
+                .ToImmutableDictionary(k => k.Tag, k => k.Points);
+            Assert.Multiple(() =>
+            {
+                Assert.That(plan.Stance, Is.EqualTo(stance), "Stance");
+                Assert.That(plan.WatchScalePercent, Is.EqualTo(watch), "WatchScalePercent");
+                Assert.That(plan.EngageOddsShift, Is.EqualTo(shift), "EngageOddsShift");
+                Assert.That(plan.KillOrderBonus, Is.EquivalentTo(expected), "KillOrderBonus");
+                Assert.That(plan.SeenBomberKillBonus, Is.EqualTo(seenBomberKill), "SeenBomberKillBonus");
+                Assert.That(plan.StealthTargetLeashScalePercent, Is.EqualTo(stealthTargetLeash), "StealthTargetLeashScalePercent");
+                Assert.That(plan.StrikingStealtherKillBonus, Is.EqualTo(strikeKill), "StrikingStealtherKillBonus");
+                Assert.That(plan.StrikingStealtherHoldBonus, Is.EqualTo(strikeHold), "StrikingStealtherHoldBonus");
+                Assert.That(plan.SeenBomberHoldBonus, Is.EqualTo(bombHold), "SeenBomberHoldBonus");
+                Assert.That(plan.SeenBomberInterruptBonus, Is.EqualTo(bombInterrupt), "SeenBomberInterruptBonus");
+                Assert.That(plan.BackLineSpread, Is.EqualTo(spread), "BackLineSpread");
+                Assert.That(plan.MeleeLeashScalePercent, Is.EqualTo(meleeLeash), "MeleeLeashScalePercent");
+                Assert.That(plan.OtherLeashScalePercent, Is.EqualTo(otherLeash), "OtherLeashScalePercent");
+                Assert.That(plan.PeelCloseRadius, Is.EqualTo(peel), "PeelCloseRadius");
+                Assert.That(plan.TrueSightWhileRead, Is.EqualTo(trueSight), "TrueSightWhileRead");
+                Assert.That(plan.MeleeInterruptRange, Is.EqualTo(meleeInterrupt), "MeleeInterruptRange");
+                Assert.That(plan.Callout, Is.EqualTo(callout), "Callout");
+                Assert.That(plan.Source, Is.EqualTo(source), "Source");
+            });
+        }
+
+        // ---- the cells (tests only) ------------------------------------------------------------------------------------------
+
+        [Test]
+        public void None_changes_nothing()
+        {
+            AssertPlan(RvrBuildCounter.None, RvrCounterStance.AsToday, "", "None");
+        }
+
+        [Test]
+        public void Unknown_Balanced_and_Zerg_give_None_whatever_ours_is()
+        {
+            foreach (RvrGroupBuild theirs in new[] { RvrGroupBuild.Unknown, RvrGroupBuild.Balanced, RvrGroupBuild.Zerg })
+                foreach (RvrGroupBuild ours in AllBuilds)
+                    Assert.That(RvrBuildCounter.For(ours, theirs, false), Is.SameAs(RvrBuildCounter.None), $"{ours} against {theirs}");
+        }
+
+        [Test]
+        public void Theirs_TankTrain_default()
+        {
+            foreach (RvrGroupBuild ours in Others(RvrGroupBuild.TankTrain))
+                AssertPlan(RvrBuildCounter.For(ours, RvrGroupBuild.TankTrain, false), RvrCounterStance.HoldGround, "tank-train-kite",
+                    "TankTrain/default", kill: new[] { (RvrKitTag.Singer, 20), (RvrKitTag.MainHealer, 10) },
+                    meleeLeash: 50, otherLeash: 50);
+        }
+
+        [Test]
+        public void Theirs_TankTrain_ours_TankTrain()
+        {
+            AssertPlan(RvrBuildCounter.For(RvrGroupBuild.TankTrain, RvrGroupBuild.TankTrain, false), RvrCounterStance.HoldGround,
+                "tank-train-kill-healers", "TankTrain/ours TankTrain",
+                kill: new[] { (RvrKitTag.Singer, 20), (RvrKitTag.MainHealer, 35) });
+        }
+
+        [Test]
+        public void Theirs_BombGroup_default()
+        {
+            foreach (RvrGroupBuild ours in Others(RvrGroupBuild.TankTrain))
+                AssertPlan(RvrBuildCounter.For(ours, RvrGroupBuild.BombGroup, false), RvrCounterStance.HoldGround, "bomb-spread",
+                    "BombGroup/default", kill: new[] { (RvrKitTag.Bomber, 30) }, seenBomberKill: 30, bombHold: 30, bombInterrupt: 1_500, spread: 450,
+                    meleeLeash: 50, otherLeash: 50);
+        }
+
+        [Test]
+        public void Theirs_BombGroup_ours_TankTrain_pushes_in_with_the_full_leash()
+        {
+            AssertPlan(RvrBuildCounter.For(RvrGroupBuild.TankTrain, RvrGroupBuild.BombGroup, false), RvrCounterStance.Push,
+                "bomb-spread-tanks-dive", "BombGroup/ours TankTrain", watch: 50, shift: -0.05,
+                kill: new[] { (RvrKitTag.Bomber, 30) }, seenBomberKill: 30, bombHold: 30, bombInterrupt: 1_500, spread: 450,
+                meleeLeash: 100, otherLeash: 100, meleeInterrupt: 400);
+        }
+
+        [Test]
+        public void Theirs_RangedCasters_default()
+        {
+            foreach (RvrGroupBuild ours in Others(RvrGroupBuild.RangedCasters))
+                AssertPlan(RvrBuildCounter.For(ours, RvrGroupBuild.RangedCasters, false), RvrCounterStance.Push, "caster-push",
+                    "RangedCasters/default", watch: 50, shift: -0.05, meleeLeash: 150, otherLeash: 100);
+        }
+
+        [Test]
+        public void Theirs_RangedCasters_ours_RangedCasters()
+        {
+            AssertPlan(RvrBuildCounter.For(RvrGroupBuild.RangedCasters, RvrGroupBuild.RangedCasters, false),
+                RvrCounterStance.HoldGround, "caster-hold", "RangedCasters/ours RangedCasters");
+        }
+
+        [Test]
+        public void Theirs_StealthGroup_is_the_same_whatever_ours_is()
+        {
+            foreach (RvrGroupBuild ours in AllBuilds)
+                AssertPlan(RvrBuildCounter.For(ours, RvrGroupBuild.StealthGroup, false), RvrCounterStance.HoldGround,
+                    "stealthers-stay-tight", "StealthGroup/default", strikeKill: 60, strikeHold: 35,
+                    stealthTargetLeash: 50, peel: 450, trueSight: true);
+        }
+
+        [Test]
+        public void Rows_where_ours_is_not_listed_take_the_row_default()
+        {
+            // Looped over every build, so a build added later is covered: only the listed ours differ from the default.
+            foreach (RvrGroupBuild ours in Others(RvrGroupBuild.TankTrain))
+            {
+                Assert.That(RvrBuildCounter.For(ours, RvrGroupBuild.TankTrain, false).Source, Is.EqualTo("TankTrain/default"), ours.ToString());
+                Assert.That(RvrBuildCounter.For(ours, RvrGroupBuild.BombGroup, false).Source, Is.EqualTo("BombGroup/default"), ours.ToString());
+            }
+            foreach (RvrGroupBuild ours in Others(RvrGroupBuild.RangedCasters))
+                Assert.That(RvrBuildCounter.For(ours, RvrGroupBuild.RangedCasters, false).Source, Is.EqualTo("RangedCasters/default"), ours.ToString());
+            foreach (RvrGroupBuild ours in AllBuilds)
+                Assert.That(RvrBuildCounter.For(ours, RvrGroupBuild.StealthGroup, false).Source, Is.EqualTo("StealthGroup/default"), ours.ToString());
+        }
+
+        // ---- the stealth overlay ---------------------------------------------------------------------------------------------
+
+        [Test]
+        public void The_overlay_on_Theirs_TankTrain_keeps_the_row_and_adds_the_stealth_counters()
+        {
+            AssertPlan(RvrBuildCounter.For(RvrGroupBuild.Balanced, RvrGroupBuild.TankTrain, true), RvrCounterStance.HoldGround,
+                "tank-train-kite+stealthers-stay-tight", "TankTrain/default +stealth overlay",
+                kill: new[] { (RvrKitTag.Singer, 20), (RvrKitTag.MainHealer, 10) }, strikeKill: 60, strikeHold: 35,
+                meleeLeash: 50, otherLeash: 50, stealthTargetLeash: 50, peel: 450, trueSight: true);
+            AssertPlan(RvrBuildCounter.For(RvrGroupBuild.TankTrain, RvrGroupBuild.TankTrain, true), RvrCounterStance.HoldGround,
+                "tank-train-kill-healers+stealthers-stay-tight", "TankTrain/ours TankTrain +stealth overlay",
+                kill: new[] { (RvrKitTag.Singer, 20), (RvrKitTag.MainHealer, 35) }, strikeKill: 60, strikeHold: 35,
+                stealthTargetLeash: 50, peel: 450, trueSight: true);
+        }
+
+        [Test]
+        public void The_overlay_on_Theirs_BombGroup_cancels_a_Push_and_leaves_the_rows_leashes()
+        {
+            AssertPlan(RvrBuildCounter.For(RvrGroupBuild.TankTrain, RvrGroupBuild.BombGroup, true), RvrCounterStance.HoldGround,
+                "bomb-spread-tanks-dive+stealthers-stay-tight", "BombGroup/ours TankTrain +stealth overlay",
+                kill: new[] { (RvrKitTag.Bomber, 30) }, seenBomberKill: 30, strikeKill: 60, strikeHold: 35, bombHold: 30,
+                bombInterrupt: 1_500, spread: 450, meleeLeash: 100, otherLeash: 100, stealthTargetLeash: 50, peel: 450,
+                trueSight: true, meleeInterrupt: 400);
+            AssertPlan(RvrBuildCounter.For(RvrGroupBuild.Balanced, RvrGroupBuild.BombGroup, true), RvrCounterStance.HoldGround,
+                "bomb-spread+stealthers-stay-tight", "BombGroup/default +stealth overlay",
+                kill: new[] { (RvrKitTag.Bomber, 30) }, seenBomberKill: 30, strikeKill: 60, strikeHold: 35, bombHold: 30,
+                bombInterrupt: 1_500, spread: 450, meleeLeash: 50, otherLeash: 50, stealthTargetLeash: 50, peel: 450,
+                trueSight: true);
+        }
+
+        [Test]
+        public void The_overlay_on_Theirs_RangedCasters_cancels_the_Push_and_the_caster_row_keeps_its_melee_leash_of_150()
+        {
+            AssertPlan(RvrBuildCounter.For(RvrGroupBuild.Balanced, RvrGroupBuild.RangedCasters, true), RvrCounterStance.HoldGround,
+                "caster-push+stealthers-stay-tight", "RangedCasters/default +stealth overlay", strikeKill: 60, strikeHold: 35,
+                meleeLeash: 150, otherLeash: 100, stealthTargetLeash: 50, peel: 450, trueSight: true);
+            AssertPlan(RvrBuildCounter.For(RvrGroupBuild.RangedCasters, RvrGroupBuild.RangedCasters, true), RvrCounterStance.HoldGround,
+                "caster-hold+stealthers-stay-tight", "RangedCasters/ours RangedCasters +stealth overlay", strikeKill: 60,
+                strikeHold: 35, stealthTargetLeash: 50, peel: 450, trueSight: true);
+        }
+
+        [Test]
+        public void The_overlay_on_Theirs_StealthGroup_does_not_double_anything()
+        {
+            AssertPlan(RvrBuildCounter.For(RvrGroupBuild.Balanced, RvrGroupBuild.StealthGroup, true), RvrCounterStance.HoldGround,
+                "stealthers-stay-tight", "StealthGroup/default +stealth overlay", strikeKill: 60, strikeHold: 35,
+                stealthTargetLeash: 50, peel: 450, trueSight: true);
+        }
+
+        [Test]
+        public void The_overlay_on_None_applies_for_Unknown_Balanced_and_Zerg()
+        {
+            foreach (RvrGroupBuild theirs in new[] { RvrGroupBuild.Unknown, RvrGroupBuild.Balanced, RvrGroupBuild.Zerg })
+                foreach (RvrGroupBuild ours in AllBuilds)
+                    AssertPlan(RvrBuildCounter.For(ours, theirs, true), RvrCounterStance.HoldGround, "stealthers-stay-tight",
+                        "None +stealth overlay", strikeKill: 60, strikeHold: 35, stealthTargetLeash: 50, peel: 450,
+                        trueSight: true);
+        }
+
+        [Test]
+        public void The_overlay_leaves_the_melee_and_other_leashes_as_the_plan_has_them_and_sets_the_stealth_target_leash()
+        {
+            // The leash is per target: only a target that has gone back into stealth gets the short one (#1201).
+            foreach (RvrGroupBuild theirs in AllBuilds)
+                foreach (RvrGroupBuild ours in AllBuilds)
+                {
+                    RvrCounterPlan plain = RvrBuildCounter.For(ours, theirs, false);
+                    RvrCounterPlan overlaid = RvrBuildCounter.For(ours, theirs, true);
+                    Assert.That(overlaid.MeleeLeashScalePercent, Is.EqualTo(plain.MeleeLeashScalePercent), $"{ours} against {theirs}");
+                    Assert.That(overlaid.OtherLeashScalePercent, Is.EqualTo(plain.OtherLeashScalePercent), $"{ours} against {theirs}");
+                    Assert.That(overlaid.StealthTargetLeashScalePercent, Is.EqualTo(50), $"{ours} against {theirs}");
+                    Assert.That(plain.StealthTargetLeashScalePercent, Is.EqualTo(theirs == RvrGroupBuild.StealthGroup ? 50 : 100), $"{ours} against {theirs}");
+                    Assert.That(overlaid.WatchScalePercent, Is.EqualTo(plain.Stance == RvrCounterStance.Push ? 100 : plain.WatchScalePercent));
+                }
+        }
+
+        [Test]
+        public void The_16_cells_by_stance()
+        {
+            RvrGroupBuild[] oursColumns = { RvrGroupBuild.TankTrain, RvrGroupBuild.BombGroup, RvrGroupBuild.RangedCasters, RvrGroupBuild.Balanced };
+            foreach (RvrGroupBuild ours in oursColumns)
+            {
+                string cell = $"ours {ours}";
+                Assert.That(RvrBuildCounter.For(ours, RvrGroupBuild.TankTrain, false).Stance, Is.EqualTo(RvrCounterStance.HoldGround), "TankTrain row, " + cell);
+                Assert.That(RvrBuildCounter.For(ours, RvrGroupBuild.BombGroup, false).Stance,
+                    Is.EqualTo(ours == RvrGroupBuild.TankTrain ? RvrCounterStance.Push : RvrCounterStance.HoldGround), "BombGroup row, " + cell);
+                Assert.That(RvrBuildCounter.For(ours, RvrGroupBuild.RangedCasters, false).Stance,
+                    Is.EqualTo(ours == RvrGroupBuild.RangedCasters ? RvrCounterStance.HoldGround : RvrCounterStance.Push), "RangedCasters row, " + cell);
+                Assert.That(RvrBuildCounter.For(ours, RvrGroupBuild.StealthGroup, false).Stance, Is.EqualTo(RvrCounterStance.HoldGround), "StealthGroup row, " + cell);
+            }
+        }
+
+        [Test]
+        public void SeenBomberKillBonus_is_30_in_both_BombGroup_cells_and_0_in_every_other_cell()
+        {
+            foreach (RvrGroupBuild theirs in AllBuilds)
+                foreach (RvrGroupBuild ours in AllBuilds)
+                    foreach (bool overlay in new[] { false, true })
+                        Assert.That(RvrBuildCounter.For(ours, theirs, overlay).SeenBomberKillBonus, Is.EqualTo(theirs == RvrGroupBuild.BombGroup ? 30 : 0),
+                            $"{ours} against {theirs}, overlay {overlay}");
+        }
+
+        // ---- StealthOverlay(read), from real classes ---------------------------------------------------------------------
+
+        [Test]
+        public void StealthOverlay_is_true_when_StealthGroup_is_the_primary_build()
+        {
+            RvrBuildRead read = RvrEnemyBuild.Read(Group(eCharacterClass.Nightshade, eCharacterClass.Nightshade,
+                eCharacterClass.Nightshade, eCharacterClass.Cleric, eCharacterClass.Cleric, eCharacterClass.Cleric,
+                eCharacterClass.Cleric, eCharacterClass.Cleric), Seen());
+            Assert.Multiple(() =>
+            {
+                Assert.That(read.Build, Is.EqualTo(RvrGroupBuild.StealthGroup));
+                Assert.That(RvrBuildCounter.StealthOverlay(read), Is.True);
+            });
+        }
+
+        [Test]
+        public void StealthOverlay_is_true_when_StealthGroup_is_a_secondary_match()
+        {
+            // Nine heads are a zerg (the primary build) and three of them are stealthers, so stealth matches second.
+            RvrBuildRead read = RvrEnemyBuild.Read(Group(eCharacterClass.Infiltrator, eCharacterClass.Infiltrator,
+                eCharacterClass.Infiltrator, eCharacterClass.Cleric, eCharacterClass.Cleric, eCharacterClass.Cleric,
+                eCharacterClass.Cleric, eCharacterClass.Cleric, eCharacterClass.Cleric), Seen());
+            Assert.Multiple(() =>
+            {
+                Assert.That(read.Build, Is.EqualTo(RvrGroupBuild.Zerg));
+                Assert.That(read.Matches, Does.Contain(RvrGroupBuild.StealthGroup));
+                Assert.That(read.Counts.Remembered, Is.Zero);
+                Assert.That(RvrBuildCounter.StealthOverlay(read), Is.True);
+            });
+        }
+
+        [Test]
+        public void StealthOverlay_is_true_for_a_remembered_stealther_without_a_stealth_match()
+        {
+            // One Nightshade was on the board at 1,000 ms and is gone at 2,000 ms: remembered, and one of nine is no stealth group.
+            RvrCombatant lurker = Head(eCharacterClass.Nightshade);
+            List<RvrCombatant> board = AlbionSkeleton();
+            RvrBuildSightings memory = RvrBuildSightings.Empty.Note(board.Append(lurker).ToList(), 1_000);
+            RvrBuildRead read = RvrEnemyBuild.Read(board, memory.Note(board, 2_000).Recent(2_000, 8));
+            Assert.Multiple(() =>
+            {
+                Assert.That(read.Counts.Remembered, Is.EqualTo(1));
+                Assert.That(read.Matches, Does.Not.Contain(RvrGroupBuild.StealthGroup));
+                Assert.That(RvrBuildCounter.StealthOverlay(read), Is.True);
+            });
+        }
+
+        [Test]
+        public void StealthOverlay_is_false_for_a_strike_seen_with_no_stealth_match_and_nothing_remembered()
+        {
+            // A stealther on the board swinging at a member: a strike is seen, but one of eight is no stealth group and
+            // nothing is remembered (it is still on the board). The strike alone is not a trigger (the owner has not been asked).
+            RvrCombatant striker = Head(eCharacterClass.Infiltrator, attacking: true, targetsGroup: true);
+            List<RvrCombatant> board = AlbionSkeleton().Take(7).Append(striker).ToList();
+            RvrBuildSightings memory = RvrBuildSightings.Empty.Note(board, 1_000);
+            RvrBuildRead read = RvrEnemyBuild.Read(board, memory.Recent(1_000, 8));
+            Assert.Multiple(() =>
+            {
+                Assert.That(read.Counts.SeenStrikes, Is.EqualTo(1));
+                Assert.That(read.Counts.Remembered, Is.Zero);
+                Assert.That(read.Matches, Does.Not.Contain(RvrGroupBuild.StealthGroup));
+                Assert.That(RvrBuildCounter.StealthOverlay(read), Is.False);
+            });
+        }
+
+        [Test]
+        public void StealthOverlay_is_false_for_a_group_with_no_stealthers_and_for_nothing_seen()
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(RvrBuildCounter.StealthOverlay(RvrEnemyBuild.Read(AlbionSkeleton(), Seen())), Is.False);
+                Assert.That(RvrBuildCounter.StealthOverlay(RvrEnemyBuild.Read(new List<RvrCombatant>(), Seen())), Is.False);
+            });
+        }
+
+        // ---- the source pin -----------------------------------------------------------------------------------------------------
+
+        /// <summary>
+        /// A SOURCE PIN, not a behaviour test: no file under source/server/GameServer other than RvrBuildCounter.cs names
+        /// RvrBuildCounter, so "no behaviour change" holds until the wiring pieces of #1073 (which delete or relax this pin
+        /// as they land).
+        /// </summary>
+        [Test]
+        public void Source_pin_nothing_else_in_the_game_server_names_RvrBuildCounter()
+        {
+            string dir = TestContext.CurrentContext.TestDirectory;
+            while (dir != null && !Directory.Exists(Path.Combine(dir, "source", "server", "GameServer")))
+                dir = Path.GetDirectoryName(dir);
+            Assert.That(dir, Is.Not.Null, "the repository root above the test directory");
+            string root = Path.Combine(dir, "source", "server", "GameServer");
+            string sep = Path.DirectorySeparatorChar.ToString();
+            List<string> files = Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
+                .Where(path => !path.Contains(sep + "obj" + sep) && !path.Contains(sep + "bin" + sep)).ToList();
+            Assert.That(files, Does.Contain(Path.Combine(root, "bots", "autonomous", "RvrBuildCounter.cs")), "the pin does see the file");
+            string[] naming = files.Where(path => Path.GetFileName(path) != "RvrBuildCounter.cs" &&
+                File.ReadAllText(path).Contains("RvrBuildCounter")).ToArray();
+            Assert.That(naming, Is.Empty, "wiring the table in is a later piece of #1073");
+        }
+    }
+}
