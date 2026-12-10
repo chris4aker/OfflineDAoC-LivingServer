@@ -133,6 +133,17 @@ python tools\perf\ai_profile_report.py runtime\server\logs\server.log --skip-min
 - `--timeline-csv file.csv` also writes the per-minute numbers as CSV, for a chart.
 - The exit code is 1 when the run failed its gate.
 
+## A test switch for the memory question (gen2-collect.on)
+
+With a file named `gen2-collect.on` in `runtime\server` (beside `memory-census.on`), the server asks for a background gen-2
+collection when no gen-2 collection of any kind has run for the interval, and writes one `SERVER_GC_INDUCED` row with the
+figures just before it (minutesSinceGen2, intervalMinutes, heapMB, gen2MB, botDetached, petDetached, handles); the next
+`SERVER_MEMORY` and `SERVER_HANDLE_OWNERS` rows show the after. The file's text may hold a whole number of minutes from 5 to
+240; anything else, or an empty file, means 30. The request is never blocking and never compacting, and the
+`SERVER_MEMORY_DIAGNOSTICS started` row says `gen2Collect=off` or the interval. It is a test switch for the question on #731
+(is the memory growth garbage that nobody collects?). A release never contains the file: the release build, the test-folder
+install and Setup all leave out `.on` files.
+
 ## The budget
 
 `ai_budget_ms` (default 4.0) is declared and written by Setup, but **nothing reads it today**: changing it changes nothing. Its description now says so. The plan (audit §8.4):
