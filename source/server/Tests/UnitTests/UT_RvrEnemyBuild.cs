@@ -427,18 +427,24 @@ namespace DOL.UnitTests
                 Assert.That(stealth.Build, Is.EqualTo(RvrGroupBuild.BombGroup), "bomb before stealth (owner answer 2B)");
                 Assert.That(stealth.Matches, Is.EqualTo(new[] { RvrGroupBuild.BombGroup, RvrGroupBuild.StealthGroup }));
                 Assert.That(stealth.Also, Is.EqualTo("StealthGroup"));
-                Assert.That(stealth.Matches, Does.Contain(RvrGroupBuild.StealthGroup));
             });
         }
 
         [Test]
-        public void A_tank_train_with_stealthers_reads_as_a_tank_train()
+        public void A_tank_train_with_remembered_stealthers_reads_as_a_tank_train()
         {
-            // Eight heads seen, two main healers and five melee among the six others (83%), plus three stealthers.
-            var counts = new RvrBuildCounts { Heads = 8, Healers = 2, Melee = 5, Stealthers = 3 };
-            RvrBuildRead read = RvrEnemyBuild.Read(counts);
+            // With the stealthers in view the two rules cannot both match within eight heads (three non-melee stealthers among
+            // the non-healers need at least five melee for 60%, nine heads, a zerg), so they meet only when the stealthers were
+            // seen and have gone from the board. In view: a Druid and four melee heads (a tank train of five heads).
+            List<RvrCombatant> assassins = Group(eCharacterClass.Nightshade, eCharacterClass.Nightshade, eCharacterClass.Nightshade);
+            List<RvrCombatant> train = Group(eCharacterClass.Druid, eCharacterClass.Hero, eCharacterClass.Hero,
+                eCharacterClass.Blademaster, eCharacterClass.Champion);
+            RvrBuildSightings memory = RvrBuildSightings.Empty.Note(assassins.Concat(train).ToList(), 1_000);
+            RvrBuildRead read = RvrEnemyBuild.Read(train, memory.Note(train, 2_000).Recent(2_000, 8));
             Assert.Multiple(() =>
             {
+                Assert.That(read.Counts.Remembered, Is.EqualTo(3));
+                Assert.That(read.Counts.Heads, Is.EqualTo(5));
                 Assert.That(read.Build, Is.EqualTo(RvrGroupBuild.TankTrain), "tank train before stealth (owner answer 2B)");
                 Assert.That(read.Matches, Is.EqualTo(new[] { RvrGroupBuild.TankTrain, RvrGroupBuild.StealthGroup }));
             });
