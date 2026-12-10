@@ -148,6 +148,14 @@ namespace DOL.GS
         private Point3D _stableRouteLastPosition;
         private ECSGameTimer _deathRecoveryTimer;
         private long _deathTick;
+        /// <summary>The game time this bot last died (0: never). #1070 reads it for "a member died in the last 30 s".</summary>
+        internal long LastDeathTick => _deathTick;
+
+        /// <summary>True while <c>BotBrain.TryPveAddControl</c> (the emergency add control of #17) is choosing and casting a
+        /// spell for this bot: #1070's spell gate lets that path's mesmerize and stun through (BotFightDanger.SpellKeepsOwnTrigger).</summary>
+        public bool PveAddControlCast { get; set; }
+
+        private volatile BotFightDanger.CastPass _castPass;
         /// <summary>Autonomous gamebots only: what killed this bot last, and where (AutonomousDeathDiagnostics, #537).</summary>
         public AutonomousDeathBlame.Killer? LastAutonomousKiller { get; set; }
         private ushort _deathRegionId;
@@ -3591,6 +3599,9 @@ namespace DOL.GS
         public override bool CastSpell(Spell spell, SpellLine line, ISpellCastingAbilityHandler spellCastingAbilityHandler = null, bool checkLos = true)
         {
             if (CompanionFollowPolicy.DeferBuff(this, spell)) return false;
+            // #1070: a spell with a recast of 2 minutes or more is kept for a dangerous fight (the final boundary; the
+            // spell pickers already see it as not ready, GetSkillDisabledDuration below).
+            if (BotFightDanger.HoldsSpell(this, spell, spellCastingAbilityHandler != null)) return false;
             // A hired companion's AI Options (CompanionSpellOptions165; false for every other bot).
             if (CompanionSpellOptions165.Blocks(this, spell)) return false;
             // Darkness Falls (1.2): no pet or turret near a fighting prince who eats it (autonomous gamebots only).
@@ -3644,8 +3655,19 @@ namespace DOL.GS
             // a seated bot stands to cast, as a player does (a song keeps the rest; it sits again after)
             if (_seatedForClients)
                 SetSeatedForClients(false);
+            // #1070: the request is only queued, and the casting component asks GetSkillDisabledDuration again at the cast start,
+            // when this call's context is gone: a spell exempt only through that context leaves a short pass (put back if the
+            // component refuses the request).
+            BotFightDanger.CastPass previousPass = _castPass;
+            if (BotFightDanger.NeedsCastPass(BotFightDanger.Enabled, spell, spellCastingAbilityHandler != null, PveAddControlCast))
+                _castPass = BotFightDanger.CastPass.For(spell, GameLoop.GameLoopTime);
             bool started = base.CastSpell(spell, line, spellCastingAbilityHandler, checkLos);
+            if (!started)
+                _castPass = previousPass;
             CabalistRestDiagnostics.Attempt(this, spell, started);
+            if (started && InCombat && BotFightDanger.IsLongCooldown(spell.RecastDelay))
+                BotFightDanger.NoteUsed(this, "Spell", spell.RecastDelay,
+                    BotFightDanger.SpellKeepsOwnTrigger(spell, spellCastingAbilityHandler != null, PveAddControlCast), spell.ID);
             if (started && CharacterClass?.ID == (int)eCharacterClass.Animist)
                 AnimistSingleTargetPolicy.CastOwnerSpell(this, spell);
             return started;
@@ -3654,6 +3676,19 @@ namespace DOL.GS
         public override bool CastSpell(Spell spell, SpellLine line, bool checkLos)
         {
             return CastSpell(spell, line, null, checkLos);
+        }
+
+        /// <summary>
+        /// #1070: a spell on a long recast (2 minutes or more) that is ready reads as not ready while the bot is in a fight
+        /// that is not dangerous (BotFightDanger.HoldsSpell), so every spell picker passes it over and picks another, as it
+        /// does for a spell on its timer. Abilities and every other spell are answered as before.
+        /// </summary>
+        public override int GetSkillDisabledDuration(Skill skill)
+        {
+            int left = base.GetSkillDisabledDuration(skill);
+            if (left == 0 && skill is Spell spell && _castPass is { } pass && pass.Covers(spell, GameLoop.GameLoopTime))
+                return left; // the cast start of a spell exempted by its call context (see CastSpell)
+            return left == 0 && skill is Spell held && BotFightDanger.HoldsSpell(this, held) ? BotFightDanger.HeldSpellMilliseconds : left;
         }
 
         public override void StartAttack(GameObject target)

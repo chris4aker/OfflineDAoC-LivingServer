@@ -308,6 +308,11 @@ public static class AutonomousBotRealmAbilities
         foreach (TimedRealmAbility ability in state.Actives)
         {
             if (bot.GetSkillDisabledDuration(ability) > 0 || !Wanted(bot, ability.KeyName)) continue;
+            // #1070: an active on a long reuse also needs a dangerous fight. Ignore Pain, Second Wind and Purge keep their own
+            // triggers (owner decision D), and First Aid is used outside a fight (BotFightDanger.KeepsOwnTrigger).
+            long reuse = ability.GetReUseDelay(ability.Level) * 1000L;
+            bool ownTrigger = BotFightDanger.KeepsOwnTrigger(ability.KeyName);
+            if (BotFightDanger.Holds(bot, ShortName(ability), reuse, ownTrigger)) continue;
             // #531 step 2c-1: the fight plan's actives go through the bot-side executor (their handlers are player-only)
             if (RvrRealmActives.Handles(ability.KeyName))
             {
@@ -320,9 +325,14 @@ public static class AutonomousBotRealmAbilities
                 state.PendingLog = ability;
             else if (bot.GetSkillDisabledDuration(ability) > 1_000 && ability.KeyName != FirstAid)
                 LogUse(bot, ability);
+            if (bot.GetSkillDisabledDuration(ability) > 1_000 || ability.KeyName == RvrRealmActives.PerfectRecovery)
+                BotFightDanger.NoteUsed(bot, ShortName(ability), reuse, ownTrigger);
             return;
         }
     }
+
+    /// <summary>A realm ability's key without its "AtlasOF_" prefix, for the logs.</summary>
+    internal static string ShortName(RealmAbility ability) => ability.KeyName.Replace("AtlasOF_", "");
 
     /// <summary>The <c>BOT_REALM_ABILITY_USED</c> row for one use of a long-timer active.</summary>
     internal static void LogUse(GameBot bot, TimedRealmAbility ability) =>
