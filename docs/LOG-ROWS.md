@@ -10,7 +10,7 @@ rows marked **ships**, and removes the fields listed under *Dropped* (they could
 bot's, a guild's or an account's name, or free text). How a field is judged: `tools/grafana/privacy.py`;
 the reviewed exceptions: `tools/grafana/row-policy.json`.
 
-- Rows in code: **845**; pending (#625, not on main yet): **0**; shipped by the pipeline: **811**.
+- Rows in code: **846**; pending (#625, not on main yet): **0**; shipped by the pipeline: **812**.
 - *Frequency* is filled where the code or the policy states it; `-` means per event, not stated.
 - *Written in* names the files (search them for the marker); *Meaning* is the comment above the first writing site,
   cut to its first sentence.
@@ -825,6 +825,7 @@ the reviewed exceptions: `tools/grafana/row-policy.json`.
 | `SERVER_BOT_FIELD_CENSUS` | server.log | **ships** | `Managers/GameLoop/ServerMemoryDiagnostics.cs` | `bots`, `grew`, `largest`, `sampled` | - | - | Leak-hunting censuses (2026-10-15) only with runtime\server\memory-census.on present: |
 | `SERVER_COLLECTION_CENSUS` | server.log | **ships** | `Managers/GameLoop/ServerCollectionCensus.cs`<br>`Managers/GameLoop/ServerMemoryDiagnostics.cs` | `collections`, `counts`, `gen0MB`, `gen1MB`, `gen2Collections`, `gen2MB`, `lohMB`, `ms`, `part`, `pohMB`, `poolPending`, `poolThreads`, `threads`, `timers`, `unresolved`, `weakMs` | - | one row in numbered parts (part=1/N, each line at most 4,000 characters; 4 or 5 parts) every 30 minutes, on the first SERVER_MEMORY report and every sixth after it (#731) | One row every 30 minutes, in numbered parts, of the sizes of the server's long-lived static collections and caches with its thread, timer and GC generation figures (#731). |
 | `SERVER_DEPARTED_SWEEP` | server.log | **ships** | `Managers/GameLoop/DepartedReferenceSweep.cs` | `boards`, `failures`, `livings`, `sweeps`, `totalMs` | - | - | - |
+| `SERVER_GC_INDUCED` | server.log | **ships** | `Managers/GameLoop/ServerMemoryDiagnostics.cs` | `botDetached`, `gen2MB`, `handles`, `heapMB`, `intervalMinutes`, `minutesSinceGen2`, `petDetached` | - | - | - |
 | `SERVER_GC_PAUSE` | server.log | **ships** | `Managers/GameLoop/ServerMemoryDiagnostics.cs` | `gc`, `gen`, `kind`, `last`, `lastHeapMB`, `ms`, `reason`, `totalMemoryMB` | - | - | - |
 | `SERVER_HANDLE_CENSUS` | server.log | **ships** | `Managers/GameLoop/ServerHandleCensus.cs`<br>`Managers/GameLoop/ServerMemoryDiagnostics.cs` | `byType`, `eventKinds`, `grew`, `ms`, `status`, `total` | - | - | Handles by type (issue #540), every ten minutes on a background thread: |
 | `SERVER_HANDLE_OWNERS` | server.log | **ships** | `Managers/GameLoop/ServerHandleOwners.cs` | `clientSockets`, `eventsAuto`, `eventsManual`, `eventsSignaled`, `eventsUnknown`, `eventsUnowned`, `finalizable`, `lockContention`, `lockEventType`, `lockEvents`, `lockEventsInOs`, `lockFields`, `lockRefs`, `ms`, `objects`, `osEvents`, `osFiles`, `osHandles`, `processes`, `threads`, `timers`, `waitHandles`, `waitHandlesMade` | - | one row every 30 minutes, right after SERVER_COLLECTION_CENSUS on its run (#731, owner decision 75A) | One row every 30 minutes, after SERVER_COLLECTION_CENSUS: |
