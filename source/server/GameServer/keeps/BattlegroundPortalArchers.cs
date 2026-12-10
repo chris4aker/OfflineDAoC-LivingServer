@@ -36,6 +36,9 @@ namespace DOL.GS.Keeps
 
 		public const string LogTag = "BG_PORTAL_ARCHERS_ADDED";
 
+		/// <summary>The error line's tag: some rows of a keep could not be added, so the repair is not marked done (#1191).</summary>
+		public const string FailedTag = "BG_PORTAL_ARCHERS_FAILED";
+
 		public const string StaticArcher = "DOL.GS.Keeps.GuardStaticArcher";
 
 		/// <summary>
@@ -121,10 +124,16 @@ namespace DOL.GS.Keeps
 			keep != null && mob != null && mob.Region == keep.Region &&
 			(mob.ClassType is "DOL.GS.Keeps.GuardArcher" or StaticArcher) && InKeepArea(keep, mob.X, mob.Y);
 
+		/// <summary>Whether a mob row stands exactly where this layout spawn puts an archer for this keep. Pure.</summary>
+		public static bool IsPlacement(DbKeep keep, BattlegroundPortalGuards.Spawn spawn, DbMob mob) =>
+			keep != null && spawn != null && mob != null && mob.Region == keep.Region &&
+			mob.X == keep.X + spawn.Dx && mob.Y == keep.Y + spawn.Dy && mob.Z == keep.Z + spawn.Dz;
+
 		/// <summary>
 		/// The archer rows to add for this keep, or none. Rows are added only for a battleground's realm spawn keep
 		/// (<see cref="BattlegroundPortalGuards.IsSpawnKeep"/>: never a central keep, also when a realm holds it), standing
-		/// with the heading the layout was taken at, that has no archer yet; the other guards it has (the Master Wizards)
+		/// with the heading the layout was taken at, that has no archer yet, or only archers standing at layout positions (a run
+		/// of this repair that failed part-way: then only the missing positions get a row); the other guards it has (the Master Wizards)
 		/// don't count. A layout spawn that would fall outside the keep's area is left out: it would not be the keep's guard.
 		/// Pure.
 		/// </summary>
@@ -136,11 +145,21 @@ namespace DOL.GS.Keeps
 			    !BattlegroundPortalGuards.Anchors.TryGetValue((eRealm)keep.Realm, out BattlegroundPortalGuards.Anchor anchor) ||
 			    keep.Heading != anchor.Heading || !layout.TryGetValue((eRealm)keep.Realm, out var spawns) || spawns == null)
 				return rows;
-			if ((regionMobs ?? []).Any(mob => IsArcherOf(keep, mob)))
-				return rows;
+			// An archer that stands anywhere but a layout position came from another source: the keep is left alone, as
+			// before. When every archer there stands on a layout position, they are this repair's own rows from a run that
+			// failed part-way (#1191), and only the layout positions without an archer get a row.
+			var present = new HashSet<(int X, int Y, int Z)>();
+			foreach (DbMob mob in (regionMobs ?? []).Where(m => IsArcherOf(keep, m)))
+			{
+				if (mob.ClassType != StaticArcher || !spawns.Any(sp => IsPlacement(keep, sp, mob)))
+					return rows;
+				present.Add((mob.X, mob.Y, mob.Z));
+			}
 			foreach (BattlegroundPortalGuards.Spawn spawn in spawns)
 			{
 				if (!InKeepArea(keep, keep.X + spawn.Dx, keep.Y + spawn.Dy))
+					continue;
+				if (present.Contains((keep.X + spawn.Dx, keep.Y + spawn.Dy, keep.Z + spawn.Dz)))
 					continue;
 				rows.Add(new DbMob
 				{
@@ -168,6 +187,33 @@ namespace DOL.GS.Keeps
 			$"{LogTag} keep=\"{keep.Name}\" id={keep.KeepID} region={keep.Region} realm={keep.Realm} added={added} " +
 			"reason=no-spawn-archers";
 
+		/// <summary>The error when some of a keep's rows could not be added (#1191): the repair then stays undone.</summary>
+		public static string FailedLine(DbKeep keep, int added, int missing) =>
+			$"{FailedTag} repair={RepairName} keep=\"{keep.Name}\" id={keep.KeepID} region={keep.Region} realm={keep.Realm} " +
+			$"added={added} missing={missing}; not marked done, tried again next start";
+
+		/// <summary>
+		/// Adds the rows one at a time and returns how many were really added (#1191). A row whose insert returns false or
+		/// throws is not counted and does not stop the others. Never throws.
+		/// </summary>
+		public static int AddRows(IEnumerable<DbMob> rows)
+		{
+			int added = 0;
+			foreach (DbMob row in rows)
+			{
+				try
+				{
+					if (GameServer.Database.AddObject(row))
+						added++;
+				}
+				catch (Exception exception)
+				{
+					log.Error($"{FailedTag} repair={RepairName} an archer row at {row.X},{row.Y},{row.Z} in region {row.Region} could not be added", exception);
+				}
+			}
+			return added;
+		}
+
 		/// <summary>From the server start, before the world reads its mobs. Never stops the start.</summary>
 		public static bool Run()
 		{
@@ -175,6 +221,7 @@ namespace DOL.GS.Keeps
 			{
 				if (!IsReady(Layout) || AlreadyRan(ServerProperties.Properties.LIVING_SERVER_WORLD_REPAIRS))
 					return true;
+				bool complete = true;
 				foreach (ushort region in BattlegroundPortalGuards.Regions)
 				{
 					IList<DbKeep> keeps = DOLDB<DbKeep>.SelectObjects(DB.Column("Region").IsEqualTo(region));
@@ -189,11 +236,18 @@ namespace DOL.GS.Keeps
 							log.Info($"{LogTag} keep=\"{keep.Name}\" id={keep.KeepID} region={region}: has its archers; nothing to do");
 							continue;
 						}
-						GameServer.Database.AddObject(rows);
-						log.Info(AddedLine(keep, rows.Count));
+						int added = AddRows(rows);
+						if (added < rows.Count)
+						{
+							complete = false;
+							log.Error(FailedLine(keep, added, rows.Count - added));
+						}
+						if (added > 0)
+							log.Info(AddedLine(keep, added));
 					}
 				}
-				MarkDone();
+				if (complete)
+					MarkDone();
 			}
 			catch (Exception exception)
 			{

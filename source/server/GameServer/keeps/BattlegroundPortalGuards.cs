@@ -29,6 +29,9 @@ namespace DOL.GS.Keeps
 
 		public const string LogTag = "BG_PORTAL_GUARDS_ADDED";
 
+		/// <summary>The error line's tag: some rows of a keep could not be added, so the repair is not marked done (#1191).</summary>
+		public const string FailedTag = "BG_PORTAL_GUARDS_FAILED";
+
 		/// <summary>A portal keep's area radius (<c>KeepArea.PK_RADIUS</c>).</summary>
 		public const int PortalKeepRadius = 4000;
 
@@ -166,6 +169,33 @@ namespace DOL.GS.Keeps
 			$"{LogTag} keep=\"{keep.Name}\" id={keep.KeepID} region={keep.Region} realm={keep.Realm} added={added} " +
 			"reason=no-spawn-guards";
 
+		/// <summary>The error when some of a keep's rows could not be added (#1191): the repair then stays undone.</summary>
+		public static string FailedLine(DbKeep keep, int added, int missing) =>
+			$"{FailedTag} repair={RepairName} keep=\"{keep.Name}\" id={keep.KeepID} region={keep.Region} realm={keep.Realm} " +
+			$"added={added} missing={missing}; not marked done, tried again next start";
+
+		/// <summary>
+		/// Adds the rows one at a time and returns how many were really added (#1191). A row whose insert returns false or
+		/// throws is not counted and does not stop the others. Never throws.
+		/// </summary>
+		public static int AddRows(IEnumerable<DbMob> rows)
+		{
+			int added = 0;
+			foreach (DbMob row in rows)
+			{
+				try
+				{
+					if (GameServer.Database.AddObject(row))
+						added++;
+				}
+				catch (Exception exception)
+				{
+					log.Error($"{FailedTag} repair={RepairName} a guard row at {row.X},{row.Y},{row.Z} in region {row.Region} could not be added", exception);
+				}
+			}
+			return added;
+		}
+
 		/// <summary>From the server start, before the world reads its mobs. Never stops the start.</summary>
 		public static bool Run()
 		{
@@ -173,6 +203,7 @@ namespace DOL.GS.Keeps
 			{
 				if (AlreadyRan(ServerProperties.Properties.LIVING_SERVER_WORLD_REPAIRS))
 					return true;
+				bool complete = true;
 				foreach (ushort region in Regions)
 				{
 					IList<DbKeep> keeps = DOLDB<DbKeep>.SelectObjects(DB.Column("Region").IsEqualTo(region));
@@ -187,11 +218,18 @@ namespace DOL.GS.Keeps
 							log.Info($"{LogTag} keep=\"{keep.Name}\" id={keep.KeepID} region={region}: has its guards; nothing to do");
 							continue;
 						}
-						GameServer.Database.AddObject(rows);
-						log.Info(AddedLine(keep, rows.Count));
+						int added = AddRows(rows);
+						if (added < rows.Count)
+						{
+							complete = false;
+							log.Error(FailedLine(keep, added, rows.Count - added));
+						}
+						if (added > 0)
+							log.Info(AddedLine(keep, added));
 					}
 				}
-				MarkDone();
+				if (complete)
+					MarkDone();
 			}
 			catch (Exception exception)
 			{
