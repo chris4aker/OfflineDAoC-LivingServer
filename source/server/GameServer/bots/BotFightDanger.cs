@@ -118,6 +118,30 @@ public static partial class BotFightDanger
         AutonomousBotRealmAbilities.PurgeReduced or AutonomousBotRealmAbilities.FirstAid ||
         abilityKey != null && RvrRealmActives.Handles(abilityKey);
 
+    /// <summary>
+    /// A heal or a resurrection (owner decision 2A on #1070, 2026-12-09): the spell types the server calls healing
+    /// (<see cref="Spell.IsHealing"/>) without the cures (<see cref="BotGroupSupport.IsCure"/>) and the health regeneration
+    /// buff, plus <see cref="eSpellType.Resurrect"/>. Cure and buff spells are not part of that decision. Pure.
+    /// </summary>
+    public static bool IsHealOrResurrection(Spell spell) => spell != null &&
+        (spell.SpellType == eSpellType.Resurrect ||
+         spell.IsHealing && !BotGroupSupport.IsCure(spell.SpellType) && spell.SpellType != eSpellType.HealthRegenBuff);
+
+    /// <summary>
+    /// A spell cast that keeps its own trigger and is never held by the spell gate. Pure.
+    /// <list type="bullet">
+    /// <item>A realm ability's cast (<paramref name="realmAbilityCast"/>: the cast carries a spell-casting ability handler,
+    /// as Perfect Recovery's rez does): <see cref="AutonomousBotRealmAbilities.UseActives"/> already decided it.</item>
+    /// <item>A heal or a resurrection, whatever its recast (owner decision 2A).</item>
+    /// <item>The emergency add control of #17 (<paramref name="addControlCast"/>: the cast is made by
+    /// <c>BotBrain.TryPveAddControl</c>) for a mesmerize or stun, which releases the 10-minute instant ones at three adds
+    /// (owner decision 1A). The same spell picked by any other path is held as usual.</item>
+    /// </list>
+    /// </summary>
+    public static bool SpellKeepsOwnTrigger(Spell spell, bool realmAbilityCast, bool addControlCast) =>
+        realmAbilityCast || IsHealOrResurrection(spell) ||
+        addControlCast && DOL.AI.Brain.BotBrain.IsAddControlSpell(spell);
+
     /// <summary>The con of an enemy to the bot (the con table both the players and the camp planner read). Pure.</summary>
     public static ConColor ConOf(int botLevel, int enemyLevel) => AutonomousPveBossDanger.ConTo(botLevel, enemyLevel);
 

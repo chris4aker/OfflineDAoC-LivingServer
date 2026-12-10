@@ -73,10 +73,14 @@ public static partial class BotFightDanger
         return true;
     }
 
-    /// <summary>A spell with a recast of 2 minutes or more is held while the bot is in a fight that is not dangerous.</summary>
-    public static bool HoldsSpell(GameBot bot, Spell spell) =>
+    /// <summary>
+    /// A spell with a recast of 2 minutes or more is held while the bot is in a fight that is not dangerous, except a cast
+    /// that keeps its own trigger (<see cref="SpellKeepsOwnTrigger"/>: a realm ability's, a heal or resurrection, the add
+    /// control of #17).
+    /// </summary>
+    public static bool HoldsSpell(GameBot bot, Spell spell, bool realmAbilityCast = false) =>
         spell != null && IsLongCooldown(spell.RecastDelay) && Enabled && bot is { InCombat: true } &&
-        Holds(bot, "Spell", spell.RecastDelay, false, spell.ID);
+        Holds(bot, "Spell", spell.RecastDelay, SpellKeepsOwnTrigger(spell, realmAbilityCast, bot.PveAddControlCast), spell.ID);
 
     /// <summary>The bot used a long cooldown: the released row, with the line that let it. Nothing with the switch off.</summary>
     public static void NoteUsed(GameBot bot, string ability, long reuseMilliseconds, bool keepsOwnTrigger = false, int spellId = 0)

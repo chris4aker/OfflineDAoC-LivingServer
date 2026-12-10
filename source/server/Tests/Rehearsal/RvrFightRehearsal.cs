@@ -1155,6 +1155,56 @@ namespace DOL.GS.Tests.Rehearsal
             AttackResult = eAttackResult.HitUnstyled, Damage = damage, Interval = 3_000,
         });
 
+        public sealed record LateRaiseResult(bool Raised, bool NotDangerous, bool GateHoldsPlainSpell, bool GateLetsRealmAbilityThrough,
+            bool GateLetsRezThrough, long GroupDeathAgeMs, string Row);
+
+        /// <summary>
+        /// #1070 (review of #1183, change 1): the Healer's Perfect Recovery raises a mate who has been dead for more than 30
+        /// seconds, in a fight that reads as not dangerous (one yellow enemy against two living mates at full health), through
+        /// the spell gate of GameBot.CastSpell. The control: the same gate holds a plain 30-minute spell in that fight.
+        /// </summary>
+        public static LateRaiseResult PerfectRecoveryOnAMateDeadOverThirtySeconds(int seed)
+        {
+            using var world = new RvrFightWorld(seed);
+            Region region = world.AddRegion(FrontierRegion, FrontierZone, "Hadrian's Wall flat stand-in (rehearsal)");
+            GameBot healer = world.NewBot(eRealm.Midgard, eCharacterClass.Healer, 50, "LHealer");
+            GameBot warrior = world.NewBot(eRealm.Midgard, eCharacterClass.Warrior, 50, "LWarrior");
+            GameBot savage = world.NewBot(eRealm.Midgard, eCharacterClass.Savage, 50, "LSavage");
+            GameBot armsman = world.NewBot(eRealm.Albion, eCharacterClass.Armsman, 50, "LArmsman");
+            world.Place(healer, region, 40_000, 40_000, 0, 1024);
+            world.Place(warrior, region, 40_400, 40_000, 0, 1024);
+            world.Place(savage, region, 40_400, 40_200, 0, 1024);
+            world.Place(armsman, region, 40_550, 40_100, 0, 3072);
+            world.Form(new List<GameLiving> { healer, warrior, savage });
+            foreach (GameBot bot in new[] { healer, warrior, savage, armsman })
+                bot.Brain?.Stop();
+            new RvrFightActives().Grant(new[] { healer });
+            Hit(armsman, healer, 1);
+            warrior.TakeDamage(armsman, eDamageType.Slash, warrior.Health + 10, 0);
+            bool warriorDown = !warrior.IsAlive;
+            long diedAt = GameLoop.GameLoopTime;
+            // 31 seconds on: the death no longer counts for the danger read (30 s), the fight goes on
+            world.Run(31);
+            Hit(armsman, healer, 1);
+            long age = GameLoop.GameLoopTime - diedAt;
+            BotFightDangerRead read = BotFightDanger.ReadFor(healer);
+            var plain = new Spell(new DOL.Database.DbSpell
+            {
+                Name = "Late plain spell", Type = eSpellType.DirectDamage.ToString(), Target = eSpellTarget.ENEMY.ToString(),
+                Range = 1500, RecastDelay = 1800, Damage = 10,
+            }, 50);
+            Spell rez = RvrRealmActives.PerfectRecoverySpell(50, 1800);
+            bool holdsPlain = BotFightDanger.HoldsSpell(healer, plain);
+            bool letsRealm = !BotFightDanger.HoldsSpell(healer, plain, true);
+            bool letsRez = !BotFightDanger.HoldsSpell(healer, rez, true);
+            AutonomousBotRealmAbilities.UseActives(healer);
+            world.Run(1.5);
+            bool raised = warriorDown && warrior.IsAlive;
+            string row = $"late pr: warriorDown={warriorDown} ageMs={age} read={read.Reason} dangerous={read.Dangerous} holdsPlain={holdsPlain} " +
+                         $"realmThrough={letsRealm} rezThrough={letsRez} raised={raised}";
+            return new LateRaiseResult(raised, !read.Dangerous, holdsPlain, letsRealm, letsRez, age, row);
+        }
+
         /// <summary>
         /// Scenario 7: (a) a Midgard Healer, Warrior and Savage in a fight with an Albion Armsman; the Warrior falls, and the
         /// Healer's Perfect Recovery (through its own realm-ability turn) raises it at once at full health and goes on its

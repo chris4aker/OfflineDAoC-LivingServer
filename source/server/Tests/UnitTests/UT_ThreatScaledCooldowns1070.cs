@@ -369,7 +369,8 @@ namespace DOL.UnitTests
             string world = Find(Path.Combine("GameServer", "bots", "BotFightDanger.World.cs"));
             Assert.Multiple(() =>
             {
-                Assert.That(bot, Does.Contain("if (BotFightDanger.HoldsSpell(this, spell)) return false;"));
+                Assert.That(bot, Does.Contain("if (BotFightDanger.HoldsSpell(this, spell, spellCastingAbilityHandler != null)) return false;"),
+                    "a cast that carries a spell-casting ability handler is a realm ability's: not held");
                 Assert.That(bot, Does.Contain("return left == 0 && skill is Spell spell && BotFightDanger.HoldsSpell(this, spell) ? BotFightDanger.HeldSpellMilliseconds : left;"));
                 Assert.That(world, Does.Contain("spell != null && IsLongCooldown(spell.RecastDelay) && Enabled && bot is { InCombat: true } &&"),
                     "only a long recast, only with the switch on, only in a fight");
@@ -388,6 +389,113 @@ namespace DOL.UnitTests
                 Assert.That(player.Split("BotFightDanger.").Length - 1, Is.EqualTo(1), "the player's own character is never gated");
                 Assert.That(D.PropertyKey, Is.EqualTo("bot_long_cooldowns_dangerous_only"));
                 Assert.That(DOL.GS.ServerProperties.Properties.BOT_LONG_COOLDOWNS_DANGEROUS_ONLY, Is.True, "on by default");
+            });
+        }
+
+        // ---- the exemptions of the review of #1183 (owner decisions 1A and 2A, 2026-12-09) -----------------------------------
+
+        private static Spell SpellOf(eSpellType type, int recastSeconds, eSpellTarget target = eSpellTarget.ENEMY) =>
+            new(new DOL.Database.DbSpell { Name = type + " test", Type = type.ToString(), Target = target.ToString(), Range = 1500, RecastDelay = recastSeconds, Damage = 10 }, 50);
+
+        [Test]
+        public void ARealmAbilitysSpellCastIsNeverHeldBySpellGate() => Assert.Multiple(() =>
+        {
+            // a plain damage spell on a 30-minute recast isolates the realm-ability condition from the heal/resurrection one
+            Spell plain = SpellOf(eSpellType.DirectDamage, 1800);
+            Spell perfectRecovery = RvrRealmActives.PerfectRecoverySpell(50, 1800);
+            Assert.That(D.SpellKeepsOwnTrigger(plain, true, false), Is.True, "a realm ability's cast keeps its own trigger");
+            Assert.That(D.SpellKeepsOwnTrigger(perfectRecovery, true, false), Is.True, "Perfect Recovery's rez");
+            Assert.That(D.SpellKeepsOwnTrigger(plain, false, false), Is.False, "control: the same spell without a realm ability is held");
+            Assert.That(D.Allows(plain.RecastDelay, D.SpellKeepsOwnTrigger(plain, true, false), Read(Facts(50, 2, Heads(1, 50)))), Is.True);
+            Assert.That(D.Allows(plain.RecastDelay, D.SpellKeepsOwnTrigger(plain, false, false), Read(Facts(50, 2, Heads(1, 50)))), Is.False);
+        });
+
+        [Test]
+        public void ThreeYellowAddsReleaseTheInstantMezAndStunThroughTheAddControlPathOnly() => Assert.Multiple(() =>
+        {
+            // three yellow adds and the kill target against a group of eight: 4 against 8, a fight that is not dangerous
+            BotFightDangerRead notDangerous = Read(Facts(50, 8, Heads(4, 50)));
+            Assert.That(notDangerous.Dangerous, Is.False, "the fight is not dangerous");
+            foreach (eSpellType type in new[] { eSpellType.Mesmerize, eSpellType.Stun })
+            {
+                Spell tenMinutes = SpellOf(type, 600);
+                Assert.That(D.Allows(tenMinutes.RecastDelay, D.SpellKeepsOwnTrigger(tenMinutes, false, true), notDangerous), Is.True,
+                    type + " through the add control path is released");
+                Assert.That(D.Allows(tenMinutes.RecastDelay, D.SpellKeepsOwnTrigger(tenMinutes, false, false), notDangerous), Is.False,
+                    type + " from another path is held");
+            }
+            Assert.That(D.SpellKeepsOwnTrigger(SpellOf(eSpellType.DirectDamage, 600), false, true), Is.False,
+                "the add control path lets only a mesmerize or stun through");
+            Assert.That(DOL.AI.Brain.BotBrain.IsAddControlSpell(SpellOf(eSpellType.Mesmerize, 600)), Is.True);
+        });
+
+        [Test]
+        public void TheAddControlPathMarksTheBotWhileItChoosesAndCasts()
+        {
+            string brain = Find(Path.Combine("GameServer", "bots", "BotBrain.PveAddControl.cs"));
+            Assert.Multiple(() =>
+            {
+                Assert.That(brain, Does.Contain("marked.PveAddControlCast = true;"));
+                Assert.That(brain, Does.Contain("return TryPveAddControlCore();"));
+                Assert.That(brain, Does.Contain("marked.PveAddControlCast = before;"), "put back in a finally");
+                Assert.That(Find(Path.Combine("GameServer", "bots", "BotFightDanger.World.cs")),
+                    Does.Contain("SpellKeepsOwnTrigger(spell, realmAbilityCast, bot.PveAddControlCast)"));
+            });
+        }
+
+        [Test]
+        public void HealsAndResurrectionsWithALongRecastAreNeverHeldButDamageIs() => Assert.Multiple(() =>
+        {
+            BotFightDangerRead notDangerous = Read(Facts(50, 2, Heads(1, 50)));
+            foreach (eSpellType type in new[] { eSpellType.Heal, eSpellType.CombatHeal, eSpellType.HealOverTime, eSpellType.OmniHeal,
+                         eSpellType.SpreadHeal, eSpellType.PBAoEHeal, eSpellType.MercHeal, eSpellType.Resurrect })
+            {
+                Spell spell = SpellOf(type, 300, eSpellTarget.REALM);
+                Assert.That(D.IsHealOrResurrection(spell), Is.True, type.ToString());
+                Assert.That(D.Allows(spell.RecastDelay, D.SpellKeepsOwnTrigger(spell, false, false), notDangerous), Is.True,
+                    type + " with a 5-minute recast is not held");
+            }
+            foreach (eSpellType type in new[] { eSpellType.DirectDamage, eSpellType.Lifedrain, eSpellType.Bolt })
+            {
+                Spell spell = SpellOf(type, 300);
+                Assert.That(D.Allows(spell.RecastDelay, D.SpellKeepsOwnTrigger(spell, false, false), notDangerous), Is.False,
+                    type + " with a 5-minute recast is still held");
+            }
+        });
+
+        [Test]
+        public void CuresAndBuffsAreNotPartOfTheHealDecisionAndStayGated() => Assert.Multiple(() =>
+        {
+            foreach (eSpellType type in new[] { eSpellType.CureAll, eSpellType.CureDisease, eSpellType.CurePoison, eSpellType.CureMezz,
+                         eSpellType.CureNearsight, eSpellType.HealthRegenBuff, eSpellType.DamageAdd })
+                Assert.That(D.IsHealOrResurrection(SpellOf(type, 300, eSpellTarget.REALM)), Is.False, type.ToString());
+        });
+
+        [Test]
+        public void TheHealDecisionUsesTheServersOwnClassification()
+        {
+            string danger = Find(Path.Combine("GameServer", "bots", "BotFightDanger.cs"));
+            Assert.That(danger, Does.Contain("spell.IsHealing && !BotGroupSupport.IsCure(spell.SpellType)"));
+        }
+    }
+
+    /// <summary>The live check of the realm-ability exemption: real gamebots on the rehearsal world's clock.</summary>
+    [TestFixture, NonParallelizable, Category("Rehearsal")]
+    public sealed class UT_ThreatScaledCooldowns1070Live
+    {
+        [Test]
+        public void PerfectRecoveryStillRaisesAMateDeadOverThirtySecondsInAnEvenFight()
+        {
+            var result = DOL.GS.Tests.Rehearsal.RvrFightRehearsal.PerfectRecoveryOnAMateDeadOverThirtySeconds(520);
+            TestContext.Progress.WriteLine(result.Row);
+            Assert.Multiple(() =>
+            {
+                Assert.That(result.GroupDeathAgeMs, Is.GreaterThan(BotFightDanger.DeathWindowMilliseconds), "the death is past the 30 s window: " + result.Row);
+                Assert.That(result.NotDangerous, Is.True, "the fight reads as not dangerous: " + result.Row);
+                Assert.That(result.GateHoldsPlainSpell, Is.True, "control: the gate holds a plain 30-minute spell in this fight: " + result.Row);
+                Assert.That(result.GateLetsRealmAbilityThrough, Is.True, "a realm ability's cast is not held: " + result.Row);
+                Assert.That(result.GateLetsRezThrough, Is.True, result.Row);
+                Assert.That(result.Raised, Is.True, "Perfect Recovery raised the mate: " + result.Row);
             });
         }
     }

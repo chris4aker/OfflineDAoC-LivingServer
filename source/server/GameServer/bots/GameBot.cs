@@ -150,6 +150,10 @@ namespace DOL.GS
         private long _deathTick;
         /// <summary>The game time this bot last died (0: never). #1070 reads it for "a member died in the last 30 s".</summary>
         internal long LastDeathTick => _deathTick;
+
+        /// <summary>True while <c>BotBrain.TryPveAddControl</c> (the emergency add control of #17) is choosing and casting a
+        /// spell for this bot: #1070's spell gate lets that path's mesmerize and stun through (BotFightDanger.SpellKeepsOwnTrigger).</summary>
+        public bool PveAddControlCast { get; set; }
         /// <summary>Autonomous gamebots only: what killed this bot last, and where (AutonomousDeathDiagnostics, #537).</summary>
         public AutonomousDeathBlame.Killer? LastAutonomousKiller { get; set; }
         private ushort _deathRegionId;
@@ -3595,7 +3599,7 @@ namespace DOL.GS
             if (CompanionFollowPolicy.DeferBuff(this, spell)) return false;
             // #1070: a spell with a recast of 2 minutes or more is kept for a dangerous fight (the final boundary; the
             // spell pickers already see it as not ready, GetSkillDisabledDuration below).
-            if (BotFightDanger.HoldsSpell(this, spell)) return false;
+            if (BotFightDanger.HoldsSpell(this, spell, spellCastingAbilityHandler != null)) return false;
             // A hired companion's AI Options (CompanionSpellOptions165; false for every other bot).
             if (CompanionSpellOptions165.Blocks(this, spell)) return false;
             // Darkness Falls (1.2): no pet or turret near a fighting prince who eats it (autonomous gamebots only).
@@ -3652,7 +3656,8 @@ namespace DOL.GS
             bool started = base.CastSpell(spell, line, spellCastingAbilityHandler, checkLos);
             CabalistRestDiagnostics.Attempt(this, spell, started);
             if (started && InCombat && BotFightDanger.IsLongCooldown(spell.RecastDelay))
-                BotFightDanger.NoteUsed(this, "Spell", spell.RecastDelay, false, spell.ID);
+                BotFightDanger.NoteUsed(this, "Spell", spell.RecastDelay,
+                    BotFightDanger.SpellKeepsOwnTrigger(spell, spellCastingAbilityHandler != null, PveAddControlCast), spell.ID);
             if (started && CharacterClass?.ID == (int)eCharacterClass.Animist)
                 AnimistSingleTargetPolicy.CastOwnerSpell(this, spell);
             return started;
