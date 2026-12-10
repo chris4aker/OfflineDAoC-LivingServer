@@ -1313,6 +1313,63 @@ namespace DOL.GS.Tests.Rehearsal
             return new RealmCastStartResult(!read.Dangerous, BotFightDanger.IsHealOrResurrection(spell), without, cast, timer, row);
         }
 
+        public sealed record RaidSideResult(BotFightDangerRead Read, bool InRaidSet, string Row);
+
+        /// <summary>
+        /// #1192 (review): the danger read of a bot in a group of three, by <c>BotFightDanger.ReadFor</c> and so by <c>Gather</c>, on
+        /// real gamebots. Five more Albion bots stand near the group. <paramref name="inRaid"/> puts the group's bots in a
+        /// player's battlegroup (the player holds the battlegroup in its temp properties, as <c>Gather</c> reads it, and the bots
+        /// are in its group: <c>GameBot.PlayerGroupLeader</c>), so the raid around them is the group and the five (eight raiders
+        /// within 2,000). <paramref name="enemyCount"/> level 50 Midgard bots, all yellow, strike the group.
+        /// The rehearsal world has no battleground roster here; this is the battlegroup branch of <c>InRaid</c>, the one a
+        /// companion's or a player-led group's bot takes.
+        /// </summary>
+        public static RaidSideResult RaidSideRead(int seed, int enemyCount, bool inRaid)
+        {
+            using var world = new RvrFightWorld(seed);
+            Region region = world.AddRegion(FrontierRegion, FrontierZone, "Hadrian's Wall flat stand-in (rehearsal)");
+            GameBot lead = world.NewBot(eRealm.Albion, eCharacterClass.Armsman, 50, "RsArmsman");
+            GameBot mate1 = world.NewBot(eRealm.Albion, eCharacterClass.Mercenary, 50, "RsMercenary");
+            GameBot mate2 = world.NewBot(eRealm.Albion, eCharacterClass.Paladin, 50, "RsPaladin");
+            world.Place(lead, region, 40_000, 40_000, 0, 1024);
+            world.Place(mate1, region, 40_200, 40_000, 0, 1024);
+            world.Place(mate2, region, 40_200, 40_200, 0, 1024);
+            var everyone = new List<GameBot> { lead, mate1, mate2 };
+            for (int i = 0; i < 5; i++)
+            {
+                GameBot extra = world.NewBot(eRealm.Albion, eCharacterClass.Armsman, 50, "RsExtra" + i);
+                world.Place(extra, region, 39_600, 39_600 + 150 * i, 0, 1024);
+                everyone.Add(extra);
+            }
+            var foes = new List<GameBot>();
+            for (int i = 0; i < enemyCount; i++)
+            {
+                GameBot foe = world.NewBot(eRealm.Midgard, eCharacterClass.Warrior, 50, "RsWarrior" + i);
+                world.Place(foe, region, 40_550, 39_700 + 120 * i, 0, 3072);
+                foes.Add(foe);
+            }
+            world.Form(new List<GameLiving> { lead, mate1, mate2 });
+            foreach (GameBot bot in everyone.Concat(foes))
+                bot.Brain?.Stop();
+            if (inRaid)
+            {
+                StandInPlayer player = StandInPlayer.Make(region, eRealm.Albion, eCharacterClass.Cleric, 50, "RsRaidLead");
+                player.TempProperties.SetProperty(BattleGroup.BATTLEGROUP_PROPERTY, new BattleGroup());
+                var setter = typeof(GameBot).GetProperty(nameof(GameBot.PlayerGroupLeader))!.GetSetMethod(true)!;
+                foreach (GameBot bot in new[] { lead, mate1, mate2 })
+                    setter.Invoke(bot, new object[] { player });
+            }
+            foreach (GameBot foe in foes)
+                Hit(foe, lead, 1);
+            world.Run(1.1);
+            foreach (GameBot foe in foes)
+                Hit(foe, lead, 1);
+            BotFightDangerRead read = BotFightDanger.ReadFor(lead);
+            string row = $"raid side: raid={inRaid} enemies={enemyCount} read={read.Reason} dangerous={read.Dangerous} counted={read.Enemies} " +
+                         $"side={read.Side} raiders={read.Raiders}";
+            return new RaidSideResult(read, inRaid, row);
+        }
+
         public sealed record BunkerGateResult(bool Wanted, bool Dangerous, BotFightDangerReason Reason, int Enemies, int Side,
             bool EffectOnBot, long TimerMs, string Row);
 

@@ -250,6 +250,16 @@ public static partial class BotFightDanger
             groupHealth, raiders.Count, raidersHurt);
     }
 
+    /// <summary>
+    /// Whether the first read of a fight (made without the raid, so the bot's side is its group) can still change when the raid
+    /// around the bot is taken in. It can when the fight is not dangerous yet, and when it is dangerous only by a line that
+    /// compares with the size of the side (<see cref="BotFightDangerReason.Outnumbered"/>, <see cref="BotFightDangerReason.EnemyRealmGroup"/>):
+    /// in a raid the side is the raid when that is more. Every other reason (the switch off, a strong enemy, a death, a hurt
+    /// group, a companion's player) does not depend on the size of the side, so it stands without the costly raid read. Pure.
+    /// </summary>
+    public static bool RaidReadMayChange(in BotFightDangerRead first) =>
+        !first.Dangerous || first.Reason is BotFightDangerReason.Outnumbered or BotFightDangerReason.EnemyRealmGroup;
+
     private static bool Recent(long since, long window) => since >= 0 && since <= window;
 
     /// <summary>

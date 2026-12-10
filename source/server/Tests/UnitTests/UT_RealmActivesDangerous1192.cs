@@ -99,13 +99,36 @@ namespace DOL.UnitTests
         });
 
         [Test]
-        public void ARaidsSideIsTheRaidAroundItAsForOutnumbered() => Assert.Multiple(() =>
+        public void ThePureRuleTakesARaidsSideAsTheRaidAroundItAsForOutnumbered() => Assert.Multiple(() =>
         {
             BotFightFacts raid = Facts(8, Foes(8, 50)) with { InRaid = true, Raiders = Mates(30) };
             Assert.That(Read(raid).Dangerous, Is.False, "8 enemy players against a raid of 30: the side is 30");
             Assert.That(Read(raid with { Enemies = Foes(30, 50) }).Reason, Is.EqualTo(R.EnemyRealmGroup), "30 on 30");
             Assert.That(Read(raid with { Enemies = Foes(29, 50) }).Dangerous, Is.False, "29 on 30");
         });
+
+        /// <summary>The decision that owns "take the raid read": a side-size line's first read can still change, any other cannot.</summary>
+        [Test]
+        public void OnlyASideSizeFirstReadOrACalmOneTakesTheRaidRead() => Assert.Multiple(() =>
+        {
+            BotFightDangerRead Of(BotFightFacts f) => Read(f);
+            Assert.That(D.RaidReadMayChange(Of(Facts(2, Foes(1, 50)))), Is.True, "not dangerous yet: the raid may make it so");
+            Assert.That(D.RaidReadMayChange(Of(Facts(2, Foes(2, 50)))), Is.True, "EnemyRealmGroup: the side may be the raid");
+            Assert.That(D.RaidReadMayChange(Of(Facts(1, Foes(2, 50)))), Is.True, "Outnumbered: the side may be the raid");
+            Assert.That(D.RaidReadMayChange(Of(Facts(1, [Foe(61)]))), Is.False, "StrongEnemy does not depend on the side");
+            Assert.That(D.RaidReadMayChange(Of(Facts(2, Foes(1, 50)) with { SinceGroupDeath = 1_000 })), Is.False, "GroupDeath");
+            Assert.That(D.RaidReadMayChange(Of(Facts(2, Foes(1, 50)) with { Side = Mates(2, 40) })), Is.False, "GroupHurt");
+            Assert.That(D.RaidReadMayChange(Of(Facts(2, Foes(1, 50)) with { Companion = true, SincePlayerLongCooldown = 1_000 })), Is.False, "PlayerCooldown");
+            Assert.That(D.RaidReadMayChange(Of(Facts(2, Foes(1, 50)) with { Enabled = false })), Is.False, "the switch off");
+        });
+
+        [Test]
+        public void GatherAsksTheDecisionBeforeTheCostlyRaidCheck()
+        {
+            string world = Find(Path.Combine("GameServer", "bots", "BotFightDanger.World.cs"));
+            Assert.That(world, Does.Contain("if (!RaidReadMayChange(read) || !InRaid(bot, player))"),
+                "the decision comes first, so a strong enemy, a death or a hurt group never walks the raid (a source pin: Gather needs a live bot)");
+        }
 
         // ---- the order of the reasons ---------------------------------------------------------------------------------
 
@@ -300,6 +323,33 @@ namespace DOL.UnitTests
                 Assert.That((r.Enemies, r.Side), Is.EqualTo((2, 2)), r.Row);
                 Assert.That(r.EffectOnBot, Is.True, "the effect is on the Cleric: " + r.Row);
                 Assert.That(r.TimerMs, Is.GreaterThan(29 * 60_000L), "and its 30-minute timer runs: " + r.Row);
+            });
+        }
+
+        [Test]
+        public void AGroupInsideALargerRaidIsNotMetByAnEqualEnemyGroupButTheSameGroupAloneIs()
+        {
+            var alone = DOL.GS.Tests.Rehearsal.RvrFightRehearsal.RaidSideRead(520, 3, inRaid: false);
+            var raid = DOL.GS.Tests.Rehearsal.RvrFightRehearsal.RaidSideRead(520, 3, inRaid: true);
+            TestContext.Progress.WriteLine(alone.Row + "\n" + raid.Row);
+            Assert.Multiple(() =>
+            {
+                Assert.That(alone.Read.Reason, Is.EqualTo(BotFightDangerReason.EnemyRealmGroup), "control, no raid: 3 on 3: " + alone.Row);
+                Assert.That(raid.Read.Dangerous, Is.False, "in a raid of eight, 3 enemies are not the size of the side: " + raid.Row);
+                Assert.That(raid.Read.Raiders, Is.GreaterThanOrEqualTo(8), "the raid read ran and found the raiders: " + raid.Row);
+            });
+        }
+
+        [Test]
+        public void AGroupInsideALargerRaidIsNotOutnumberedByTwiceItsSizeButTheSameGroupAloneIs()
+        {
+            var alone = DOL.GS.Tests.Rehearsal.RvrFightRehearsal.RaidSideRead(520, 6, inRaid: false);
+            var raid = DOL.GS.Tests.Rehearsal.RvrFightRehearsal.RaidSideRead(520, 6, inRaid: true);
+            TestContext.Progress.WriteLine(alone.Row + "\n" + raid.Row);
+            Assert.Multiple(() =>
+            {
+                Assert.That(alone.Read.Reason, Is.EqualTo(BotFightDangerReason.Outnumbered), "control, no raid: 6 on 3: " + alone.Row);
+                Assert.That(raid.Read.Dangerous, Is.False, "in a raid of eight, 6 enemies are neither twice nor the size of the side: " + raid.Row);
             });
         }
     }

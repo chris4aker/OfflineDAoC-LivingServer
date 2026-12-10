@@ -245,8 +245,9 @@ public static partial class BotFightDanger
             SincePlayerLongCooldown = sincePlayer,
         };
         BotFightDangerRead read = Read(facts);
-        // the raid around the bot costs an area search: only when nothing nearer already says dangerous
-        if (read.Dangerous || !InRaid(bot, player))
+        // the raid around the bot costs an area search: only when the answer can still change by it (RaidReadMayChange: not
+        // dangerous yet, or dangerous only by a line that compares with the size of the bot's side, whose side is the raid)
+        if (!RaidReadMayChange(read) || !InRaid(bot, player))
             return read;
 
         var raiders = new List<RvrCombatant>();
