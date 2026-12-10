@@ -461,6 +461,47 @@ public class SocialExpansionSettingsTests
         Assert.That(problems, Is.Empty);
     }
 
+    [Test] public void BattlegroundReleaseToSpawnKeepIsOnByDefaultSavedReadAndLeftAloneByAllOff()
+    {
+        // #1149 (owner 2026-12-09, 8A): bg_release_to_portal_keep, on by default and in Setup; no checkbox, so the tab keeps
+        // what it read (an older world's untouched off is moved by the server's settings upgrade, never by a save here),
+        // and ALL OFF leaves it as it is.
+        var d = SocialExpansionSettings.Defaults;
+        Assert.That(d.BattlegroundReleaseToSpawnKeep && SocialExpansionSettings.Recommended.BattlegroundReleaseToSpawnKeep, Is.True);
+        Assert.That(d.ToStoredValues()["bg_release_to_portal_keep"], Is.EqualTo("True"));
+        Assert.That(SocialExpansionSettings.Recommended.ToStoredValues()["bg_release_to_portal_keep"], Is.EqualTo("True"));
+        Assert.That(SocialExpansionSettings.ShippedDefaults["bg_release_to_portal_keep"], Is.EqualTo("True"), "the shipped world's value");
+        Assert.That(d.AllOff().BattlegroundReleaseToSpawnKeep, Is.True);
+        Assert.That(LauncherSettingsCatalog.KeptAsRead, Does.Contain("bg_release_to_portal_keep"));
+
+        // An older world's row, as the server wrote it (the untouched old default): read as off, and a save of another
+        // setting doesn't touch it, so the server's upgrade still finds Value and DefaultValue both False.
+        Exec("INSERT INTO ServerProperty VALUES ('pvp', 'bg_release_to_portal_keep', 'd', 'False', 'False', '', 'bg_release_to_portal_keep')");
+        var problems = new List<string>();
+        SocialExpansionSettings old = SocialExpansionSettings.Load(_database, problems);
+        Assert.That(old.BattlegroundReleaseToSpawnKeep, Is.False);
+        (old with { LeaderFocus = !old.LeaderFocus }).Save(_database, old, () => _stopped);
+        Assert.That(StoredRow("bg_release_to_portal_keep"), Is.EqualTo(("False", "False")), "left for the server's upgrade");
+
+        // A change is saved as the player's choice and read back.
+        (old with { BattlegroundReleaseToSpawnKeep = true }).Save(_database, old, () => _stopped);
+        Assert.That(StoredRow("bg_release_to_portal_keep"), Is.EqualTo(("True", "")));
+        Assert.That(SocialExpansionSettings.Load(_database, problems).BattlegroundReleaseToSpawnKeep, Is.True);
+        Assert.That(problems, Is.Empty);
+    }
+
+    private (string Value, string DefaultValue) StoredRow(string key)
+    {
+        using var c = new SQLiteConnection($"Data Source={_database};Pooling=False");
+        c.Open();
+        using var command = c.CreateCommand();
+        command.CommandText = "SELECT Value, DefaultValue FROM ServerProperty WHERE `Key` = @key";
+        command.Parameters.AddWithValue("@key", key);
+        using var reader = command.ExecuteReader();
+        Assert.That(reader.Read(), Is.True, key + " has a row");
+        return (reader.GetString(0), reader.GetString(1));
+    }
+
     [Test] public void CriticalShotOpenerIsOnByDefaultSavedReadAndLeftAloneByAllOff()
     {
         // #569 step 8: bot_critical_shot_opener, a bot combat rule like bot_leader_focus, on by default and in Setup; no

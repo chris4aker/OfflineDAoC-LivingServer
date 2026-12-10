@@ -224,6 +224,7 @@ internal static class LauncherSettingsCatalog
         "bot_leader_focus", "bot_companion_rvr_engage", "bot_group_orders", "bot_companion_rvr_formation", "bot_party_main_assist",
         "bot_critical_shot_opener", "bot_long_cooldowns_dangerous_only", "bot_party_puller_camp_turn", "raid_learns_from_raiders", "bot_bard_fills_healer_slot",
         "bot_morgana_quest_help", "population_newcomers", "population_newcomer_floor", "population_newcomer_per_hour", "population_retire",
+        "bg_release_to_portal_keep",
     ];
 
     private static string B(bool value) => value ? "True" : "False";

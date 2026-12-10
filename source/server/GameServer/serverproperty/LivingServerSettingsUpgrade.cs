@@ -53,6 +53,9 @@ namespace DOL.GS.ServerProperties
 	///   untouched, and a row holding an earlier shipped default (this table's history) moves to the current default. "1.2.3.3" because worlds that ran an earlier 1.2.3 build have already recorded "1.2.3.2".
 	/// - 1.2.3, the suggested XP ranges by default (#1144, owner 2026-12-05, A): xp_rate_by_level and bot_xp_rate_by_level
 	///   move from the untouched empty default to the suggested ranges. "1.2.3.4" because rc.7 worlds recorded "1.2.3.3".
+	/// - 1.3, release at the battleground spawn keep (#1149, owner 2026-12-09, 8A): bg_release_to_portal_keep goes on, so a
+	///   player under the level cap who dies in a battleground releases at their realm's spawn keep there. A world whose row
+	///   still holds the untouched off moves once; a row someone set is kept.
 	/// A key can change in more than one build. The changes are applied in order, each one seeing the rows as the earlier
 	/// ones left them, so a world that skipped builds ends on the newest default (a 1.1.4 world's untouched off schedule
 	/// goes off -> clock -> off and so stays off).
@@ -62,7 +65,7 @@ namespace DOL.GS.ServerProperties
 		private static readonly Logging.Logger log = Logging.LoggerManager.Create(MethodBase.GetCurrentMethod().DeclaringType);
 
 		/// <summary>The newest build with a changed default (the highest <see cref="Change.Since"/>).</summary>
-		public const string Version = "1.2.3.4";
+		public const string Version = "1.3";
 
 		/// <summary>One changed default: since which build, the setting, and its old and new default as the server stores them.</summary>
 		public sealed record Change(string Since, string Key, string OldDefault, string NewDefault);
@@ -125,6 +128,9 @@ namespace DOL.GS.ServerProperties
 			// (already at these ranges) are never touched.
 			new("1.2.3.4", SetupPlayerXpKey, "", SetupPlayerXp),
 			new("1.2.3.4", SetupBotXpKey, "", SetupBotXp),
+			// 1.3 (owner 2026-12-09, #1149, 8A): a player under the level cap who dies in a battleground releases at their
+			// realm's spawn keep there (guarded since #878), as gamebots do, instead of porting back in from their bind.
+			new("1.3", "bg_release_to_portal_keep", "False", "True"),
 		];
 
 		/// <summary>
