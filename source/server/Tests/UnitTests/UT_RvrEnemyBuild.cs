@@ -171,6 +171,7 @@ namespace DOL.UnitTests
             {
                 Assert.That(RvrEnemyBuild.ZergHeads, Is.EqualTo(8));
                 Assert.That(RvrEnemyBuild.ZergRatioPercent, Is.EqualTo(150));
+                Assert.That(RvrEnemyBuild.ZergRatioMinHeads, Is.EqualTo(5), "owner answer 4B");
                 Assert.That(RvrEnemyBuild.StealthGroupStealthers, Is.EqualTo(3));
                 Assert.That(RvrEnemyBuild.StealthGroupPercent, Is.EqualTo(60));
                 Assert.That(RvrEnemyBuild.SeenMilliseconds, Is.EqualTo(30_000));
@@ -187,9 +188,9 @@ namespace DOL.UnitTests
                 Assert.That(RvrEnemyBuild.LogGapMilliseconds, Is.EqualTo(2_000));
                 Assert.That(RvrEnemyBuild.Precedence, Is.EqualTo(new[]
                 {
-                    RvrGroupBuild.Zerg, RvrGroupBuild.StealthGroup, RvrGroupBuild.BombGroup, RvrGroupBuild.TankTrain,
+                    RvrGroupBuild.Zerg, RvrGroupBuild.BombGroup, RvrGroupBuild.TankTrain, RvrGroupBuild.StealthGroup,
                     RvrGroupBuild.RangedCasters,
-                }));
+                }), "owner answer 2B");
             });
         }
 
@@ -423,9 +424,45 @@ namespace DOL.UnitTests
                 Assert.That(midgard.Matches, Is.EqualTo(new[] { RvrGroupBuild.BombGroup, RvrGroupBuild.TankTrain }));
                 Assert.That(zerg.Build, Is.EqualTo(RvrGroupBuild.Zerg));
                 Assert.That(zerg.Matches, Is.EqualTo(new[] { RvrGroupBuild.Zerg, RvrGroupBuild.TankTrain }));
-                Assert.That(stealth.Build, Is.EqualTo(RvrGroupBuild.StealthGroup));
-                Assert.That(stealth.Matches, Is.EqualTo(new[] { RvrGroupBuild.StealthGroup, RvrGroupBuild.BombGroup }));
-                Assert.That(stealth.Also, Is.EqualTo("BombGroup"));
+                Assert.That(stealth.Build, Is.EqualTo(RvrGroupBuild.BombGroup), "bomb before stealth (owner answer 2B)");
+                Assert.That(stealth.Matches, Is.EqualTo(new[] { RvrGroupBuild.BombGroup, RvrGroupBuild.StealthGroup }));
+                Assert.That(stealth.Also, Is.EqualTo("StealthGroup"));
+            });
+        }
+
+        [Test]
+        public void A_tank_train_with_remembered_stealthers_reads_as_a_tank_train()
+        {
+            // With the stealthers in view the two rules cannot both match within eight heads (three non-melee stealthers among
+            // the non-healers need at least five melee for 60%, nine heads, a zerg), so they meet only when the stealthers were
+            // seen and have gone from the board. In view: a Druid and four melee heads (a tank train of five heads).
+            List<RvrCombatant> assassins = Group(eCharacterClass.Nightshade, eCharacterClass.Nightshade, eCharacterClass.Nightshade);
+            List<RvrCombatant> train = Group(eCharacterClass.Druid, eCharacterClass.Hero, eCharacterClass.Hero,
+                eCharacterClass.Blademaster, eCharacterClass.Champion);
+            RvrBuildSightings memory = RvrBuildSightings.Empty.Note(assassins.Concat(train).ToList(), 1_000);
+            RvrBuildRead read = RvrEnemyBuild.Read(train, memory.Note(train, 2_000).Recent(2_000, 8));
+            Assert.Multiple(() =>
+            {
+                Assert.That(read.Counts.Remembered, Is.EqualTo(3));
+                Assert.That(read.Counts.Heads, Is.EqualTo(5));
+                Assert.That(read.Build, Is.EqualTo(RvrGroupBuild.TankTrain), "tank train before stealth (owner answer 2B)");
+                Assert.That(read.Matches, Is.EqualTo(new[] { RvrGroupBuild.TankTrain, RvrGroupBuild.StealthGroup }));
+            });
+        }
+
+        [Test]
+        public void The_zerg_ratio_counts_only_from_five_enemy_heads()
+        {
+            List<RvrCombatant> Heads(int n) => Enumerable.Repeat(eCharacterClass.Armsman, n).Select(c => Head(c)).ToList();
+            Assert.Multiple(() =>
+            {
+                Assert.That(RvrEnemyBuild.Read(Heads(3), Seen(2)).Build, Is.Not.EqualTo(RvrGroupBuild.Zerg), "three to our two");
+                Assert.That(RvrEnemyBuild.Read(Heads(4), Seen(2)).Build, Is.Not.EqualTo(RvrGroupBuild.Zerg), "four to our two");
+                RvrBuildRead five = RvrEnemyBuild.Read(Heads(5), Seen(3));
+                Assert.That(five.Build, Is.EqualTo(RvrGroupBuild.Zerg), "five to our three");
+                Assert.That(five.Reason, Is.EqualTo("heads 5 to our 3"));
+                foreach (int ours in new[] { 0, 2, 8, 20 })
+                    Assert.That(RvrEnemyBuild.Read(Heads(9), Seen(ours)).Build, Is.EqualTo(RvrGroupBuild.Zerg), $"nine heads, ours {ours}");
             });
         }
 
@@ -592,13 +629,14 @@ namespace DOL.UnitTests
                 Assert.That(RvrEnemyBuild.Read(group, memory.Recent(1_000, 8)).Counts.Remembered, Is.Zero, "all three are on the board");
                 Assert.That(RvrEnemyBuild.Read(group, memory.Recent(1_000, 8)).Counts.Stealthers, Is.EqualTo(3), "not counted twice");
                 RvrBuildRead soon = Later(1_000 + RvrEnemyBuild.SeenMilliseconds);
-                Assert.That(soon.Build, Is.EqualTo(RvrGroupBuild.StealthGroup));
+                Assert.That(soon.Matches, Does.Contain(RvrGroupBuild.StealthGroup), "the remembered stealthers still match");
+                Assert.That(soon.Build, Is.EqualTo(RvrGroupBuild.TankTrain), "the four in view are a tank train, which comes first (owner answer 2B)");
                 Assert.That(soon.Counts.Heads, Is.EqualTo(4));
                 Assert.That(soon.Counts.Remembered, Is.EqualTo(3));
                 Assert.That(soon.Counts.SeenHeads, Is.EqualTo(7));
                 RvrBuildRead late = Later(1_001 + RvrEnemyBuild.SeenMilliseconds);
                 Assert.That(late.Counts.Remembered, Is.Zero, "past thirty seconds they are forgotten");
-                Assert.That(late.Build, Is.Not.EqualTo(RvrGroupBuild.StealthGroup));
+                Assert.That(late.Matches, Does.Not.Contain(RvrGroupBuild.StealthGroup));
                 Assert.That(memory.Note(visibleLater, 1_001 + RvrEnemyBuild.SeenMilliseconds).IsEmpty, Is.True, "and dropped from the memory");
                 Assert.That(RvrEnemyBuild.IsFresh(31_000, 1_000), Is.True);
                 Assert.That(RvrEnemyBuild.IsFresh(31_001, 1_000), Is.False);
