@@ -137,6 +137,8 @@ public class LauncherSettingsRedesignTests
     [
         ("ServerProperty", "item_drop_rate", "Rate"),
         ("ServerProperty", "money_drop", "Rate"),
+        // 1.3 (#1149): release at the battleground spawn keep, on by default; no control, kept as read.
+        ("ServerProperty", "bg_release_to_portal_keep", "Bool"),
     ];
 
     /// <summary>The Living Server keys the old tab had no control for (saved back as read); pinned so no control is lost to it.</summary>
@@ -146,6 +148,7 @@ public class LauncherSettingsRedesignTests
         "bot_leader_focus", "bot_companion_rvr_engage", "bot_group_orders", "bot_companion_rvr_formation", "bot_party_main_assist",
         "bot_critical_shot_opener", "bot_party_puller_camp_turn", "raid_learns_from_raiders", "bot_bard_fills_healer_slot",
         "bot_morgana_quest_help", "population_newcomers", "population_newcomer_floor", "population_newcomer_per_hour", "population_retire",
+        "bg_release_to_portal_keep", // new in 1.3 (#1149), without a control from the start
     ];
 
     [SetUp] public void Setup()
@@ -247,7 +250,7 @@ public class LauncherSettingsRedesignTests
         }
         Assert.That(RemovedSince, Is.SubsetOf(before.Select(k => (k.Item1, k.Item2))), "only a key that was written can be listed as removed");
         var added = after.Except(before.Select(k => (k.Item1, k.Item2))).ToList();
-        Assert.That(added, Is.EquivalentTo(NewKeys.Select(k => (k.Store, k.Key))), "only the two loot rates are new");
+        Assert.That(added, Is.EquivalentTo(NewKeys.Select(k => (k.Store, k.Key))), "only the two loot rates and #1149's battleground release are new");
         // Every catalog setting with a key is one of the written keys (no control writes nowhere).
         foreach (SettingInfo item in LauncherSettingsCatalog.Items.Where(item => item.Key != ""))
             Assert.That(after, Does.Contain((item.Store, item.Key)), item.Id + " has a control but no save writes it");
