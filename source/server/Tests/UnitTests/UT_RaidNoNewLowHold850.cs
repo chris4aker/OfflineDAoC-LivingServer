@@ -125,6 +125,9 @@ namespace DOL.UnitTests
             for (int i = 0; i < 8; i++) raiders.Add(Npc<Raider850b>(SpawnX + i * 10, SpawnY - 500, SpawnZ, $"Raider{i}"));
             released = Npc<Raider850b>(100, 100, 0, "Released", _outside);
             raiders.Add(released);
+            // #410: a whole party of returners, so the wave rule (RaidReturnWaves) lets them in and these tests keep to the
+            // tether and no-new-low holds; a lone returner is held by the wave rule (UT_RaidReturnWaves410).
+            for (int i = 1; i < RaidReturnWaves.Party; i++) raiders.Add(Npc<Raider850b>(100 + i, 100, 0, $"Released{i}", _outside));
             return [.. raiders];
         }
 
