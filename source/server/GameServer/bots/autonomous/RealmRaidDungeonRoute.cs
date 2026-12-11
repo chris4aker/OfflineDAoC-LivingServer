@@ -606,7 +606,9 @@ namespace DOL.GS
         /// <summary>
         /// The trickle clock for the open attempt (<see cref="RaidReturnWaves.NextTrickle"/>). When it is due the attempt ends as
         /// "broke-off" (no try used), the raid pulls back to the muster, the boss resets and the whole raid regroups and pulls
-        /// again. Only where the pull-back shakes the boss off and leaves nobody out of its reach (as the early-pull break-off).
+        /// again. Unlike the early-pull break-off it has no shake-off or reach guard: that guard (a muster past the tether and inside the
+        /// damage reach, which is the tether less a margin) can never hold for a boss with a tether, and the trickle's few raiders are
+        /// already losing to the boss where they stand.
         /// True when the raid broke off (the turn is used).
         /// </summary>
         private bool TrickleBreakOff(GameLiving[] participants, long now)
@@ -621,12 +623,7 @@ namespace DOL.GS
             _trickleSince = since;
             if (!due) return false;
             _trickleSince = 0;
-            bool resets = EpicEncounterTactics.ResetsWhenLeft(_target);
-            int tether = EpicEncounterTactics.LeashOf(_target)?.TetherRange is int t && t > 0 ? t : _target.TetherRange;
-            float musterFromSpawn = Vector3.Distance(_musterPoint, new Vector3(_target.SpawnPoint.X, _target.SpawnPoint.Y, _target.SpawnPoint.Z));
-            if (!_target.InCombat || !EpicEncounterTactics.BreakOffShakesOff(resets, tether, musterFromSpawn) ||
-                RealmRaidTetherReach.PullBackLeavesReach(ReachOf(_target), musterFromSpawn))
-                return false;
+            if (!_target.InCombat) return false;
             _trickleBreakOffs[encounter] = soFar + 1;
             _musterEngaged = false;
             _skirmishHeld = false;
