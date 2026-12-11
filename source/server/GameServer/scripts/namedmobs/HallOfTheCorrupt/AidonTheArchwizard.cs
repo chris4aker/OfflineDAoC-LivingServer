@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Linq;
 using DOL.AI.Brain;
 using DOL.Database;
 using DOL.Events;
@@ -173,6 +174,34 @@ namespace DOL.AI.Brain
         /// </summary>
         public static bool IllusionsLeaveNow(bool hasAggro, bool leftSinceLastFight) => !hasAggro && !leftSinceLastFight;
 
+        /// <summary>
+        /// #852: his own rule, kept (pure): a kind of illusion is called only while none of that kind lives, and the next
+        /// illusion only once all four are dead and he fights. Before, "alive" came from four static counters that every
+        /// reset check zeroed whenever his aggro list went empty for a moment (a mez or a pet pulling off, a raider out of
+        /// reach) while the illusions stood on, and that went below zero when an illusion zeroed that way died: each blip then
+        /// let a pending call or the next hit call more beside the living (20 alive in one reset on the owner's PC). The
+        /// decision now reads the living illusions of the dungeon.
+        /// </summary>
+        public static bool MayCallIllusion(int livingOfThatKind) => livingOfThatKind <= 0;
+
+        /// <summary>The follow-up call (pure): he fights and not one of the four lives.</summary>
+        public static bool MayCallNextIllusion(bool hasAggro, int livingIllusions) => hasAggro && livingIllusions <= 0;
+
+        /// <summary>The living illusions of the dungeon, by kind: fire, ice, air, earth.</summary>
+        private static int[] LivingIllusions(ushort regionId)
+        {
+            int[] living = new int[4];
+            foreach (GameNPC npc in WorldMgr.GetNPCsFromRegion(regionId))
+            {
+                if (npc == null || !npc.IsAlive) continue;
+                if (npc.Brain is AidonCopyFireBrain) living[0]++;
+                else if (npc.Brain is AidonCopyIceBrain) living[1]++;
+                else if (npc.Brain is AidonCopyAirBrain) living[2]++;
+                else if (npc.Brain is AidonCopyEarthBrain) living[3]++;
+            }
+            return living;
+        }
+
         /// <summary>One of his four illusions.</summary>
         public static bool IsIllusion(GameNPC npc) => npc?.Brain is AidonCopyFireBrain or AidonCopyAirBrain or AidonCopyIceBrain or AidonCopyEarthBrain;
 
@@ -287,7 +316,7 @@ namespace DOL.AI.Brain
         }
         private int SpawnMoreCopies(ECSGameTimer timer)
         {
-            if (HasAggro && AidonCopyFire.CopyCountFire == 0 && AidonCopyIce.CopyCountIce == 0 && AidonCopyAir.CopyCountAir == 0 && AidonCopyEarth.CopyCountEarth == 0)
+            if (MayCallNextIllusion(HasAggro, LivingIllusions(Body.CurrentRegionID).Sum()))
             {
                 switch (Util.Random(1, 4))
                 {
@@ -334,7 +363,8 @@ namespace DOL.AI.Brain
         }
         public void SpawnCopies()
         {
-            if (AidonCopyFire.CopyCountFire == 0)
+            int[] living = LivingIllusions(Body.CurrentRegionID);
+            if (MayCallIllusion(living[0]))
             {
                 AidonCopyFire Add1 = new AidonCopyFire();
                 Add1.X = 31649;
@@ -344,7 +374,7 @@ namespace DOL.AI.Brain
                 Add1.Heading = 1015;
                 Add1.AddToWorld();
             }
-            if (AidonCopyIce.CopyCountIce == 0)
+            if (MayCallIllusion(living[1]))
             {
                 AidonCopyIce Add2 = new AidonCopyIce();
                 Add2.X = 31083;
@@ -354,7 +384,7 @@ namespace DOL.AI.Brain
                 Add2.Heading = 3008;
                 Add2.AddToWorld();
             }
-            if (AidonCopyAir.CopyCountAir == 0)
+            if (MayCallIllusion(living[2]))
             {
                 AidonCopyAir Add3 = new AidonCopyAir();
                 Add3.X = 31080;
@@ -364,7 +394,7 @@ namespace DOL.AI.Brain
                 Add3.Heading = 3059;
                 Add3.AddToWorld();
             }
-            if (AidonCopyEarth.CopyCountEarth == 0)
+            if (MayCallIllusion(living[3]))
             {
                 AidonCopyEarth Add4 = new AidonCopyEarth();
                 Add4.X = 31637;
