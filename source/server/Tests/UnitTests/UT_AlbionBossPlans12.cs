@@ -585,8 +585,10 @@ namespace DOL.UnitTests
         public void OnlyLossrensSoulsAreLeftAlive()
         {
             var rules = T.AllDungeonRules.Where(r => r.LeaveAlive != null).ToArray();
-            Assert.That(rules.Select(r => r.Encounter), Is.EqualTo(new[] { "SummonerLossrenKeptSoul" }));
-            Assert.That(rules[0].Targets, Does.Contain(nameof(TorturedSouls)));
+            // Her kept soul and Aidon's kept illusion (#852), each only for its own encounter; nothing else is left alive.
+            Assert.That(rules.Select(r => r.Encounter), Is.EquivalentTo(new[] { "SummonerLossrenKeptSoul", "AidonIllusionDuty" }));
+            Assert.That(rules.Single(r => r.Encounter == "SummonerLossrenKeptSoul").Targets, Does.Contain(nameof(TorturedSouls)));
+            Assert.That(rules.Single(r => r.Encounter == "AidonIllusionDuty").Targets, Does.Not.Contain(nameof(TorturedSouls)));
             // Her ghoul and every other monster are fought as before.
             UseRegion(248);
             var lossren = Npc<TestLossren>(39276, 41166, 16001);
@@ -667,14 +669,15 @@ namespace DOL.UnitTests
         public void WithNoCrowdControlBotTheKeptSoulIsOnlyLeftAlone()
         {
             var rules = T.AllDungeonRules.Where(r => r.Control != null).ToArray();
-            Assert.That(rules.Select(r => r.Encounter), Is.EqualTo(new[] { "SummonerLossrenKeptSoul" }), "only her kept soul is held");
+            Assert.That(rules.Select(r => r.Encounter), Is.EquivalentTo(new[] { "SummonerLossrenKeptSoul", "AidonIllusionDuty" }),
+                "only her kept soul and Aidon's illusions are held");
             UseRegion(248);
             var lossren = Npc<Named.SummonerLossren>(39276, 41166, 16001);
             var soul = Npc<Named.TorturedSouls>(39189, 41500, 16000);
             var warrior = Npc<HoldBot>(39200, 41166, 16001);
             warrior.Known = [Hold(eSpellType.DirectDamage, damage: 100, level: 1), Hold(eSpellType.SpeedDecrease, value: 99, level: 1)];
             var live = new List<GameNPC> { lossren, soul, warrior };
-            Assert.That(rules[0].Control(warrior, lossren, live), Is.False, "no hold: it fights on");
+            Assert.That(rules.Single(r => r.Encounter == "SummonerLossrenKeptSoul").Control(warrior, lossren, live), Is.False, "no hold: it fights on");
             Assert.That(T.LeftAlive(soul), Is.True, "the soul is kept all the same");
             var stunner = Npc<Raider>(39000, 41166, 16001);
             Assert.That(T.HoldsKeptSoul(lossren, stunner, 1, 1_000), Is.True, "nobody took the holder's place");
