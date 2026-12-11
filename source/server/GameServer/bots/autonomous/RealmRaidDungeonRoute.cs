@@ -3239,7 +3239,7 @@ namespace DOL.GS
             // Guardian Earthmender (60,000 health, stationary) went from 100% to 73% in 11 minutes with 20-190 raiders
             // within 1,000 and 1-7 of them on it, and the no-damage call never came (run 22). Idle raiders only.
             bool thin = false;
-            bool burning = EpicEncounterTactics.BurnsBoss(_target);
+            bool burning = false;
             if (now - _targetProgressTick < CallTargetAfterMilliseconds)
             {
                 int onIt = 0, around = 0, burnOn = 0, burnNear = 0;
