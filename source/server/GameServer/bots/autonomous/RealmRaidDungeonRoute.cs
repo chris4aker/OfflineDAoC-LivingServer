@@ -2138,7 +2138,7 @@ namespace DOL.GS
                 GameLiving[] fighting = inside.Where(p => p.IsWithinRadius(_target, TargetPresenceRadius) ||
                                                           addsInFight.Any(a => p.IsWithinRadius(a, TargetPresenceRadius))).ToArray();
                 // #410: a fight fed by a trickle (fewer than a whole party on the boss for a minute) is broken off.
-                if (_musterEngaged && !_skirmishHeld && TrickleBreakOff(participants, now)) return true;
+                
                 if (!_musterEngaged || _skirmishHeld)
                 {
                     bool resets = EpicEncounterTactics.ResetsWhenLeft(_target);
