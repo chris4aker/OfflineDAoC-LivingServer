@@ -101,7 +101,7 @@
   "source/server/GameServer/scripts/namedmobs/Galladoria/Xaga.cs": "f90f81de1ecc601123d4c42f610a7d2ca45dda7e6abad867dc4de13142b98566",
   "source/server/GameServer/scripts/namedmobs/GlacierGiant.cs": "12c06112f7f057486c362e7b5faec6604e7739fb03319f9a9c68ad21ab2c9b07",
   "source/server/GameServer/scripts/namedmobs/Gnat.cs": "a20dbb9458a583fbabc70077b6d84e4766d420e9eccff26fa74c4e21dd7d735c",
-  "source/server/GameServer/scripts/namedmobs/HallOfTheCorrupt/AidonTheArchwizard.cs": "dc8aeed16fe3576b1347835f11aefebadab3ae90c4b26c2287f8d3727aa9b6fe",
+  "source/server/GameServer/scripts/namedmobs/HallOfTheCorrupt/AidonTheArchwizard.cs": "26bc78d66c253f28863cf1abbb1dbfd75ad6a49f3e761e12063f37b14af6b5d0",
   "source/server/GameServer/scripts/namedmobs/HallOfTheCorrupt/CaptainAtwell.cs": "c94e48865f20643eb277b281958f126edd55349c42b9fe015269cf28b8ed04ab",
   "source/server/GameServer/scripts/namedmobs/HallOfTheCorrupt/CaptainBardalph.cs": "c1653f89ac908d89021d544f85581c6fa76c2f630dc924b32fdcef984b36c950",
   "source/server/GameServer/scripts/namedmobs/HallOfTheCorrupt/CaptainHeathyr.cs": "2b52cb1d75488c7e72ffe4286b336a66b01ab80c4e280ae4a02b5298e5cb6b0b",
@@ -15343,8 +15343,8 @@
    "brain": "AidonTheArchwizardBrain",
    "file": "source/server/GameServer/scripts/namedmobs/HallOfTheCorrupt/AidonTheArchwizard.cs",
    "lines": [
-    10,
-    143
+    11,
+    144
    ],
    "dungeon": "Hall of the Corrupt",
    "region": 277,
@@ -15367,7 +15367,7 @@
      "maxHealth": 5000,
      "level": "75",
      "file": "source/server/GameServer/scripts/namedmobs/HallOfTheCorrupt/AidonTheArchwizard.cs",
-     "line": 685
+     "line": 726
     },
     {
      "class": "AidonCopyEarth",
@@ -15380,7 +15380,7 @@
      "maxHealth": 5000,
      "level": "75",
      "file": "source/server/GameServer/scripts/namedmobs/HallOfTheCorrupt/AidonTheArchwizard.cs",
-     "line": 806
+     "line": 847
     },
     {
      "class": "AidonCopyFire",
@@ -15393,7 +15393,7 @@
      "maxHealth": 5000,
      "level": "75",
      "file": "source/server/GameServer/scripts/namedmobs/HallOfTheCorrupt/AidonTheArchwizard.cs",
-     "line": 440
+     "line": 481
     },
     {
      "class": "AidonCopyIce",
@@ -15406,7 +15406,7 @@
      "maxHealth": 5000,
      "level": "75",
      "file": "source/server/GameServer/scripts/namedmobs/HallOfTheCorrupt/AidonTheArchwizard.cs",
-     "line": 563
+     "line": 604
     }
    ],
    "rules": [
@@ -15414,8 +15414,8 @@
      "kind": "immune_while",
      "summary": "Takes no damage while it is drawn past its tether.",
      "file": "source/server/GameServer/scripts/namedmobs/HallOfTheCorrupt/AidonTheArchwizard.cs",
-     "line": 41,
-     "lineEnd": 58,
+     "line": 42,
+     "lineEnd": 59,
      "anchor": "{",
      "confidence": "read",
      "sourceClass": "AidonTheArchwizard",
@@ -15426,14 +15426,14 @@
      "tactic": "Fight inside the tether: stop hitting it once it is drawn out and lead it home (AutonomousTetherReset already does this).",
      "difficulty": "easy for the current raid AI",
      "tacticSource": "default for its kind",
-     "key": "immune_while@41"
+     "key": "immune_while@42"
     },
     {
      "kind": "reflect",
      "summary": "Has a damage shield / reflect spell: Aidon's Damage Shield (DamageShield, damage 100, target SELF)",
      "file": "source/server/GameServer/scripts/namedmobs/HallOfTheCorrupt/AidonTheArchwizard.cs",
-     "line": 414,
-     "lineEnd": 414,
+     "line": 455,
+     "lineEnd": 455,
      "anchor": "DbSpell spell = new DbSpell();",
      "confidence": "read",
      "sourceClass": "AidonTheArchwizardBrain",
@@ -15442,14 +15442,14 @@
      "tactic": "Check who it punishes; switch damage type or attacker if it reflects.",
      "difficulty": "needs new raid AI",
      "tacticSource": "default for its kind",
-     "key": "reflect@414"
+     "key": "reflect@455"
     },
     {
      "kind": "adds",
      "summary": "Spawns 4 kinds of add (Illusion of Aidon the Archwizard (AidonCopyAir), Illusion of Aidon the Archwizard (AidonCopyFire), Illusion of Aidon the Archwizard (AidonCopyEarth), Illusion of Aidon the Archwizard (AidonCopyIce)): on a timer (Util.Random(30000, 45000) ms)",
      "file": "source/server/GameServer/scripts/namedmobs/HallOfTheCorrupt/AidonTheArchwizard.cs",
-     "line": 295,
-     "lineEnd": 322,
+     "line": 335,
+     "lineEnd": 362,
      "anchor": "AidonCopyAir Add3 = new AidonCopyAir();",
      "confidence": "inferred",
      "sourceClass": "AidonTheArchwizardBrain",
@@ -15468,14 +15468,14 @@
      "tactic": "Kill the adds as they spawn (the route already puts script-spawned adds near the front first).",
      "difficulty": "easy for the current raid AI",
      "tacticSource": "default for its kind",
-     "key": "adds@295"
+     "key": "adds@335"
     },
     {
      "kind": "adds",
      "summary": "Spawns 4 kinds of add (Illusion of Aidon the Archwizard (AidonCopyFire), Illusion of Aidon the Archwizard (AidonCopyIce), Illusion of Aidon the Archwizard (AidonCopyAir), Illusion of Aidon the Archwizard (AidonCopyEarth)): from SpawnCopies",
      "file": "source/server/GameServer/scripts/namedmobs/HallOfTheCorrupt/AidonTheArchwizard.cs",
-     "line": 339,
-     "lineEnd": 369,
+     "line": 380,
+     "lineEnd": 410,
      "anchor": "AidonCopyFire Add1 = new AidonCopyFire();",
      "confidence": "inferred",
      "sourceClass": "AidonTheArchwizardBrain",
@@ -15494,14 +15494,14 @@
      "tactic": "Kill the adds as they spawn (the route already puts script-spawned adds near the front first).",
      "difficulty": "easy for the current raid AI",
      "tacticSource": "default for its kind",
-     "key": "adds@339"
+     "key": "adds@380"
     },
     {
      "kind": "reset",
      "summary": "Resets when its aggro list is empty: walks home at full health, adds cleared",
      "file": "source/server/GameServer/scripts/namedmobs/HallOfTheCorrupt/AidonTheArchwizard.cs",
-     "line": 217,
-     "lineEnd": 246,
+     "line": 252,
+     "lineEnd": 285,
      "anchor": "if (!CheckProximityAggro())",
      "confidence": "read",
      "sourceClass": "AidonTheArchwizardBrain",
@@ -15510,14 +15510,14 @@
      "tactic": "Keep someone on its aggro list until it dies; a wipe resets it (the 8 s quiet rule keeps a big raid's gaps from resetting it).",
      "difficulty": "easy for the current raid AI",
      "tacticSource": "default for its kind",
-     "key": "reset@217"
+     "key": "reset@252"
     },
     {
      "kind": "reset",
      "summary": "Resets while drawn past its tether: aggro cleared, back to full health",
      "file": "source/server/GameServer/scripts/namedmobs/HallOfTheCorrupt/AidonTheArchwizard.cs",
-     "line": 248,
-     "lineEnd": 248,
+     "line": 287,
+     "lineEnd": 287,
      "anchor": "Body.Health = Body.MaxHealth;",
      "confidence": "read",
      "sourceClass": "AidonTheArchwizardBrain",
@@ -15527,14 +15527,14 @@
      "tactic": "Keep someone on its aggro list until it dies; a wipe resets it (the 8 s quiet rule keeps a big raid's gaps from resetting it).",
      "difficulty": "easy for the current raid AI",
      "tacticSource": "default for its kind",
-     "key": "reset@248"
+     "key": "reset@287"
     },
     {
      "kind": "reset",
      "summary": "Resets after 30 s out of combat: aggro cleared, full health",
      "file": "source/server/GameServer/scripts/namedmobs/HallOfTheCorrupt/AidonTheArchwizard.cs",
-     "line": 251,
-     "lineEnd": 251,
+     "line": 290,
+     "lineEnd": 290,
      "anchor": "Body.Health = Body.MaxHealth;",
      "confidence": "read",
      "sourceClass": "AidonTheArchwizardBrain",
@@ -15544,14 +15544,14 @@
      "tactic": "Keep someone on its aggro list until it dies; a wipe resets it (the 8 s quiet rule keeps a big raid's gaps from resetting it).",
      "difficulty": "easy for the current raid AI",
      "tacticSource": "default for its kind",
-     "key": "reset@251"
+     "key": "reset@290"
     },
     {
      "kind": "linked_pack",
      "summary": "Brings others into the fight: AidonCopyAirBrain",
      "file": "source/server/GameServer/scripts/namedmobs/HallOfTheCorrupt/AidonTheArchwizard.cs",
-     "line": 196,
-     "lineEnd": 196,
+     "line": 228,
+     "lineEnd": 228,
      "anchor": "AddAggroListTo(npc.Brain as AidonCopyAirBrain);",
      "confidence": "inferred",
      "sourceClass": "AidonTheArchwizardBrain",
@@ -15560,7 +15560,7 @@
      "tactic": "Pull its linked pack with it on purpose: clear them first or fight them at the muster.",
      "difficulty": "easy for the current raid AI",
      "tacticSource": "default for its kind",
-     "key": "linked_pack@196"
+     "key": "linked_pack@228"
     }
    ],
    "spells": [
@@ -15575,7 +15575,7 @@
      "value": null,
      "target": "ENEMY",
      "file": "source/server/GameServer/scripts/namedmobs/HallOfTheCorrupt/AidonTheArchwizard.cs",
-     "line": 385,
+     "line": 426,
      "sourceClass": "AidonTheArchwizardBrain"
     },
     {
@@ -15589,7 +15589,7 @@
      "value": null,
      "target": "SELF",
      "file": "source/server/GameServer/scripts/namedmobs/HallOfTheCorrupt/AidonTheArchwizard.cs",
-     "line": 414,
+     "line": 455,
      "sourceClass": "AidonTheArchwizardBrain"
     },
     {
@@ -15603,7 +15603,7 @@
      "value": null,
      "target": "ENEMY",
      "file": "source/server/GameServer/scripts/namedmobs/HallOfTheCorrupt/AidonTheArchwizard.cs",
-     "line": 779,
+     "line": 820,
      "sourceClass": "AidonCopyAirBrain"
     },
     {
@@ -15617,7 +15617,7 @@
      "value": null,
      "target": "ENEMY",
      "file": "source/server/GameServer/scripts/namedmobs/HallOfTheCorrupt/AidonTheArchwizard.cs",
-     "line": 899,
+     "line": 940,
      "sourceClass": "AidonCopyEarthBrain"
     },
     {
@@ -15631,7 +15631,7 @@
      "value": null,
      "target": "ENEMY",
      "file": "source/server/GameServer/scripts/namedmobs/HallOfTheCorrupt/AidonTheArchwizard.cs",
-     "line": 534,
+     "line": 575,
      "sourceClass": "AidonCopyFireBrain"
     },
     {
@@ -15645,7 +15645,7 @@
      "value": "45",
      "target": "ENEMY",
      "file": "source/server/GameServer/scripts/namedmobs/HallOfTheCorrupt/AidonTheArchwizard.cs",
-     "line": 656,
+     "line": 697,
      "sourceClass": "AidonCopyIceBrain"
     }
    ],
@@ -15673,7 +15673,7 @@
     }
    ],
    "raidAi": "generic dungeon route + tactics (EpicEncounterTactics)",
-   "notes": "Level 75, 40,000 health, 30/40% resists, tether 1,500 (immune past it). What stops damage: only the tether; his permanent Damage Shield (Heat, 100 per hit back on melee attackers, recast whenever it is not on him) does not reduce damage taken, so he is killable by design; no damage type bypasses anything and no dispel is needed (he recasts it at once). What kills raids: his four illusions (5,000 health each, spawned at fixed spots the first time he is attacked) each cast a 300 area hit in 350 around their target every brain turn, and he casts Aidon's Fire (500 Heat, radius 350) every 10-15 s. A new set of illusions comes 30-45 s after all four are dead, never while one lives. No player-only mechanic is needed to beat him, so no switch has to flip. 1.2 upstream port (tests only): its scripts' death overrides run in ProcessDeath instead of Die (OpenDAoC-Core 0b581e3fb), so a death's counters, flags and spawns happen once per death even when Die is called twice; no mechanic changed.",
+   "notes": "Level 75, 40,000 health, 30/40% resists, tether 1,500 (immune past it). What stops damage: only the tether; his permanent Damage Shield (Heat, 100 per hit back on melee attackers, recast whenever it is not on him) does not reduce damage taken, so he is killable by design; no damage type bypasses anything and no dispel is needed (he recasts it at once). What kills raids: his four illusions (5,000 health each, spawned at fixed spots the first time he is attacked) each cast a 300 area hit in 350 around their target every brain turn, and he casts Aidon's Fire (500 Heat, radius 350) every 10-15 s. One new illusion (of a random kind) comes 30-45 s after all four are dead, never while one lives; the first hit calls all four. No player-only mechanic is needed to beat him, so no switch has to flip. 1.2 upstream port (tests only): its scripts' death overrides run in ProcessDeath instead of Die (OpenDAoC-Core 0b581e3fb), so a death's counters, flags and spawns happen once per death even when Die is called twice; no mechanic changed.",
    "currentRaidAi": "2026-11-05 (build 168f55d): at 22:21 about 40 raiders fell in ten seconds to the illusions' stacked area hits while clearing trash near him; at 22:38 the raid switched to him (\"it is fighting the raid\") without a muster; 31 raiders fought him, all fell, he never went below 99%, and that counted as the raid's first wipe with 56 living. The next muster was placed on the ramp his chase had reached (30927,35039,15365, 2,600 from his home) and gathered 0-2 of 75 in six minutes while the fallen walked back from Camelot Hills. 2026-11-15 (owner's PC, build 1dc66b6): Albion's automatic Hall of the Corrupt raid beat him (00:44); the same night the sweep's Albion Summoner's Hall raid lost at him (two wipes). The sweep's lead-home fix (EpicEncounterTactics.ThinkLeadHome, #229: a raider he chases out of his home walks him back) came after that build: tests only.",
    "aiTactics": {
     "requiredAdds": [
@@ -15684,7 +15684,7 @@
     ],
     "keepAlive": 1,
     "fightAtHomeRadius": 1100,
-    "summary": "Required adds, keep one: once the fight is on the raid kills three of his four illusions (each party takes one) and leaves the last alive, because he summons a new set only when all four are dead; then everyone fights him. Fight at home: past 1,100 from his spawn (tether 1,500) the raid stops hitting him and leads him back. Taunt (#860, 1.2.3; tests only): he held a healer 53% of the time in the rc.3 run while the tanks were on his illusions, so the nearest raid tank on him or an illusion taunts him back and holds him; fight at home still comes first (period: only a later freeshard guide, Eden, says to tank him between the four pillars in his room or he resets; no 2001-2004 source names a tank for him).",
+    "summary": "Illusion duty (#852, 1.3; tests only): each living illusion has one raid party on duty (stable until it is wiped or the illusion dies; at most two thirds of the parties, so a third always burns him). The illusions' spells are uninterruptible (script), so only a stun or mesmerize stops their 300 area hit: the duty party's stun bot keeps its illusion stunned (never cast into an immunity the server refuses) while the party kills it; tanks and every other party stay on Aidon inside his home. Kill three, keep one: the last illusion is kept (he calls a new one only when none lives) only while its party can mesmerize it and that is not refused, held by a mesmerize that no bot, pet or area spell breaks; otherwise it is killed like the others (catalog: required adds, keep one). The script now reads the living illusions, not four counters a pause in his aggro list zeroed, and a stale call timer is stopped on reset, so they no longer pile up (20 alive at one reset). Taunt (#860, 1.2.3; tests only): he held a healer 53% of the time in the rc.3 run while the tanks were on his illusions, so the nearest raid tank on him or an illusion taunts him back and holds him; fight at home still comes first (period: only a later freeshard guide, Eden, says to tank him between the four pillars in his room or he resets; no 2001-2004 source names a tank for him).",
     "tanksTaunt": true
    },
    "verified": true
