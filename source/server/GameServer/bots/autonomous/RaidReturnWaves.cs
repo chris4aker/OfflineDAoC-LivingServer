@@ -24,8 +24,23 @@ namespace DOL.GS
         /// <summary>A returner waits at most this long for the wave to fill (a stuck wave never holds the raid for good).</summary>
         public const long MaximumWaitMilliseconds = 8 * 60_000;
 
-        /// <summary>After a wave is released it stays released this long (the wave walks in whole, the stragglers join it).</summary>
+        /// <summary>A released wave's members are let through for this long at most (then they are returners like any other).</summary>
         public const long ReleaseLatchMilliseconds = 5 * 60_000;
+
+        // ---- owner questions on #410, pending (the coordinator will relay the answers); each is a one-line switch -----------
+        /// <summary>Q1: the wave rule and the trickle break-off apply to this boss. Now every dungeon-route boss; the other
+        /// answer is <c>EpicEncounterTactics.BurnsBoss(boss)</c> (Roesia only).</summary>
+        public static bool AppliesTo(GameNPC boss) => boss != null;
+
+        /// <summary>Q2: the trickle also needs this long without a new low on the boss. 0: any health above
+        /// <see cref="TrickleSparedBelowPercent"/> (as now); the other answer is a number of minutes.</summary>
+        public const long TrickleNoNewLowMilliseconds = 0;
+
+        /// <summary>The raid's target call (CallTarget) comes this often; a burned boss's twice as often.</summary>
+        public const long CallMilliseconds = 30_000, BurnCallMilliseconds = 15_000;
+
+        /// <summary>The burn call is due (pure): fewer than half the non-healers within reach are on the boss.</summary>
+        public static bool BurnWanted(int nonHealersOn, int nonHealersNear) => nonHealersNear > 0 && nonHealersOn * 2 < nonHealersNear;
 
         /// <summary>Fewer than a party engaged this long makes the fight a trickle.</summary>
         public const long TrickleMilliseconds = 60_000;
@@ -40,28 +55,24 @@ namespace DOL.GS
         public const int MaximumTrickleBreakOffs = 3;
 
         public const string WhyGathering = "gathering", WhyNoneWaiting = "none-waiting", WhyWaveComplete = "wave-complete",
-            WhyFightEnded = "fight-ended", WhyAllReturners = "all-returners", WhyWaitedTooLong = "waited-too-long",
-            WhyReleased = "released";
+            WhyFightEnded = "fight-ended", WhyAllReturners = "all-returners", WhyWaitedTooLong = "waited-too-long";
 
         /// <summary>What the wave rule says this turn: hold the returners at the muster, or let them walk in; and why.</summary>
         public readonly record struct WaveVerdict(bool Hold, string Why);
 
         /// <summary>
         /// Whether returners to a running boss fight hold at the muster (pure).
-        /// <paramref name="bossInCombat"/>: the fight is running. <paramref name="waiting"/>: living returners gathered (outside the
-        /// dungeon or at the muster). <paramref name="alive"/>: every living raider of the attempt, returners included.
-        /// <paramref name="waitedMilliseconds"/>: how long the oldest waiting returner has waited. <paramref name="sinceReleaseMilliseconds"/>:
-        /// since a wave was last released (negative: none), which keeps the wave and its stragglers going in for
-        /// <see cref="ReleaseLatchMilliseconds"/>.
+        /// <paramref name="bossInCombat"/>: the fight is running. <paramref name="gathered"/>: living returners standing at the
+        /// muster. <paramref name="pending"/>: every living returner not yet let in (gathered, walking, or still in town).
+        /// <paramref name="alive"/>: every living raider of the attempt. <paramref name="waitedMilliseconds"/>: how long this
+        /// wave has waited (the clock starts with its first returner and starts again at each release).
         /// </summary>
-        public static WaveVerdict DecideWave(bool bossInCombat, int waiting, int alive, long waitedMilliseconds,
-            long sinceReleaseMilliseconds)
+        public static WaveVerdict DecideWave(bool bossInCombat, int gathered, int pending, int alive, long waitedMilliseconds)
         {
             if (!bossInCombat) return new(false, WhyFightEnded);
-            if (waiting <= 0) return new(false, WhyNoneWaiting);
-            if (sinceReleaseMilliseconds >= 0 && sinceReleaseMilliseconds < ReleaseLatchMilliseconds) return new(false, WhyReleased);
-            if (waiting >= Party) return new(false, WhyWaveComplete);
-            if (waiting >= alive) return new(false, WhyAllReturners);
+            if (pending <= 0) return new(false, WhyNoneWaiting);
+            if (gathered >= Party) return new(false, WhyWaveComplete);
+            if (pending >= alive) return new(false, WhyAllReturners);
             if (waitedMilliseconds >= MaximumWaitMilliseconds) return new(false, WhyWaitedTooLong);
             return new(true, WhyGathering);
         }
@@ -79,10 +90,11 @@ namespace DOL.GS
         /// encounter's trickle break-offs.
         /// </summary>
         public static (long Since, bool Due) NextTrickle(long since, long now, int engaged, int alive, long attemptMilliseconds,
-            int bossHealthPercent, int breakOffsSoFar)
+            int bossHealthPercent, int breakOffsSoFar, long sinceNewLowMilliseconds = long.MaxValue)
         {
             bool applies = attemptMilliseconds >= TrickleGraceMilliseconds && alive >= Party &&
-                           bossHealthPercent > TrickleSparedBelowPercent && breakOffsSoFar < MaximumTrickleBreakOffs;
+                           bossHealthPercent > TrickleSparedBelowPercent && breakOffsSoFar < MaximumTrickleBreakOffs &&
+                           sinceNewLowMilliseconds >= TrickleNoNewLowMilliseconds;
             if (!applies || engaged >= Party) return (0, false);
             if (since <= 0) return (Math.Max(1, now), false);
             return (since, now - since >= TrickleMilliseconds);

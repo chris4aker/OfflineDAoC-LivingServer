@@ -380,5 +380,179 @@ namespace DOL.UnitTests
             Assert.That(route.ReturnersHeld, Is.False);
             Assert.That(route.HoldsReturner(released), Is.False);
         }
+
+        // ---- #410: return waves on the route, the trickle break-off and the burn -------------------------------------------
+
+        private GameLiving[] Fighters()
+        {
+            var raiders = new List<GameLiving>();
+            for (int i = 0; i < 8; i++) raiders.Add(Npc<Raider850b>(SpawnX + i * 10, SpawnY - 500, SpawnZ, $"Fighter{i}"));
+            return [.. raiders];
+        }
+
+        private GameLiving[] AtTheMuster(int count, string name)
+        {
+            var raiders = new List<GameLiving>();
+            for (int i = 0; i < count; i++) raiders.Add(Npc<Raider850b>((int)MusterAt.X + i * 10, (int)MusterAt.Y, (int)MusterAt.Z, $"{name}{i}"));
+            return [.. raiders];
+        }
+
+        private static HashSet<GameLiving> Returners(RealmRaidDungeonRoute route) => (HashSet<GameLiving>)Get(route, "_returners");
+
+        [Test]
+        public void WAVE_ALoneReturnerWaitsAndTheEighthAtTheMusterLetsTheWaveIn()
+        {
+            Boss850 boss = Boss("Wave Boss", 100_000);
+            boss.Percent(50);
+            RealmRaidDungeonRoute route = OpenAttempt(boss, 0);
+            GameLiving[] fighters = Fighters();
+            GameLiving late = Npc<Raider850b>(100, 100, 0, "Late", _outside);
+            using var logs = new TestLogCapture(nameof(RealmRaidDungeonRoute));
+            GameLiving[] raid = [.. fighters, late];
+            Turn850(route, raid, Turn);
+            Assert.Multiple(() =>
+            {
+                Assert.That(route.ReturnersHeld, Is.True, "one returner to a running fight waits");
+                Assert.That(route.ReturnersWaveOnly, Is.True);
+                Assert.That(route.HoldsReturner(late), Is.True);
+                Assert.That(logs.Lines.Any(l => l.Contains("REALM_EXPEDITION_RETURNERS_HELD") && l.Contains("held=True") && l.Contains("why=wave")),
+                    Is.True, string.Join(" | ", logs.Lines));
+            });
+            // Seven more at the muster: seven gathered is not a party; the eighth makes it.
+            GameLiving[] gathered = AtTheMuster(8, "Gathered");
+            foreach (GameLiving g in gathered.Take(7)) Returners(route).Add(g);
+            Turn850(route, [.. raid, .. gathered], 2 * Turn);
+            Assert.That(route.ReturnersHeld, Is.True, "seven at the muster, the late one in town");
+            Returners(route).Add(gathered[7]);
+            Turn850(route, [.. raid, .. gathered], 3 * Turn);
+            Assert.Multiple(() =>
+            {
+                Assert.That(route.ReturnersHeld, Is.False, "a whole party is at the muster: the wave goes in");
+                Assert.That(route.HoldsReturner(gathered[0]), Is.False);
+                Assert.That(logs.Lines.Any(l => l.Contains("RAID_RETURN_WAVE") && l.Contains("gathered=8") && l.Contains("why=wave-complete")),
+                    Is.True, string.Join(" | ", logs.Lines));
+            });
+        }
+
+        [Test]
+        public void WAVE_ARaiderWhoFallsAfterTheReleaseStartsTheNextWaveNotAFreeWalkIn()
+        {
+            Boss850 boss = Boss("Wave Boss", 100_000);
+            boss.Percent(50);
+            RealmRaidDungeonRoute route = OpenAttempt(boss, 0);
+            GameLiving[] fighters = Fighters();
+            GameLiving[] first = AtTheMuster(8, "First");
+            GameLiving[] raid = [.. fighters, .. first];
+            Turn850(route, raid, Turn);
+            foreach (GameLiving g in first) Returners(route).Add(g);
+            Turn850(route, raid, 2 * Turn);
+            Assert.That(route.ReturnersHeld, Is.False, "the first wave is let in");
+            // A minute later another raider falls and is released: it waits, though the first wave's latch is far from over.
+            GameLiving next = Npc<Raider850b>(100, 100, 0, "Next", _outside);
+            Turn850(route, [.. raid, next], Minute);
+            Assert.Multiple(() =>
+            {
+                Assert.That(route.ReturnersHeld, Is.True, "the next wave is a new count");
+                Assert.That(route.HoldsReturner(next), Is.True);
+                Assert.That(route.HoldsReturner(first[0]), Is.False, "the released wave is not held again");
+            });
+        }
+
+        [Test]
+        public void WAVE_TheFightEndingOrEveryoneAliveBeingAReturnerLetsALoneReturnerIn()
+        {
+            Boss850 boss = Boss("Wave Boss", 100_000);
+            boss.Percent(50);
+            RealmRaidDungeonRoute route = OpenAttempt(boss, 0);
+            GameLiving late = Npc<Raider850b>(100, 100, 0, "Late", _outside);
+            Turn850(route, [.. Fighters(), late], Turn);
+            Assert.That(route.ReturnersHeld, Is.True);
+            Set(route, "_musterEngaged", false);
+            Turn850(route, [.. Fighters(), late], 2 * Turn);
+            Assert.That(route.ReturnersHeld, Is.False, "the fight ended");
+            RealmRaidDungeonRoute alone = OpenAttempt(boss, 0);
+            GameLiving only = Npc<Raider850b>(100, 100, 0, "Only", _outside);
+            Turn850(alone, [only], Turn);
+            Assert.That(alone.ReturnersHeld, Is.False, "everyone alive is a returner: nothing to wait for");
+        }
+
+        [Test]
+        public void WAVE_TheNoNewLowHoldHandsOverToTheWaveHoldWhenItLiftsWithAFewReturners()
+        {
+            Boss850 roesia = Boss("Summoner Roesia", 100_000);
+            Move(roesia, SpawnX, SpawnY - 600, SpawnZ);
+            roesia.Percent(30);
+            RealmRaidDungeonRoute route = OpenAttempt(roesia, 0);
+            GameLiving[] fighters = Fighters();
+            GameLiving late = Npc<Raider850b>(100, 100, 0, "Late", _outside);
+            GameLiving[] raid = [.. fighters, late];
+            using var logs = new TestLogCapture(nameof(RealmRaidDungeonRoute));
+            roesia.Percent(24);
+            Turn850(route, raid, Turn);
+            roesia.Hp = 24_500;
+            Turn850(route, raid, Turn + Stall);
+            Assert.That(route.ReturnersWaveOnly, Is.False, "the no-new-low hold is in force");
+            roesia.Hp = 23_900;
+            Turn850(route, raid, 2 * Turn + Stall);
+            Assert.Multiple(() =>
+            {
+                Assert.That(route.ReturnersHeld, Is.True, "a new low lifts the no-new-low hold; one returner is still a trickle");
+                Assert.That(route.ReturnersWaveOnly, Is.True);
+                Assert.That(logs.Lines.Any(l => l.Contains("REALM_EXPEDITION_RETURNERS_HELD") && l.Contains("held=True") && l.Contains("why=wave")),
+                    Is.True, string.Join(" | ", logs.Lines));
+            });
+        }
+
+        [Test]
+        public void TRICKLE_AThinFightIsBrokenOffAsBrokeOffWithNoTryUsedAndStopsAtThree()
+        {
+            Boss850 boss = Boss("Trickle Boss", 100_000);
+            boss.Percent(50);
+            RealmRaidDungeonRoute route = OpenAttempt(boss, 0);
+            // Twenty alive, none in combat: nobody is on the boss.
+            var raid = new List<GameLiving>();
+            for (int i = 0; i < 20; i++) raid.Add(Npc<Raider850b>(SpawnX + i * 10, SpawnY - 500, SpawnZ, $"R{i}"));
+            using var logs = new TestLogCapture(nameof(RealmRaidDungeonRoute));
+            Set(route, "_musterEngagedTick", 0L);
+            long now = 5 * Minute;
+            Assert.That((bool)Call(route, "TrickleBreakOff", raid.ToArray(), now), Is.False, "the clock starts");
+            Assert.That((bool)Call(route, "TrickleBreakOff", raid.ToArray(), now + 59_000), Is.False);
+            Assert.That((bool)Call(route, "TrickleBreakOff", raid.ToArray(), now + 60_000), Is.True, "a minute below a party");
+            Assert.Multiple(() =>
+            {
+                Assert.That(Get(route, "_musterEngaged"), Is.EqualTo(false));
+                Assert.That(Get(route, "_regrouping"), Is.EqualTo(true), "the raid regroups at the muster");
+                Assert.That(route.FailedAttempts(boss.Name), Is.EqualTo(0), "no try is used");
+                Assert.That(logs.Lines.Any(l => l.Contains("REALM_EXPEDITION_ATTEMPT_ENDED") && l.Contains("how=\"trickle") && l.Contains("wipe=False")),
+                    Is.True, string.Join(" | ", logs.Lines));
+            });
+            var counts = (Dictionary<string, int>)Get(route, "_trickleBreakOffs");
+            counts[boss.Name] = RaidReturnWaves.MaximumTrickleBreakOffs;
+            Set(route, "_musterEngaged", true);
+            Set(route, "_trickleSince", now - Minute);
+            Assert.That((bool)Call(route, "TrickleBreakOff", raid.ToArray(), now + 5 * Minute), Is.False, "the third was the last");
+        }
+
+        [Test]
+        public void WIRING_TheRouteAppliesTheWaveTheTrickleAndTheBurn()
+        {
+            string dir = TestContext.CurrentContext.TestDirectory;
+            while (dir != null && !System.IO.Directory.Exists(System.IO.Path.Combine(dir, "source", "server", "GameServer"))) dir = System.IO.Path.GetDirectoryName(dir);
+            Assert.That(dir, Is.Not.Null, "the repository root");
+            string root = System.IO.Path.Combine(dir!, "source", "server", "GameServer", "bots", "autonomous");
+            string route = System.Text.RegularExpressions.Regex.Replace(System.IO.File.ReadAllText(System.IO.Path.Combine(root, "RealmRaidDungeonRoute.cs")), @"\s+", " ");
+            string raid = System.Text.RegularExpressions.Regex.Replace(System.IO.File.ReadAllText(System.IO.Path.Combine(root, "AutonomousRealmRaid.cs")), @"\s+", " ");
+            Assert.Multiple(() =>
+            {
+                Assert.That(route, Does.Contain("_waveHeld = !held && !_skirmishHeld && RaidReturnWaves.AppliesTo(_target) && NoteWave(participants, now);"));
+                Assert.That(route, Does.Contain("else if (!held && (!_waveHeld || _waveMembers.Contains(p))) _returners.Remove(p);"));
+                Assert.That(route, Does.Contain("if (_musterEngaged && !_skirmishHeld && TrickleBreakOff(participants, now)) return true;"));
+                Assert.That(route, Does.Contain("bool burning = EpicEncounterTactics.BurnsBoss(_target);"));
+                Assert.That(route, Does.Contain("RaidReturnWaves.BurnWanted(burnOn, burnNear)"));
+                Assert.That(route, Does.Contain("EpicEncounterTactics.BurnsBoss(_target) && BurnSkips(bot) ||"));
+                Assert.That(route, Does.Contain("EpicEncounterTactics.BurnsBoss(_target) ? RaidReturnWaves.BurnCallMilliseconds : RaidReturnWaves.CallMilliseconds"));
+                Assert.That(raid, Does.Contain("held && !waveOnly"));
+            });
+        }
     }
 }

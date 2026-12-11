@@ -12,54 +12,50 @@ namespace DOL.UnitTests
         private const long Second = 1000;
 
         [Test]
-        public void Holds_below_a_party()
+        public void Holds_below_a_party_gathered()
         {
-            for (int waiting = 1; waiting < RaidReturnWaves.Party; waiting++)
+            for (int gathered = 0; gathered < RaidReturnWaves.Party; gathered++)
             {
-                var v = RaidReturnWaves.DecideWave(true, waiting, 60, 10 * Second, -1);
-                Assert.That(v.Hold, Is.True, $"{waiting} waiting");
+                var v = RaidReturnWaves.DecideWave(true, gathered, 12, 60, 10 * Second);
+                Assert.That(v.Hold, Is.True, $"{gathered} gathered of 12 pending");
                 Assert.That(v.Why, Is.EqualTo(RaidReturnWaves.WhyGathering));
             }
         }
 
         [Test]
-        public void Releases_at_a_party()
+        public void Releases_when_a_party_has_gathered()
         {
-            var v = RaidReturnWaves.DecideWave(true, 8, 60, 0, -1);
+            var v = RaidReturnWaves.DecideWave(true, 8, 9, 60, 0);
             Assert.That(v.Hold, Is.False);
             Assert.That(v.Why, Is.EqualTo(RaidReturnWaves.WhyWaveComplete));
             Assert.That(RaidReturnWaves.GoesInAsWave(v.Why), Is.True);
         }
 
         [Test]
-        public void Releases_when_the_fight_ends()
+        public void Releases_when_the_fight_ends_and_when_nobody_waits()
         {
-            var v = RaidReturnWaves.DecideWave(false, 3, 60, 0, -1);
-            Assert.That(v.Hold, Is.False);
-            Assert.That(v.Why, Is.EqualTo(RaidReturnWaves.WhyFightEnded));
+            Assert.That(RaidReturnWaves.DecideWave(false, 3, 3, 60, 0).Why, Is.EqualTo(RaidReturnWaves.WhyFightEnded));
+            Assert.That(RaidReturnWaves.DecideWave(true, 0, 0, 60, 0), Is.EqualTo(new RaidReturnWaves.WaveVerdict(false, RaidReturnWaves.WhyNoneWaiting)));
         }
 
         [Test]
-        public void Releases_when_everyone_alive_is_a_returner()
+        public void Releases_when_everyone_alive_is_a_returner_or_the_wave_waited_too_long()
         {
-            var v = RaidReturnWaves.DecideWave(true, 3, 3, 0, -1);
-            Assert.That(v.Hold, Is.False);
-            Assert.That(v.Why, Is.EqualTo(RaidReturnWaves.WhyAllReturners));
-        }
-
-        [Test]
-        public void Nothing_waiting_holds_nothing_and_a_long_wait_releases()
-        {
-            Assert.That(RaidReturnWaves.DecideWave(true, 0, 60, 0, -1).Hold, Is.False);
-            Assert.That(RaidReturnWaves.DecideWave(true, 2, 60, RaidReturnWaves.MaximumWaitMilliseconds, -1).Why,
+            var all = RaidReturnWaves.DecideWave(true, 1, 3, 3, 0);
+            Assert.That(all.Hold, Is.False);
+            Assert.That(all.Why, Is.EqualTo(RaidReturnWaves.WhyAllReturners));
+            Assert.That(RaidReturnWaves.DecideWave(true, 2, 5, 60, RaidReturnWaves.MaximumWaitMilliseconds - 1).Hold, Is.True);
+            Assert.That(RaidReturnWaves.DecideWave(true, 2, 5, 60, RaidReturnWaves.MaximumWaitMilliseconds).Why,
                 Is.EqualTo(RaidReturnWaves.WhyWaitedTooLong));
         }
 
         [Test]
-        public void A_released_wave_stays_released_for_its_stragglers_until_the_latch_ends()
+        public void The_burn_wants_fewer_than_half_of_the_non_healers_near_the_boss_on_her_and_comes_twice_as_often()
         {
-            Assert.That(RaidReturnWaves.DecideWave(true, 2, 60, 0, 30 * Second).Hold, Is.False);
-            Assert.That(RaidReturnWaves.DecideWave(true, 2, 60, 0, RaidReturnWaves.ReleaseLatchMilliseconds).Hold, Is.True);
+            Assert.That(RaidReturnWaves.BurnWanted(3, 8), Is.True);
+            Assert.That(RaidReturnWaves.BurnWanted(4, 8), Is.False);
+            Assert.That(RaidReturnWaves.BurnWanted(0, 0), Is.False);
+            Assert.That(RaidReturnWaves.BurnCallMilliseconds * 2, Is.EqualTo(RaidReturnWaves.CallMilliseconds));
         }
 
         [Test]

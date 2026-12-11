@@ -597,7 +597,7 @@ namespace DOL.GS
             int n = 0;
             foreach (GameLiving p in participants)
             {
-                if (!SafeAlive(p) || p.CurrentRegionID != _region || !p.InCombat) continue;
+                if (!SafeAlive(p) || p.CurrentRegionID != _region || !SafeInCombat(p)) continue;
                 if (p.IsWithinRadius(_target, range) || adds.Any(a => p.IsWithinRadius(a, range))) n++;
             }
             return n;
@@ -611,13 +611,13 @@ namespace DOL.GS
         /// </summary>
         private bool TrickleBreakOff(GameLiving[] participants, long now)
         {
-            if (_target == null) return false;
+            if (_target == null || !RaidReturnWaves.AppliesTo(_target)) return false;
             string encounter = WipeEncounter(_target, _live).Name;
             int soFar = _trickleBreakOffs.GetValueOrDefault(encounter);
             int engagedNow = EngagedOnBoss(participants);
             int alive = participants.Count(p => SafeAlive(p));
             var (since, due) = RaidReturnWaves.NextTrickle(_trickleSince, now, engagedNow, alive, now - _musterEngagedTick,
-                _target.HealthPercent, soFar);
+                _target.HealthPercent, soFar, now - _newLowTick);
             _trickleSince = since;
             if (!due) return false;
             _trickleSince = 0;
@@ -731,13 +731,13 @@ namespace DOL.GS
         public bool ReturnersHeld { get; private set; }
 
         /// <summary>Where a return wave walks to: the muster while returners are held, else the route's destination.</summary>
-        public Vector3 ReturnGoal => ReturnersHeld ? _musterPoint : Destination;
+        public Vector3 ReturnGoal => ReturnersHeld && !(ReturnersWaveOnly && WaveMembersEnRoute) ? _musterPoint : Destination;
 
         /// <summary>Where held returners stand: the muster (GuardedMuster: outside the boss's aggro).</summary>
         public Vector3 ReturnHoldPoint => _musterPoint;
 
         /// <summary>The raider is a returner of the open attempt and holds at the muster this turn.</summary>
-        public bool HoldsReturner(GameLiving raider) => ReturnersHeld && raider != null && _returners.Contains(raider);
+        public bool HoldsReturner(GameLiving raider) => ReturnersHeld && raider != null && _returners.Contains(raider) && !_waveMembers.Contains(raider);
 
         // The open attempt's raiders who released since returners were last free to walk in (Released).
         private readonly HashSet<GameLiving> _returners = new();
@@ -756,13 +756,14 @@ namespace DOL.GS
                 _returners.Clear();
                 _backInsideSince = 0;
                 _tetherHeld = false;
-                _waveHeld = false; _waveWaitingSince = 0; _waveReleasedAt = -1;
+                _waveHeld = false; _waveWaitingSince = 0; _waveReleasedAt = -1; _waveMembers.Clear(); _trickleSince = 0;
                 // The no-new-low clock restarts while the raid is not on the attempt's boss (its adds, or no attempt): back on him it
                 // counts from about 1 s, not from where it stood.
                 _newLowTick = Math.Max(_newLowTick, now - 1_000);
                 SetReturnersHeld(false, null, now);
                 return;
             }
+            if (!SafeInCombat(_target)) _trickleSince = 0;
             bool outNow = SafeOutOfTether(_target);
             if (outNow) _backInsideSince = 0;
             else if (_backInsideSince == 0) _backInsideSince = now;
@@ -776,10 +777,10 @@ namespace DOL.GS
                 bool released = Released(p.CurrentRegionID == _region, p is GameBot { IsReturningAfterRelease: true });
                 if (released) _returners.Add(p);
                 // While nobody is held, one back inside has rejoined the raid as before: it is not held later.
-                else if (!held && !_waveHeld) _returners.Remove(p);
+                else if (!held && (!_waveHeld || _waveMembers.Contains(p))) _returners.Remove(p);
             }
             // #410: a running fight takes its returners in waves of a whole party, never one by one.
-            _waveHeld = !held && !_skirmishHeld && NoteWave(participants, now);
+            _waveHeld = !held && !_skirmishHeld && RaidReturnWaves.AppliesTo(_target) && NoteWave(participants, now);
             held |= _waveHeld;
             SetReturnersHeld(held, _tetherHeld ? HoldWhyTether : stalled ? HoldWhyNoNewLow : _waveHeld ? HoldWhyWave : null, now);
         }
@@ -788,37 +789,68 @@ namespace DOL.GS
 
         public const string HoldWhyWave = "wave";
         private bool _waveHeld;
-        // When the oldest waiting returner began to wait, and when the last wave was released (-1: none this fight).
+        // When this wave's first returner began to wait (0: none waiting), when the last wave was let in, and who it was: only
+        // they walk in; whoever falls after the release starts the next wave.
         private long _waveWaitingSince, _waveReleasedAt = -1;
+        private readonly HashSet<GameLiving> _waveMembers = new();
+
+        /// <summary>The hold in force is the wave's alone (no tether or no-new-low hold): returners may walk to the muster.</summary>
+        public bool ReturnersWaveOnly => ReturnersHeld && _heldWhy == HoldWhyWave;
+
+        /// <summary>A released wave is still walking in: its goal is the fight, whatever the next wave is doing.</summary>
+        public bool WaveMembersEnRoute => _waveMembers.Count > 0;
 
         /// <summary>
-        /// Returners to the open attempt hold until a whole party of them has gathered (<see cref="RaidReturnWaves.DecideWave"/>).
-        /// True while they hold. Logs RAID_RETURN_WAVE when a wave is let in.
+        /// Returners to the open attempt hold at the muster until a whole party of them stands there
+        /// (<see cref="RaidReturnWaves.DecideWave"/>); the wave then goes in together and only it. True while they hold. Logs
+        /// RAID_RETURN_WAVE when a wave is let in.
         /// </summary>
         private bool NoteWave(GameLiving[] participants, long now)
         {
-            int waiting = 0, alive = 0;
+            if (_waveMembers.Count > 0 && (_waveReleasedAt < 0 || now - _waveReleasedAt >= RaidReturnWaves.ReleaseLatchMilliseconds))
+                _waveMembers.Clear();
+            // Fallen members start the next wave when they come back; members back inside have arrived.
+            _waveMembers.RemoveWhere(p => !SafeAlive(p) || !_returners.Contains(p));
+            int gathered = 0, pending = 0, alive = 0;
+            var pendingNow = new List<GameLiving>();
+            var point = new Point3D((int)_musterPoint.X, (int)_musterPoint.Y, (int)_musterPoint.Z);
             foreach (GameLiving p in participants ?? [])
             {
                 if (!SafeAlive(p)) continue;
                 alive++;
-                if (_returners.Contains(p)) waiting++;
+                if (!_returners.Contains(p) || _waveMembers.Contains(p)) continue;
+                pending++;
+                pendingNow.Add(p);
+                try
+                {
+                    if (p.CurrentRegionID == _region && p.IsWithinRadius(point, FinalMusterRadius)) gathered++;
+                }
+                catch
+                {
+                    // Position unknown: not gathered.
+                }
             }
-            if (waiting == 0) { _waveWaitingSince = 0; _waveReleasedAt = -1; }
+            if (pending == 0) _waveWaitingSince = 0;
             else if (_waveWaitingSince == 0) _waveWaitingSince = now;
             bool inCombat = false;
             try { inCombat = _target != null && _target.InCombat; } catch { /* unknown: not in combat */ }
             long waited = _waveWaitingSince == 0 ? 0 : now - _waveWaitingSince;
-            long sinceRelease = _waveReleasedAt < 0 ? -1 : now - _waveReleasedAt;
-            RaidReturnWaves.WaveVerdict verdict = RaidReturnWaves.DecideWave(inCombat, waiting, alive, waited, sinceRelease);
-            if (!verdict.Hold && _waveHeld && RaidReturnWaves.GoesInAsWave(verdict.Why))
+            RaidReturnWaves.WaveVerdict verdict = RaidReturnWaves.DecideWave(inCombat, gathered, pending, alive, waited);
+            if (!verdict.Hold && pending > 0 && RaidReturnWaves.GoesInAsWave(verdict.Why))
             {
+                foreach (GameLiving p in pendingNow) _waveMembers.Add(p);
                 _waveReleasedAt = now;
-                // A returner wave is let in to the running fight together (#410): its size and how long the first of it waited.
-                log.Info($"RAID_RETURN_WAVE region={_region} boss=\"{_target?.Name}\" attempt={Attempts?.CurrentId ?? "-"} wave={waiting} " +
-                         $"alive={alive} waitedS={waited / 1000} why={verdict.Why} health={SafeHealth(_target)}");
+                _waveWaitingSince = 0;
+                // A returner wave is let in to the running fight together (#410): its size and how long it waited.
+                log.Info($"RAID_RETURN_WAVE region={_region} boss=\"{_target?.Name}\" attempt={Attempts?.CurrentId ?? "-"} wave={pending} " +
+                         $"gathered={gathered} alive={alive} waitedS={waited / 1000} why={verdict.Why} health={SafeHealth(_target)}");
             }
             return verdict.Hold;
+        }
+
+        private static bool SafeInCombat(GameLiving npc)
+        {
+            try { return npc != null && npc.InCombat; } catch { return false; }
         }
 
         private static bool SafeAlive(GameLiving living)
@@ -3199,6 +3231,10 @@ namespace DOL.GS
         /// idle living members within 1,500 units are ordered to attack it, at most every 30 s.
         /// Ordinary combat, healing and group defense take it from there.
         /// </summary>
+        /// <summary>The burn leaves healers to heal (#410).</summary>
+        private static bool BurnSkips(GameLiving raider) =>
+            EpicEncounterRestores.ClassId(raider) is var cid && cid > 0 && BotPartyRoles.IsHealingClass((eCharacterClass)cid);
+
         private void CallTarget(GameLiving[] participants, long now)
         {
             if (_target == null || now < _nextTargetCall) return;
@@ -3206,21 +3242,24 @@ namespace DOL.GS
             // Guardian Earthmender (60,000 health, stationary) went from 100% to 73% in 11 minutes with 20-190 raiders
             // within 1,000 and 1-7 of them on it, and the no-damage call never came (run 22). Idle raiders only.
             bool thin = false;
+            bool burning = EpicEncounterTactics.BurnsBoss(_target);
             if (now - _targetProgressTick < CallTargetAfterMilliseconds)
             {
-                int onIt = 0, around = 0;
+                int onIt = 0, around = 0, burnOn = 0, burnNear = 0;
                 foreach (GameLiving p in participants)
                 {
                     if (!p.IsAlive || p.CurrentRegionID != _target.CurrentRegionID) continue;
-                    if (p.TargetObject == _target) onIt++;
-                    if (p.IsWithinRadius(_target, 1500)) around++;
+                    bool near = p.IsWithinRadius(_target, 1500), on = p.TargetObject == _target;
+                    if (on) onIt++;
+                    if (near) around++;
+                    if (burning && near && !BurnSkips(p)) { burnNear++; if (on) burnOn++; }
                 }
-                // #410: Summoner Roesia is burned: everyone around her is on her, not just a handful.
-                bool burn = EpicEncounterTactics.BurnsBoss(_target) && onIt * 2 < around;
+                // #410: Summoner Roesia is burned: everyone around her but the healers is on her, not just a handful.
+                bool burn = burning && RaidReturnWaves.BurnWanted(burnOn, burnNear);
                 thin = (onIt < ThinAttackTargeting || burn) && around >= ThinAttackNear;
                 if (!thin) return;
             }
-            _nextTargetCall = now + (EpicEncounterTactics.BurnsBoss(_target) ? 15_000 : 30_000);
+            _nextTargetCall = now + (EpicEncounterTactics.BurnsBoss(_target) ? RaidReturnWaves.BurnCallMilliseconds : RaidReturnWaves.CallMilliseconds);
             int called = 0;
             // After three idle minutes the call also takes raiders already fighting the encounter's trash: in
             // Darkness Falls the succubi and ambassadors around Princess Nahemah kept every one of 65 raiders
@@ -3235,7 +3274,7 @@ namespace DOL.GS
                 if (member is not GameBot bot || !bot.IsAlive || bot.CurrentRegionID != _target.CurrentRegionID ||
                     !bot.IsWithinRadius(_target, 1500) || bot.TargetObject == _target ||
                     // The burn leaves healers to heal (#410).
-                    EpicEncounterTactics.BurnsBoss(_target) && EpicEncounterRestores.ClassId(bot) is var cid && cid > 0 && BotPartyRoles.IsHealingClass((eCharacterClass)cid) ||
+                    EpicEncounterTactics.BurnsBoss(_target) && BurnSkips(bot) ||
                     bot.Brain is not DOL.AI.Brain.BotBrain brain || !GameServer.ServerRules.IsAllowedToAttack(bot, _target, true))
                     continue;
                 // A flying required add (Scurceol Hyrde's orbs) is called for the raiders who can shoot it only.
