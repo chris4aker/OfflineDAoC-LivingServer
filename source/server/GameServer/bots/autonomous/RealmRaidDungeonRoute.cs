@@ -774,7 +774,7 @@ namespace DOL.GS
                 bool released = Released(p.CurrentRegionID == _region, p is GameBot { IsReturningAfterRelease: true });
                 if (released) _returners.Add(p);
                 // While nobody is held, one back inside has rejoined the raid as before: it is not held later.
-                else if (!held && (!_waveHeld || _waveMembers.Contains(p))) _returners.Remove(p);
+                else if (!held) _returners.Remove(p);
             }
             // #410: a running fight takes its returners in waves of a whole party, never one by one.
             _waveHeld = !held && !_skirmishHeld && RaidReturnWaves.AppliesTo(_target) && NoteWave(participants, now);
