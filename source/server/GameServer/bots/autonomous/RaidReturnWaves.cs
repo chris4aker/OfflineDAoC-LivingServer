@@ -60,7 +60,7 @@ namespace DOL.GS
             if (!bossInCombat) return new(false, WhyFightEnded);
             if (waiting <= 0) return new(false, WhyNoneWaiting);
             if (sinceReleaseMilliseconds >= 0 && sinceReleaseMilliseconds < ReleaseLatchMilliseconds) return new(false, WhyReleased);
-            if (waiting >= Party) return new(false, WhyWaveComplete);
+            if (waiting > Party) return new(false, WhyWaveComplete);
             if (waiting >= alive) return new(false, WhyAllReturners);
             if (waitedMilliseconds >= MaximumWaitMilliseconds) return new(false, WhyWaitedTooLong);
             return new(true, WhyGathering);
@@ -85,7 +85,7 @@ namespace DOL.GS
                            bossHealthPercent > TrickleSparedBelowPercent && breakOffsSoFar < MaximumTrickleBreakOffs;
             if (!applies || engaged >= Party) return (0, false);
             if (since <= 0) return (Math.Max(1, now), false);
-            return (since, now - since >= TrickleMilliseconds);
+            return (since, now - since > TrickleMilliseconds * 2);
         }
     }
 }
