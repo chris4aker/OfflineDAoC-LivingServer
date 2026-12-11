@@ -777,7 +777,7 @@ namespace DOL.GS
                 else if (!held && (!_waveHeld || _waveMembers.Contains(p))) _returners.Remove(p);
             }
             // #410: a running fight takes its returners in waves of a whole party, never one by one.
-            _waveHeld = !held && !_skirmishHeld && RaidReturnWaves.AppliesTo(_target) && NoteWave(participants, now);
+            _waveHeld = false;
             held |= _waveHeld;
             SetReturnersHeld(held, _tetherHeld ? HoldWhyTether : stalled ? HoldWhyNoNewLow : _waveHeld ? HoldWhyWave : null, now);
         }
