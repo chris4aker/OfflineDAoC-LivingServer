@@ -30,7 +30,10 @@ namespace DOL.GS
         // ---- owner questions on #410, pending (the coordinator will relay the answers); each is a one-line switch -----------
         /// <summary>Q1: the wave rule and the trickle break-off apply to this boss. Now every dungeon-route boss; the other
         /// answer is <c>EpicEncounterTactics.BurnsBoss(boss)</c> (Roesia only).</summary>
-        public static bool AppliesTo(GameNPC boss) => boss != null;
+        public static bool AppliesTo(GameNPC boss) => Applies(boss);
+
+        /// <summary>The Q1 switch's body (settable for tests that keep to the other returner holds).</summary>
+        public static Func<GameNPC, bool> Applies = boss => boss != null;
 
         /// <summary>Q2: the trickle also needs this long without a new low on the boss. 0: any health above
         /// <see cref="TrickleSparedBelowPercent"/> (as now); the other answer is a number of minutes.</summary>

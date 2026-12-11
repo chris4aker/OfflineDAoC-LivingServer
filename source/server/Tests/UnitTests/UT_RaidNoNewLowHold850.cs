@@ -52,12 +52,18 @@ namespace DOL.UnitTests
         public void SetUp()
         {
             _server = new EpicTestServerScope();
+            // These tests keep to the tether and no-new-low holds; the #410 wave rule has its own tests below (WaveOn).
+            RaidReturnWaves.Applies = _ => false;
             _region = new Region(new RegionData { Id = 248, Name = "#850 82A test", Description = "#850 82A test", Mobs = [] });
             _outside = new Region(new RegionData { Id = 249, Name = "#850 82A way in", Description = "#850 82A way in", Mobs = [] });
         }
 
         [TearDown]
-        public void TearDown() => _server.Dispose();
+        public void TearDown()
+        {
+            RaidReturnWaves.Applies = _ => true;
+            _server.Dispose();
+        }
 
         private T Npc<T>(int x, int y, int z, string name, Region region = null) where T : GameNPC
         {
@@ -125,9 +131,6 @@ namespace DOL.UnitTests
             for (int i = 0; i < 8; i++) raiders.Add(Npc<Raider850b>(SpawnX + i * 10, SpawnY - 500, SpawnZ, $"Raider{i}"));
             released = Npc<Raider850b>(100, 100, 0, "Released", _outside);
             raiders.Add(released);
-            // #410: a whole party of returners, so the wave rule (RaidReturnWaves) lets them in and these tests keep to the
-            // tether and no-new-low holds; a lone returner is held by the wave rule (UT_RaidReturnWaves410).
-            for (int i = 1; i < RaidReturnWaves.Party; i++) raiders.Add(Npc<Raider850b>(100 + i, 100, 0, $"Released{i}", _outside));
             return [.. raiders];
         }
 
@@ -383,6 +386,8 @@ namespace DOL.UnitTests
 
         // ---- #410: return waves on the route, the trickle break-off and the burn -------------------------------------------
 
+        private static void WaveOn() => RaidReturnWaves.Applies = boss => boss != null;
+
         private GameLiving[] Fighters()
         {
             var raiders = new List<GameLiving>();
@@ -402,6 +407,7 @@ namespace DOL.UnitTests
         [Test]
         public void WAVE_ALoneReturnerWaitsAndTheEighthAtTheMusterLetsTheWaveIn()
         {
+            WaveOn();
             Boss850 boss = Boss("Wave Boss", 100_000);
             boss.Percent(50);
             RealmRaidDungeonRoute route = OpenAttempt(boss, 0);
@@ -437,6 +443,8 @@ namespace DOL.UnitTests
         [Test]
         public void WAVE_ARaiderWhoFallsAfterTheReleaseStartsTheNextWaveNotAFreeWalkIn()
         {
+            WaveOn();
+            using var logs = new TestLogCapture(nameof(RealmRaidDungeonRoute));
             Boss850 boss = Boss("Wave Boss", 100_000);
             boss.Percent(50);
             RealmRaidDungeonRoute route = OpenAttempt(boss, 0);
@@ -461,6 +469,8 @@ namespace DOL.UnitTests
         [Test]
         public void WAVE_TheFightEndingOrEveryoneAliveBeingAReturnerLetsALoneReturnerIn()
         {
+            WaveOn();
+            using var logs = new TestLogCapture(nameof(RealmRaidDungeonRoute));
             Boss850 boss = Boss("Wave Boss", 100_000);
             boss.Percent(50);
             RealmRaidDungeonRoute route = OpenAttempt(boss, 0);
@@ -479,6 +489,7 @@ namespace DOL.UnitTests
         [Test]
         public void WAVE_TheNoNewLowHoldHandsOverToTheWaveHoldWhenItLiftsWithAFewReturners()
         {
+            WaveOn();
             Boss850 roesia = Boss("Summoner Roesia", 100_000);
             Move(roesia, SpawnX, SpawnY - 600, SpawnZ);
             roesia.Percent(30);
@@ -506,6 +517,7 @@ namespace DOL.UnitTests
         [Test]
         public void TRICKLE_AThinFightIsBrokenOffAsBrokeOffWithNoTryUsedAndStopsAtThree()
         {
+            WaveOn();
             Boss850 boss = Boss("Trickle Boss", 100_000);
             boss.Percent(50);
             RealmRaidDungeonRoute route = OpenAttempt(boss, 0);
