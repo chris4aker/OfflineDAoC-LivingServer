@@ -208,10 +208,13 @@ namespace DOL.AI.Brain
         public override void OnAttackedByEnemy(AttackData ad)
         {
             RemoveAdds = false; // a new fight: its illusions leave again when he resets
-            if (spawn_copies == false)
+            lock (CallLock)
             {
-                SpawnCopies();
-                spawn_copies = true;
+                if (spawn_copies == false)
+                {
+                    SpawnCopies();
+                    spawn_copies = true;
+                }
             }
             if (Body.IsAlive)
             {
@@ -238,6 +241,9 @@ namespace DOL.AI.Brain
             }
             base.OnAttackedByEnemy(ad);
         }
+        /// <summary>Two first hits in one tick, or two call timers firing together, call one set between them.</summary>
+        private static readonly object CallLock = new();
+        private ECSGameTimer m_callTimer;
         public static bool CanCast = false;
         public bool SpawnCopiesAgain = false;
         private bool RemoveAdds = false;
@@ -252,6 +258,10 @@ namespace DOL.AI.Brain
                 spawn_copies = false;
                 CanCast = false;
                 SpawnCopiesAgain = false;
+                // A pause in his aggro list leaves no stale call timer behind to stack with the next one (a new illusion
+                // came sooner than 30-45 s after a few of them).
+                m_callTimer?.Stop();
+                m_callTimer = null;
                 AidonCopyFire.CopyCountFire = 0;
                 AidonCopyIce.CopyCountIce = 0;
                 AidonCopyAir.CopyCountAir = 0;
@@ -300,7 +310,7 @@ namespace DOL.AI.Brain
                 }
                 if (SpawnCopiesAgain == false)
                 {
-                    new ECSGameTimer(Body, new ECSGameTimer.ECSTimerCallback(SpawnMoreCopies), Util.Random(30000, 45000));
+                    m_callTimer = new ECSGameTimer(Body, new ECSGameTimer.ECSTimerCallback(SpawnMoreCopies), Util.Random(30000, 45000));
                     SpawnCopiesAgain = true;
                 }
             }
@@ -316,6 +326,7 @@ namespace DOL.AI.Brain
         }
         private int SpawnMoreCopies(ECSGameTimer timer)
         {
+            lock (CallLock)
             if (MayCallNextIllusion(HasAggro, LivingIllusions(Body.CurrentRegionID).Sum()))
             {
                 switch (Util.Random(1, 4))

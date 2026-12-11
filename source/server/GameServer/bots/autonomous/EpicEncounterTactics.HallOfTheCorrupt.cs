@@ -24,11 +24,13 @@ namespace DOL.GS
             },
             new("AidonIllusionDuty", IllusionDutyTargets, IllusionDutyAdvice)
             {
-                Summary = "Each living Illusion of Aidon (a 300 area hit every turn) has one raid party on duty: its stun or mez bot " +
-                          "keeps it held, its casters, archers and melee hit it, and every other raider burns Aidon inside his " +
-                          "home. Three are killed; the last is kept (he calls a new one only when none lives) while its party " +
-                          "holds it, and killed when no party can.",
+                Summary = "Each living Illusion of Aidon (a 300 area hit every turn; its spells can't be interrupted, only a stun " +
+                          "or mesmerize stops them) has one raid party on duty: its stun bot keeps it stunned while the party " +
+                          "kills it, and every other raider burns Aidon inside his home. Three are killed; the last is kept " +
+                          "(he calls a new one only when none lives) while its party can mesmerize it: held by a mesmerize " +
+                          "that nobody breaks (no bot, pet or area spell hits it), and killed when no mesmerize can hold it.",
                 Control = IllusionHold,
+                LeaveAlive = IsKeptIllusion,
             },
         ];
 
@@ -44,8 +46,8 @@ namespace DOL.GS
         public readonly record struct DutyIllusion(int Id, Vector3 At);
 
         /// <summary>A raid party for <see cref="AssignIllusionDuty"/>: its id (<see cref="PartyIndex"/>), where it stands, how many
-        /// of it live, and whether one of them has a single-target stun or mesmerize.</summary>
-        public readonly record struct DutyParty(int Id, Vector3 At, int Alive, bool CanControl);
+        /// of it live, whether one of them has a single-target stun or mesmerize, and whether one has a mesmerize.</summary>
+        public readonly record struct DutyParty(int Id, Vector3 At, int Alive, bool CanControl, bool CanMez = false);
 
         /// <summary>
         /// Which party is on duty at which illusion (pure; #852). Illusion id to party id. Every living illusion gets exactly
@@ -93,23 +95,33 @@ namespace DOL.GS
         public static int MaxDutyParties(int parties) => parties <= 1 ? 0 : Math.Max(1, parties * 2 / 3);
 
         /// <summary>
-        /// "Kill three, keep one" (pure): the last living illusion is kept, not hit, only while its party can hold it. Aidon
-        /// calls a new illusion only when none lives, so the last one is free as long as it is held; with no stun or mesmerize
-        /// in its party it is killed like the others (a free one casting its 300 area hit every turn costs more than a new one).
+        /// "Kill three, keep one" (pure): the last living illusion is kept, not hit, only while its party can mesmerize it and
+        /// that mesmerize is not refused (<paramref name="mezRefused"/>: its immunity). Aidon calls a new illusion only when none
+        /// lives, so the last one is harmless while it sleeps. A stun does not do it (an NPC's stun immunity wears a stun down
+        /// to nothing within a few casts), so without a mesmerize the last illusion is killed like the others: the plan's
+        /// "control all four and burn Aidon" holds only with a mesmerize that no blow breaks, and a free illusion's 300 area
+        /// hit every turn costs the raid more than the one Aidon calls 30-45 s after the last dies.
         /// </summary>
-        public static bool KeepLastIllusion(int livingIllusions, bool partyCanHold) => livingIllusions == 1 && partyCanHold;
+        public static bool KeepLastIllusion(int livingIllusions, bool partyCanMez, bool mezRefused = false) =>
+            livingIllusions == 1 && partyCanMez && !mezRefused;
 
         /// <summary>
-        /// How a hold ranks for an illusion's holder (pure; lower is better, -1: no use). While its party hits it a mesmerize
-        /// breaks on the first blow, so a stun comes first (<paramref name="hit"/>); a kept illusion is not hit, so the longer
-        /// mesmerize comes first. <paramref name="holdRank"/> is <see cref="HoldRank"/>: 0 mesmerize, 1 stun, 2 root.
+        /// How a hold ranks for an illusion's holder (pure; 0 usable, -1 no use). The illusion's spells can't be interrupted, so
+        /// only a hold stops its area hit. While its party hits it only a stun is used (a mesmerize breaks on the first
+        /// blow and the immunity it leaves refuses the next); a kept illusion is not hit, so only a mesmerize is used (a stun
+        /// wears off into immunity). <paramref name="holdRank"/> is <see cref="HoldRank"/>: 0 mesmerize, 1 stun, 2 root.
         /// </summary>
-        public static int IllusionHoldRank(int holdRank, bool hit) => holdRank switch
-        {
-            0 => hit ? 1 : 0,
-            1 => hit ? 0 : 1,
-            _ => -1,
-        };
+        public static int IllusionHoldRank(int holdRank, bool hit) => hit ? (holdRank == 1 ? 0 : -1) : (holdRank == 0 ? 0 : -1);
+
+        /// <summary>The hold may be cast (pure): the server would not refuse it (<see cref="CrowdControlImmunity"/>) for the kind
+        /// the party's mode uses.</summary>
+        public static bool IllusionHoldUsable(bool hit, bool stunRefused, bool mezRefused) => hit ? !stunRefused : !mezRefused;
+
+        /// <summary>What a raider does about the illusions (pure): <c>Illusion</c> (hit its party's), <c>Home</c> (Aidon is out of
+        /// his home: lead him back), <c>Boss</c> (burn Aidon). Tanks stay on Aidon (taunt, #860); a party that keeps the last
+        /// illusion held burns Aidon.</summary>
+        public static string IllusionDutyChoice(bool isTank, bool hasIllusion, bool kept, bool aidonOutsideHome) =>
+            !isTank && hasIllusion && !kept ? "Illusion" : aidonOutsideHome ? "Home" : "Boss";
 
         /// <summary>The party member that holds the illusion (pure): the best hold, then the lowest id; -1 for none.</summary>
         public static int ChooseIllusionHolder(IEnumerable<(int Id, int Rank)> members) =>
@@ -121,6 +133,23 @@ namespace DOL.GS
             public Dictionary<int, int> Map = new();                    // illusion object id -> party id
             public Dictionary<int, DutyParty> Parties = new();
             public Dictionary<int, GameBot> Leaders = new();
+            public int Kept = -1;                                       // object id of the kept last illusion, or -1
+        }
+
+        /// <summary>The rule's <see cref="DungeonRule.LeaveAlive"/>: <paramref name="npc"/> is the last illusion, kept held.</summary>
+        private static bool IsKeptIllusion(GameNPC npc)
+        {
+            if (npc == null || !Present(npc)) return false;
+            long now = GameLoop.GameLoopTime;
+            lock (DutyStates)
+                foreach (DutyState state in DutyStates.Values)
+                    if (state.Kept == npc.ObjectID && now - state.Tick < 5_000) return true;
+            return false;
+        }
+
+        public static void ResetIllusionDutyForTests()
+        {
+            lock (DutyStates) DutyStates.Clear();
         }
 
         private static readonly Dictionary<GameNPC, DutyState> DutyStates = new();
@@ -129,7 +158,7 @@ namespace DOL.GS
             (target as AidonTheArchwizard ?? (live == null ? null : RequiredAddOwner(target, live) as AidonTheArchwizard));
 
         /// <summary>The raid's parties near Aidon, as <see cref="DutyParty"/>s, with a member of each (for its name).</summary>
-        private static Dictionary<int, (DutyParty Party, GameBot Leader)> DutyPartiesNear(GameNPC aidon, IReadOnlyList<GameNPC> around)
+        private static Dictionary<int, (DutyParty Party, GameBot Leader, GameBot Mezzer)> DutyPartiesNear(GameNPC aidon, IReadOnlyList<GameNPC> around)
         {
             var groups = new Dictionary<int, List<GameBot>>();
             foreach (GameBot b in (around ?? []).OfType<GameBot>())
@@ -141,19 +170,25 @@ namespace DOL.GS
                 if (!groups.TryGetValue(id, out var list)) groups[id] = list = new List<GameBot>();
                 list.Add(b);
             }
-            var result = new Dictionary<int, (DutyParty, GameBot)>();
+            var result = new Dictionary<int, (DutyParty, GameBot, GameBot)>();
             foreach (var (id, list) in groups)
             {
                 Vector3 at = new(list.Average(b => (float)b.X), list.Average(b => (float)b.Y), list.Average(b => (float)b.Z));
-                bool control = list.Any(b => IllusionHoldSpell(b, true) != null || IllusionHoldSpell(b, false) != null);
-                result[id] = (new DutyParty(id, at, list.Count, control), list.FirstOrDefault(b => b.Group?.LivingLeader == b) ?? list[0]);
+                GameBot mezzer = list.FirstOrDefault(b => IllusionHoldSpell(b, false) != null);
+                bool control = mezzer != null || list.Any(b => IllusionHoldSpell(b, true) != null);
+                result[id] = (new DutyParty(id, at, list.Count, control, mezzer != null), list.FirstOrDefault(b => b.Group?.LivingLeader == b) ?? list[0], mezzer);
             }
             return result;
         }
 
+        /// <summary>The server would refuse <paramref name="spell"/> on <paramref name="illusion"/> now (its immunity, or enraged).</summary>
+        private static bool IllusionHoldRefused(GameBot bot, GameNPC illusion, Spell spell, bool hit) =>
+            !IllusionHoldUsable(hit, hit && CrowdControlImmunity.StunRefused(bot, illusion, spell.Duration, stillStunnedCounts: false),
+                !hit && !illusion.IsMezzed && CrowdControlImmunity.MezRefused(bot, illusion, spell.Duration, out _, stillMezzedCounts: false));
+
         private static Spell IllusionHoldSpell(GameBot bot, bool hit) =>
             (bot.Spells ?? []).Where(s => s != null && s.Level <= bot.Level && HoldRank(s) >= 0 && IllusionHoldRank(HoldRank(s), hit) >= 0)
-                .OrderBy(s => IllusionHoldRank(HoldRank(s), hit)).ThenByDescending(s => s.Duration).ThenByDescending(s => s.Level).FirstOrDefault();
+                .OrderBy(s => 0).ThenByDescending(s => s.Duration).ThenByDescending(s => s.Level).FirstOrDefault();
 
         /// <summary>The duty of every living illusion of <paramref name="aidon"/> now, worked out at most once a second.</summary>
         private static DutyState DutyFor(GameNPC aidon, GameNPC[] illusions, long now)
@@ -173,20 +208,27 @@ namespace DOL.GS
                 Tick = now, Map = map, Parties = parties.ToDictionary(p => p.Key, p => p.Value.Party),
                 Leaders = parties.ToDictionary(p => p.Key, p => p.Value.Leader),
             };
+            // The last illusion is kept only while its party can mesmerize it and the server would not refuse that.
+            if (illusions.Length == 1 && map.TryGetValue(illusions[0].ObjectID, out int keeper) && parties.TryGetValue(keeper, out var kp) &&
+                kp.Mezzer != null && IllusionHoldSpell(kp.Mezzer, false) is { } mez)
+                fresh.Kept = KeepLastIllusion(1, kp.Party.CanMez, IllusionHoldRefused(kp.Mezzer, illusions[0], mez, false)) ? illusions[0].ObjectID : -1;
             if (Probing) return fresh;
+            DutyState was;
             lock (DutyStates)
             {
+                // Another brain turn may have worked it out meanwhile: its answer stands and it wrote the rows.
+                if (DutyStates.TryGetValue(aidon, out was) && was.Tick >= now) return was;
                 if (DutyStates.Count > 16) DutyStates.Clear();
                 DutyStates[aidon] = fresh;
             }
             foreach (GameNPC illusion in illusions)
             {
-                if (!map.TryGetValue(illusion.ObjectID, out int party) || state != null && state.Map.TryGetValue(illusion.ObjectID, out int was) && was == party)
+                if (!map.TryGetValue(illusion.ObjectID, out int party) || was != null && was.Map.TryGetValue(illusion.ObjectID, out int prior) && prior == party)
                     continue;
                 DutyParty p = fresh.Parties[party];
                 if (Log.IsInfoEnabled)
                     Log.Info($"RAID_ILLUSION_DUTY illusion={illusion.GetType().Name} leader=\"{fresh.Leaders[party]?.Name}\" party={p.Id} size={p.Alive} " +
-                             $"controlled={(p.CanControl ? "yes" : "no")} living={illusions.Length}");
+                             $"controlled={(p.CanControl ? "yes" : "no")} kept={(fresh.Kept == illusion.ObjectID ? "yes" : "no")} living={illusions.Length}");
             }
             return fresh;
         }
@@ -205,19 +247,24 @@ namespace DOL.GS
             if (illusions.Length == 0) return null;
             DutyState duty = DutyFor(aidon, illusions, c.Now);
             GameNPC mine = IsTankLiving(raider) ? null : MyIllusion(raider, illusions, duty); // tanks stay on Aidon (taunt, #860)
-            if (mine != null && duty.Parties.TryGetValue(PartyIndex(raider), out DutyParty party) &&
-                !KeepLastIllusion(illusions.Length, party.CanControl))
-                return new(BotAction.Retarget, mine, null, $"illusion-duty: \"{mine.Name}\" ({illusions.Length} live) is this party's");
-            // Everyone else, and a party that keeps the last illusion held, burns Aidon, inside his home.
-            if (OutsideHome(aidon)) return HomeAdviceFor(raider, aidon, "illusion duty");
-            return new(BotAction.Retarget, aidon, null,
-                mine != null ? "illusion-duty: the last illusion is kept held; burn Aidon" : "illusion-duty: burn Aidon");
+            bool kept = mine != null && duty.Kept == mine.ObjectID;
+            switch (IllusionDutyChoice(mine == null, mine != null, kept, OutsideHome(aidon)))
+            {
+                case "Illusion":
+                    return new(BotAction.Retarget, mine, null, $"illusion-duty: \"{mine.Name}\" ({illusions.Length} live) is this party's");
+                case "Home":
+                    return HomeAdviceFor(raider, aidon, "illusion duty");
+                default:
+                    return new(BotAction.Retarget, aidon, null,
+                        kept ? "illusion-duty: the last illusion is kept mesmerized; burn Aidon" : "illusion-duty: burn Aidon");
+            }
         }
 
         /// <summary>
-        /// The duty party's holder keeps its illusion stunned or mesmerized (the existing add-control cast, BotBrain.HoldForEncounter,
-        /// which logs BOT_ADD_CONTROL): one holder per party, a stun while its party hits the illusion and a mesmerize while it
-        /// is kept (<see cref="IllusionHoldRank"/>), cast again before the hold ends, walking into range first.
+        /// The duty party's holder keeps its illusion held (the existing add-control cast, BotBrain.HoldForEncounter, which logs
+        /// BOT_ADD_CONTROL): one holder per party, a stun while its party hits the illusion and a mesmerize while it is kept
+        /// (<see cref="IllusionHoldRank"/>), cast again before the hold ends, walking into range first; never into an immunity
+        /// the server would refuse (<see cref="IllusionHoldRefused"/>).
         /// </summary>
         private static bool IllusionHold(GameBot bot, GameNPC target, IReadOnlyList<GameNPC> live)
         {
@@ -230,13 +277,16 @@ namespace DOL.GS
             int me = PartyIndex(bot);
             GameNPC illusion = illusions.Where(i => duty.Map.TryGetValue(i.ObjectID, out int p) && p == me).OrderBy(i => bot.GetDistanceTo(i)).FirstOrDefault();
             if (illusion == null || !duty.Parties.TryGetValue(me, out DutyParty party) || !party.CanControl) return false;
-            bool hit = !KeepLastIllusion(illusions.Length, party.CanControl);
+            bool hit = duty.Kept != illusion.ObjectID;
             var members = (bot.Group?.GetMembersInTheGroup().OfType<GameBot>() ?? [bot])
                 .Where(m => m.IsAlive && !m.IsCrowdControlled && m.CurrentRegionID == bot.CurrentRegionID && !m.IsIncapacitated)
                 .Select(m => ((int)m.ObjectID, IllusionHoldSpell(m, hit) is { } hs ? IllusionHoldRank(HoldRank(hs), hit) : -1));
             if (ChooseIllusionHolder(members) != bot.ObjectID) return false;
             Spell spell = IllusionHoldSpell(bot, hit);
             if (spell == null) return false;
+            // An illusion that refuses this hold now (its stun or mesmerize immunity, or enraged) is not cast at: the bot fights on
+            // instead of spending its turns on casts the server negates.
+            if (!bot.IsCasting && IllusionHoldRefused(bot, illusion, spell, hit)) return false;
             if (bot.IsCasting)
                 return bot.castingComponent?.SpellHandler is { } cast && HoldRank(cast.Spell) >= 0 && cast.Target == illusion;
             if (!HoldDue(HeldMilliseconds(illusion, 1), spell.CastTime)) return false;

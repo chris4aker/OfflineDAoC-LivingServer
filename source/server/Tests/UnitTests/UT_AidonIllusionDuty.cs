@@ -91,21 +91,44 @@ namespace DOL.UnitTests
         }
 
         [Test]
-        public void TheLastIllusionIsKeptOnlyWhileItsPartyCanHoldIt()
+        public void TheLastIllusionIsKeptOnlyWhileItsPartyCanMesmerizeItAndItIsNotRefused()
         {
             Assert.That(T.KeepLastIllusion(1, true), Is.True);
-            Assert.That(T.KeepLastIllusion(1, false), Is.False, "nobody to hold it: it dies like the others");
+            Assert.That(T.KeepLastIllusion(1, false), Is.False, "a stun alone wears into immunity: it dies like the others");
+            Assert.That(T.KeepLastIllusion(1, true, mezRefused: true), Is.False, "immune to the mesmerize: killed");
             Assert.That(T.KeepLastIllusion(2, true), Is.False, "three are killed first");
             Assert.That(T.KeepLastIllusion(4, true), Is.False);
         }
 
         [Test]
-        public void AStunComesFirstWhileTheIllusionIsHitAndAMesmerizeWhileItIsKept()
+        public void AStunIsUsedWhileTheIllusionIsHitAndOnlyAMesmerizeWhileItIsKept()
         {
-            Assert.That(T.IllusionHoldRank(1, hit: true), Is.LessThan(T.IllusionHoldRank(0, hit: true)));
-            Assert.That(T.IllusionHoldRank(0, hit: false), Is.LessThan(T.IllusionHoldRank(1, hit: false)));
+            Assert.That(T.IllusionHoldRank(1, hit: true), Is.EqualTo(0));
+            Assert.That(T.IllusionHoldRank(0, hit: true), Is.EqualTo(-1), "a mesmerize breaks on the first blow");
+            Assert.That(T.IllusionHoldRank(0, hit: false), Is.EqualTo(0));
+            Assert.That(T.IllusionHoldRank(1, hit: false), Is.EqualTo(-1), "a stun wears off into immunity");
             Assert.That(T.IllusionHoldRank(2, hit: true), Is.EqualTo(-1), "a root does not stop its area hit");
-            Assert.That(T.IllusionHoldRank(-1, hit: false), Is.EqualTo(-1));
+            Assert.That(T.IllusionHoldRank(2, hit: false), Is.EqualTo(-1));
+        }
+
+        [Test]
+        public void ARefusedHoldIsNeverCastAndTheOtherKindDoesNotCount()
+        {
+            Assert.That(T.IllusionHoldUsable(hit: true, stunRefused: true, mezRefused: false), Is.False, "stun immune: fight on");
+            Assert.That(T.IllusionHoldUsable(hit: true, stunRefused: false, mezRefused: true), Is.True);
+            Assert.That(T.IllusionHoldUsable(hit: false, stunRefused: false, mezRefused: true), Is.False);
+            Assert.That(T.IllusionHoldUsable(hit: false, stunRefused: true, mezRefused: false), Is.True);
+        }
+
+        [Test]
+        public void TanksAndOtherPartiesBurnAidonAndADutyPartyTakesItsIllusionUnlessItIsKept()
+        {
+            Assert.That(T.IllusionDutyChoice(isTank: false, hasIllusion: true, kept: false, aidonOutsideHome: false), Is.EqualTo("Illusion"));
+            Assert.That(T.IllusionDutyChoice(isTank: true, hasIllusion: true, kept: false, aidonOutsideHome: false), Is.EqualTo("Boss"), "tanks taunt him");
+            Assert.That(T.IllusionDutyChoice(isTank: false, hasIllusion: false, kept: false, aidonOutsideHome: false), Is.EqualTo("Boss"));
+            Assert.That(T.IllusionDutyChoice(isTank: false, hasIllusion: true, kept: true, aidonOutsideHome: false), Is.EqualTo("Boss"), "the kept one is left alone");
+            Assert.That(T.IllusionDutyChoice(isTank: false, hasIllusion: false, kept: false, aidonOutsideHome: true), Is.EqualTo("Home"), "fight at home first");
+            Assert.That(T.IllusionDutyChoice(isTank: false, hasIllusion: true, kept: false, aidonOutsideHome: true), Is.EqualTo("Illusion"), "an illusion stands still");
         }
 
         [Test]
@@ -142,6 +165,31 @@ namespace DOL.UnitTests
             }
             Assert.That(aliveOld, Is.GreaterThan(4), "the old rule piled them up");
             Assert.That(aliveNew, Is.EqualTo(4), "the new rule keeps the four");
+        }
+
+        private static string Script()
+        {
+            string dir = NUnit.Framework.TestContext.CurrentContext.TestDirectory;
+            while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "docs", "encounters", "epic-encounters.json")))
+                dir = System.IO.Path.GetDirectoryName(dir);
+            if (dir == null) Assert.Ignore("Repository not found beside the tests.");
+            return System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "source", "server", "GameServer", "scripts", "namedmobs",
+                "HallOfTheCorrupt", "AidonTheArchwizard.cs"));
+        }
+
+        [Test]
+        public void TheScriptCallsIllusionsFromTheLivingCountNotTheStaticCounters()
+        {
+            string src = Script();
+            string spawnMore = src.Substring(src.IndexOf("private int SpawnMoreCopies", System.StringComparison.Ordinal));
+            spawnMore = spawnMore.Substring(0, spawnMore.IndexOf("public void SpawnCopies", System.StringComparison.Ordinal));
+            string spawnFirst = src.Substring(src.IndexOf("public void SpawnCopies", System.StringComparison.Ordinal));
+            spawnFirst = spawnFirst.Substring(0, spawnFirst.IndexOf("public Spell m_AidonBoss_DD", System.StringComparison.Ordinal));
+            Assert.That(spawnMore, Does.Contain("MayCallNextIllusion(").And.Contain("LivingIllusions("));
+            Assert.That(spawnFirst, Does.Contain("MayCallIllusion(living[0])").And.Contain("MayCallIllusion(living[1])")
+                .And.Contain("MayCallIllusion(living[2])").And.Contain("MayCallIllusion(living[3])"));
+            Assert.That(spawnMore + spawnFirst, Does.Not.Contain("CopyCount"), "no spawn decision reads the static counters");
+            Assert.That(src, Does.Contain("m_callTimer?.Stop()"), "a reset stops the pending call timer");
         }
     }
 }
