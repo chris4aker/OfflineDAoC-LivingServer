@@ -94,5 +94,15 @@ namespace DOL.UnitTests
             Assert.That(RaidReturnWaves.NextTrickle(old, now, 2, 60, 5 * 60 * Second, 50, RaidReturnWaves.MaximumTrickleBreakOffs).Due, Is.False);
             Assert.That(RaidReturnWaves.NextTrickle(old, now, 2, 60, 5 * 60 * Second, 50, 0).Due, Is.True);
         }
+
+        [Test]
+        public void Trickle_waits_for_five_minutes_without_a_new_low()
+        {
+            long now = 10 * 60 * Second, since = now - 2 * 60 * Second, five = RaidReturnWaves.TrickleNoNewLowMilliseconds;
+            Assert.That(five, Is.EqualTo(5 * 60 * Second));
+            Assert.That(RaidReturnWaves.NextTrickle(since, now, 2, 60, 9 * 60 * Second, 50, 0, five - 1).Due, Is.False,
+                "a new low within five minutes: the thin fight is still winning");
+            Assert.That(RaidReturnWaves.NextTrickle(since, now, 2, 60, 9 * 60 * Second, 50, 0, five).Due, Is.True);
+        }
     }
 }

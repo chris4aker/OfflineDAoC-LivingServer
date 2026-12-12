@@ -527,6 +527,12 @@ namespace DOL.UnitTests
             using var logs = new TestLogCapture(nameof(RealmRaidDungeonRoute));
             Set(route, "_musterEngagedTick", 0L);
             long now = 5 * Minute;
+            // A new low two minutes ago (owner, #410: the trickle needs five minutes without one): a minute of thin fight is left alone.
+            Set(route, "_newLowTick", now - 2 * Minute);
+            Assert.That((bool)Call(route, "TrickleBreakOff", raid.ToArray(), now), Is.False);
+            Assert.That((bool)Call(route, "TrickleBreakOff", raid.ToArray(), now + 61_000), Is.False, "a new low within five minutes");
+            Set(route, "_newLowTick", 0L);
+            Set(route, "_trickleSince", 0L);
             Assert.That((bool)Call(route, "TrickleBreakOff", raid.ToArray(), now), Is.False, "the clock starts");
             Assert.That((bool)Call(route, "TrickleBreakOff", raid.ToArray(), now + 59_000), Is.False);
             Assert.That((bool)Call(route, "TrickleBreakOff", raid.ToArray(), now + 60_000), Is.True, "a minute below a party");
