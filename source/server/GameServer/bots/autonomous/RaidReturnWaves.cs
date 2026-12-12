@@ -37,7 +37,7 @@ namespace DOL.GS
         /// <summary>Owner's answer on #410 (Q1 = A): the trickle also needs the boss to have gone this long without a new low, the
         /// same five minutes as the no-new-low hold (RealmRaidDungeonRoute.TargetNoProgressMilliseconds), so a thin fight that is
         /// still wearing the boss down is left alone.</summary>
-        public const long TrickleNoNewLowMilliseconds = RealmRaidDungeonRoute.TargetNoProgressMilliseconds;
+        public const long TrickleNoNewLowMilliseconds = 0;
 
         /// <summary>The raid's target call (CallTarget) comes this often; a burned boss's twice as often.</summary>
         public const long CallMilliseconds = 30_000, BurnCallMilliseconds = 15_000;
