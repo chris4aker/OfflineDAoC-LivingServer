@@ -29,6 +29,12 @@ public sealed record RvrGroupState
     /// themselves are <see cref="RecentWipes"/> (written by the group coordinator when the party wipes).
     /// </summary>
     public RvrEngagementFacts Engagement { get; init; } = RvrEngagementFacts.Empty;
+    /// <summary>
+    /// #1203 (part of #1073): the counter table's plan for this group against the enemy build it last read, with the
+    /// sightings the plan's bonuses key on; <see cref="RvrCounterRead.None"/> when the group has none. Written by
+    /// RvrEngagementRuntime when the read changes; the kill, hold and interrupt orders read it (<see cref="RvrCounterBonus.Of"/>).
+    /// </summary>
+    public RvrCounterRead Counter { get; init; } = RvrCounterRead.None;
 
     public static RvrGroupState Empty { get; } = new();
 
