@@ -92,6 +92,13 @@ namespace DOL.GS
                 : null;
         }
 
+        /// <summary>
+        /// #410 (owner's decision 1A, 2026-12-11): Summoner Roesia is burned, not ground down. Period: "damage add the tanks and swing
+        /// away", "Just burn, no mechanics", "she needs CONSTANT nuking". The raid's target call (RealmRaidDungeonRoute.CallTarget)
+        /// puts every non-healer around her on her, every 15 s while fewer than half of them are. No change to her script.
+        /// </summary>
+        public static bool BurnsBoss(GameNPC boss) => boss != null && IsOfType(boss, nameof(SummonerRoesia));
+
         private static bool IsSummoner(GameNPC npc) => Summoners.Any(s => IsOfType(npc, s));
 
         /// <summary>Where a raider at <paramref name="raider"/> stands to fight a summoner whose home is <paramref name="home"/>

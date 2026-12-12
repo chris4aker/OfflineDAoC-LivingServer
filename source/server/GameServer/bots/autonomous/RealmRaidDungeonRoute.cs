@@ -582,6 +582,75 @@ namespace DOL.GS
             return EndAttempt(now, "reset to full");
         }
 
+        // ---- #410: the trickle break-off ------------------------------------------------------------------------------------
+
+        private long _trickleSince;
+        private readonly Dictionary<string, int> _trickleBreakOffs = new();
+        public const string TrickleHow = "trickle";
+
+        /// <summary>Raiders alive, in combat and within reach of the boss (or of an add of its fight in combat), as
+        /// RAID_FIGHT_SAMPLE counts "engaged".</summary>
+        private int EngagedOnBoss(GameLiving[] participants)
+        {
+            GameNPC[] adds = EpicEncounterTactics.LiveRequiredAdds(_target, _live).Where(a => a.InCombat).ToArray();
+            int range = RaidFightSampleRows.EngagedRange;
+            int n = 0;
+            foreach (GameLiving p in participants)
+            {
+                if (!SafeAlive(p) || p.CurrentRegionID != _region || !SafeInCombat(p)) continue;
+                if (p.IsWithinRadius(_target, range) || adds.Any(a => p.IsWithinRadius(a, range))) n++;
+            }
+            return n;
+        }
+
+        /// <summary>
+        /// The trickle clock for the open attempt (<see cref="RaidReturnWaves.NextTrickle"/>). When it is due the attempt ends as
+        /// "broke-off" (no try used), the raid pulls back to the muster, the boss resets and the whole raid regroups and pulls
+        /// again. Unlike the early-pull break-off it has no shake-off or reach guard: that guard (a muster past the tether and inside the
+        /// damage reach, which is the tether less a margin) can never hold for a boss with a tether, and the trickle's few raiders are
+        /// already losing to the boss where they stand.
+        /// True when the raid broke off (the turn is used).
+        /// </summary>
+        private bool TrickleBreakOff(GameLiving[] participants, long now)
+        {
+            if (_target == null || !RaidReturnWaves.AppliesTo(_target)) return false;
+            string encounter = WipeEncounter(_target, _live).Name;
+            int soFar = _trickleBreakOffs.GetValueOrDefault(encounter);
+            int engagedNow = EngagedOnBoss(participants);
+            int alive = participants.Count(p => SafeAlive(p));
+            var (since, due) = RaidReturnWaves.NextTrickle(_trickleSince, now, engagedNow, alive, now - _musterEngagedTick,
+                _target.HealthPercent, soFar, now - _newLowTick);
+            _trickleSince = since;
+            if (!due) return false;
+            _trickleSince = 0;
+            if (!_target.InCombat) return false;
+            _trickleBreakOffs[encounter] = soFar + 1;
+            _musterEngaged = false;
+            _skirmishHeld = false;
+            _skirmishFromRegroup = false;
+            int engaged = _engaged.Count;
+            int fallen = AttemptFallen(_engaged, _fellInAttempt, FallenNow);
+            string attempt = Attempts?.CurrentId ?? "-";
+            var (died, left) = DiedAndLeft();
+            _engaged.Clear();
+            _fellInAttempt.Clear();
+            NoteOrderedAdds();
+            _orderedAdds.Begin(0);
+            log.Warn($"REALM_EXPEDITION_ATTEMPT_ENDED region={_region} target=\"{_target.Name}\" engaged={engaged} fallen={fallen} " +
+                     $"health={_target.HealthPercent} lowest={_attemptLowestPercent} how=\"{TrickleHow}: {engagedNow} on the boss, under a party of " +
+                     $"{RaidReturnWaves.Party} for {RaidReturnWaves.TrickleMilliseconds / 1000} s\" wipe=False attempt={attempt} breakOffs={soFar + 1} " +
+                     $"of={RaidReturnWaves.MaximumTrickleBreakOffs} alive={alive}");
+            EndAttemptRow(RaidAttemptRows.DungeonOutcome(false, false, false, TrickleHow), engaged, fallen, died, left, now);
+            EpicEncounterTactics.BreakOff(_target, _musterPoint, now + BreakOffMilliseconds);
+            _lastBreakOff[_target] = now;
+            _regrouping = true;
+            _regroupSince = _musterSince = now;
+            _targetProgressTick = now;
+            Destination = _musterPoint; Hold = true;
+            Status = $"Breaking off from {_target.Name} to regroup: the fight was a trickle";
+            return true;
+        }
+
         /// <summary>
         /// #850: the open attempt's boss is outside its tether (or its home), the turn that leads it back, and it has reset there
         /// (<see cref="EndAttemptIfReset"/>): the attempt ends and is judged, and the raid holds at the muster. rc.3 PC log
@@ -659,13 +728,13 @@ namespace DOL.GS
         public bool ReturnersHeld { get; private set; }
 
         /// <summary>Where a return wave walks to: the muster while returners are held, else the route's destination.</summary>
-        public Vector3 ReturnGoal => ReturnersHeld ? _musterPoint : Destination;
+        public Vector3 ReturnGoal => ReturnersHeld && !(ReturnersWaveOnly && WaveMembersEnRoute) ? _musterPoint : Destination;
 
         /// <summary>Where held returners stand: the muster (GuardedMuster: outside the boss's aggro).</summary>
         public Vector3 ReturnHoldPoint => _musterPoint;
 
         /// <summary>The raider is a returner of the open attempt and holds at the muster this turn.</summary>
-        public bool HoldsReturner(GameLiving raider) => ReturnersHeld && raider != null && _returners.Contains(raider);
+        public bool HoldsReturner(GameLiving raider) => ReturnersHeld && raider != null && _returners.Contains(raider) && !_waveMembers.Contains(raider);
 
         // The open attempt's raiders who released since returners were last free to walk in (Released).
         private readonly HashSet<GameLiving> _returners = new();
@@ -684,12 +753,14 @@ namespace DOL.GS
                 _returners.Clear();
                 _backInsideSince = 0;
                 _tetherHeld = false;
+                _waveHeld = false; _waveWaitingSince = 0; _waveReleasedAt = -1; _waveMembers.Clear(); _trickleSince = 0;
                 // The no-new-low clock restarts while the raid is not on the attempt's boss (its adds, or no attempt): back on him it
                 // counts from about 1 s, not from where it stood.
                 _newLowTick = Math.Max(_newLowTick, now - 1_000);
                 SetReturnersHeld(false, null, now);
                 return;
             }
+            if (!SafeInCombat(_target)) _trickleSince = 0;
             bool outNow = SafeOutOfTether(_target);
             if (outNow) _backInsideSince = 0;
             else if (_backInsideSince == 0) _backInsideSince = now;
@@ -703,9 +774,85 @@ namespace DOL.GS
                 bool released = Released(p.CurrentRegionID == _region, p is GameBot { IsReturningAfterRelease: true });
                 if (released) _returners.Add(p);
                 // While nobody is held, one back inside has rejoined the raid as before: it is not held later.
-                else if (!held) _returners.Remove(p);
+                else if (!held && (!_waveHeld || _waveMembers.Contains(p))) _returners.Remove(p);
             }
-            SetReturnersHeld(held, _tetherHeld ? HoldWhyTether : stalled ? HoldWhyNoNewLow : null, now);
+            // #410: a running fight takes its returners in waves of a whole party, never one by one.
+            _waveHeld = !held && !_skirmishHeld && RaidReturnWaves.AppliesTo(_target) && NoteWave(participants, now);
+            held |= _waveHeld;
+            SetReturnersHeld(held, _tetherHeld ? HoldWhyTether : stalled ? HoldWhyNoNewLow : _waveHeld ? HoldWhyWave : null, now);
+        }
+
+        // ---- #410 (owner's decision 1A, 2026-12-11): return waves -----------------------------------------------------------
+
+        public const string HoldWhyWave = "wave";
+        private bool _waveHeld;
+        // When this wave's first returner began to wait (0: none waiting), when the last wave was let in, and who it was: only
+        // they walk in; whoever falls after the release starts the next wave.
+        private long _waveWaitingSince, _waveReleasedAt = -1;
+        private readonly HashSet<GameLiving> _waveMembers = new();
+
+        /// <summary>The hold in force is the wave's alone (no tether or no-new-low hold): returners may walk to the muster.</summary>
+        public bool ReturnersWaveOnly => ReturnersHeld && _heldWhy == HoldWhyWave;
+
+        /// <summary>A released wave is still walking in: its goal is the fight, whatever the next wave is doing.</summary>
+        public bool WaveMembersEnRoute => _waveMembers.Count > 0;
+
+        /// <summary>
+        /// Returners to the open attempt hold at the muster until a whole party of them stands there
+        /// (<see cref="RaidReturnWaves.DecideWave"/>); the wave then goes in together and only it. True while they hold. Logs
+        /// RAID_RETURN_WAVE when a wave is let in.
+        /// </summary>
+        private bool NoteWave(GameLiving[] participants, long now)
+        {
+            if (_waveMembers.Count > 0 && (_waveReleasedAt < 0 || now - _waveReleasedAt >= RaidReturnWaves.ReleaseLatchMilliseconds))
+                _waveMembers.Clear();
+            // Fallen members start the next wave when they come back; members back inside have arrived.
+            _waveMembers.RemoveWhere(p => !SafeAlive(p) || !_returners.Contains(p));
+            int gathered = 0, pending = 0, alive = 0;
+            var pendingNow = new List<GameLiving>();
+            var point = new Point3D((int)_musterPoint.X, (int)_musterPoint.Y, (int)_musterPoint.Z);
+            foreach (GameLiving p in participants ?? [])
+            {
+                if (!SafeAlive(p)) continue;
+                alive++;
+                if (!_returners.Contains(p) || _waveMembers.Contains(p)) continue;
+                pending++;
+                pendingNow.Add(p);
+                try
+                {
+                    if (p.CurrentRegionID == _region && p.IsWithinRadius(point, FinalMusterRadius)) gathered++;
+                }
+                catch
+                {
+                    // Position unknown: not gathered.
+                }
+            }
+            if (pending == 0) _waveWaitingSince = 0;
+            else if (_waveWaitingSince == 0) _waveWaitingSince = now;
+            bool inCombat = false;
+            try { inCombat = _target != null && _target.InCombat; } catch { /* unknown: not in combat */ }
+            long waited = _waveWaitingSince == 0 ? 0 : now - _waveWaitingSince;
+            RaidReturnWaves.WaveVerdict verdict = RaidReturnWaves.DecideWave(inCombat, gathered, pending, alive, waited);
+            if (!verdict.Hold && pending > 0 && RaidReturnWaves.GoesInAsWave(verdict.Why))
+            {
+                foreach (GameLiving p in pendingNow) _waveMembers.Add(p);
+                _waveReleasedAt = now;
+                _waveWaitingSince = 0;
+                // A returner wave is let in to the running fight together (#410): its size and how long it waited.
+                log.Info($"RAID_RETURN_WAVE region={_region} boss=\"{_target?.Name}\" attempt={Attempts?.CurrentId ?? "-"} wave={pending} " +
+                         $"gathered={gathered} alive={alive} waitedS={waited / 1000} why={verdict.Why} health={SafeHealth(_target)}");
+            }
+            return verdict.Hold;
+        }
+
+        private static bool SafeInCombat(GameLiving npc)
+        {
+            try { return npc != null && npc.InCombat; } catch { return false; }
+        }
+
+        private static bool SafeAlive(GameLiving living)
+        {
+            try { return living != null && living.IsAlive; } catch { return false; }
         }
 
         // ---- #850, owner's decision 82A (2026-11-30): returners also wait while the attempt makes no new low ---------------
@@ -794,10 +941,13 @@ namespace DOL.GS
             int max = SafeMaxHealth(boss);
             int lowPercent = _newLowHealth == int.MaxValue || max <= 0 ? -1 : (int)((long)_newLowHealth * 100 / max);
             string reason = held
-                ? why == HoldWhyNoNewLow
+                ? why == HoldWhyWave
+                    ? "a running fight takes its returners in waves: raiders coming back wait at the muster until a whole party has gathered"
+                : why == HoldWhyNoNewLow
                     ? "no new low on the boss for five minutes inside its tether: raiders coming back wait at the muster until one comes"
                     : "the boss is outside its tether, where it takes no damage: raiders coming back wait at the muster"
-                : was == HoldWhyNoNewLow ? "a new low on the boss: returners walk in as before" : "returners walk in as before";
+                : was == HoldWhyNoNewLow ? "a new low on the boss: returners walk in as before"
+                : was == HoldWhyWave ? "a whole wave has gathered (or the fight ended): the returners walk in together" : "returners walk in as before";
             // Returners start or stop waiting at the muster for the open attempt's boss (outside its tether, or no new low on
             // it for five minutes: owner's decision 82A), #850.
             log.Info($"REALM_EXPEDITION_RETURNERS_HELD region={_region} target=\"{boss?.Name}\" held={held} why={(held ? why : was) ?? "-"} " +
@@ -1987,6 +2137,8 @@ namespace DOL.GS
                 GameNPC[] addsInFight = EpicEncounterTactics.LiveRequiredAdds(_target, _live).Where(a => a.InCombat).ToArray();
                 GameLiving[] fighting = inside.Where(p => p.IsWithinRadius(_target, TargetPresenceRadius) ||
                                                           addsInFight.Any(a => p.IsWithinRadius(a, TargetPresenceRadius))).ToArray();
+                // #410: a fight fed by a trickle (fewer than a whole party on the boss for a minute) is broken off.
+                if (_musterEngaged && !_skirmishHeld && TrickleBreakOff(participants, now)) return true;
                 if (!_musterEngaged || _skirmishHeld)
                 {
                     bool resets = EpicEncounterTactics.ResetsWhenLeft(_target);
@@ -3076,6 +3228,10 @@ namespace DOL.GS
         /// idle living members within 1,500 units are ordered to attack it, at most every 30 s.
         /// Ordinary combat, healing and group defense take it from there.
         /// </summary>
+        /// <summary>The burn leaves healers to heal (#410).</summary>
+        private static bool BurnSkips(GameLiving raider) =>
+            EpicEncounterRestores.ClassId(raider) is var cid && cid > 0 && BotPartyRoles.IsHealingClass((eCharacterClass)cid);
+
         private void CallTarget(GameLiving[] participants, long now)
         {
             if (_target == null || now < _nextTargetCall) return;
@@ -3083,19 +3239,24 @@ namespace DOL.GS
             // Guardian Earthmender (60,000 health, stationary) went from 100% to 73% in 11 minutes with 20-190 raiders
             // within 1,000 and 1-7 of them on it, and the no-damage call never came (run 22). Idle raiders only.
             bool thin = false;
+            bool burning = EpicEncounterTactics.BurnsBoss(_target);
             if (now - _targetProgressTick < CallTargetAfterMilliseconds)
             {
-                int onIt = 0, around = 0;
+                int onIt = 0, around = 0, burnOn = 0, burnNear = 0;
                 foreach (GameLiving p in participants)
                 {
                     if (!p.IsAlive || p.CurrentRegionID != _target.CurrentRegionID) continue;
-                    if (p.TargetObject == _target) onIt++;
-                    if (p.IsWithinRadius(_target, 1500)) around++;
+                    bool near = p.IsWithinRadius(_target, 1500), on = p.TargetObject == _target;
+                    if (on) onIt++;
+                    if (near) around++;
+                    if (burning && near && !BurnSkips(p)) { burnNear++; if (on) burnOn++; }
                 }
-                thin = onIt < ThinAttackTargeting && around >= ThinAttackNear;
+                // #410: Summoner Roesia is burned: everyone around her but the healers is on her, not just a handful.
+                bool burn = burning && RaidReturnWaves.BurnWanted(burnOn, burnNear);
+                thin = (onIt < ThinAttackTargeting || burn) && around >= ThinAttackNear;
                 if (!thin) return;
             }
-            _nextTargetCall = now + 30_000;
+            _nextTargetCall = now + (EpicEncounterTactics.BurnsBoss(_target) ? RaidReturnWaves.BurnCallMilliseconds : RaidReturnWaves.CallMilliseconds);
             int called = 0;
             // After three idle minutes the call also takes raiders already fighting the encounter's trash: in
             // Darkness Falls the succubi and ambassadors around Princess Nahemah kept every one of 65 raiders
@@ -3109,6 +3270,8 @@ namespace DOL.GS
             {
                 if (member is not GameBot bot || !bot.IsAlive || bot.CurrentRegionID != _target.CurrentRegionID ||
                     !bot.IsWithinRadius(_target, 1500) || bot.TargetObject == _target ||
+                    // The burn leaves healers to heal (#410).
+                    EpicEncounterTactics.BurnsBoss(_target) && BurnSkips(bot) ||
                     bot.Brain is not DOL.AI.Brain.BotBrain brain || !GameServer.ServerRules.IsAllowedToAttack(bot, _target, true))
                     continue;
                 // A flying required add (Scurceol Hyrde's orbs) is called for the raiders who can shoot it only.
