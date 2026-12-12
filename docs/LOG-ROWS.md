@@ -10,7 +10,7 @@ rows marked **ships**, and removes the fields listed under *Dropped* (they could
 bot's, a guild's or an account's name, or free text). How a field is judged: `tools/grafana/privacy.py`;
 the reviewed exceptions: `tools/grafana/row-policy.json`.
 
-- Rows in code: **847**; pending (#625, not on main yet): **0**; shipped by the pipeline: **813**.
+- Rows in code: **848**; pending (#625, not on main yet): **0**; shipped by the pipeline: **814**.
 - *Frequency* is filled where the code or the policy states it; `-` means per event, not stated.
 - *Written in* names the files (search them for the marker); *Meaning* is the comment above the first writing site,
   cut to its first sentence.
@@ -554,6 +554,7 @@ the reviewed exceptions: `tools/grafana/row-policy.json`.
 | `RAID_PLAYER_INVITE` | server.log | **ships** | `bots/autonomous/AutonomousBotGroupCoordinator.RaidGuest.cs`<br>`bots/autonomous/AutonomousRealmRaid.Players.cs`<br>`bots/autonomous/BotLedGroups.cs` | `bots`, `event`, `group`, `leader`, `level`, `outcome`, `party`, `player`, `reason`, `role`, `steppedOut` | `leader`, `player`, `steppedOut` | - | - |
 | `RAID_RECOVERY` | server.log | **ships** | `bots/autonomous/LivingRows.Raid.cs` | `attempt`, `dead`, `gatherS`, `lastRezS`, `prev`, `released`, `rezzed`, `stillDead`, `wipeToPullS` | - | - | RAID_RECOVERY attempt= prev= wipeToPullS= dead= rezzed= released= stillDead= lastRezS= gatherS=. |
 | `RAID_RELIC_PICKUP` | server.log | **ships** | `bots/CompanionRaidSiege.cs` | `bot`, `keep`, `player`, `relic` | `bot`, `player` | - | - |
+| `RAID_RETURN_WAVE` | server.log | **ships** | `bots/autonomous/RealmRaidDungeonRoute.cs` | `alive`, `attempt`, `boss`, `gathered`, `health`, `region`, `waitedS`, `wave`, `why` | `boss` | - | A returner wave is let in to the running fight together (#410): |
 | `RAID_ROLE_TOTALS` | server.log | **ships** | `bots/autonomous/LivingRows.RaidMechanics.cs` | `attempt`, `cc`, `classes`, `dealtAdds`, `dealtBoss`, `deaths`, `healed`, `heldMs`, `interrupts`, `lowMs`, `overheal`, `powerOuts`, `raiders`, `role`, `taunts`, `took` | - | - | RAID_ROLE_TOTALS attempt= role= raiders= dealtBoss= dealtAdds= took= healed= overheal= deaths= cc= interrupts= powerOuts= |
 | `RAID_SIEGE_BLOCKED` | server.log | **ships** | `bots/CompanionRaidSiege.cs` | `bot`, `kind`, `player`, `target` | `bot`, `player`, `target` | - | - |
 | `RAID_SIEGE_FIRING` | server.log | **ships** | `bots/CompanionRaidSiege.cs` | `bot`, `hits`, `kind`, `player`, `shots`, `target`, `targetHp` | `bot`, `player`, `target` | - | - |
@@ -563,7 +564,7 @@ the reviewed exceptions: `tools/grafana/row-policy.json`.
 | `RAID_THREAT` | server.log | **ships** | `bots/autonomous/LivingRows.RaidMechanics.cs` | `attempt`, `boss`, `from`, `heldMs`, `t`, `to`, `toKind`, `why` | - | - | RAID_THREAT attempt= boss="" t= from= to= toKind= why= heldMs=. |
 | `RAID_UNREACHABLE_TARGET` | server.log | **ships** | `bots/CompanionRaidSiege.cs` | `bot`, `heightAbove`, `player`, `position`, `target` | `bot`, `player`, `target` | - | - |
 | `REALM_EVENT_LEDGER` | server.log | no: free text, no key=value fields | `bots/autonomous/RealmEventRecords.cs` | - | - | - | - |
-| `REALM_EXPEDITION_ATTEMPT_ENDED` | server.log | **ships** | `bots/autonomous/RealmRaidDungeonRoute.cs` | `addsHealth`, `addsLowest`, `attempt`, `engaged`, `fallen`, `health`, `how`, `lowest`, `region`, `target`, `wipe` | `target` | - | Not a wipe: said so, with the counts (2026-11-15: |
+| `REALM_EXPEDITION_ATTEMPT_ENDED` | server.log | **ships** | `bots/autonomous/RealmRaidDungeonRoute.cs` | `addsHealth`, `addsLowest`, `alive`, `attempt`, `breakOffs`, `engaged`, `fallen`, `health`, `how`, `lowest`, `of`, `region`, `target`, `wipe` | `target` | - | Not a wipe: said so, with the counts (2026-11-15: |
 | `REALM_EXPEDITION_BARRED` | server.log | **ships** | `bots/autonomous/RealmRaidDungeonRoute.cs` | `at`, `reason`, `region`, `target` | `target` | - | Never a target behind a living boss's barrier (Easmarach's falls): |
 | `REALM_EXPEDITION_CLEAR_FIRST` | server.log | **ships** | `bots/autonomous/RealmRaidDungeonRoute.cs` | `boss`, `left`, `names`, `region` | `names` | - | - |
 | `REALM_EXPEDITION_COURT_LEASH` | server.log | **ships** | `bots/autonomous/RealmRaidDungeonRoute.cs` | `at`, `atMuster`, `court`, `fromMuster`, `fromPatrol`, `held`, `lord`, `muster`, `reason`, `region`, `target` | `target` | - | - |
