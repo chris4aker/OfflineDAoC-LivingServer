@@ -2795,19 +2795,38 @@ namespace DOL.GS
         /// </summary>
         private static GameLiving[] SupportWithGuests(Raid raid)
         {
-            List<GameLiving> guests = null;
+            // Compare with the guests the cached roster was built from without allocating (every buff, cure, power and
+            // heal scan of every raider comes here); rebuild only when the roster or a guest changed.
+            GameLiving[] built = raid.GuestRosterGuests;
+            bool same = ReferenceEquals(raid.GuestRosterOf, raid.Support);
+            int seated = 0;
             foreach (var (group, party) in raid.Parties)
-                if (party.Guest is { } guest && ReferenceEquals(guest.Group, group))
-                    (guests ??= new()).Add(guest);
-            if (guests == null)
-                return raid.Support;
-            if (!ReferenceEquals(raid.GuestRosterOf, raid.Support) || !raid.GuestRosterGuests.SequenceEqual(guests))
             {
-                raid.GuestRoster = WithGuests(raid.Support, guests);
-                raid.GuestRosterOf = raid.Support;
-                raid.GuestRosterGuests = guests.ToArray();
+                if (!IsSeatedGuest(group, party.Guest)) continue;
+                same &= seated < built.Length && ReferenceEquals(built[seated], party.Guest);
+                seated++;
             }
+            if (seated == 0)
+                return raid.Support;
+            if (same && seated == built.Length)
+                return raid.GuestRoster;
+            GameLiving[] guests = GuestsOf(raid.Parties.Select(p => (p.Key, p.Value.Guest))).Cast<GameLiving>().ToArray();
+            raid.GuestRoster = WithGuests(raid.Support, guests);
+            raid.GuestRosterOf = raid.Support;
+            raid.GuestRosterGuests = guests;
             return raid.GuestRoster;
+        }
+
+        /// <summary>#1212: a party's seated player counts while still in the party it was seated in (a field read). Pure.</summary>
+        public static bool IsSeatedGuest(Group party, GamePlayer guest) =>
+            party != null && guest != null && ReferenceEquals(guest.Group, party);
+
+        /// <summary>#1212: the seated players of these parties still in them (<see cref="IsSeatedGuest"/>), in party order. Pure.</summary>
+        public static IEnumerable<GamePlayer> GuestsOf(IEnumerable<(Group Party, GamePlayer Guest)> seats)
+        {
+            foreach (var (party, guest) in seats)
+                if (IsSeatedGuest(party, guest))
+                    yield return guest;
         }
 
         /// <summary>#1212: the roster followed by each guest it doesn't already hold; the roster itself when there is none. Pure.</summary>
