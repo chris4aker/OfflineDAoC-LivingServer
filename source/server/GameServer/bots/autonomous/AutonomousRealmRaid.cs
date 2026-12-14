@@ -2272,7 +2272,10 @@ namespace DOL.GS
             // #850: no wave goes in to an attempt whose boss stands outside its tether; they gather at the way in.
             // While a gate on the way is the raid's fight, the gate's attempt decides (#852, Aidon: 526 deaths in one attempt).
             bool held = RealmRaidGateReturners.HeldBy(raid.Transit != null, raid.Transit?.ReturnersHeld == true, route.ReturnersHeld);
-            step = RealmRaidReturnWave.WhileReturnersHeld(step, outside, fallen, held);
+            // #410: a hold of the wave rule alone lets returners walk to the muster (they wait there for the others); every other
+            // hold keeps them at the way in.
+            bool waveOnly = raid.Transit == null && route.ReturnersWaveOnly;
+            step = RealmRaidReturnWave.WhileReturnersHeld(step, outside, fallen, held && !waveOnly);
             // The wave already walking in is returners too: it waits at the muster when its walk ends there (#850).
             if (held && raid.Transit == null && raid.Walk is { } walking)
                 route.NoteReturning(raid.Support.OfType<GameBot>().Where(b => walking.Members.Contains(b.DatabaseID)));
@@ -2294,7 +2297,12 @@ namespace DOL.GS
                     break;
             }
             // The ones going in walk with the wave: a new one, or the one already walking (they follow it on the walk it cleared).
-            if (walks && waitingBots.Count > 0 && now < raid.ReturnOpenUntil && !held) JoinWalk(raid, waitingBots, now);
+            // While a released wave walks in, the next wave's returners wait for their own (#410).
+            if (walks && waitingBots.Count > 0 && now < raid.ReturnOpenUntil && (!held || waveOnly))
+            {
+                List<GameBot> joining = waveOnly && route.WaveMembersEnRoute ? waitingBots.Where(b => !route.HoldsReturner(b)).ToList() : waitingBots;
+                if (joining.Count > 0) JoinWalk(raid, joining, now);
+            }
             // While raiders stand at the way in waiting for their wave, or a wave walks in making headway, the muster inside is
             // not "unreachable".
             route.ReturnGathering = raid.ReturnGathering && waiting > 0 ||

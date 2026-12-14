@@ -205,7 +205,9 @@ namespace DOL.AI.Brain
                     bot.StopMovingOnPath();
                     bot.StopMoving();
                 }
-                return bot.CastSpell(spell, m_mobSpellLine);
+                bool cast = bot.CastSpell(spell, m_mobSpellLine);
+                if (cast) ReportAddControl(spell, target, 1);
+                return cast;
             }
             finally
             {

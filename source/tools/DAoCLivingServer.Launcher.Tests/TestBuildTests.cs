@@ -232,7 +232,7 @@ public class TestFolderInstallTests
         "runtime/account.txt", "runtime/logs/server-console.log", "runtime/logs/launcher-updates.log", "runtime/server/errorlog.txt",
         "runtime/server/bot-goals.json", "runtime/server/bot-world.json", "runtime/server/deployment-backups/fork-build-1/GameServer.dll",
         "runtime/backups/world.db", "runtime/progress-backups/a.db", "runtime/updates/OfflineDAoC-LivingServer-1.2.2.zip",
-        "runtime/updates/update-settings.json", "runtime/server/chat.log", "runtime/server/old.bak", "runtime/server/memory-census.on",
+        "runtime/updates/update-settings.json", "runtime/server/chat.log", "runtime/server/old.bak", "runtime/server/memory-census.on", "runtime/server/gen2-collect.on",
         "runtime/client-opendaoc/app/d3d9.dll", "runtime/client-opendaoc/app/dxvk.conf", "LivingServer-1.2.2/INSTALL.cmd",
         "new-client/save/settings.cfg", "new-client/godot/dev_mode.txt", "runtime/host-for-friends.json",
         "runtime/server/before-1.2.2/GameServer.dll", "runtime/join-friend.json",

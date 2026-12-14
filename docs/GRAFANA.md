@@ -114,7 +114,7 @@ folder. Grafana, Loki and Alloy listen on 127.0.0.1 only, and the game server's 
 From a checkout of this branch, in PowerShell:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\grafana\windows\setup.ps1 -InstallRoot C:\Games\OfflineDAoC\LivingServer1.2.3-test
+powershell -ExecutionPolicy Bypass -File tools\grafana\windows\setup.ps1 -InstallRoot C:\Games\LivingServer
 ```
 
 The setup:
