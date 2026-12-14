@@ -552,32 +552,39 @@ namespace DOL.UnitTests
 
         // ---- RVR_ENEMY_BUILD through the wiring ---------------------------------------------------------------------------
 
+        // The unit-test logger is a null logger whose IsInfoEnabled is false, so a captured log line cannot show this row. The row
+        // is checked as the runtime builds it: RecordSightings makes the step ObserveBuild logs, and Describe makes the row.
         [Test]
-        public void A_stealther_that_leaves_the_board_under_an_unchanged_read_writes_a_second_enemy_build_row_through_Observe()
+        public void A_stealther_that_leaves_the_board_under_an_unchanged_read_writes_a_second_enemy_build_row_through_the_runtime_step()
         {
-            (Bot leader, Group group) = GamebotGroup();
-            using var logs = new TestLogCapture(nameof(RvrEngagementRuntime));
-            try
+            var runtime = new RvrEngagementRuntime.Runtime();
+            List<RvrCombatant> bombers = BombEnemies();
+            RvrCombatant lurker = Head(eRealm.Hibernia, eCharacterClass.Nightshade, 3_200);
+            long now = 100_000;
+            long later = now + 3 * Gap;
+            long tooSoon = later + Gap - 1;
+            RvrEngagementRuntime.BuildObservation first = RvrEngagementRuntime.RecordSightings(runtime, null,
+                SightingsBoard(now, bombers.Append(lurker).ToArray()), now, 8, eRealm.Hibernia, NoBuild, false, null);
+            RvrEngagementRuntime.BuildObservation gone = RvrEngagementRuntime.RecordSightings(runtime, null,
+                SightingsBoard(later, bombers.ToArray()), later, 8, eRealm.Hibernia, NoBuild, false, null);
+            RvrEngagementRuntime.BuildObservation back = RvrEngagementRuntime.RecordSightings(runtime, null,
+                SightingsBoard(tooSoon, bombers.Append(lurker).ToArray()), tooSoon, 8, eRealm.Hibernia, NoBuild, false, null);
+            string row = RvrEnemyBuild.Describe("4711", eRealm.Hibernia, 163, eRealm.Hibernia, gone.Read, gone.Step.Was, NoBuild,
+                RvrSkillTier.Average, gone.Step.Unlogged, 0);
+            Assert.Multiple(() =>
             {
-                long now = GameLoop.GameLoopTime + 1_000;
-                List<RvrCombatant> bombers = BombEnemies();
-                RvrCombatant lurker = Head(eRealm.Hibernia, eCharacterClass.Nightshade, 3_200);
-                RvrEngagementRuntime.Observe(leader, BoardOf(group, bombers.Append(lurker).ToList(), now), now);
-                long later = now + 3 * Gap;
-                RvrEngagementRuntime.Observe(leader, BoardOf(group, bombers, later), later);
-                string[] rows = logs.Lines.Where(l => l.StartsWith("RVR_ENEMY_BUILD", StringComparison.Ordinal)).ToArray();
-                Assert.That(rows, Has.Length.EqualTo(2), string.Join("\n", rows));
-                Assert.Multiple(() =>
-                {
-                    Assert.That(rows[0], Does.Contain("build=BombGroup").And.Contain("remembered=0").And.Contain("stealthers=1"));
-                    Assert.That(rows[1], Does.Contain("build=BombGroup").And.Contain("was=BombGroup").And.Contain("remembered=1").And.Contain("unlogged=0"),
-                        "the second row: the same build and confidence, the stealther gone from the board");
-                });
-            }
-            finally
-            {
-                RvrFightBoards.Forget(group);
-            }
+                Assert.That(first.Step.Log, Is.True, "the first read is written");
+                Assert.That(first.Read.Build, Is.EqualTo(RvrGroupBuild.BombGroup));
+                Assert.That(gone.Read.Build, Is.EqualTo(RvrGroupBuild.BombGroup), "the same build");
+                Assert.That(gone.Read.Confidence, Is.EqualTo(first.Read.Confidence), "and confidence");
+                Assert.That(gone.Read.Counts.Remembered, Is.EqualTo(1), "the stealther left the board");
+                Assert.That(gone.Step.Log, Is.True, "so a second row is written");
+                Assert.That(row, Does.Contain("build=BombGroup").And.Contain("was=BombGroup").And.Contain("stealthers=1").And.Contain("remembered=1")
+                    .And.Contain("unlogged=0"));
+                Assert.That(back.Step.Log, Is.False, "it came back inside the gap: counted, not written");
+                Assert.That(back.Step.Unlogged, Is.Zero);
+                Assert.That(runtime.BuildLedger.Unlogged, Is.EqualTo(1), "the skipped change is counted for the next row");
+            });
         }
 
         // ---- the critical section ------------------------------------------------------------------------------------------
