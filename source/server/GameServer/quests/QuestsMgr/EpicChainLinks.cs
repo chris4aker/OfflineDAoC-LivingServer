@@ -30,7 +30,7 @@ public static class EpicChainLinks
 {
     public const string ClassicType = "DOL.GS.Quests.ClassicQuestStep";
     public const string LedgerTable = "offline_epic_chains_ledger";
-    public static readonly string[] Steps = { "links", "pins", "closed", "rewards", "texts", "dialogue" };
+    public static readonly string[] Steps = { "links", "pins", "closed", "rewards", "texts", "dialogue", "windows", "routes" };
     private const string Resource = "epic_chains_data.json";
 
     private static readonly string[] TextColumns = { "StepText", "SourceText", "TargetText", "Description", "FinishText" };
@@ -158,6 +158,8 @@ public static class EpicChainLinks
         internal readonly Dictionary<(int Id, string Column), (string Old, string New)> Cells = new();
         internal readonly List<(int Id, string Column)> Order = new();
         internal readonly Dictionary<string, HashSet<int>> Counts = new(StringComparer.Ordinal);
+        /// <summary>The MaxLevel changes (EpicStepWindows): quest ID -> the released value and the new one.</summary>
+        internal readonly Dictionary<int, (byte Old, byte New)> MaxLevels = new();
         /// <summary>Guild of Shadows rows whose own QuestDependency already holds the link (written into the world).</summary>
         public int LinkedInWorld { get; internal set; }
         /// <summary>Dialogue rows left as they are: their text changed since the clean world.</summary>
@@ -178,11 +180,20 @@ public static class EpicChainLinks
         public void Apply(DbDataQuest row)
         {
             _byQuest ??= Rows.GroupBy(c => c.Id).ToDictionary(g => g.Key, g => g.Select(c => (c.Column, c.New)).ToList());
-            if (row == null || !_byQuest.TryGetValue(row.ID, out var cells))
+            if (row == null)
+                return;
+            bool hasCells = _byQuest.TryGetValue(row.ID, out var cells);
+            bool hasWindow = MaxLevels.TryGetValue(row.ID, out var window);
+            if (!hasCells && !hasWindow)
                 return;
             bool dirty = row.Dirty;
-            foreach ((string column, string value) in cells)
-                Columns[column].SetValue(row, value);
+            if (hasCells)
+            {
+                foreach ((string column, string value) in cells)
+                    Columns[column].SetValue(row, value);
+            }
+            if (hasWindow)
+                row.MaxLevel = window.New;
             row.Dirty = dirty;
         }
     }
@@ -201,6 +212,15 @@ public static class EpicChainLinks
 
         public bool Has(int id) => _rows.ContainsKey(id);
 
+        public DbDataQuest Row(int id) => _rows.TryGetValue(id, out DbDataQuest row) ? row : null;
+
+        public void Count(string step, int id)
+        {
+            if (!Plan.Counts.TryGetValue(step, out HashSet<int> ids))
+                Plan.Counts[step] = ids = new HashSet<int>();
+            ids.Add(id);
+        }
+
         public string Value(int id, string column)
         {
             if (Plan.Cells.TryGetValue((id, column), out var cell))
@@ -217,9 +237,7 @@ public static class EpicChainLinks
                 Plan.Cells[(id, column)] = (Value(id, column), value);
                 Plan.Order.Add((id, column));
             }
-            if (!Plan.Counts.TryGetValue(step, out HashSet<int> ids))
-                Plan.Counts[step] = ids = new HashSet<int>();
-            ids.Add(id);
+            Count(step, id);
         }
     }
 
@@ -233,7 +251,38 @@ public static class EpicChainLinks
         PlanRewards(ch, data);
         PlanTexts(ch, data);
         PlanDialogue(ch, data);
+        PlanWindows(ch);
+        PlanRoutes(ch);
         return ch.Plan;
+    }
+
+    // Issue 1213: an epic step whose level window closes a few levels after it opens (MaxLevel 19 on a level 15 step)
+    // is never offered to a character who reaches the next level first, while the step after it stays open. Each one
+    // opens to EpicStepWindows.OpenTo, only while the row still holds its released MaxLevel.
+    private static void PlanWindows(Changes ch)
+    {
+        foreach ((int id, byte released) in EpicStepWindows.Released)
+        {
+            DbDataQuest row = ch.Row(id);
+            if (row == null || row.MaxLevel != released || !(row.ClassType ?? string.Empty).Contains(ClassicType, StringComparison.Ordinal))
+                continue;
+            ch.Plan.MaxLevels[id] = (released, EpicStepWindows.OpenTo);
+            ch.Count("windows", id);
+        }
+    }
+
+    // Issue 1213: a step that needs one start's quest also accepts the other start's (EpicStepWindows.Routes), only
+    // while the row is a classic quest row and still holds its released QuestDependency.
+    private static void PlanRoutes(Changes ch)
+    {
+        foreach ((int id, string released, string routed) in EpicStepWindows.Routes)
+        {
+            DbDataQuest row = ch.Row(id);
+            if (row == null || !(row.ClassType ?? string.Empty).Contains(ClassicType, StringComparison.Ordinal))
+                continue;
+            if ((ch.Value(id, "QuestDependency") ?? string.Empty) == released)
+                ch.Set(id, "QuestDependency", routed, "routes");
+        }
     }
 
     private static int?[] Ids(JsonElement step) =>

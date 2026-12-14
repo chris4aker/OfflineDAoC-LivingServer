@@ -142,7 +142,10 @@ public static class EpicChain
 
     // The steps below <level> that "/epic done" marks finished, in chain order: each one whose entries are met by
     // what the character has finished, plus the steps marked before it. A closed step is never marked; an active
-    // one is (EpicCommand ends it).
+    // one is (EpicCommand ends it). A start step (below level StartsBelow) is not marked once a step of its level from
+    // the other start (given in the Shrouded Isles or not) is finished, marked or active, unless it is the one active:
+    // where the two starts don't close each other (the Midgard lines, issue 1213), one start is enough. Later steps
+    // are not held back this way, so a chain that needs two steps of one level from both places still gets both.
     public static IReadOnlyList<int> FinishBelow(IReadOnlyList<EpicQuest> chain, int level, EpicProgress progress)
     {
         var names = new List<string>(progress.FinishedNames);
@@ -152,6 +155,11 @@ public static class EpicChain
         foreach (EpicQuest quest in chain)
         {
             if (quest.MinLevel >= level || finished.Contains(quest.Id) || IsClosedForAll(quest))
+                continue;
+            bool shroudedIsles = ShroudedIslesRegions.Contains(quest.StartRegion);
+            if (quest.MinLevel < StartsBelow && !active.Contains(quest.Id) && chain.Any(other => other.MinLevel == quest.MinLevel
+                    && ShroudedIslesRegions.Contains(other.StartRegion) != shroudedIsles
+                    && (finished.Contains(other.Id) || active.Contains(other.Id))))
                 continue;
             bool wasActive = active.Remove(quest.Id);
             if (!QuestDependencies.AreMet(quest.Dependencies, names, finished, active))
@@ -176,6 +184,9 @@ public static class EpicChain
             return new EpicStep(quest, EpicStepState.Active, $"active, stage {stage}");
         if (IsClosedForAll(quest))
             return new EpicStep(quest, EpicStepState.Closed, OfferedToNoOne);
+        // Past the level window the giver offers nothing (QuestLevelWindow), and no level-up reopens it (issue 1213).
+        if (progress.Level > quest.MaxLevel)
+            return new EpicStep(quest, EpicStepState.Closed, PastWindow + quest.MaxLevel);
         string closer = quest.Dependencies.FirstOrDefault(e => e.Trim().StartsWith("!#", StringComparison.Ordinal)
             && !QuestDependencies.IsMet(e, progress.FinishedNames, progress.FinishedIds, active));
         if (closer != null)
@@ -200,11 +211,15 @@ public static class EpicChain
             : new EpicStep(quest, EpicStepState.Waiting, "needs " + string.Join(", ", needs));
     }
 
-    private const string OfferedToNoOne = "offered to no one", ClosedBy = "closed by ";
+    // The levels of the two starts (Camelot's or the home city's 7 and 11, and the Shrouded Isles' 7 and 11).
+    private const int StartsBelow = 15;
+
+    private const string OfferedToNoOne = "offered to no one", ClosedBy = "closed by ", PastWindow = "closed: offered only up to level ";
 
     // Why a closed step is closed, after "<ID> is": its own reason, or just "closed" when a need closes it in turn.
     private static string Why(EpicStep step) =>
-        step.Detail == OfferedToNoOne || step.Detail.StartsWith(ClosedBy, StringComparison.Ordinal) ? step.Detail : "closed";
+        step.Detail == OfferedToNoOne || step.Detail.StartsWith(ClosedBy, StringComparison.Ordinal)
+            || step.Detail.StartsWith(PastWindow, StringComparison.Ordinal) ? step.Detail : "closed";
 
     // "a", "a and b", "a, b and c".
     private static string And(IEnumerable<string> parts)
