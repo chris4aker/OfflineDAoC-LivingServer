@@ -50,6 +50,8 @@ namespace DOL.UnitTests
             public override byte Level { get; set; }
             public override eRealm Realm { get; set; }
             public override bool IsAlive => Alive;
+            /// <summary>The uninitialized bot has no casting component: it is never casting (#1230: the sightings read it for every enemy on a board).</summary>
+            public override bool IsCasting => false;
             public override int X => TestX;
             public override int Y => 0;
             public override int Z => 0;

@@ -14,6 +14,22 @@ public enum RvrCounterStance : byte
 }
 
 /// <summary>
+/// #1230 (part of #1073): what switches the stealth overlay on, for the log (RVR_COUNTER_PLAN <c>overlay=</c>). The first
+/// that applies, in this order.
+/// </summary>
+public enum RvrOverlayTrigger : byte
+{
+    /// <summary>No trigger holds: the overlay is off.</summary>
+    None,
+    /// <summary><see cref="RvrGroupBuild.StealthGroup"/> is anywhere in the read's matches.</summary>
+    Group,
+    /// <summary>A stealth-class enemy seen within the window is no longer on the board (and is not known dead).</summary>
+    Remembered,
+    /// <summary>An assassin (Infiltrator, Shadowblade, Nightshade: a stealther that is not an archer) was seen striking a member within the window (and is not known dead): one assassin's opening strike is enough (owner, 2026-12-10).</summary>
+    Strike,
+}
+
+/// <summary>
 /// #1199, #1201: what the counter table says for one pair of builds. Immutable. Every "0 = as today" and "100 = as today"
 /// field changes nothing at that value.
 /// The kill, hold and interrupt orders read a plan (<see cref="RvrCounterBonus"/>, #1203); the pieces that wire it into the
@@ -141,12 +157,23 @@ public static class RvrBuildCounter
     }
 
     /// <summary>
-    /// Whether the stealth counters apply on top of the primary read's plan: <see cref="RvrGroupBuild.StealthGroup"/>
-    /// anywhere in the read's matches, or stealthers seen and gone from the board. (A strike seen alone does not count: the
-    /// owner has not been asked.) Pure.
+    /// Whether the stealth counters apply on top of the primary read's plan: any of the three triggers of
+    /// <see cref="OverlayTrigger"/> (owner, 2026-12-10, #1073: a lone assassin strike switches the overlay on; #1230). It ends
+    /// when none holds any longer, that is after the sightings window (<see cref="RvrEnemyBuild.SeenMilliseconds"/>) with
+    /// nothing new. Pure.
     /// </summary>
-    public static bool StealthOverlay(RvrBuildRead read) =>
-        !read.Matches.IsDefault && read.Matches.Contains(RvrGroupBuild.StealthGroup) || read.Counts.Remembered > 0;
+    public static bool StealthOverlay(RvrBuildRead read) => OverlayTrigger(read) != RvrOverlayTrigger.None;
+
+    /// <summary>
+    /// Which trigger holds, the first that applies in the order group, remembered, strike: <see cref="RvrGroupBuild.StealthGroup"/>
+    /// anywhere in the read's matches; stealthers seen and gone from the board (<see cref="RvrBuildCounts.Remembered"/>);
+    /// an assassin seen striking a member (<see cref="RvrBuildCounts.SeenAssassinStrikes"/>; an archer's shot is not one). An enemy known dead counts for
+    /// neither of the last two (<see cref="RvrBuildSightings.Recent"/>). <see cref="RvrOverlayTrigger.None"/> otherwise. Pure.
+    /// </summary>
+    public static RvrOverlayTrigger OverlayTrigger(RvrBuildRead read) =>
+        !read.Matches.IsDefault && read.Matches.Contains(RvrGroupBuild.StealthGroup) ? RvrOverlayTrigger.Group :
+        read.Counts.Remembered > 0 ? RvrOverlayTrigger.Remembered :
+        read.Counts.SeenAssassinStrikes > 0 ? RvrOverlayTrigger.Strike : RvrOverlayTrigger.None;
 
     /// <summary>The stealth counters laid on a plan: hold ground (a Push is cancelled, and with it the push's melee leash goes back to 100 percent: owner, 2026-12-10, #1073, #1203), the striking-stealther bonuses (set, not summed: the StealthGroup row already has them, and a second layer must not double them), the short leash on a target that has gone back into stealth (the plan's own melee and other leashes are left as they are, except a cancelled Push's melee leash), the peel radius, True Sight.</summary>
     private static RvrCounterPlan WithStealthOverlay(RvrCounterPlan plan)
