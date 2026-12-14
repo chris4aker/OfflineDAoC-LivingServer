@@ -176,6 +176,9 @@ namespace DOL.GS
             public readonly RealmRaidLootOwner.Ledger LootLedger = new();
             public readonly Dictionary<Group, Party> Parties = new();
             public GameLiving[] Support = [];
+            /// <summary>#1212: <see cref="Support"/> plus the real players seated in its parties (<see cref="SupportMembers"/>), the
+            /// <see cref="Support"/> array and the guests it was built from; rebuilt only when either changes.</summary>
+            public GameLiving[] GuestRoster, GuestRosterOf, GuestRosterGuests = [];
             /// <summary>The most bots the raid had recruited at any time (RealmRaidRecruitmentPolicy.UnderStrength).</summary>
             public int MostRecruited;
             /// <summary>Members released from this raid (no route to the hub); never recruited back.</summary>
@@ -206,6 +209,8 @@ namespace DOL.GS
         private sealed class Party
         {
             public GameBot[] Members;
+            /// <summary>#1212: the real player seated in this party by the raid invite (<see cref="SeatPlayer"/>), or null.</summary>
+            public GamePlayer Guest;
             public int FormationSlot;
             public Vector3 Staging;
             public Vector3 HubPost;
@@ -2781,11 +2786,55 @@ namespace DOL.GS
                 ? $"{BeatenPrefix}: {GlobalConstants.RealmToName(raid.BeatenBy)}'s expedition killed the final encounter first."
                 : won;
 
+        /// <summary>
+        /// #1212: the raid's support roster with the real players seated in its parties. <see cref="Raid.Support"/> holds the
+        /// gamebots only (its counts, leases and return waves are about bots), so a player a raid leader invited in got group
+        /// buffs from their own party but never a single-target buff, a raid cure, power or a resurrection reservation from
+        /// the raid. A guest counts while still in the party it was seated in (a field read; no group lock under the raid's).
+        /// Called under the raid lock.
+        /// </summary>
+        private static GameLiving[] SupportWithGuests(Raid raid)
+        {
+            List<GameLiving> guests = null;
+            foreach (var (group, party) in raid.Parties)
+                if (party.Guest is { } guest && ReferenceEquals(guest.Group, group))
+                    (guests ??= new()).Add(guest);
+            if (guests == null)
+                return raid.Support;
+            if (!ReferenceEquals(raid.GuestRosterOf, raid.Support) || !raid.GuestRosterGuests.SequenceEqual(guests))
+            {
+                raid.GuestRoster = WithGuests(raid.Support, guests);
+                raid.GuestRosterOf = raid.Support;
+                raid.GuestRosterGuests = guests.ToArray();
+            }
+            return raid.GuestRoster;
+        }
+
+        /// <summary>#1212: the roster followed by each guest it doesn't already hold; the roster itself when there is none. Pure.</summary>
+        public static T[] WithGuests<T>(T[] roster, IReadOnlyCollection<T> guests) where T : class
+        {
+            if (guests == null || guests.Count == 0)
+                return roster;
+            List<T> all = new(roster);
+            foreach (T guest in guests)
+                if (guest != null && !all.Contains(guest))
+                    all.Add(guest);
+            return all.Count == roster.Length ? roster : all.ToArray();
+        }
+
+        /// <summary>#1212: the support scope of a group in a realm raid (the raid), or null. For a guest's pet in another party.</summary>
+        public static object RaidScopeOf(Group group)
+        {
+            if (group == null) return null;
+            using (AiProfile.Lock(Sync, AiSystem.LockRaid))
+                return Membership.TryGetValue(group, out var raid) ? raid : null;
+        }
+
         public static GameLiving[] SupportMembers(GameBot bot)
         {
             Group group = bot?.Group;
             using (AiProfile.Lock(Sync, AiSystem.LockRaid))
-                if (group != null && Membership.TryGetValue(group, out var raid)) return raid.Support;
+                if (group != null && Membership.TryGetValue(group, out var raid)) return SupportWithGuests(raid);
             // Never acquire a group lock while holding the expedition lock;
             // group disbanding calls RemoveParty in the opposite direction.
             return RealmWarbandSupport.Get(bot)?.Members ?? bot?.Group?.GetMembersInTheGroup().ToArray() ?? (bot == null ? [] : [bot]);

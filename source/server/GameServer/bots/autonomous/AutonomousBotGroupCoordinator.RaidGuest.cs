@@ -91,7 +91,7 @@ public static partial class AutonomousBotGroupCoordinator
                 }
                 steppingOut = bots[seat];
             }
-            if (!AutonomousRealmRaid.SeatPlayer(group, steppingOut))
+            if (!AutonomousRealmRaid.SeatPlayer(group, steppingOut, player))
             {
                 why = "raid_ended";
                 return false;

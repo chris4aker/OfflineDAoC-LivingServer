@@ -106,7 +106,7 @@ namespace DOL.GS
         /// null when the party has room) leaves the party's roster and its raid lease, and the party's gamebot target drops
         /// to leave the player's seat unfilled by replacements. False when the group is not one of a running raid's parties.
         /// </summary>
-        internal static bool SeatPlayer(Group group, GameBot steppingOut)
+        internal static bool SeatPlayer(Group group, GameBot steppingOut, GamePlayer player = null)
         {
             if (group == null) return false;
             lock (Sync)
@@ -119,6 +119,8 @@ namespace DOL.GS
                     EndPartyLease(steppingOut, raid.Definition.Id);
                     raid.Support = raid.Parties.Values.SelectMany(p => p.Members).Cast<GameLiving>().ToArray();
                 }
+                // #1212: the player joins the raid's support roster (single-target buffs, cures, power, resurrection).
+                party.Guest = player;
                 PlayerSeatTargets.TryAdd(group, party.Target);
                 party.Target = RealmRaidPlayerInvite.TargetWithPlayer(party.Target);
                 return true;
@@ -133,7 +135,10 @@ namespace DOL.GS
             {
                 if (!PlayerSeatTargets.Remove(group, out int original)) return;
                 if (Membership.TryGetValue(group, out Raid raid) && raid.Parties.TryGetValue(group, out Party party))
+                {
                     party.Target = RealmRaidPlayerInvite.TargetWithoutPlayer(party.Target, original);
+                    party.Guest = null;
+                }
             }
         }
 
