@@ -326,6 +326,64 @@ namespace DOL.UnitTests
             Assert.That(chain.Select(q => q.MinLevel).Distinct(), Is.EqualTo(new[] { 7, 11, 15, 20, 25, 30, 40, 43, 45, 48 }));
         }
 
+        /// <summary>Issue 1213: The Red Dagger 15 as released (levels 15-19, Traveler's Way only).</summary>
+        private static DbDataQuest RedDagger(int id, string classId, byte maxLevel = 19, string dependency = "Traveler's Way",
+            string classType = EpicChainLinks.ClassicType) =>
+            new() { ID = id, Name = "The Red Dagger", MinLevel = 15, MaxLevel = maxLevel, AllowedClasses = classId,
+                QuestDependency = dependency, ClassType = classType, StartRegionID = 101 };
+
+        [Test]
+        public void ShortEpicWindowsOpenAndTheMidgard15TakesEitherStart()
+        {
+            List<DbDataQuest> rows = CleanRows();
+            rows.Add(RedDagger(21067, "21"));                                  // Thane, as released
+            rows.Add(RedDagger(21068, "24", maxLevel: 18));                    // Skald: MaxLevel edited by someone
+            rows.Add(RedDagger(21069, "32", dependency: "Something Else"));    // Savage: QuestDependency edited
+            rows.Add(RedDagger(21065, "22"));                                  // Warrior: no Aegirhamn start
+            rows.Add(RedDagger(21066, "31", classType: "DOL.GS.Quests.SomethingElse"));
+            foreach (DbDataQuest row in rows)
+                row.Dirty = false;
+
+            EpicChainLinks.Link(rows);
+            Assert.Multiple(() =>
+            {
+                Assert.That((Row(rows, 21067).MaxLevel, Row(rows, 21067).QuestDependency), Is.EqualTo(((byte)50, "#20993/21025")));
+                Assert.That((Row(rows, 21068).MaxLevel, Row(rows, 21068).QuestDependency), Is.EqualTo(((byte)18, "#20991/21026")),
+                    "an edited MaxLevel is left alone; the route still follows the released dependency");
+                Assert.That((Row(rows, 21069).MaxLevel, Row(rows, 21069).QuestDependency), Is.EqualTo(((byte)50, "Something Else")));
+                Assert.That((Row(rows, 21065).MaxLevel, Row(rows, 21065).QuestDependency), Is.EqualTo(((byte)50, "Traveler's Way")));
+                Assert.That((Row(rows, 21066).MaxLevel, Row(rows, 21066).QuestDependency), Is.EqualTo(((byte)19, "Traveler's Way")),
+                    "only classic quest rows");
+                Assert.That(rows.Where(r => r.Dirty), Is.Empty, "nothing is marked for saving");
+                Assert.That(EpicChainLinks.Current.Summary(), Does.Contain("windows 3, routes 2"));
+                // A row read on its own (a player's quest at login) gets the same values.
+                Assert.That(EpicChainLinks.Link(RedDagger(21067, "21")).MaxLevel, Is.EqualTo((byte)50));
+            });
+        }
+
+        [Test]
+        public void ShortEpicWindowsStayShutWithTheSwitchOff()
+        {
+            Properties.EPIC_CHAINS_LINKED = false;
+            List<DbDataQuest> rows = CleanRows();
+            rows.Add(RedDagger(21067, "21"));
+            EpicChainLinks.Link(rows);
+            Assert.That((Row(rows, 21067).MaxLevel, Row(rows, 21067).QuestDependency), Is.EqualTo(((byte)19, "Traveler's Way")));
+        }
+
+        [Test]
+        public void EveryWindowAndRouteNamesAShortClassicWindow()
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(EpicStepWindows.Released.Values, Has.All.LessThan(EpicStepWindows.OpenTo));
+                Assert.That(EpicStepWindows.Released.Count, Is.EqualTo(26));
+                Assert.That(EpicStepWindows.Routes.Select(r => r.Id), Is.SubsetOf(EpicStepWindows.Released.Keys));
+                Assert.That(EpicStepWindows.Routes.Select(r => r.Routed), Has.All.Matches<string>(r =>
+                    QuestDependencies.TryParseIds(r, out int[] ids, out bool closes) && !closes && ids.Length == 2));
+            });
+        }
+
         private static IEnumerable<EpicQuest> Quests(IEnumerable<DbDataQuest> rows) => rows.Select(r => new EpicQuest(r.ID, r.Name, r.MinLevel, r.MaxLevel,
             r.StartRegionID, EpicChain.ParseClasses(r.AllowedClasses), EpicChain.ParseDependencies(r.QuestDependency)));
     }
