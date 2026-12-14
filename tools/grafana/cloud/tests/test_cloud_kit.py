@@ -195,6 +195,354 @@ class RunAlloyNames(unittest.TestCase):
         self.assertEqual(env["OFFLINEDAOC_ALLOY_ADDR"], "127.0.0.1:12347")
 
 
+# What `alloy convert` wrote for a static-mode agent config with a Bearer remote_write, a /var/log scrape, a journal
+# scrape and basic-auth Loki (Alloy 1.22.0, 2026-12-14); the tokens are fake. POSITIONS is replaced per test.
+CONVERTED_FIXTURE = """prometheus.remote_write "metrics_x" {
+	endpoint {
+		url  = "https://prom.example/api/prom/push"
+
+		authorization {
+			type        = "Bearer"
+			credentials = "glc_AAAASECRET1"
+		}
+	}
+}
+
+loki.source.file "logs_default_varlog" {
+	targets = [{
+		__address__ = "localhost",
+		__path__    = "/var/log/*log",
+	}]
+	forward_to = [loki.write.logs_default.receiver]
+	legacy_positions_file = "POSITIONS"
+}
+
+loki.source.journal "logs_default_journal" {
+	max_age    = "12h0m0s"
+	forward_to = [loki.write.logs_default.receiver]
+}
+
+loki.write "logs_default" {
+	endpoint {
+		url = "https://logs.example/loki/api/v1/push"
+		headers = {
+			"Authorization" = "Bearer glc_AAAASECRET2",
+		}
+		basic_auth {
+			username = "123456"
+			password = "glc_AAAASECRET4"
+		}
+	}
+}
+"""
+CONVERTED_NO_SYSTEM_LOGS = """prometheus.remote_write "metrics_x" {
+	endpoint {
+		url = "https://prom.example/api/prom/push"
+	}
+}
+"""
+GRAFANA_FPR = "B53AE77BADB630A683046005963FA27710458545"
+
+
+class MigrateAgent(unittest.TestCase):
+    """migrate-agent-to-alloy.sh (#650), every phase but verify, against stubbed systemctl, apt, gpg, curl and alloy: no
+    root, no real service or package is touched. MIGRATE_TEST_AS_ROOT stands in for sudo; an `install` stub drops
+    -o/-g so files can be written without root."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.stub = self.tmp / "stub"
+        self.stub.mkdir()
+        self.calls = self.tmp / "calls.log"
+        log = f'echo "$(basename "$0") $*" >> "{self.calls}"'
+        _stub(self.stub, "systemctl", log + '\n'
+              'case "$*" in\n'
+              '  "is-active --quiet alloy") [ "$EXISTING_ALLOY" = yes ];;\n'
+              '  "is-active alloy") [ "$ALLOY_STARTS" = yes ] && { echo active; exit 0; }; echo failed; exit 3;;\n'
+              '  "enable --now alloy") [ "$ALLOY_ENABLE_FAILS" != yes ];;\n'
+              '  "cat grafana-agent") [ "$NO_AGENT_UNIT" != yes ];;\n'
+              '  *) exit 0;;\n'
+              'esac')
+        _stub(self.stub, "alloy", log + '\n'
+              'case "$1" in convert)\n'
+              '  for a in "$@"; do case "$a" in --output=*) out="${a#--output=}";; --report=*) rep="${a#--report=}";; esac; done\n'
+              '  cp "$CONVERTED" "$out"; cp "$REPORT" "$rep";; esac; exit 0')
+        _stub(self.stub, "install", 'args=""; skip=0\n'
+              'for a in "$@"; do if [ $skip = 1 ]; then skip=0; continue; fi\n'
+              '  case "$a" in -o|-g) skip=1;; *) args="$args \'$a\'";; esac; done\n'
+              'eval exec /usr/bin/install $args')
+        for tool in ("usermod", "gpasswd", "apt-get", "apt-mark", "sleep"):
+            _stub(self.stub, tool, log + "; exit 0")
+        _stub(self.stub, "id", 'case "$*" in "-nG alloy") echo alloy;; *) exec /usr/bin/id "$@";; esac')
+        _stub(self.stub, "apt-cache", log + '; echo " alloy | ${MADISON_VERSION:-1.22.0}-1 | https://apt.grafana.com stable/main amd64 Packages"')
+        _stub(self.stub, "curl", log + '; for a in "$@"; do last="$a"; prev="$a"; done; '
+              'while [ $# -gt 0 ]; do [ "$1" = -o ] && { echo KEY > "$2"; exit 0; }; shift; done; exit 0')
+        _stub(self.stub, "gpg", 'case "$*" in *--show-keys*) echo "fpr:::::::::$GPG_FPR:";; *--dearmor*) cat;; esac')
+        self.agent = self.tmp / "grafana-agent.yaml"
+        self.agent.write_text("server:\n  log_level: info\nlogs:\n  positions_directory: /nonexistent\n"
+                              "  configs:\n  - name: game\n    clients:\n    - basic_auth: {password: glc_AAAASECRET5}\n"
+                              "      credentials: glc_AAAASECRET3\n")
+        self.positions = self.tmp / "agent-positions.yml"
+        self.positions.write_text("positions: {}\n")
+        self.converted = self.tmp / "converted.alloy"
+        self.converted.write_text(CONVERTED_FIXTURE.replace("POSITIONS", str(self.positions)))
+        self.report = self.tmp / "report.txt"
+        self.report.write_text("(Info) Converted 1 remote_write[s]\n(Warning) Please review your agent command line flags\n")
+        self.etc = self.tmp / "etc"
+        (self.etc / "alloy").mkdir(parents=True)
+        (self.etc / "apt" / "sources.list.d").mkdir(parents=True)
+        self.alloy_config = self.etc / "alloy" / "config.alloy"
+        self.alloy_config.write_text('logging { level = "warn" }\n')  # the package's default: it validates
+        self.alloy_defaults = self.etc / "alloy-defaults"
+        self.alloy_defaults.write_text('CUSTOM_ARGS=""\n')
+        self.review = self.tmp / "home" / ".local" / "share" / "livingserver-monitoring" / "alloy-review"
+        self.pins = self.tmp / "pins.json"
+        self.pins.write_text((KIT / "pins.json").read_text())
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def run_phase(self, *args, **extra):
+        env = {"PATH": f"{self.stub}:/usr/bin:/bin", "HOME": str(self.tmp / "home"), "MIGRATE_TEST_AS_ROOT": "1",
+               "AGENT_CONFIG": str(self.agent), "ALLOY_CONFIG": str(self.alloy_config),
+               "ALLOY_DEFAULTS": str(self.alloy_defaults), "ALLOY_STATE_DIR": str(self.tmp / "alloy-state"),
+               "BACKUP_ROOT": str(self.tmp / "backups"), "AGENT_STATE_DIR": str(self.tmp / "no-state"),
+               "APT_DIR": str(self.etc / "apt"), "POLICY_RC": str(self.tmp / "policy-rc.d"), "PINS_FILE": str(self.pins),
+               "REVIEW_DIR": str(self.review), "CONVERTED": str(self.converted), "REPORT": str(self.report),
+               "ALLOY_STARTS": "yes", "GPG_FPR": GRAFANA_FPR, **extra}
+        return subprocess.run(["bash", str(KIT / "migrate-agent-to-alloy.sh"), *args], env=env,
+                              capture_output=True, text=True)
+
+    def calls_of(self, tool: str) -> list[str]:
+        if not self.calls.exists():
+            return []
+        return [ln for ln in self.calls.read_text().splitlines() if ln.startswith(tool + " ")]
+
+    def converted_ready(self, **extra):
+        """backup and convert, as a player would run them before cutover."""
+        for phase in ("backup", "convert"):
+            r = self.run_phase(phase, **extra)
+            self.assertEqual(r.returncode, 0, phase + ": " + r.stdout + r.stderr)
+        self.calls.unlink(missing_ok=True)
+
+    def assert_agent_back(self):
+        sc = self.calls_of("systemctl")
+        self.assertIn("systemctl enable --now grafana-agent", sc)
+        self.assertGreater(sc.index("systemctl enable --now grafana-agent"), sc.index("systemctl stop grafana-agent"))
+
+    # ---- shape --------------------------------------------------------------------------------------------------
+    def test_script_parses(self):
+        r = subprocess.run(["bash", "-n", str(KIT / "migrate-agent-to-alloy.sh")], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        if shutil.which("shellcheck"):
+            r = subprocess.run(["shellcheck", "-S", "error", str(KIT / "migrate-agent-to-alloy.sh")], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout)
+
+    @unittest.skipIf(os.geteuid() == 0, "running as root: the sudo check can't refuse")
+    def test_needs_root(self):
+        r = subprocess.run(["bash", str(KIT / "migrate-agent-to-alloy.sh"), "rollback"],
+                           env={"PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("run with sudo", r.stderr)
+
+    # ---- backup and install ---------------------------------------------------------------------------------------
+    def test_backup_copies_and_checksums_the_agent_config(self):
+        r = self.run_phase("backup")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        backups = list((self.tmp / "backups").iterdir())
+        self.assertEqual(len(backups), 1)
+        self.assertEqual((backups[0] / "grafana-agent.yaml").read_text(), self.agent.read_text())
+        self.assertIn("grafana-agent.yaml", (backups[0] / "SHA256SUMS").read_text())
+        self.assertEqual(stat.S_IMODE(backups[0].stat().st_mode), 0o700)
+        self.assertEqual((backups[0] / "alloy-before" / "config.alloy").read_text(), self.alloy_config.read_text())
+
+    def test_install_uses_the_pinned_version(self):
+        self.pins.write_text(json.dumps({"alloy": {"version": "9.8.7"}}))
+        self.assertEqual(self.run_phase("backup").returncode, 0)
+        r = self.run_phase("install", MADISON_VERSION="9.8.7")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("apt-get install -y alloy=9.8.7-1", self.calls_of("apt-get"))
+
+    def test_install_fails_without_a_readable_pin(self):
+        self.pins.write_text("{}")
+        self.assertEqual(self.run_phase("backup").returncode, 0)
+        r = self.run_phase("install")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("pins.json", r.stderr)
+        self.assertEqual(self.calls_of("apt-get"), [])
+
+    def test_install_checks_the_key_fingerprint(self):
+        self.assertEqual(self.run_phase("backup").returncode, 0)
+        r = self.run_phase("install", GPG_FPR="0" * 40)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("fingerprint", r.stderr)
+        self.assertFalse((self.etc / "apt" / "keyrings" / "grafana.gpg").exists())
+        self.assertFalse((self.etc / "apt" / "sources.list.d" / "grafana.list").exists())
+
+    def test_install_keeps_an_existing_grafana_source_and_policy_rc(self):
+        existing = self.etc / "apt" / "sources.list.d" / "grafana-agent.list"
+        existing.write_text("deb [signed-by=/usr/share/keyrings/grafana.key] https://apt.grafana.com stable main\n")
+        policy = self.tmp / "policy-rc.d"
+        policy.write_text("#!/bin/sh\nexit 0\n")
+        self.assertEqual(self.run_phase("backup").returncode, 0)
+        r = self.run_phase("install")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertFalse((self.etc / "apt" / "sources.list.d" / "grafana.list").exists(), "no second, clashing source")
+        self.assertEqual(self.calls_of("curl"), [], "the configured key is used, nothing fetched")
+        self.assertEqual(policy.read_text(), "#!/bin/sh\nexit 0\n", "the image's own policy-rc.d is put back")
+
+    def test_install_and_convert_refuse_a_running_alloy(self):
+        self.assertEqual(self.run_phase("backup").returncode, 0)
+        for phase in ("install", "convert"):
+            r = self.run_phase(phase, EXISTING_ALLOY="yes")
+            self.assertNotEqual(r.returncode, 0, phase)
+            self.assertIn("CONFIRM_EXISTING_ALLOY=yes", r.stderr)
+        self.assertNotIn("systemctl stop alloy", self.calls_of("systemctl"))
+        self.assertEqual(self.alloy_config.read_text(), 'logging { level = "warn" }\n')
+
+    # ---- convert -------------------------------------------------------------------------------------------------
+    def test_convert_review_copies_are_private_and_redacted(self):
+        self.converted_ready()
+        self.assertEqual(stat.S_IMODE(self.review.stat().st_mode), 0o700)
+        files = sorted(self.review.iterdir())
+        self.assertTrue(files)
+        for f in files:
+            self.assertEqual(stat.S_IMODE(f.stat().st_mode), 0o600, f.name)
+            self.assertNotIn("glc_", f.read_text(), f.name)
+            self.assertNotIn("123456", f.read_text(), f.name)
+        self.assertIn("legacy-positions", self.alloy_config.read_text())
+        self.assertIn("--server.http.listen-addr=127.0.0.1:12346", self.alloy_defaults.read_text())
+
+    def test_convert_doesnt_copy_positions_yet_and_keeps_the_first_original(self):
+        self.converted_ready()
+        self.assertFalse((self.tmp / "alloy-state" / "legacy-positions" / self.positions.name).exists())
+        before = next((self.tmp / "backups").iterdir()) / "alloy-before" / "config.alloy"
+        self.assertEqual(before.read_text(), 'logging { level = "warn" }\n')
+        self.assertEqual(self.run_phase("convert").returncode, 0)
+        self.assertEqual(before.read_text(), 'logging { level = "warn" }\n', "a second convert keeps the original")
+
+    def test_convert_reports_dropped_parts(self):
+        self.report.write_text("(Error) unsupported integration\n(Warning) flags\n")
+        self.assertEqual(self.run_phase("backup").returncode, 0)
+        r = self.run_phase("convert")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("1 error(s), 1 warning(s)", r.stdout)
+
+    # ---- cutover -------------------------------------------------------------------------------------------------
+    def test_cutover_stops_the_agent_then_copies_positions_then_starts_alloy(self):
+        self.converted_ready()
+        self.positions.write_text("positions: {late: 42}\n")  # the agent kept shipping between convert and cutover
+        r = self.run_phase("cutover", KEEP_VARLOG="yes")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        sc = self.calls_of("systemctl")
+        self.assertLess(sc.index("systemctl stop grafana-agent"), sc.index("systemctl enable --now alloy"))
+        self.assertIn("systemctl disable grafana-agent", sc)
+        copied = self.tmp / "alloy-state" / "legacy-positions" / self.positions.name
+        self.assertEqual(copied.read_text(), "positions: {late: 42}\n")
+
+    def test_cutover_refuses_without_backup_or_convert(self):
+        r = self.run_phase("cutover", KEEP_VARLOG="yes")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("backup", r.stderr)
+        self.assertEqual(self.run_phase("backup").returncode, 0)
+        r = self.run_phase("cutover", KEEP_VARLOG="yes")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("run 'convert' first", r.stderr)
+        self.assertFalse([c for c in self.calls_of("systemctl") if " stop " in c or " enable " in c], "nothing stopped")
+
+    def test_cutover_refuses_a_config_changed_since_convert(self):
+        self.converted_ready()
+        self.alloy_config.write_text('logging { level = "warn" }\n')
+        r = self.run_phase("cutover", KEEP_VARLOG="yes")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("changed since convert", r.stderr)
+        self.assertNotIn("systemctl stop grafana-agent", self.calls_of("systemctl"))
+
+    def test_failed_alloy_enable_rolls_back(self):
+        self.converted_ready()
+        r = self.run_phase("cutover", KEEP_VARLOG="yes", ALLOY_ENABLE_FAILS="yes")
+        self.assertNotEqual(r.returncode, 0)
+        self.assert_agent_back()
+        self.assertIn("rolling back", r.stderr)
+
+    def test_failed_alloy_start_rolls_back(self):
+        self.converted_ready()
+        r = self.run_phase("cutover", KEEP_VARLOG="yes", ALLOY_STARTS="no")
+        self.assertNotEqual(r.returncode, 0)
+        self.assert_agent_back()
+        self.assertIn("systemctl disable --now alloy", self.calls_of("systemctl"))
+
+    def test_system_logs_are_the_players_choice(self):
+        listed = self.run_phase("varlog", str(self.converted))
+        self.assertEqual(listed.stdout.splitlines(), ["/var/log/*log", "systemd journal"])
+        self.converted_ready()
+        refused = self.run_phase("cutover")
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("KEEP_VARLOG=yes", refused.stderr)
+        self.assertEqual(self.calls_of("systemctl"), [], "nothing is stopped before the player decides")
+        self.assertEqual(self.calls_of("usermod"), [])
+        kept = self.run_phase("cutover", KEEP_VARLOG="yes")
+        self.assertEqual(kept.returncode, 0, kept.stderr)
+        self.assertEqual(self.calls_of("usermod"), ["usermod -aG adm alloy"], "adm only once the player keeps /var/log")
+
+    def test_the_journal_alone_is_gated_too(self):
+        self.converted.write_text(CONVERTED_NO_SYSTEM_LOGS + '\nloki.source.journal "j" {\n\tforward_to = []\n}\n')
+        self.converted_ready()
+        r = self.run_phase("cutover")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("systemd journal", r.stderr)
+        self.assertEqual(self.run_phase("cutover", KEEP_VARLOG="yes").returncode, 0)
+        self.assertEqual(self.calls_of("usermod"), [], "the journal needs no adm")
+
+    def test_no_system_logs_no_gate_no_adm(self):
+        self.converted.write_text(CONVERTED_NO_SYSTEM_LOGS)
+        self.converted_ready()
+        r = self.run_phase("cutover")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.calls_of("usermod"), [])
+
+    def test_convert_errors_need_the_players_ok(self):
+        self.converted.write_text(CONVERTED_NO_SYSTEM_LOGS)
+        self.report.write_text("(Error) unsupported integration\n")
+        self.converted_ready()
+        r = self.run_phase("cutover")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("ACCEPT_CONVERT_ERRORS=yes", r.stderr)
+        self.assertEqual(self.run_phase("cutover", ACCEPT_CONVERT_ERRORS="yes").returncode, 0)
+
+    # ---- rollback ------------------------------------------------------------------------------------------------
+    def test_rollback_brings_the_agent_back_and_undoes_adm(self):
+        self.converted_ready()
+        self.assertEqual(self.run_phase("cutover", KEEP_VARLOG="yes").returncode, 0)
+        r = self.run_phase("rollback")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        sc = self.calls_of("systemctl")
+        self.assertLess(sc.index("systemctl disable --now alloy"), sc.index("systemctl enable --now grafana-agent"))
+        self.assertEqual(self.calls_of("gpasswd"), ["gpasswd -d alloy adm"])
+        self.assertIn("Left in place", r.stdout)
+
+    def test_rollback_needs_the_agent_unit(self):
+        r = self.run_phase("rollback", NO_AGENT_UNIT="yes")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertNotIn("Rolled back", r.stdout)
+        self.assertNotIn("systemctl disable --now alloy", self.calls_of("systemctl"))
+
+    # ---- redaction -----------------------------------------------------------------------------------------------
+    def test_redaction(self):
+        script = KIT / "migrate-agent-to-alloy.sh"
+        sample = ('password: glc_AAAASECRET5\nurl: https://123:glc_AAAASECRET6@logs.example/push\n  token = "abc"\n'
+                  '      credentials = "glc_AAAASECRET1"\n      "Authorization" = "Bearer glc_AAAASECRET2",\n'
+                  '  credentials: glc_AAAASECRET3\n  secret_key: s3cr3t\n  client_secret: xyz\n'
+                  '  headers: {X-Scope: "Bearer tok123"}\n  note = "stray glc_AAAASECRET7 here"\n'
+                  '  authorization {\n  username = "123456"\n  credentials: plainpass77\n')
+        r = subprocess.run(["bash", "-c", f'source <(sed -n "/^redact()/,/^}}/p" "{script}"); redact'],
+                           input=sample, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        for secret in ("glc_", "abc", "s3cr3t", "xyz", "tok123", "123456", "plainpass77"):
+            self.assertNotIn(secret, r.stdout)
+        self.assertIn("authorization {", r.stdout, "a block opener stays readable")
+
+
 class InstallDryRun(unittest.TestCase):
     def test_dry_run_changes_nothing_and_writes_a_user_unit(self):
         tmp = Path(tempfile.mkdtemp())
