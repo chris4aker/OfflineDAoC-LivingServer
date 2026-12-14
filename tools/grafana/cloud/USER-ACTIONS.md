@@ -49,10 +49,26 @@ confirm that.
 Grafana Agent has reached its end of life. If you want, the agent can move it to Alloy for you; the game's monitoring
 doesn't need this.
 - **Ubuntu:** six steps, and you approve each one and type your sudo password: back up, install Alloy, convert the
-  settings (you get a copy with every password hidden to look over), switch over, check, and, if anything is wrong,
-  roll back to the old Grafana Agent. The two never run at the same time, and nothing is uninstalled.
-  **If your Grafana Agent sends system logs from `/var/log`,** you decide whether Alloy keeps sending them: they add to
-  your log volume, and `auth.log` holds login records. The switch-over waits for your answer.
+  settings (you get a copy with passwords and tokens hidden, readable only by you, to look over), switch over, check,
+  and, if anything is wrong, roll back to the old Grafana Agent. The two never run at the same time, any failure during
+  the switch-over brings the Grafana Agent back, and nothing is uninstalled.
+  **If your Grafana Agent sends system logs** (files in `/var/log`, or the system journal), you decide whether Alloy
+  keeps sending them: they add to your log volume, and `auth.log` and the journal hold login records. **If the
+  conversion had to drop part of your settings,** you read what was dropped first. The switch-over waits for both
+  answers.
+
+  **What this changes on your PC:**
+  - Grafana's apt source and signing key are added (the key's fingerprint is checked first), unless you already have
+    them;
+  - the `alloy` package is installed and held at the kit's pinned version (`apt-mark hold`), so routine upgrades skip it;
+  - `/etc/alloy/config.alloy` and `/etc/default/alloy` are replaced (the originals go to the backup); Alloy's own page
+    listens on `127.0.0.1:12346`, this PC only;
+  - the Grafana Agent service is stopped and disabled at boot, and Alloy is enabled;
+  - only if you keep `/var/log` files: the `alloy` user joins the `adm` group, which can read every log there.
+
+  **A rollback** brings the Grafana Agent back, stops and disables Alloy and takes `alloy` out of `adm` again. It leaves
+  in place: the `alloy` package (held), Grafana's apt source and key, and Alloy's converted settings (your originals
+  stay in the backup, `/var/backups/grafana-agent-to-alloy`).
 - **Windows:** the agent tells you that it found a Grafana Agent and points you to Grafana's own guide to moving to
   Alloy. Nothing is changed for you.
 
