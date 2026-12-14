@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text.RegularExpressions;
 using DOL.GS;
 using DOL.GS.ServerProperties;
 using NUnit.Framework;
@@ -416,9 +415,9 @@ namespace DOL.UnitTests
             Assert.That(start, Is.GreaterThan(0));
             Assert.That(end, Is.GreaterThan(start));
             string body = code.Substring(start, end - start);
-            Match section = Regex.Match(body, @"lock \(runtime\.Lock\)\s*\{(?<inside>.*?)\n        \}", RegexOptions.Singleline);
+            System.Text.RegularExpressions.Match section = System.Text.RegularExpressions.Regex.Match(body, @"lock \(runtime\.Lock\)\s*\{(?<inside>.*?)\n        \}", System.Text.RegularExpressions.RegexOptions.Singleline);
             // the first lock of the method only reads the "between fights" test; the critical section is the one that notes
-            MatchCollection locks = Regex.Matches(body, @"lock \(runtime\.Lock\)");
+            System.Text.RegularExpressions.MatchCollection locks = System.Text.RegularExpressions.Regex.Matches(body, @"lock \(runtime\.Lock\)");
             Assert.That(locks.Count, Is.EqualTo(2), "one short read of the between-fights test, one critical section");
             int sectionStart = body.IndexOf("Note(board.Enemies", StringComparison.Ordinal);
             Assert.That(sectionStart, Is.GreaterThan(0));
