@@ -8094,12 +8094,19 @@ namespace DOL.GS
         /// <summary>A same-region MoveTo farther than this (x + y distance) refreshes the world view afterwards.</summary>
         public const int WorldRefreshJumpDistance = 1000;
         /// <summary>
-        /// When the refresh runs after a teleport or region change (ms). Owner 2026-10-29: two full refreshes made every
+        /// When the refresh runs after a same-region teleport (ms). Owner 2026-10-29: two full refreshes made every
         /// NPC in sight flicker twice on every teleport; now one refresh resends only what was first sent while the
-        /// client was loading (what it may have dropped), so NPCs already shown never flicker.
+        /// client was loading (what it may have dropped), so NPCs already shown never flicker. A region change times its
+        /// one refresh from when the client is back in the world instead (#1227, <see cref="WorldRefreshTiming"/>).
         /// </summary>
-        public static readonly int[] WorldRefreshDelays = [2500];
+        public static readonly int[] WorldRefreshDelays = [WorldRefreshTiming.AfterInWorldMs];
         private ECSGameTimer _worldRefreshTimer;
+
+        /// <summary>
+        /// When the client last sent a position packet (game loop ms). Set only by the position handlers, never by the
+        /// server's own moves, so it tells the world refresh when the client is back in the world after a region change.
+        /// </summary>
+        public long ClientPositionPacketTime { get; set; }
 
         /// <summary>
         /// Resends every NPC, object, door and house around the player shortly after a teleport, as /jump refresh does.
@@ -8108,22 +8115,28 @@ namespace DOL.GS
         /// sent again, and every NPC in sight stays invisible until the player walks out of range and back. Owner
         /// 2026-10-13: after teleporting with companions (whose own moves add a burst of packets at that moment), all
         /// NPCs in a large radius sometimes went invisible.
+        /// #1227: after a region change the client can still be loading 2.5 s after PlayerInit (a first cross-realm
+        /// load under Wine: /tele from Aegir to Hadrian's Wall left every mob and gamebot invisible), so the one
+        /// refresh waits for the client's first position packet in the new region, then 2.5 s, capped at 20 s.
         /// </summary>
-        public void ScheduleWorldRefreshAfterTeleport()
+        public void ScheduleWorldRefreshAfterTeleport(bool regionChange = false)
         {
             _worldRefreshTimer?.Stop();
-            int step = 0;
             long since = GameLoop.GameLoopTime;
+            long firstPacket = 0;
+            int firstDelay = regionChange ? WorldRefreshTiming.PollMs : WorldRefreshDelays[0];
             _worldRefreshTimer = new ECSGameTimer(this, timer =>
             {
+                long now = GameLoop.GameLoopTime;
+                if (firstPacket == 0 && ClientPositionPacketTime > since)
+                    firstPacket = ClientPositionPacketTime;
+                if (now < WorldRefreshTiming.DueAt(since, regionChange, firstPacket))
+                    return WorldRefreshTiming.PollMs;
                 if (ObjectState == eObjectState.Active && Client?.ClientState is GameClient.eClientState.Playing)
                     PlayerObjectCache.ForgetSentSince(since);
-                step++;
-                if (step < WorldRefreshDelays.Length)
-                    return WorldRefreshDelays[step] - WorldRefreshDelays[step - 1];
                 _worldRefreshTimer = null;
                 return 0;
-            }, WorldRefreshDelays[0]);
+            }, firstDelay);
         }
 
         public virtual bool MoveToBind()
