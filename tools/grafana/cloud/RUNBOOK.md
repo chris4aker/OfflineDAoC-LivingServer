@@ -152,6 +152,30 @@ About 2 minutes after the server starts:
 
 ---
 
+## Optional: move a legacy Grafana Agent to Alloy (#650)
+Only when detect reports `grafana_agent.installed` and the player asks for it; the kit never needs it. Show
+USER-ACTIONS.md U-B ("Optional: move an old Grafana Agent to Alloy") first.
+
+**Ubuntu** (static-mode Agent, systemd): `tools/grafana/cloud/migrate-agent-to-alloy.sh`. Each phase needs the player's
+yes and their sudo password; run one, report its output, then ask for the next.
+
+| Phase | Command | Check |
+|---|---|---|
+| backup | `sudo tools/grafana/cloud/migrate-agent-to-alloy.sh backup` | prints the backup folder (root-only) |
+| install | `sudo ... install` | prints the pinned Alloy version (`pins.json`); Alloy stays stopped |
+| convert | `sudo ... convert` | `alloy validate` passes; read the redacted copy in `~/.local/share/livingserver-monitoring/alloy-review/` with the player. If it lists `/var/log` files, ask: keep them (volume; `auth.log` is sensitive) or drop them from `/etc/grafana-agent.yaml` and convert again |
+| cutover | `sudo ... cutover` (`sudo KEEP_VARLOG=yes ... cutover` if the player keeps `/var/log`) | the Agent stops first; Alloy active. A failed start rolls back by itself |
+| verify | `sudo ... verify` (about 2 minutes later) | `samples_failed_total` 0, `loki_write_sent_entries_total` rising, no unhealthy components |
+| rollback | `sudo ... rollback` | only if verify fails or the player asks: the Agent runs again, Alloy stopped and disabled |
+
+Never print or open the unredacted `/etc/alloy/config.alloy` or the Agent YAML: they hold the Cloud credentials.
+
+**Windows:** no automated migration. Tell the player detect found a Grafana Agent, that the game's Alloy runs beside it
+untouched, and point them to Grafana's guide ("Migrate from Grafana Agent Static to Grafana Alloy",
+grafana.com/docs/alloy). Change nothing.
+
+---
+
 ## Troubleshooting
 | Symptom | Likely cause | What to do |
 |---|---|---|

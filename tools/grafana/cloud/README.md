@@ -30,6 +30,7 @@ are new and have run in tests and in a real Alloy on Linux, not yet on a Windows
 | `install.sh`, `uninstall.sh` | Ubuntu: this kit's own Alloy as a systemd **user** service (no sudo) |
 | `install.ps1`, `uninstall.ps1` | Windows: this kit's own Alloy for the current user, started at logon (no admin) |
 | `run-alloy.sh`, `run-alloy.ps1` | What the service or logon task runs |
+| `migrate-agent-to-alloy.sh` | Optional, Ubuntu: moves a legacy Grafana Agent (static mode) to a system Alloy in approved phases with a rollback (#650; RUNBOOK "Optional: move a legacy Grafana Agent") |
 | `monitoring.env.example` | The settings; the install copies it to `monitoring.env` (gitignored) for you to fill in |
 | `alloy/common`, `alloy/linux`, `alloy/windows` | The metrics side; the install copies `common` plus your OS's folder, and `../alloy/config.alloy` (the log filter, generated on main, #817) as `offlinedaoc-logs.alloy`. Run the install from an up-to-date main checkout |
 | `dashboards.py`, `dashboard_parts.py` | Generate the three ✦ dashboards (Overview, Server Health, Bots & World) into `dashboards/`, plus gcx resources in `dashboards/gcx/` (and the folder in `dashboards/gcx-folder/`); `--check` fails when they are stale (#652) |

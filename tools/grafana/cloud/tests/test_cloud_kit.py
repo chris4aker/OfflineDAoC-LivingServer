@@ -195,6 +195,102 @@ class RunAlloyNames(unittest.TestCase):
         self.assertEqual(env["OFFLINEDAOC_ALLOY_ADDR"], "127.0.0.1:12347")
 
 
+class MigrateAgent(unittest.TestCase):
+    """migrate-agent-to-alloy.sh (#650), with systemctl, alloy and sha256sum's neighbours stubbed: no root, no real
+    service is touched. MIGRATE_TEST_AS_ROOT stands in for sudo."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.stub = self.tmp / "stub"
+        self.stub.mkdir()
+        self.calls = self.tmp / "calls.log"
+        # systemctl logs every call; `is-active alloy` answers from ALLOY_STARTS (yes/no).
+        _stub(self.stub, "systemctl", f'echo "systemctl $*" >> "{self.calls}"\n'
+              'case "$*" in "is-active alloy") [ "$ALLOY_STARTS" = yes ] && { echo active; exit 0; }; echo failed; exit 3;; esac\n'
+              'exit 0')
+        _stub(self.stub, "alloy", f'echo "alloy $*" >> "{self.calls}"; exit 0')
+        _stub(self.stub, "sleep", "exit 0")
+        self.agent = self.tmp / "grafana-agent.yaml"
+        self.agent.write_text("server:\n  log_level: info\nlogs:\n  positions_directory: /nonexistent\n"
+                              "  configs:\n  - name: game\n    clients:\n    - basic_auth: {password: glc_SECRET}\n")
+        self.alloy_config = self.tmp / "config.alloy"
+        self.alloy_config.write_text('loki.source.file "game" {}\n')
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def run_phase(self, *args, **extra):
+        env = {"PATH": f"{self.stub}:/usr/bin:/bin", "HOME": str(self.tmp), "MIGRATE_TEST_AS_ROOT": "1",
+               "AGENT_CONFIG": str(self.agent), "ALLOY_CONFIG": str(self.alloy_config),
+               "BACKUP_ROOT": str(self.tmp / "backups"), "AGENT_STATE_DIR": str(self.tmp / "no-state"),
+               "REVIEW_DIR": str(self.tmp / "review"), "ALLOY_STARTS": "yes", **extra}
+        return subprocess.run(["bash", str(KIT / "migrate-agent-to-alloy.sh"), *args], env=env,
+                              capture_output=True, text=True)
+
+    def systemctl(self) -> list[str]:
+        return [ln for ln in self.calls.read_text().splitlines() if ln.startswith("systemctl")] if self.calls.exists() else []
+
+    def test_needs_root(self):
+        r = subprocess.run(["bash", str(KIT / "migrate-agent-to-alloy.sh"), "rollback"],
+                           env={"PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
+        if os.geteuid() != 0:
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn("run with sudo", r.stderr)
+
+    def test_backup_copies_and_checksums_the_agent_config(self):
+        r = self.run_phase("backup")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        backups = list((self.tmp / "backups").iterdir())
+        self.assertEqual(len(backups), 1)
+        self.assertEqual((backups[0] / "grafana-agent.yaml").read_text(), self.agent.read_text())
+        self.assertIn("grafana-agent.yaml", (backups[0] / "SHA256SUMS").read_text())
+        self.assertEqual(stat.S_IMODE(backups[0].stat().st_mode), 0o700)
+
+    def test_cutover_stops_the_agent_before_alloy_starts(self):
+        r = self.run_phase("cutover")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        calls = self.systemctl()
+        self.assertLess(calls.index("systemctl stop grafana-agent"), calls.index("systemctl enable --now alloy"))
+        self.assertIn("systemctl disable grafana-agent", calls)
+
+    def test_failed_start_rolls_back(self):
+        r = self.run_phase("cutover", ALLOY_STARTS="no")
+        self.assertNotEqual(r.returncode, 0)
+        calls = self.systemctl()
+        self.assertIn("systemctl disable --now alloy", calls)
+        self.assertGreater(calls.index("systemctl enable --now grafana-agent"), calls.index("systemctl enable --now alloy"))
+
+    def test_rollback_brings_the_agent_back(self):
+        r = self.run_phase("rollback")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.systemctl()[:2], ["systemctl disable --now alloy", "systemctl enable --now grafana-agent"])
+
+    def test_varlog_is_the_players_choice(self):
+        self.alloy_config.write_text('local.file_match "system" {\n  path_targets = [{"__path__" = "/var/log/auth.log"}]\n}\n')
+        listed = self.run_phase("varlog", str(self.alloy_config))
+        self.assertEqual(listed.stdout.split(), ["/var/log/auth.log"])
+        refused = self.run_phase("cutover")
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("KEEP_VARLOG=yes", refused.stderr)
+        self.assertNotIn("systemctl stop grafana-agent", self.systemctl(), "nothing is stopped before the player decides")
+        kept = self.run_phase("cutover", KEEP_VARLOG="yes")
+        self.assertEqual(kept.returncode, 0, kept.stderr)
+        self.assertEqual(self.run_phase("varlog", str(self.agent)).stdout, "")
+
+    def test_redaction(self):
+        r = subprocess.run(["bash", "-c", f'source <(sed -n "/^redact()/,/^}}/p" "{KIT / "migrate-agent-to-alloy.sh"}"); redact'],
+                           input='password: glc_SECRET\nurl: https://123:glc_SECRET@logs.example/push\n  token = "abc"\n',
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("glc_SECRET", r.stdout)
+        self.assertNotIn("abc", r.stdout)
+
+    def test_alloy_version_is_the_kits_pin(self):
+        text = (KIT / "migrate-agent-to-alloy.sh").read_text()
+        self.assertIn('"$KIT/pins.json"', text)
+        self.assertNotIn("out/alloy-review", text, "review copies never land in the repository")
+
+
 class InstallDryRun(unittest.TestCase):
     def test_dry_run_changes_nothing_and_writes_a_user_unit(self):
         tmp = Path(tempfile.mkdtemp())

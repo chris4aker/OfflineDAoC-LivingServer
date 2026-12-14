@@ -43,7 +43,18 @@ Nothing is installed before you say yes.
 
 ## U-B. Keep your existing Alloy or Grafana Agent (paths B and D)
 The agent leaves it exactly as it is and runs a second, separate Alloy just for the game, on its own port. You only
-confirm that. (Moving an old Grafana Agent to Alloy is a separate, optional step: issue #650.)
+confirm that.
+
+### Optional: move an old Grafana Agent to Alloy (#650)
+Grafana Agent has reached its end of life. If you want, the agent can move it to Alloy for you; the game's monitoring
+doesn't need this.
+- **Ubuntu:** six steps, and you approve each one and type your sudo password: back up, install Alloy, convert the
+  settings (you get a copy with every password hidden to look over), switch over, check, and, if anything is wrong,
+  roll back to the old Grafana Agent. The two never run at the same time, and nothing is uninstalled.
+  **If your Grafana Agent sends system logs from `/var/log`,** you decide whether Alloy keeps sending them: they add to
+  your log volume, and `auth.log` holds login records. The switch-over waits for your answer.
+- **Windows:** the agent tells you that it found a Grafana Agent and points you to Grafana's own guide to moving to
+  Alloy. Nothing is changed for you.
 
 ## U2. Make the write token and fill in the settings file (all paths)
 The agent creates the settings file and tells you where it is:
