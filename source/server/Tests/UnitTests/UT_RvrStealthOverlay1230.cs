@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using DOL.GS;
 using DOL.GS.ServerProperties;
 using NUnit.Framework;
@@ -138,14 +139,163 @@ namespace DOL.UnitTests
         }
 
         [Test]
-        public void A_stealther_that_died_and_is_seen_alive_again_counts_again()
+        public void A_killed_stealther_stays_dead_when_it_releases_alive_without_being_seen_and_its_old_strike_does_not_come_back()
+        {
+            RvrCombatant striker = Albion(eCharacterClass.Nightshade, striking: true);
+            List<RvrCombatant> board = Skeleton(7).Append(striker).ToList();
+            List<RvrCombatant> after = Skeleton(7);
+            RvrBuildSightings memory = RvrBuildSightings.Empty.Note(board, 1_000);
+            Kill(striker);
+            memory = memory.Note(after, 2_000);
+            Assert.That(memory.Dead, Is.EquivalentTo(new[] { striker.Key }), "the death is seen at the next board and marked");
+            ((Bot)striker.Living).Alive = true;   // it releases and is alive at its bind, far away
+            memory = memory.Note(after, 20_000);
+            long last = 1_000 + RvrEnemyBuild.SeenMilliseconds;
+            RvrBuildRead at20 = ReadOf(after, memory, 20_000);
+            memory = memory.Note(after, last);
+            RvrBuildRead atEnd = ReadOf(after, memory, last);
+            Assert.Multiple(() =>
+            {
+                Assert.That(at20.Counts.Remembered, Is.Zero, "not remembered");
+                Assert.That(at20.Counts.SeenStrikes, Is.Zero, "its old strike does not come back");
+                Assert.That(at20.Counts.SeenAssassinStrikes, Is.Zero);
+                Assert.That(RvrBuildCounter.StealthOverlay(at20), Is.False);
+                Assert.That(RvrBuildCounter.StealthOverlay(atEnd), Is.False, "off through the last second of the window");
+            });
+        }
+
+        [Test]
+        public void A_killed_stealther_counts_again_from_the_sighting_that_lists_it_on_a_board_again()
+        {
+            RvrCombatant striker = Albion(eCharacterClass.Nightshade, striking: true);
+            List<RvrCombatant> after = Skeleton(7);
+            RvrBuildSightings memory = RvrBuildSightings.Empty.Note(Skeleton(7).Append(striker).ToList(), 1_000);
+            Kill(striker);
+            memory = memory.Note(after, 2_000);
+            ((Bot)striker.Living).Alive = true;
+            List<RvrCombatant> back = Skeleton(7).Append(striker).ToList();
+            memory = memory.Note(back, 20_000);
+            RvrBuildRead seenAgain = ReadOf(back, memory, 20_000);
+            RvrBuildRead gone = ReadOf(after, memory.Note(after, 21_000), 21_000);
+            Assert.Multiple(() =>
+            {
+                Assert.That(memory.Dead, Is.Empty, "listed on a board: the mark is cleared");
+                Assert.That(RvrBuildCounter.OverlayTrigger(seenAgain), Is.EqualTo(RvrOverlayTrigger.Strike), "its strike is a fresh sighting");
+                Assert.That(RvrBuildCounter.OverlayTrigger(gone), Is.EqualTo(RvrOverlayTrigger.Remembered), "and it holds the overlay from that sighting");
+            });
+        }
+
+        [Test]
+        public void A_stealther_that_is_only_out_of_view_is_never_marked_dead()
         {
             RvrCombatant lurker = Albion(eCharacterClass.Nightshade);
-            RvrBuildSightings memory = RvrBuildSightings.Empty.Note(Skeleton().Append(lurker).ToList(), 1_000);
-            Kill(lurker);
-            Assert.That(memory.Recent(2_000, 8).Stealthers, Is.Empty, "dead");
-            ((Bot)lurker.Living).Alive = true;
-            Assert.That(memory.Recent(2_000, 8).Stealthers, Is.EquivalentTo(new[] { lurker.Key }), "alive again");
+            RvrBuildSightings memory = RvrBuildSightings.Empty.Note(Skeleton().Append(lurker).ToList(), 1_000).Note(Skeleton(), 2_000);
+            Assert.That(memory.Dead, Is.Empty);
+        }
+
+        // ---- the strike trigger is an assassin's: an archer's shot is not one -------------------------------------------------
+
+        [Test]
+        public void An_enemy_Ranger_shooting_a_member_does_not_switch_the_overlay_on_but_still_feeds_the_strike_bonuses()
+        {
+            foreach (eCharacterClass archerClass in new[] { eCharacterClass.Scout, eCharacterClass.Hunter, eCharacterClass.Ranger })
+            {
+                RvrCombatant archer = Albion(archerClass, striking: true);
+                List<RvrCombatant> board = Skeleton(7).Append(archer).ToList();
+                RvrBuildSightings memory = RvrBuildSightings.Empty.Note(board, 1_000);
+                RvrBuildRead read = ReadOf(board, memory, 1_000);
+                Assert.Multiple(() =>
+                {
+                    Assert.That(read.Counts.SeenStrikes, Is.EqualTo(1), archerClass + ": the striking-stealther bonus set is as before");
+                    Assert.That(read.Counts.SeenAssassinStrikes, Is.Zero, archerClass.ToString());
+                    Assert.That(RvrBuildCounter.OverlayTrigger(read), Is.EqualTo(RvrOverlayTrigger.None), archerClass.ToString());
+                    Assert.That(RvrBuildCounter.StealthOverlay(read), Is.False, archerClass.ToString());
+                });
+            }
+        }
+
+        [Test]
+        public void A_Nightshade_Infiltrator_or_Shadowblade_striking_switches_the_overlay_on_and_a_Ranger_that_vanishes_is_still_remembered()
+        {
+            foreach (eCharacterClass assassin in new[] { eCharacterClass.Nightshade, eCharacterClass.Infiltrator, eCharacterClass.Shadowblade })
+            {
+                RvrCombatant striker = Albion(assassin, striking: true);
+                List<RvrCombatant> board = Skeleton(7).Append(striker).ToList();
+                RvrBuildRead read = ReadOf(board, RvrBuildSightings.Empty.Note(board, 1_000), 1_000);
+                Assert.That(RvrBuildCounter.OverlayTrigger(read), Is.EqualTo(RvrOverlayTrigger.Strike), assassin.ToString());
+            }
+            RvrCombatant ranger = Albion(eCharacterClass.Ranger, striking: true);
+            RvrBuildSightings memory = RvrBuildSightings.Empty.Note(Skeleton(7).Append(ranger).ToList(), 1_000);
+            RvrBuildRead vanished = ReadOf(Skeleton(7), memory.Note(Skeleton(7), 2_000), 2_000);
+            Assert.That(RvrBuildCounter.OverlayTrigger(vanished), Is.EqualTo(RvrOverlayTrigger.Remembered), "an archer is still a remembered stealther");
+        }
+
+        // ---- the memory does not keep enemy objects alive (#865) --------------------------------------------------------------
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static (RvrBuildSightings Memory, WeakReference Enemy) NoteAnEnemyThatLogsOut()
+        {
+            RvrCombatant lurker = Albion(eCharacterClass.Nightshade);
+            RvrBuildSightings memory = RvrBuildSightings.Empty.Note([lurker], 1_000);
+            ((Bot)lurker.Living).ObjectState = GameObject.eObjectState.Deleted;   // the enemy bot logs out
+            return (memory, new WeakReference(lurker.Living));
+        }
+
+        [Test]
+        public void The_memory_does_not_keep_a_logged_out_enemy_alive_and_counts_it_as_gone()
+        {
+            (RvrBuildSightings memory, WeakReference enemy) = NoteAnEnemyThatLogsOut();
+            for (int i = 0; i < 3; i++)
+            {
+                GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true);
+                GC.WaitForPendingFinalizers();
+            }
+            Assert.Multiple(() =>
+            {
+                Assert.That(enemy.IsAlive, Is.False, "the memory holds no strong reference to the enemy's object");
+                Assert.That(memory.Lives, Is.Not.Empty, "the handle is there");
+                Assert.That(memory.Recent(2_000, 8).Stealthers, Is.Empty, "a collected object counts as gone");
+            });
+            GC.KeepAlive(memory);
+        }
+
+        [Test]
+        public void The_lives_are_weak_handles()
+        {
+            Assert.That(typeof(RvrBuildSightings).GetProperty(nameof(RvrBuildSightings.Lives))!.PropertyType.GetGenericArguments()[1],
+                Is.EqualTo(typeof(WeakReference<GameLiving>)));
+        }
+
+        [Test]
+        public void The_departed_sweep_forgets_sightings_older_than_the_window_and_the_handles_with_them()
+        {
+            (Bot leader, Group group) = GamebotGroup();
+            try
+            {
+                RvrCombatant lurker = Albion(eCharacterClass.Nightshade);
+                RvrEngagementRuntime.Runtime runtime = RvrEngagementRuntime.For(group);
+                runtime.BuildSightings = RvrBuildSightings.Empty.Note([lurker], 1_000);
+                RvrEngagementRuntime.ReleaseIdleSightings(1_000 + RvrEnemyBuild.SeenMilliseconds);
+                Assert.That(runtime.BuildSightings.IsEmpty, Is.False, "within the window: kept");
+                int released = RvrEngagementRuntime.ReleaseIdleSightings(1_001 + RvrEnemyBuild.SeenMilliseconds);
+                Assert.Multiple(() =>
+                {
+                    Assert.That(released, Is.GreaterThanOrEqualTo(1));
+                    Assert.That(runtime.BuildSightings.IsEmpty, Is.True);
+                    Assert.That(runtime.BuildSightings.Lives, Is.Empty);
+                });
+            }
+            finally
+            {
+                RvrFightBoards.Forget(group);
+            }
+        }
+
+        [Test]
+        public void Source_pin_the_departed_sweep_calls_ReleaseIdleSightings()
+        {
+            Assert.That(Source("Managers", "GameLoop", "DepartedReferenceSweep.cs"),
+                Does.Contain("RvrEngagementRuntime.ReleaseIdleSightings(GameLoop.GameLoopTime)"));
         }
 
         [Test]
@@ -184,8 +334,8 @@ namespace DOL.UnitTests
         {
             RvrBuildRead plain = RvrEnemyBuild.Read(Skeleton(), new RvrBuildSeen { OurHeads = 8 });
             RvrBuildRead remembered = plain with { Counts = plain.Counts with { Remembered = 1 } };
-            RvrBuildRead strike = plain with { Counts = plain.Counts with { SeenStrikes = 1 } };
-            RvrBuildRead both = plain with { Counts = plain.Counts with { Remembered = 1, SeenStrikes = 1 } };
+            RvrBuildRead strike = plain with { Counts = plain.Counts with { SeenStrikes = 1, SeenAssassinStrikes = 1 } };
+            RvrBuildRead both = plain with { Counts = plain.Counts with { Remembered = 1, SeenStrikes = 1, SeenAssassinStrikes = 1 } };
             RvrBuildRead group = both with { Matches = both.Matches.Add(RvrGroupBuild.StealthGroup) };
             string Row(RvrBuildRead read)
             {
@@ -400,39 +550,159 @@ namespace DOL.UnitTests
             }
         }
 
-        // ---- the critical section (a source pin: the interleaving itself needs two game threads) --------------------------
+        // ---- RVR_ENEMY_BUILD through the wiring ---------------------------------------------------------------------------
 
         [Test]
-        public void Source_pin_ObserveBuild_records_and_reads_the_sightings_in_one_critical_section_with_the_game_reads_before_it()
+        public void A_stealther_that_leaves_the_board_under_an_unchanged_read_writes_a_second_enemy_build_row_through_Observe()
+        {
+            (Bot leader, Group group) = GamebotGroup();
+            using var logs = new TestLogCapture(nameof(RvrEngagementRuntime));
+            try
+            {
+                long now = GameLoop.GameLoopTime + 1_000;
+                List<RvrCombatant> bombers = BombEnemies();
+                RvrCombatant lurker = Head(eRealm.Hibernia, eCharacterClass.Nightshade, 3_200);
+                RvrEngagementRuntime.Observe(leader, BoardOf(group, bombers.Append(lurker).ToList(), now), now);
+                long later = now + 3 * Gap;
+                RvrEngagementRuntime.Observe(leader, BoardOf(group, bombers, later), later);
+                string[] rows = logs.Lines.Where(l => l.StartsWith("RVR_ENEMY_BUILD", StringComparison.Ordinal)).ToArray();
+                Assert.That(rows, Has.Length.EqualTo(2), string.Join("\n", rows));
+                Assert.Multiple(() =>
+                {
+                    Assert.That(rows[0], Does.Contain("build=BombGroup").And.Contain("remembered=0").And.Contain("stealthers=1"));
+                    Assert.That(rows[1], Does.Contain("build=BombGroup").And.Contain("was=BombGroup").And.Contain("remembered=1").And.Contain("unlogged=0"),
+                        "the second row: the same build and confidence, the stealther gone from the board");
+                });
+            }
+            finally
+            {
+                RvrFightBoards.Forget(group);
+            }
+        }
+
+        // ---- the critical section ------------------------------------------------------------------------------------------
+
+        private static RvrFightBoard SightingsBoard(long built, params RvrCombatant[] enemies) =>
+            RvrFightBoard.Build(built, 163, eRealm.Albion, OurEight(), enemies);
+
+        private static readonly RvrBuildRead NoBuild = default;
+
+        [Test]
+        public void Two_members_recording_at_the_same_moment_never_drop_each_others_sightings()
+        {
+            for (int round = 0; round < 300; round++)
+            {
+                var runtime = new RvrEngagementRuntime.Runtime();
+                RvrCombatant x = Head(eRealm.Hibernia, eCharacterClass.Nightshade, 3_000, striking: true);
+                RvrCombatant y = Head(eRealm.Hibernia, eCharacterClass.Shadowblade, 3_100, striking: true);
+                RvrFightBoard a = SightingsBoard(1_000, x);
+                RvrFightBoard b = SightingsBoard(1_000, y);
+                using var start = new System.Threading.Barrier(2);
+                System.Threading.Tasks.Task[] members =
+                [
+                    System.Threading.Tasks.Task.Run(() => { start.SignalAndWait(); RvrEngagementRuntime.RecordSightings(runtime, null, a, 1_000, 8, eRealm.Hibernia, NoBuild, true, null); }),
+                    System.Threading.Tasks.Task.Run(() => { start.SignalAndWait(); RvrEngagementRuntime.RecordSightings(runtime, null, b, 1_000, 8, eRealm.Hibernia, NoBuild, true, null); }),
+                ];
+                System.Threading.Tasks.Task.WaitAll(members);
+                RvrBuildSeen seen = runtime.BuildSightings.Recent(1_000, 8);
+                Assert.That(seen.AssassinStrikes, Is.EquivalentTo(new[] { x.Key, y.Key }), "round " + round);
+                Assert.That(seen.Stealthers, Is.EquivalentTo(new[] { x.Key, y.Key }), "round " + round);
+            }
+        }
+
+        [Test]
+        public void A_member_holding_an_older_board_records_its_sightings_but_moves_no_ledger_and_publishes_no_plan()
+        {
+            (Bot leader, Group group) = GamebotGroup();
+            try
+            {
+                var runtime = new RvrEngagementRuntime.Runtime();
+                runtime.Ledger = runtime.Ledger with { LastBuild = 5_000 };
+                RvrCombatant x = Head(eRealm.Hibernia, eCharacterClass.Nightshade, 3_000, striking: true);
+                RvrFightBoard older = SightingsBoard(4_000, BombEnemies().Append(x).ToArray());
+                RvrEngagementRuntime.BuildObservation skipped = RvrEngagementRuntime.RecordSightings(runtime, group, older, 4_000, 8,
+                    eRealm.Hibernia, NoBuild, true, null);
+                Assert.Multiple(() =>
+                {
+                    Assert.That(skipped.Skipped, Is.True);
+                    Assert.That(runtime.BuildSightings.Recent(4_000, 8).AssassinStrikes, Is.EquivalentTo(new[] { x.Key }), "the sighting is kept");
+                    Assert.That(runtime.BuildLedger, Is.EqualTo(RvrBuildLedger.Empty), "no ledger moved");
+                    Assert.That(runtime.CounterLedger, Is.EqualTo(RvrCounterLedger.Empty));
+                    Assert.That(RvrFightBoards.StateOf(group).Counter.IsNone, Is.True, "no plan published");
+                });
+                RvrFightBoard current = SightingsBoard(5_000, BombEnemies().Append(x).ToArray());
+                RvrEngagementRuntime.BuildObservation done = RvrEngagementRuntime.RecordSightings(runtime, group, current, 5_000, 8,
+                    eRealm.Hibernia, NoBuild, true, null);
+                Assert.Multiple(() =>
+                {
+                    Assert.That(done.Skipped, Is.False, "a board as new as the last one acted on is acted on");
+                    Assert.That(RvrFightBoards.StateOf(group).Counter.IsNone, Is.False);
+                });
+            }
+            finally
+            {
+                RvrFightBoards.Forget(group);
+            }
+        }
+
+        [Test]
+        public void A_later_sighting_is_not_turned_back_by_a_member_recording_an_older_board_after_it()
+        {
+            RvrCombatant x = Head(eRealm.Hibernia, eCharacterClass.Nightshade, 3_000, striking: true);
+            RvrBuildSightings memory = RvrBuildSightings.Empty.Note([x], 9_000).Note([x], 8_000);
+            Assert.That(memory.Recent(9_000, 8).AssassinStrikes, Is.EquivalentTo(new[] { x.Key }), "still the later time: fresh at 9,000");
+        }
+
+        private static string Source(params string[] parts)
         {
             string dir = TestContext.CurrentContext.TestDirectory;
             while (dir != null && !Directory.Exists(Path.Combine(dir, "source", "server", "GameServer")))
                 dir = Path.GetDirectoryName(dir);
             Assert.That(dir, Is.Not.Null, "the repository root above the test directory");
-            string code = File.ReadAllText(Path.Combine(dir, "source", "server", "GameServer", "bots", "autonomous", "RvrEngagementRuntime.cs"));
-            int start = code.IndexOf("private static void ObserveBuild(", StringComparison.Ordinal);
-            int end = code.IndexOf("private static bool CounterAllowed", StringComparison.Ordinal);
-            Assert.That(start, Is.GreaterThan(0));
-            Assert.That(end, Is.GreaterThan(start));
-            string body = code.Substring(start, end - start);
-            System.Text.RegularExpressions.Match section = System.Text.RegularExpressions.Regex.Match(body, @"lock \(runtime\.Lock\)\s*\{(?<inside>.*?)\n        \}", System.Text.RegularExpressions.RegexOptions.Singleline);
-            // the first lock of the method only reads the "between fights" test; the critical section is the one that notes
-            System.Text.RegularExpressions.MatchCollection locks = System.Text.RegularExpressions.Regex.Matches(body, @"lock \(runtime\.Lock\)");
-            Assert.That(locks.Count, Is.EqualTo(2), "one short read of the between-fights test, one critical section");
-            int sectionStart = body.IndexOf("Note(board.Enemies", StringComparison.Ordinal);
-            Assert.That(sectionStart, Is.GreaterThan(0));
-            string tail = body.Substring(body.LastIndexOf("lock (runtime.Lock)", sectionStart, StringComparison.Ordinal));
-            string inside = tail.Substring(0, tail.IndexOf("LogCounter(", StringComparison.Ordinal));
+            return File.ReadAllText(Path.Combine(new[] { dir, "source", "server", "GameServer" }.Concat(parts).ToArray()));
+        }
+
+        /// <summary>The text of the block that opens at the first "{" after <paramref name="marker"/>, braces matched, without the braces.</summary>
+        private static string Block(string code, string marker)
+        {
+            int at = code.IndexOf(marker, StringComparison.Ordinal);
+            Assert.That(at, Is.GreaterThanOrEqualTo(0), marker);
+            int open = code.IndexOf('{', at);
+            int depth = 0;
+            for (int i = open; i < code.Length; i++)
+            {
+                if (code[i] == '{')
+                    depth++;
+                else if (code[i] == '}' && --depth == 0)
+                    return code.Substring(open + 1, i - open - 1);
+            }
+            Assert.Fail("no closing brace after " + marker);
+            return null;
+        }
+
+        [Test]
+        public void Source_pin_the_sightings_are_recorded_read_and_the_plan_published_inside_one_lock_and_nothing_else_is()
+        {
+            string code = Source("bots", "autonomous", "RvrEngagementRuntime.cs");
+            string method = Block(code, "internal static BuildObservation RecordSightings(");
+            string inside = Block(method, "lock (runtime.Lock)");
+            string observe = Block(code, "private static void ObserveBuild(");
+            int record = observe.IndexOf("RecordSightings(", StringComparison.Ordinal);
             Assert.Multiple(() =>
             {
-                Assert.That(section.Success, Is.True);
                 Assert.That(inside, Does.Contain("runtime.BuildSightings.Note(board.Enemies"), "the record starts from the memory as it is under the lock");
                 Assert.That(inside, Does.Contain("runtime.BuildSightings = sightings"), "and is stored in the same section");
                 Assert.That(inside, Does.Contain(".Recent("), "and the snapshot for the board is read in the same section");
-                Assert.That(inside, Does.Contain("StoreCounter("), "and the plan made from it is published in the same section, so publishes stay in order");
+                Assert.That(inside, Does.Contain("runtime.BuildLedger = step.Next"));
+                Assert.That(inside, Does.Contain("runtime.CounterLedger = counter.Next"));
+                Assert.That(inside, Does.Contain("StoreCounter("), "and the plan made from it is published in the same section");
+                Assert.That(inside, Does.Contain("board.BuiltAt < runtime.Ledger.LastBuild"), "an older board publishes nothing");
                 Assert.That(inside, Does.Not.Contain("CastSeenOf("), "no game read under the lock");
                 Assert.That(inside, Does.Not.Contain("Log."), "nothing is logged under the lock");
-                Assert.That(body.IndexOf("CastSeenOf(", StringComparison.Ordinal), Is.LessThan(sectionStart), "the casts are read before it");
+                Assert.That(inside, Does.Not.Contain("LogCounter("));
+                Assert.That(method.Replace(inside, ""), Does.Not.Contain("StoreCounter("), "the swap is nowhere but inside the lock");
+                Assert.That(record, Is.GreaterThan(0));
+                Assert.That(observe.IndexOf("CastSeenOf(", StringComparison.Ordinal), Is.InRange(0, record - 1), "the casts are read before");
             });
         }
     }

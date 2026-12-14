@@ -168,6 +168,8 @@ public enum RvrBuildSign : byte
     StealthStrike,
     PbaoeCast,
     LongBolt,
+    /// <summary>#1230: an assassin (a stealther that is not an archer: Infiltrator, Shadowblade, Nightshade) was swinging at a member. The overlay's strike trigger reads this one; <see cref="StealthStrike"/> (every stealth-class head, archers too) still feeds the striking-stealther bonuses.</summary>
+    AssassinStrike,
 }
 
 /// <summary>
@@ -183,6 +185,8 @@ public sealed record RvrBuildSeen
     public ImmutableHashSet<long> Stealthers { get; init; } = ImmutableHashSet<long>.Empty;
     /// <summary>Stealth-class enemies seen striking a member within the window.</summary>
     public ImmutableHashSet<long> StealthStrikes { get; init; } = ImmutableHashSet<long>.Empty;
+    /// <summary>#1230: assassins (not archers) seen striking a member within the window; a subset of <see cref="StealthStrikes"/>.</summary>
+    public ImmutableHashSet<long> AssassinStrikes { get; init; } = ImmutableHashSet<long>.Empty;
     /// <summary>Enemies seen casting a point-blank area damage spell within the window.</summary>
     public ImmutableHashSet<long> PbaoeCasters { get; init; } = ImmutableHashSet<long>.Empty;
     /// <summary>Enemies seen casting a bolt at a member from beyond <see cref="RvrEnemyBuild.LongBoltRange"/> within the window.</summary>
@@ -205,11 +209,19 @@ public sealed record RvrBuildSightings
         ImmutableDictionary<(long Key, RvrBuildSign Sign), (eRealm Realm, long At)>.Empty;
 
     /// <summary>
-    /// #1230: the live object of each stealth-class enemy with a fresh <see cref="RvrBuildSign.Stealther"/> entry (kept while
-    /// that entry is). Only so <see cref="Recent"/> can tell a dead enemy from one that merely left the board; a head noted
-    /// without a live object (tests) counts as alive.
+    /// #1230: a WEAK handle on the live object of each stealth-class enemy with a fresh <see cref="RvrBuildSign.Stealther"/>
+    /// entry (kept while that entry is). Weak so a logged-out bot is never kept alive by a group's memory (#865); a collected
+    /// object counts as gone. Only so <see cref="Note"/> and <see cref="Recent"/> can tell a dead enemy from one that merely
+    /// left the board; a head noted without a live object (tests) counts as alive.
     /// </summary>
-    public ImmutableDictionary<long, GameLiving> Lives { get; init; } = ImmutableDictionary<long, GameLiving>.Empty;
+    public ImmutableDictionary<long, WeakReference<GameLiving>> Lives { get; init; } = ImmutableDictionary<long, WeakReference<GameLiving>>.Empty;
+
+    /// <summary>
+    /// #1230: stealth-class enemies seen dead (off the board and not alive when a board was noted). A sticky mark: it stays
+    /// while the enemy's sightings are fresh and is cleared only when the enemy is listed on a board again, so a stealther that
+    /// is killed and then revives or releases elsewhere does not count again until it is seen.
+    /// </summary>
+    public ImmutableHashSet<long> Dead { get; init; } = ImmutableHashSet<long>.Empty;
 
     public static RvrBuildSightings Empty { get; } = new();
 
@@ -223,14 +235,34 @@ public sealed record RvrBuildSightings
     public RvrBuildSightings Note(IEnumerable<RvrCombatant> enemies, long now, Func<RvrCombatant, RvrCastSeen> castOf = null)
     {
         ImmutableDictionary<(long Key, RvrBuildSign Sign), (eRealm Realm, long At)>.Builder next = null;
-        ImmutableDictionary<long, GameLiving>.Builder lives = null;
+        ImmutableDictionary<long, WeakReference<GameLiving>>.Builder lives = null;
+        ImmutableHashSet<long>.Builder dead = null;
         foreach (var pair in Seen)
-            if (!RvrEnemyBuild.IsFresh(now, pair.Value.At))
+            if (pair.Value.At <= now && now - pair.Value.At > RvrEnemyBuild.SeenMilliseconds)   // expired (a later sighting than this board's is kept: #1230)
             {
                 (next ??= Seen.ToBuilder()).Remove(pair.Key);
-                if (pair.Key.Sign == RvrBuildSign.Stealther && Lives.ContainsKey(pair.Key.Key))
-                    (lives ??= Lives.ToBuilder()).Remove(pair.Key.Key);
+                if (pair.Key.Sign == RvrBuildSign.Stealther)
+                {
+                    if (Lives.ContainsKey(pair.Key.Key))
+                        (lives ??= Lives.ToBuilder()).Remove(pair.Key.Key);
+                    if (Dead.Contains(pair.Key.Key))
+                        (dead ??= Dead.ToBuilder()).Remove(pair.Key.Key);
+                }
             }
+        // #1230: a stealther noted before, not on this board and not alive now is dead: mark it (sticky). Death is seen here,
+        // while the object still says so; a stealther that is simply out of view stays alive and is not marked.
+        if (!Lives.IsEmpty)
+        {
+            HashSet<long> onBoard = null;
+            if (enemies != null)
+                foreach (RvrCombatant enemy in enemies)
+                    if (enemy != null)
+                        (onBoard ??= new HashSet<long>()).Add(enemy.Key);
+            foreach (var pair in Lives)
+                if (!Dead.Contains(pair.Key) && (onBoard == null || !onBoard.Contains(pair.Key)) &&
+                    Seen.TryGetValue((pair.Key, RvrBuildSign.Stealther), out var last) && !(last.At <= now && now - last.At > RvrEnemyBuild.SeenMilliseconds) && IsGone(pair.Value))
+                    (dead ??= Dead.ToBuilder()).Add(pair.Key);
+        }
         if (enemies != null)
             foreach (RvrCombatant enemy in enemies)
             {
@@ -238,11 +270,19 @@ public sealed record RvrBuildSightings
                     continue;
                 if ((RvrClassKit.Of(enemy) & RvrKitTag.Stealther) != 0)
                 {
-                    (next ??= Seen.ToBuilder())[(enemy.Key, RvrBuildSign.Stealther)] = (enemy.Realm, now);
+                    Put(next ??= Seen.ToBuilder(), enemy.Key, RvrBuildSign.Stealther, enemy.Realm, now);
                     if (enemy.Living != null)
-                        (lives ??= Lives.ToBuilder())[enemy.Key] = enemy.Living;
+                        (lives ??= Lives.ToBuilder())[enemy.Key] = new WeakReference<GameLiving>(enemy.Living);
+                    // Listed on a board: it is alive, whatever was marked before.
+                    if (dead != null ? dead.Contains(enemy.Key) : Dead.Contains(enemy.Key))
+                        (dead ??= Dead.ToBuilder()).Remove(enemy.Key);
                     if (enemy.Attacking && enemy.TargetsGroup)
-                        next[(enemy.Key, RvrBuildSign.StealthStrike)] = (enemy.Realm, now);
+                    {
+                        Put(next, enemy.Key, RvrBuildSign.StealthStrike, enemy.Realm, now);
+                        // #1230: only an assassin's strike is the overlay's trigger (an archer's shot is not).
+                        if ((RvrClassKit.Of(enemy) & (RvrKitTag.Stealther | RvrKitTag.Archer)) == RvrKitTag.Stealther)
+                            Put(next, enemy.Key, RvrBuildSign.AssassinStrike, enemy.Realm, now);
+                    }
                 }
                 RvrBuildSign? cast = castOf?.Invoke(enemy) switch
                 {
@@ -251,14 +291,25 @@ public sealed record RvrBuildSightings
                     _ => null,
                 };
                 if (cast is { } sign)
-                    (next ??= Seen.ToBuilder())[(enemy.Key, sign)] = (enemy.Realm, now);
+                    Put(next ??= Seen.ToBuilder(), enemy.Key, sign, enemy.Realm, now);
             }
-        return next == null && lives == null ? this
-            : this with { Seen = next?.ToImmutable() ?? Seen, Lives = lives?.ToImmutable() ?? Lives };
+        return next == null && lives == null && dead == null ? this
+            : this with { Seen = next?.ToImmutable() ?? Seen, Lives = lives?.ToImmutable() ?? Lives, Dead = dead?.ToImmutable() ?? Dead };
     }
 
-    /// <summary>#1230: the enemy with this key was noted with a live object that is dead now (<see cref="GameLiving.IsAlive"/> false). Reads the game.</summary>
-    private bool IsDead(long key) => Lives.TryGetValue(key, out GameLiving living) && living is { IsAlive: false };
+    /// <summary>
+    /// A sighting at <paramref name="now"/>, unless the memory already holds a later one (#1230: a member that holds an older
+    /// board and records it after a newer one must not turn a sighting back).
+    /// </summary>
+    private static void Put(ImmutableDictionary<(long Key, RvrBuildSign Sign), (eRealm Realm, long At)>.Builder builder, long key,
+        RvrBuildSign sign, eRealm realm, long now) =>
+        builder[(key, sign)] = builder.TryGetValue((key, sign), out var old) && old.At > now ? old : (realm, now);
+
+    /// <summary>#1230: a handle whose object was collected, or is not alive (<see cref="GameLiving.IsAlive"/> false). Reads the game.</summary>
+    private static bool IsGone(WeakReference<GameLiving> handle) => !handle.TryGetTarget(out GameLiving living) || !living.IsAlive;
+
+    /// <summary>#1230: the enemy with this key was marked dead, or was noted with a live object that is gone or not alive now.</summary>
+    private bool IsDead(long key) => Dead.Contains(key) || Lives.TryGetValue(key, out WeakReference<GameLiving> handle) && IsGone(handle);
 
     /// <summary>
     /// What is still fresh at <paramref name="now"/> about enemies of <paramref name="realm"/> (every realm for
@@ -269,7 +320,7 @@ public sealed record RvrBuildSightings
     {
         if (Seen.IsEmpty)
             return ourHeads == 0 ? RvrBuildSeen.None : new RvrBuildSeen { OurHeads = ourHeads };
-        var sets = new ImmutableHashSet<long>.Builder[4];
+        var sets = new ImmutableHashSet<long>.Builder[5];
         foreach (var pair in Seen)
         {
             if (!RvrEnemyBuild.IsFresh(now, pair.Value.At) || realm != eRealm.None && pair.Value.Realm != realm)
@@ -278,7 +329,8 @@ public sealed record RvrBuildSightings
             if (index < 0 || index >= sets.Length)
                 continue;
             // #1230: a dead stealther is neither remembered nor a striker. (Lives is empty unless stealth-class enemies were noted.)
-            if (pair.Key.Sign is RvrBuildSign.Stealther or RvrBuildSign.StealthStrike && !Lives.IsEmpty && IsDead(pair.Key.Key))
+            if (pair.Key.Sign is RvrBuildSign.Stealther or RvrBuildSign.StealthStrike or RvrBuildSign.AssassinStrike &&
+                (!Dead.IsEmpty || !Lives.IsEmpty) && IsDead(pair.Key.Key))
                 continue;
             (sets[index] ??= ImmutableHashSet.CreateBuilder<long>()).Add(pair.Key.Key);
         }
@@ -287,6 +339,7 @@ public sealed record RvrBuildSightings
             OurHeads = ourHeads,
             Stealthers = sets[(int)RvrBuildSign.Stealther]?.ToImmutable() ?? ImmutableHashSet<long>.Empty,
             StealthStrikes = sets[(int)RvrBuildSign.StealthStrike]?.ToImmutable() ?? ImmutableHashSet<long>.Empty,
+            AssassinStrikes = sets[(int)RvrBuildSign.AssassinStrike]?.ToImmutable() ?? ImmutableHashSet<long>.Empty,
             PbaoeCasters = sets[(int)RvrBuildSign.PbaoeCast]?.ToImmutable() ?? ImmutableHashSet<long>.Empty,
             LongBolters = sets[(int)RvrBuildSign.LongBolt]?.ToImmutable() ?? ImmutableHashSet<long>.Empty,
         };
@@ -318,6 +371,8 @@ public readonly record struct RvrBuildCounts
     public int SeenBombing { get; init; }
     /// <summary>Stealth-class enemies seen striking a member within the window.</summary>
     public int SeenStrikes { get; init; }
+    /// <summary>#1230: assassins (stealthers that are not archers) seen striking a member within the window and not known dead: what the overlay's strike trigger reads.</summary>
+    public int SeenAssassinStrikes { get; init; }
     /// <summary>Heads on the board seen casting a long bolt at a member within the window.</summary>
     public int SeenBolts { get; init; }
     /// <summary>The reading side's own heads; 0: unknown.</summary>
@@ -502,6 +557,7 @@ public static class RvrEnemyBuild
             PetClasses = petClasses,
             SeenBombing = bombing,
             SeenStrikes = seen.StealthStrikes.Count,
+            SeenAssassinStrikes = seen.AssassinStrikes.Count,
             SeenBolts = bolts,
             OurHeads = Math.Max(0, seen.OurHeads),
         };

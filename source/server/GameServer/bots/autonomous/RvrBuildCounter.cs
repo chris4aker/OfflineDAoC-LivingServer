@@ -25,7 +25,7 @@ public enum RvrOverlayTrigger : byte
     Group,
     /// <summary>A stealth-class enemy seen within the window is no longer on the board (and is not known dead).</summary>
     Remembered,
-    /// <summary>A stealth-class enemy was seen striking a member within the window (and is not known dead): one assassin's opening strike is enough.</summary>
+    /// <summary>An assassin (Infiltrator, Shadowblade, Nightshade: a stealther that is not an archer) was seen striking a member within the window (and is not known dead): one assassin's opening strike is enough (owner, 2026-12-10).</summary>
     Strike,
 }
 
@@ -167,13 +167,13 @@ public static class RvrBuildCounter
     /// <summary>
     /// Which trigger holds, the first that applies in the order group, remembered, strike: <see cref="RvrGroupBuild.StealthGroup"/>
     /// anywhere in the read's matches; stealthers seen and gone from the board (<see cref="RvrBuildCounts.Remembered"/>);
-    /// a stealth-class enemy seen striking a member (<see cref="RvrBuildCounts.SeenStrikes"/>). An enemy known dead counts for
+    /// an assassin seen striking a member (<see cref="RvrBuildCounts.SeenAssassinStrikes"/>; an archer's shot is not one). An enemy known dead counts for
     /// neither of the last two (<see cref="RvrBuildSightings.Recent"/>). <see cref="RvrOverlayTrigger.None"/> otherwise. Pure.
     /// </summary>
     public static RvrOverlayTrigger OverlayTrigger(RvrBuildRead read) =>
         !read.Matches.IsDefault && read.Matches.Contains(RvrGroupBuild.StealthGroup) ? RvrOverlayTrigger.Group :
         read.Counts.Remembered > 0 ? RvrOverlayTrigger.Remembered :
-        read.Counts.SeenStrikes > 0 ? RvrOverlayTrigger.Strike : RvrOverlayTrigger.None;
+        read.Counts.SeenAssassinStrikes > 0 ? RvrOverlayTrigger.Strike : RvrOverlayTrigger.None;
 
     /// <summary>The stealth counters laid on a plan: hold ground (a Push is cancelled, and with it the push's melee leash goes back to 100 percent: owner, 2026-12-10, #1073, #1203), the striking-stealther bonuses (set, not summed: the StealthGroup row already has them, and a second layer must not double them), the short leash on a target that has gone back into stealth (the plan's own melee and other leashes are left as they are, except a cancelled Push's melee leash), the peel radius, True Sight.</summary>
     private static RvrCounterPlan WithStealthOverlay(RvrCounterPlan plan)

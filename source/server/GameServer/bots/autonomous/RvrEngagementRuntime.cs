@@ -28,7 +28,7 @@ public static class RvrEngagementRuntime
     public const string OrderReasonPrefix = "rvr ";
 
     /// <summary>One group's bookkeeping between boards. Guarded by its own lock.</summary>
-    private sealed class Runtime
+    internal sealed class Runtime
     {
         public readonly object Lock = new();
         /// <summary>The group's own main record as last acted on (RvrEngagement.Track): boards of other regions never move it.</summary>
@@ -55,7 +55,7 @@ public static class RvrEngagementRuntime
 
     private static readonly ConditionalWeakTable<Group, Runtime> Groups = new();
 
-    private static Runtime For(Group group) => Groups.GetValue(group, static _ => new Runtime());
+    internal static Runtime For(Group group) => Groups.GetValue(group, static _ => new Runtime());
 
     // ---- facts -------------------------------------------------------------------------------------------------------
 
@@ -278,35 +278,74 @@ public static class RvrEngagementRuntime
         int ourHeads = RvrEngagement.SideStrength(board).Count;
         RvrBuildRead ours = RvrEnemyBuild.Read(board.Members);
         bool allowed = CounterAllowed(bot, board);
-        RvrBuildSeen seen;
-        RvrBuildRead read;
-        RvrBuildStep step;
-        RvrCounterStep counter;
-        // #1230: ONE critical section for the sightings (the #1182 review): recording this board's sightings, reading them
-        // back, the two ledgers and the swap of the published plan happen together, so two members acting on boards at the same
-        // moment cannot each start from the same old memory and drop the other's sighting (a strike without its striker, or
-        // the reverse), and a plan made from the older memory cannot be published after a newer one. No game call runs under
-        // the lock (the casts were read above; the only game reads left are a stealther's IsAlive in Recent) and nothing is
-        // logged under it.
-        lock (runtime.Lock)
-        {
-            RvrBuildSightings sightings = runtime.BuildSightings.Note(board.Enemies, now,
-                enemy => casts != null && casts.TryGetValue(enemy.Key, out RvrCastSeen cast) ? cast : RvrCastSeen.None);
-            runtime.BuildSightings = sightings;
-            seen = sightings.Recent(now, ourHeads, enemyRealm);
-            read = RvrEnemyBuild.Read(RvrEnemyBuild.OfRealm(board.Enemies, enemyRealm), seen);
-            step = RvrEnemyBuild.Track(runtime.BuildLedger, read.Build, read.Confidence, now, read.Counts.Stealthers, read.Counts.Remembered);
-            runtime.BuildLedger = step.Next;
-            counter = allowed ? RvrCounterBonus.Track(runtime.CounterLedger, read, ours.Build, now) : RvrCounterBonus.Clear(runtime.CounterLedger, now);
-            runtime.CounterLedger = counter.Next;
-            StoreCounter(bot?.Group, counter.Next.Plan, allowed, seen, now);
-        }
-        LogCounter(bot, counter);
-        if (!step.Log || !Log.IsInfoEnabled)
+        BuildObservation observed = RecordSightings(runtime, bot?.Group, board, now, ourHeads, enemyRealm, ours, allowed,
+            enemy => casts != null && casts.TryGetValue(enemy.Key, out RvrCastSeen cast) ? cast : RvrCastSeen.None);
+        if (observed.Skipped)
+            return;
+        LogCounter(bot, observed.Counter);
+        if (!observed.Step.Log || !Log.IsInfoEnabled)
             return;
         string groupName = GroupName(bot);
-        Log.Info(RvrEnemyBuild.Describe(groupName, board.Realm, board.RegionId, enemyRealm, read, step.Was,
-            ours, board.Plan.SkillTier, step.Unlogged, RvrFights.IdOfGroup(groupName)));
+        Log.Info(RvrEnemyBuild.Describe(groupName, board.Realm, board.RegionId, enemyRealm, observed.Read, observed.Step.Was,
+            ours, board.Plan.SkillTier, observed.Step.Unlogged, RvrFights.IdOfGroup(groupName)));
+    }
+
+    /// <summary>#1230: what <see cref="RecordSightings"/> worked out under the group's lock. Skipped: the board was older than one already acted on.</summary>
+    internal readonly record struct BuildObservation(bool Skipped, RvrBuildSeen Seen, RvrBuildRead Read, RvrBuildStep Step, RvrCounterStep Counter);
+
+    /// <summary>
+    /// #1230: THE critical section for the sightings (the #1182 review). Recording this board's sightings, reading them back,
+    /// the two ledgers and the swap of the published plan happen together under the group's lock, so two members acting on
+    /// boards at the same moment cannot each start from the same old memory and drop the other's sighting (a strike without
+    /// its striker, or the reverse). A member that holds an OLDER board than one already acted on
+    /// (<c>board.BuiltAt &lt; runtime.Ledger.LastBuild</c>) still records its sightings (the memory keeps the later time of each)
+    /// but makes no read, moves no ledger and publishes no plan, so a plan cannot go back to an older board's. No game call runs
+    /// under the lock (the casts are read by the caller; the only game reads left are a stealther's weak handle and IsAlive)
+    /// and nothing is logged under it.
+    /// </summary>
+    internal static BuildObservation RecordSightings(Runtime runtime, Group group, RvrFightBoard board, long now, int ourHeads,
+        eRealm enemyRealm, in RvrBuildRead ours, bool allowed, Func<RvrCombatant, RvrCastSeen> castOf)
+    {
+        lock (runtime.Lock)
+        {
+            RvrBuildSightings sightings = runtime.BuildSightings.Note(board.Enemies, now, castOf);
+            runtime.BuildSightings = sightings;
+            if (board.BuiltAt < runtime.Ledger.LastBuild)
+                return new BuildObservation(true, null, default, default, default);
+            RvrBuildSeen seen = sightings.Recent(now, ourHeads, enemyRealm);
+            RvrBuildRead read = RvrEnemyBuild.Read(RvrEnemyBuild.OfRealm(board.Enemies, enemyRealm), seen);
+            RvrBuildStep step = RvrEnemyBuild.Track(runtime.BuildLedger, read.Build, read.Confidence, now, read.Counts.Stealthers, read.Counts.Remembered);
+            runtime.BuildLedger = step.Next;
+            RvrCounterStep counter = allowed ? RvrCounterBonus.Track(runtime.CounterLedger, read, ours.Build, now) : RvrCounterBonus.Clear(runtime.CounterLedger, now);
+            runtime.CounterLedger = counter.Next;
+            StoreCounter(group, counter.Next.Plan, allowed, seen, now);
+            return new BuildObservation(false, seen, read, step, counter);
+        }
+    }
+
+    /// <summary>
+    /// #865 (the same leak class as the fight boards): forgets the sightings no group has refreshed within the window, and
+    /// with them the handles on the enemies. Called by the departed sweep (game loop thread, every two minutes); returns how many
+    /// groups' memories changed.
+    /// </summary>
+    public static int ReleaseIdleSightings(long now)
+    {
+        int released = 0;
+        foreach (var pair in Groups)
+        {
+            Runtime runtime = pair.Value;
+            lock (runtime.Lock)
+            {
+                if (runtime.BuildSightings.IsEmpty)
+                    continue;
+                RvrBuildSightings next = runtime.BuildSightings.Note(null, now);
+                if (ReferenceEquals(next, runtime.BuildSightings))
+                    continue;
+                runtime.BuildSightings = next;
+                released++;
+            }
+        }
+        return released;
     }
 
     /// <summary>
