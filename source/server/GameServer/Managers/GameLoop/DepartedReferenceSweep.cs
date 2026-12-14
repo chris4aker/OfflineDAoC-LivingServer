@@ -67,6 +67,15 @@ namespace DOL.GS
             {
                 if (_failures++ == 0) Log.Warn("SERVER_DEPARTED_SWEEP failed to release idle fight boards", exception);
             }
+            // #1230: a group's memory of the stealthers it saw lets go of them once its sightings are older than the window.
+            try
+            {
+                RvrEngagementRuntime.ReleaseIdleSightings(GameLoop.GameLoopTime);
+            }
+            catch (Exception exception)
+            {
+                if (_failures++ == 0) Log.Warn("SERVER_DEPARTED_SWEEP failed to release idle sightings", exception);
+            }
             _ticks += Stopwatch.GetTimestamp() - started;
         }
     }

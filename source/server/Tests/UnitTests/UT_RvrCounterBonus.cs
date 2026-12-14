@@ -617,9 +617,9 @@ namespace DOL.UnitTests
             Assert.Multiple(() =>
             {
                 Assert.That(RvrCounterBonus.Describe("4711", step.Next.Key, step.Next.Plan, 0), Is.EqualTo(
-                    "RVR_COUNTER_PLAN group=4711 ours=TankTrain theirs=BombGroup source=\"BombGroup/ours TankTrain\" callout=bomb-spread-tanks-dive unlogged=0"));
+                    "RVR_COUNTER_PLAN group=4711 ours=TankTrain theirs=BombGroup source=\"BombGroup/ours TankTrain\" callout=bomb-spread-tanks-dive unlogged=0 overlay=none"));
                 Assert.That(RvrCounterBonus.Describe("4711", none.Next.Key, none.Next.Plan, 3), Is.EqualTo(
-                    "RVR_COUNTER_PLAN group=4711 ours=TankTrain theirs=Unknown source=\"None\" callout=- unlogged=3"));
+                    "RVR_COUNTER_PLAN group=4711 ours=TankTrain theirs=Unknown source=\"None\" callout=- unlogged=3 overlay=none"));
             });
         }
 
