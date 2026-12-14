@@ -10,7 +10,7 @@ rows marked **ships**, and removes the fields listed under *Dropped* (they could
 bot's, a guild's or an account's name, or free text). How a field is judged: `tools/grafana/privacy.py`;
 the reviewed exceptions: `tools/grafana/row-policy.json`.
 
-- Rows in code: **849**; pending (#625, not on main yet): **0**; shipped by the pipeline: **815**.
+- Rows in code: **850**; pending (#625, not on main yet): **0**; shipped by the pipeline: **816**.
 - *Frequency* is filled where the code or the policy states it; `-` means per event, not stated.
 - *Written in* names the files (search them for the marker); *Meaning* is the comment above the first writing site,
   cut to its first sentence.
@@ -519,6 +519,7 @@ the reviewed exceptions: `tools/grafana/row-policy.json`.
 | `MINSTREL_PERFORMANCE_END` | server.log | **ships** | `bots/autonomous/RealmMinstrelsRuntime.cs` | `listeners`, `peak`, `realm`, `song`, `town` | - | - | Places the realm performers at start-up and runs their performances (#1098). |
 | `MINSTREL_PLACED` | server.log | **ships** | `bots/autonomous/RealmMinstrelsRuntime.cs` | `firstInSeconds`, `realm`, `region`, `score`, `source`, `spots`, `town`, `x`, `y`, `z` | - | - | Places the realm performers at start-up and runs their performances (#1098). |
 | `MINSTREL_UNPLACED` | server.log | **ships** | `bots/autonomous/RealmMinstrelsRuntime.cs` | `realm`, `reason`, `town` | - | - | - |
+| `MOB_PLACEMENT_REPAIRED` | server.log | **ships** | `gameutils/MobPlacementRepair.cs` | `alreadyRight`, `corrected`, `id`, `left`, `missing`, `mob`, `outcome`, `reason` | - | - | - |
 | `MORGANA_QUEST_HELP` | server.log | **ships** | `bots/MorganaQuestHelp.cs` | `companions`, `demon`, `engaged`, `gamebots`, `helpers`, `region`, `support` | `demon` | - | - |
 | `NAV_LINK_LANDING` | server.log | **ships** | `ECS-Components/NpcMovementComponent.cs` | `bot`, `from`, `kind`, `region`, `to`, `zone` | `bot` | - | - |
 | `NECRO_SERVANT_COMMAND_DROPPED` | server.log | **ships** | `ai/brain/Necromancer/NecromancerPetBrain.cs` | `after`, `bot`, `region`, `servant` | `bot` | - | - |
