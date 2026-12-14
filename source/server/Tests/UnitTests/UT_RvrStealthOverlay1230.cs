@@ -684,7 +684,7 @@ namespace DOL.UnitTests
         public void Source_pin_the_sightings_are_recorded_read_and_the_plan_published_inside_one_lock_and_nothing_else_is()
         {
             string code = Source("bots", "autonomous", "RvrEngagementRuntime.cs");
-            string method = Block(code, "internal static BuildObservation RecordSightings(");
+            string method = Block(code, "public static BuildObservation RecordSightings(");
             string inside = Block(method, "lock (runtime.Lock)");
             string observe = Block(code, "private static void ObserveBuild(");
             int record = observe.IndexOf("RecordSightings(", StringComparison.Ordinal);

@@ -28,7 +28,7 @@ public static class RvrEngagementRuntime
     public const string OrderReasonPrefix = "rvr ";
 
     /// <summary>One group's bookkeeping between boards. Guarded by its own lock.</summary>
-    internal sealed class Runtime
+    public sealed class Runtime
     {
         public readonly object Lock = new();
         /// <summary>The group's own main record as last acted on (RvrEngagement.Track): boards of other regions never move it.</summary>
@@ -55,7 +55,7 @@ public static class RvrEngagementRuntime
 
     private static readonly ConditionalWeakTable<Group, Runtime> Groups = new();
 
-    internal static Runtime For(Group group) => Groups.GetValue(group, static _ => new Runtime());
+    public static Runtime For(Group group) => Groups.GetValue(group, static _ => new Runtime());
 
     // ---- facts -------------------------------------------------------------------------------------------------------
 
@@ -291,7 +291,7 @@ public static class RvrEngagementRuntime
     }
 
     /// <summary>#1230: what <see cref="RecordSightings"/> worked out under the group's lock. Skipped: the board was older than one already acted on.</summary>
-    internal readonly record struct BuildObservation(bool Skipped, RvrBuildSeen Seen, RvrBuildRead Read, RvrBuildStep Step, RvrCounterStep Counter);
+    public readonly record struct BuildObservation(bool Skipped, RvrBuildSeen Seen, RvrBuildRead Read, RvrBuildStep Step, RvrCounterStep Counter);
 
     /// <summary>
     /// #1230: THE critical section for the sightings (the #1182 review). Recording this board's sightings, reading them back,
@@ -303,7 +303,7 @@ public static class RvrEngagementRuntime
     /// under the lock (the casts are read by the caller; the only game reads left are a stealther's weak handle and IsAlive)
     /// and nothing is logged under it.
     /// </summary>
-    internal static BuildObservation RecordSightings(Runtime runtime, Group group, RvrFightBoard board, long now, int ourHeads,
+    public static BuildObservation RecordSightings(Runtime runtime, Group group, RvrFightBoard board, long now, int ourHeads,
         eRealm enemyRealm, in RvrBuildRead ours, bool allowed, Func<RvrCombatant, RvrCastSeen> castOf)
     {
         lock (runtime.Lock)
