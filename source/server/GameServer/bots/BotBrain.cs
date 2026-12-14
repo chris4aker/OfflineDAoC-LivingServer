@@ -2828,7 +2828,7 @@ namespace DOL.AI.Brain
             // list replace the old source only when the new song actually takes;
             // an asynchronously rejected request must not silence the anchor.
             if (activePulse?.SpellHandler.Spell is Spell previousSong && previousSong.NeedInstrument &&
-                bot.ActiveWeapon?.DPS_AF != previousSong.InstrumentRequirement)
+                !BotStarterInstruments.PlaysSong(bot.ActiveWeapon, previousSong.InstrumentRequirement))
                 activePulse.End();
 
             GameObject previousTarget = bot.TargetObject;
@@ -3176,37 +3176,44 @@ namespace DOL.AI.Brain
 
         internal static bool TryEquipRealInstrument(GameLiving bot, int requiredInstrument)
         {
-            bool CorrectInstrument(DbInventoryItem item) =>
-                item?.Object_Type == (int)eObjectType.Instrument &&
-                (requiredInstrument <= 0 || item.DPS_AF == requiredInstrument);
+            bool Plays(DbInventoryItem item) => BotStarterInstruments.PlaysSong(item, requiredInstrument);
 
-            if (CorrectInstrument(bot.ActiveWeapon))
-                return true;
-
+            // #1198: a bought, looted or given instrument (a harp plays every song) is used before a training one.
+            DbInventoryItem active = bot.ActiveWeapon;
             DbInventoryItem distance = bot.Inventory?.GetItem(eInventorySlot.DistanceWeapon);
-            if (CorrectInstrument(distance))
-            {
-                bot.SwitchWeapon(eActiveWeaponSlot.Distance);
-                return true;
-            }
-
             DbInventoryItem twoHand = bot.Inventory?.GetItem(eInventorySlot.TwoHandWeapon);
-            if (CorrectInstrument(twoHand))
-            {
-                bot.SwitchWeapon(eActiveWeaponSlot.TwoHanded);
-                return true;
-            }
-
-            DbInventoryItem packed = bot.Inventory?.AllItems.FirstOrDefault(item =>
+            DbInventoryItem[] packed = bot.Inventory?.AllItems.Where(item =>
                 item != null && item.SlotPosition >= (int)eInventorySlot.FirstBackpack &&
-                item.SlotPosition <= (int)eInventorySlot.LastBackpack && CorrectInstrument(item));
-            if (packed != null && bot.Inventory.MoveItem(
-                    (eInventorySlot)packed.SlotPosition,
-                    eInventorySlot.TwoHandWeapon,
-                    packed.Count))
+                item.SlotPosition <= (int)eInventorySlot.LastBackpack && Plays(item)).ToArray() ?? [];
+
+            foreach (bool trainingAllowed in new[] { false, true })
             {
-                bot.SwitchWeapon(eActiveWeaponSlot.TwoHanded);
-                return CorrectInstrument(bot.ActiveWeapon);
+                bool Usable(DbInventoryItem item) => Plays(item) && (trainingAllowed || !BotStarterInstruments.IsTraining(item));
+
+                if (Usable(active))
+                    return true;
+
+                if (Usable(distance))
+                {
+                    bot.SwitchWeapon(eActiveWeaponSlot.Distance);
+                    return true;
+                }
+
+                if (Usable(twoHand))
+                {
+                    bot.SwitchWeapon(eActiveWeaponSlot.TwoHanded);
+                    return true;
+                }
+
+                DbInventoryItem fromPack = packed.FirstOrDefault(Usable);
+                if (fromPack != null && bot.Inventory.MoveItem(
+                        (eInventorySlot)fromPack.SlotPosition,
+                        eInventorySlot.TwoHandWeapon,
+                        fromPack.Count))
+                {
+                    bot.SwitchWeapon(eActiveWeaponSlot.TwoHanded);
+                    return Plays(bot.ActiveWeapon);
+                }
             }
 
             return false;

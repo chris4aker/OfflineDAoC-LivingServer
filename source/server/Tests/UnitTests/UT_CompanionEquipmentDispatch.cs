@@ -279,6 +279,61 @@ public class UT_CompanionEquipmentDispatch
         Assert.That(BotStarterInstruments.Ensure(bot), Is.False);
     }
 
+    private static bool EquipFor(GameBot bot, eInstrumentType type) =>
+        (bool)typeof(BotBrain).GetMethod("TryEquipRealInstrument", BindingFlags.NonPublic | BindingFlags.Static)
+            .Invoke(null, new object[] { bot, (int)type });
+
+    private static DbInventoryItem BoughtInstrument(eInstrumentType type, string name) =>
+        GameInventoryItem.Create(new DbItemTemplate
+        {
+            Id_nb = Guid.NewGuid().ToString(), Name = name, Object_Type = (int)eObjectType.Instrument,
+            Item_Type = Slot.TWOHAND, DPS_AF = (int)type, Model = 3239, Level = 20, MaxCount = 1,
+            Condition = 50000, MaxCondition = 50000, Durability = 50000, MaxDurability = 50000,
+        });
+
+    // #1198: a hired Minstrel given a harp kept switching back to its training drum.
+    [TestCase(eRealm.Albion, eCharacterClass.Minstrel)]
+    [TestCase(eRealm.Hibernia, eCharacterClass.Bard)]
+    public void AGivenHarpPlaysEverySongBeforeTheTrainingKit(eRealm realm, eCharacterClass cls)
+    {
+        var bot = Make(realm, cls, 20, false);
+        Assert.That(BotStarterInstruments.Ensure(bot), Is.True);
+        var harp = BoughtInstrument(eInstrumentType.Harp, "harp");
+        Assert.That(bot.Inventory.AddItem(eInventorySlot.FirstEmptyBackpack, harp), Is.True);
+        foreach (var type in new[] { eInstrumentType.Drum, eInstrumentType.Flute, eInstrumentType.Lute, eInstrumentType.Drum })
+        {
+            Assert.That(EquipFor(bot, type), Is.True, type.ToString());
+            Assert.That(bot.ActiveWeapon, Is.SameAs(harp), type.ToString());
+        }
+    }
+
+    [TestCase(eRealm.Albion, eCharacterClass.Minstrel)]
+    [TestCase(eRealm.Hibernia, eCharacterClass.Bard)]
+    public void ACarriedHarpStopsTheTrainingKitBeingRemade(eRealm realm, eCharacterClass cls)
+    {
+        var bot = Make(realm, cls, 20, false);
+        var harp = BoughtInstrument(eInstrumentType.Harp, "harp");
+        Assert.That(bot.Inventory.AddItem(eInventorySlot.TwoHandWeapon, harp), Is.True);
+        Assert.That(BotStarterInstruments.Ensure(bot), Is.False);
+        Assert.That(bot.Inventory.AllItems, Is.EquivalentTo(new[] { harp }));
+        Assert.That(EquipFor(bot, eInstrumentType.Flute), Is.True);
+        Assert.That(bot.ActiveWeapon, Is.SameAs(harp));
+    }
+
+    [Test] public void ABoughtDrumIsUsedBeforeTheTrainingDrumAndOtherSongsKeepTheirKit()
+    {
+        var bot = Make(eRealm.Albion, eCharacterClass.Minstrel, 20, false);
+        BotStarterInstruments.Ensure(bot);
+        var drum = BoughtInstrument(eInstrumentType.Drum, "drum");
+        Assert.That(bot.Inventory.AddItem(eInventorySlot.FirstEmptyBackpack, drum), Is.True);
+        Assert.That(EquipFor(bot, eInstrumentType.Drum), Is.True);
+        Assert.That(bot.ActiveWeapon, Is.SameAs(drum));
+        Assert.That(EquipFor(bot, eInstrumentType.Lute), Is.True);
+        Assert.That(bot.ActiveWeapon.DPS_AF, Is.EqualTo((int)eInstrumentType.Lute));
+        Assert.That(BotStarterInstruments.IsTraining(bot.ActiveWeapon), Is.True);
+        Assert.That(BotStarterInstruments.PlaysSong(drum, (int)eInstrumentType.Flute), Is.False);
+    }
+
     [Test] public void SkaldsUseVocalChantsAndAreNotGivenUnusableInstruments()
     {
         var bot = Make(eRealm.Midgard, eCharacterClass.Skald, 1, false);
