@@ -3,9 +3,12 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text.RegularExpressions;
+using DOL.AI.Brain;
 using DOL.GS;
 using NUnit.Framework;
+using static DOL.UnitTests.DutyLeaseTestKit;
 
 namespace DOL.UnitTests
 {
@@ -95,7 +98,7 @@ namespace DOL.UnitTests
                 RvrCombatant chaser = Head(eRealm.Albion, characterClass);
                 RvrCombatant runner = Head(eRealm.Midgard, eCharacterClass.Thane, 800);
                 RvrFightBoard board = Board(Ours(chaser), [runner], plan);
-                int percent = RvrChaseLeash.LeashPercent(board, chaser.Living, runner.Key);
+                int percent = RvrChaseLeash.LeashPercent(board, chaser.Living, runner.Key, false);
                 Assert.That(percent, Is.EqualTo(expected), $"{theirs} {word}");
                 Assert.Multiple(() =>
                 {
@@ -126,13 +129,13 @@ namespace DOL.UnitTests
                          })
                 {
                     RvrCombatant chaser = Head(eRealm.Albion, characterClass);
-                    Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(chaser), [runner], plan), chaser.Living, runner.Key), Is.EqualTo(expected),
+                    Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(chaser), [runner], plan), chaser.Living, runner.Key, false), Is.EqualTo(expected),
                         characterClass + " role " + chaser.Role);
                 }
                 RvrCombatant stranger = Head(eRealm.Albion, eCharacterClass.Mercenary);
                 Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(Head(eRealm.Albion, eCharacterClass.Armsman)), [runner], plan),
-                    stranger.Living, runner.Key), Is.EqualTo(100), "a chaser that is not on the board is everyone else");
-                Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(stranger), [runner], plan), null, runner.Key), Is.EqualTo(100), "no chaser");
+                    stranger.Living, runner.Key, false), Is.EqualTo(100), "a chaser that is not on the board is everyone else");
+                Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(stranger), [runner], plan), null, runner.Key, false), Is.EqualTo(100), "no chaser");
             });
         }
 
@@ -159,7 +162,7 @@ namespace DOL.UnitTests
                 foreach ((string name, RvrFightBoard board) in boards)
                     foreach (RvrCombatant chaser in new[] { melee, healer })
                     {
-                        int percent = RvrChaseLeash.LeashPercent(board, chaser.Living, runner.Key);
+                        int percent = RvrChaseLeash.LeashPercent(board, chaser.Living, runner.Key, false);
                         Assert.That(percent, Is.EqualTo(100), name);
                         foreach (RvrSkillTier tier in Tiers)
                             foreach (double boldness in Boldnesses)
@@ -169,7 +172,7 @@ namespace DOL.UnitTests
                                     Is.EqualTo(RvrChaseLeash.TimeLimitMilliseconds(tier, boldness)), name);
                             }
                     }
-                Assert.That(RvrChaseLeash.LeashPercent(null, melee.Living, runner.Key), Is.EqualTo(100), "no board");
+                Assert.That(RvrChaseLeash.LeashPercent(null, melee.Living, runner.Key, false), Is.EqualTo(100), "no board");
             });
         }
 
@@ -187,7 +190,7 @@ namespace DOL.UnitTests
             Assert.Multiple(() =>
             {
                 foreach (RvrCombatant member in members)
-                    Assert.That(RvrChaseLeash.LeashPercent(board, member.Living, runner.Key), Is.EqualTo(100), member.Class.ToString());
+                    Assert.That(RvrChaseLeash.LeashPercent(board, member.Living, runner.Key, false), Is.EqualTo(100), member.Class.ToString());
             });
         }
 
@@ -211,15 +214,15 @@ namespace DOL.UnitTests
             Assert.Multiple(() =>
             {
                 Assert.That(RvrChaseLeash.VanishedStealther(board, seen, vanished.Key), Is.True, "remembered, not listed");
-                Assert.That(RvrChaseLeash.LeashPercent(board, melee.Living, vanished.Key), Is.EqualTo(50), "vanished living stealther, melee");
-                Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(healer), [visible], roomy, seen), healer.Living, vanished.Key), Is.EqualTo(50),
+                Assert.That(RvrChaseLeash.LeashPercent(board, melee.Living, vanished.Key, true), Is.EqualTo(50), "vanished living stealther, melee");
+                Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(healer), [visible], roomy, seen), healer.Living, vanished.Key, true), Is.EqualTo(50),
                     "vanished living stealther, not melee");
-                Assert.That(RvrChaseLeash.LeashPercent(board, melee.Living, visible.Key), Is.EqualTo(100), "a visible stealther (listed): the member's own percent");
+                Assert.That(RvrChaseLeash.LeashPercent(board, melee.Living, visible.Key, true), Is.EqualTo(100), "a visible stealther (listed): the member's own percent");
                 Assert.That(RvrChaseLeash.VanishedStealther(board, seen, visible.Key), Is.False);
-                Assert.That(RvrChaseLeash.LeashPercent(board, melee.Living, other.Key), Is.EqualTo(100), "not a stealther at all");
-                Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(melee), [other], roomy, RvrBuildSeen.None), melee.Living, vanished.Key), Is.EqualTo(100),
+                Assert.That(RvrChaseLeash.LeashPercent(board, melee.Living, other.Key, true), Is.EqualTo(100), "not a stealther at all");
+                Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(melee), [other], roomy, RvrBuildSeen.None), melee.Living, vanished.Key, true), Is.EqualTo(100),
                     "not remembered (a dead stealther is left out of the sightings: RvrBuildSightings.Recent)");
-                Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(melee), [], roomy, seen), melee.Living, vanished.Key), Is.EqualTo(50),
+                Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(melee), [], roomy, seen), melee.Living, vanished.Key, true), Is.EqualTo(50),
                     "an empty board: the remembered stealther is gone");
                 Assert.That(RvrChaseLeash.VanishedStealther(board, null, vanished.Key), Is.False, "no sightings");
             });
@@ -241,12 +244,12 @@ namespace DOL.UnitTests
             RvrCounterPlan noStealthPercent = push with { StealthTargetLeashScalePercent = 100 };
             Assert.Multiple(() =>
             {
-                Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(melee), [], push, seen), melee.Living, vanished.Key), Is.EqualTo(50), "150 becomes 50");
-                Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(healer), [], push, seen), healer.Living, vanished.Key), Is.EqualTo(50), "100 becomes 50");
-                Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(melee), [], lowOwn, seen), melee.Living, vanished.Key), Is.EqualTo(30), "own lower stays");
-                Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(healer), [], lowOwn, seen), healer.Living, vanished.Key), Is.EqualTo(30), "own lower stays, other");
-                Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(melee), [], equalOwn, seen), melee.Living, vanished.Key), Is.EqualTo(50), "equal");
-                Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(melee), [], noStealthPercent, seen), melee.Living, vanished.Key), Is.EqualTo(150),
+                Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(melee), [], push, seen), melee.Living, vanished.Key, true), Is.EqualTo(50), "150 becomes 50");
+                Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(healer), [], push, seen), healer.Living, vanished.Key, true), Is.EqualTo(50), "100 becomes 50");
+                Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(melee), [], lowOwn, seen), melee.Living, vanished.Key, true), Is.EqualTo(30), "own lower stays");
+                Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(healer), [], lowOwn, seen), healer.Living, vanished.Key, true), Is.EqualTo(30), "own lower stays, other");
+                Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(melee), [], equalOwn, seen), melee.Living, vanished.Key, true), Is.EqualTo(50), "equal");
+                Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(melee), [], noStealthPercent, seen), melee.Living, vanished.Key, true), Is.EqualTo(150),
                     "a plan with no stealth-target percent leaves the push's 150");
             });
         }
@@ -263,17 +266,17 @@ namespace DOL.UnitTests
             {
                 // StealthGroup row: the row's own 100 for the visible target, 50 once the stealther has vanished.
                 RvrCounterPlan row = RvrBuildCounter.For(RvrGroupBuild.Balanced, RvrGroupBuild.StealthGroup, false);
-                Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(melee), [visible], row, seen), melee.Living, visible.Key), Is.EqualTo(100));
-                Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(melee), [visible], row, seen), melee.Living, vanished.Key), Is.EqualTo(50));
+                Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(melee), [visible], row, seen), melee.Living, visible.Key, false), Is.EqualTo(100));
+                Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(melee), [visible], row, seen), melee.Living, vanished.Key, true), Is.EqualTo(50));
                 // The overlay on the casters row: the push is cancelled, melee 100 (not 150), and a vanished stealther 50.
                 RvrCounterPlan pushOverlay = RvrBuildCounter.For(RvrGroupBuild.Balanced, RvrGroupBuild.RangedCasters, true);
-                Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(melee), [visible], pushOverlay, seen), melee.Living, visible.Key), Is.EqualTo(100), "push cancelled");
-                Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(melee), [visible], pushOverlay, seen), melee.Living, vanished.Key), Is.EqualTo(50));
-                Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(healer), [visible], pushOverlay, seen), healer.Living, vanished.Key), Is.EqualTo(50));
+                Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(melee), [visible], pushOverlay, seen), melee.Living, visible.Key, false), Is.EqualTo(100), "push cancelled");
+                Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(melee), [visible], pushOverlay, seen), melee.Living, vanished.Key, true), Is.EqualTo(50));
+                Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(healer), [visible], pushOverlay, seen), healer.Living, vanished.Key, true), Is.EqualTo(50));
                 // The overlay on a bomb group dive row (100): a vanished stealther 50, a visible target 100.
                 RvrCounterPlan diveOverlay = RvrBuildCounter.For(RvrGroupBuild.TankTrain, RvrGroupBuild.BombGroup, true);
-                Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(melee), [visible], diveOverlay, seen), melee.Living, visible.Key), Is.EqualTo(100));
-                Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(melee), [visible], diveOverlay, seen), melee.Living, vanished.Key), Is.EqualTo(50));
+                Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(melee), [visible], diveOverlay, seen), melee.Living, visible.Key, false), Is.EqualTo(100));
+                Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(melee), [visible], diveOverlay, seen), melee.Living, vanished.Key, true), Is.EqualTo(50));
             });
         }
 
@@ -286,6 +289,126 @@ namespace DOL.UnitTests
                 9_500, 7_500, 3_000, 0.5, RvrSkillTier.Average);
             Assert.That(row, Is.EqualTo("RVR_CHASE who=gamebot group=G1 bot=\"Bot\" target=\"Foe\" why=leash anchor=healers " +
                                         "fromGroup=2100 targetFromGroup=2400 leash=1000 leashPct=50 chaseS=9.5 limitS=7.5 keep=3000 boldness=0.50 skill=Average"));
+        }
+
+        // ---- the target must be stealthed now (review of #1233, finding 1) ---------------------------------------------------------
+
+        [Test]
+        public void A_remembered_stealth_class_runner_off_the_board_gets_the_stealth_percent_only_while_it_is_stealthed()
+        {
+            RvrCounterPlan roomy = RvrBuildCounter.For(RvrGroupBuild.Balanced, RvrGroupBuild.StealthGroup, false);
+            RvrCombatant melee = Head(eRealm.Albion, eCharacterClass.Mercenary);
+            RvrCombatant scout = Head(eRealm.Midgard, eCharacterClass.Hunter, 800);
+            RvrBuildSeen seen = Stealthers(scout);
+            RvrFightBoard offBoard = Board(Ours(melee), [], roomy, seen);
+            Assert.Multiple(() =>
+            {
+                Assert.That(roomy.StealthTargetLeashScalePercent, Is.EqualTo(50));
+                Assert.That(RvrChaseLeash.LeashPercent(offBoard, melee.Living, scout.Key, false), Is.EqualTo(100),
+                    "visible (not stealthed) but beyond the board's scan radius of the member that built it: the member's own percent");
+                Assert.That(RvrChaseLeash.LeashPercent(offBoard, melee.Living, scout.Key, true), Is.EqualTo(50), "the same Scout, stealthed now");
+            });
+        }
+
+        [Test]
+        public void A_stealther_killed_through_the_real_memory_never_gets_the_stealth_percent()
+        {
+            RvrCounterPlan roomy = RvrBuildCounter.For(RvrGroupBuild.Balanced, RvrGroupBuild.StealthGroup, false);
+            RvrCombatant melee = Head(eRealm.Albion, eCharacterClass.Mercenary);
+            RvrCombatant nightshade = Head(eRealm.Midgard, eCharacterClass.Nightshade, 800);
+            RvrBuildSightings memory = RvrBuildSightings.Empty.Note([nightshade], 1_000);
+            Assert.That(memory.Recent(1_500, 3).Stealthers, Does.Contain(nightshade.Key), "remembered while alive");
+            Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(melee), [], roomy, memory.Recent(1_500, 3)), melee.Living, nightshade.Key, true),
+                Is.EqualTo(50), "alive, remembered, off the board, stealthed");
+            ((Bot)nightshade.Living).Alive = false;
+            memory = memory.Note([], 2_000);
+            RvrBuildSeen seen = memory.Recent(2_000, 3);
+            Assert.Multiple(() =>
+            {
+                Assert.That(memory.Dead, Does.Contain(nightshade.Key), "a real death mark");
+                Assert.That(seen.Stealthers, Does.Not.Contain(nightshade.Key));
+                Assert.That(RvrChaseLeash.LeashPercent(Board(Ours(melee), [], roomy, seen), melee.Living, nightshade.Key, true), Is.EqualTo(100),
+                    "dead: the member's own percent");
+            });
+        }
+
+        // ---- every plan the table can return: no percent below 1 (Scale treats one as 100) -----------------------------------------
+
+        [Test]
+        public void Every_plan_the_table_returns_has_three_leash_percents_of_at_least_1()
+        {
+            Assert.Multiple(() =>
+            {
+                foreach (RvrGroupBuild ours in Enum.GetValues<RvrGroupBuild>())
+                    foreach (RvrGroupBuild theirs in Enum.GetValues<RvrGroupBuild>())
+                        foreach (bool overlay in new[] { false, true })
+                        {
+                            RvrCounterPlan plan = RvrBuildCounter.For(ours, theirs, overlay);
+                            string where = $"{ours} against {theirs}, overlay {overlay}";
+                            Assert.That(plan.MeleeLeashScalePercent, Is.GreaterThanOrEqualTo(1), where + " melee");
+                            Assert.That(plan.OtherLeashScalePercent, Is.GreaterThanOrEqualTo(1), where + " other");
+                            Assert.That(plan.StealthTargetLeashScalePercent, Is.GreaterThanOrEqualTo(1), where + " stealth target");
+                        }
+                Assert.That(RvrBuildCounter.None.MeleeLeashScalePercent, Is.EqualTo(100));
+            });
+        }
+
+        // ---- MaintainRvrChaseLeash itself, through the real brain (review of #1233, finding 2) -------------------------------------
+
+        /// <summary>
+        /// Runs the real <c>BotBrain.MaintainRvrChaseLeash</c> once: a melee chaser <paramref name="chaserFrom"/> from its healer
+        /// (the anchor) after a running enemy bot <paramref name="runnerFrom"/> from it. True when the chaser gave the chase up.
+        /// </summary>
+        private static bool Leashes(RvrCounterPlan plan, bool remembered, bool stealthed, int chaserFrom, int runnerFrom, bool listRunner = false)
+        {
+            Bot bot = Gamebot(objective: "RvR", autonomous: false);
+            bot.TestX = chaserFrom;
+            Bot runner = Gamebot(realm: eRealm.Midgard, objective: "RvR", autonomous: false);
+            runner.TestX = runnerFrom;
+            runner.TestMoving = true;
+            runner.TestStealthed = stealthed;
+            bot.TargetObject = runner;
+            long runnerKey = RvrPartyKey.TargetKey(runner);
+            RvrCombatant self = Head(eRealm.Albion, eCharacterClass.Mercenary) with { Living = bot, X = chaserFrom };
+            RvrCombatant healer = Head(eRealm.Albion, eCharacterClass.Cleric);
+            RvrCombatant listed = Head(eRealm.Midgard, eCharacterClass.Hunter, runnerFrom) with { Living = runner, Key = runnerKey };
+            RvrBuildSeen seen = remembered ? new RvrBuildSeen { Stealthers = System.Collections.Immutable.ImmutableHashSet.Create(runnerKey) } : RvrBuildSeen.None;
+            RvrFightBoard board = Board([self, healer], listRunner ? [listed] : [], plan, seen, builtAt: 100_000, confirmedAt: 99_000);
+            var brain = new BotBrain { Body = bot };
+            typeof(BotBrain).GetMethod("MaintainRvrChaseLeash", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(brain, [bot, board, 100_000L]);
+            return brain.RvrStanceLeashed(runner, 100_000);
+        }
+
+        [Test]
+        public void The_real_chase_leash_stops_at_the_scaled_distance_under_a_plan_and_at_todays_under_None()
+        {
+            RvrCounterPlan tankTrain = RvrBuildCounter.For(RvrGroupBuild.Balanced, RvrGroupBuild.TankTrain, false);
+            RvrCounterPlan casters = RvrBuildCounter.For(RvrGroupBuild.Balanced, RvrGroupBuild.RangedCasters, false);
+            Assert.Multiple(() =>
+            {
+                // Average, not bold: today's leash is 2,000. A 50 percent plan: 1,000.
+                Assert.That(Leashes(RvrBuildCounter.None, false, false, 1_200, 1_500), Is.False, "None: 1,200 is inside 2,000");
+                Assert.That(Leashes(tankTrain, false, false, 1_200, 1_500), Is.True, "50 percent: 1,200 is past 1,000");
+                Assert.That(Leashes(tankTrain, false, false, 900, 1_500), Is.False, "50 percent: 900 is inside 1,000");
+                // Casters push: the melee leash is 150 percent, 3,000.
+                Assert.That(Leashes(RvrBuildCounter.None, false, false, 2_500, 2_800), Is.True, "None: 2,500 is past 2,000");
+                Assert.That(Leashes(casters, false, false, 2_500, 2_800), Is.False, "150 percent: 2,500 is inside 3,000");
+            });
+        }
+
+        [Test]
+        public void The_real_chase_leash_gives_the_stealth_percent_only_to_a_stealthed_remembered_runner_that_is_off_the_board()
+        {
+            RvrCounterPlan row = RvrBuildCounter.For(RvrGroupBuild.Balanced, RvrGroupBuild.StealthGroup, false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(Leashes(row, false, false, 1_200, 1_500), Is.False, "not remembered, not stealthed: the row's 100 percent");
+                Assert.That(Leashes(row, false, true, 1_200, 1_500), Is.False, "stealthed but not remembered as a stealth-class enemy: 100 percent");
+                Assert.That(Leashes(row, true, false, 1_200, 1_500), Is.False, "remembered, off the board, but visible (not stealthed): own percent");
+                Assert.That(Leashes(row, true, true, 1_200, 1_500), Is.True, "remembered, off the board, stealthed: 50 percent");
+                Assert.That(Leashes(row, true, true, 1_200, 1_500, listRunner: true), Is.False, "listed on the board: never the stealth percent");
+            });
         }
 
         // ---- the wiring (source pins: the leash paths are per-member ticks and the companions must not change) ---------------
@@ -319,7 +442,7 @@ namespace DOL.UnitTests
             string leashCode = Between(Source(Bots + "autonomous/RvrChaseLeash.cs"), "public static int LeashPercent(", "public static string DescribeGamebot(");
             Assert.Multiple(() =>
             {
-                Assert.That(brain, Does.Contain("RvrChaseLeash.LeashPercent(board, bot, RvrPartyKey.TargetKey(target))"));
+                Assert.That(brain, Does.Contain("RvrChaseLeash.LeashPercent(board, bot, RvrPartyKey.TargetKey(target), target.IsStealthed)"));
                 Assert.That(brain, Does.Contain("RvrEngagement.ChaseLeash(tier, boldness, leashPercent)"));
                 Assert.That(brain, Does.Contain("RvrChaseLeash.TimeLimitMilliseconds(tier, boldness, leashPercent)"));
                 Assert.That(brain, Does.Contain("leash, leashPercent,"), "the row says the percent applied");
@@ -329,9 +452,13 @@ namespace DOL.UnitTests
                     Assert.That(text, Does.Not.Contain("RvrCounter"), name);
                     Assert.That(text, Does.Not.Contain("RvrEngagement.ChaseLeash("), name);
                 }
-                Assert.That(CompanionRvrEngage.CompanionChaseLimitMilliseconds, Is.EqualTo(RvrChaseLeash.TimeLimitMilliseconds(RvrSkillTier.Average, 0)));
+                // The companions' limit stays the two-argument one (main's behaviour): no three-argument call in their files.
+                var scaledCall = new Regex(@"TimeLimitMilliseconds\([^(),]*,[^(),]*,[^()]*\)");
+                Assert.That(scaledCall.IsMatch(companion), Is.False, "CompanionRvrEngage.World.cs calls the plain time limit");
+                Assert.That(scaledCall.IsMatch(recovery), Is.False, "TemporaryCompanionRecovery.cs calls no scaled limit");
                 Assert.That(leashCode, Does.Not.Contain("lock ("), "no lock on a per-member tick");
-                Assert.That(leashCode, Does.Not.Contain("Linq"), "no LINQ");
+                foreach (string linq in new[] { ".Any(", ".All(", ".Where(", ".Select(", ".First", ".Last", ".Count(", ".ToList(", ".ToArray(", ".OfType<", ".Cast<", "using System.Linq" })
+                    Assert.That(leashCode, Does.Not.Contain(linq), "no LINQ on a per-member tick: " + linq);
                 Assert.That(leashCode, Does.Not.Contain(" new "), "no allocation");
                 Assert.That(leashCode, Does.Not.Contain("foreach"), "indexed loops over the board's arrays");
                 Assert.That(leashCode, Does.Contain("RvrCounterBonus.Of(board)"), "read as the orders read it, one board behind");

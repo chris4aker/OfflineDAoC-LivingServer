@@ -107,7 +107,9 @@ public static class RvrChaseLeash
     /// <summary>
     /// #1232: a leash distance or time scaled by <paramref name="percent"/> in integer arithmetic: (value x percent + 50) / 100
     /// in 64 bits (half rounds up). 100 percent returns <paramref name="value"/> itself, not a recomputed value, and so does a
-    /// percent below 1 (no plan sets one). Pure.
+    /// percent below 1 (no plan sets one; a tick path must not throw). A plan with a percent below 1 would therefore run as the full
+    /// leash, the opposite of what it says, so the tests check every plan <see cref="RvrBuildCounter.For"/> can return for it
+    /// (UT_RvrChaseLeash1232). Pure.
     /// </summary>
     public static long Scale(long value, int percent) =>
         percent == RvrBuildCounter.FullPercent || percent < 1 ? value : (value * percent + 50) / 100;
@@ -117,15 +119,15 @@ public static class RvrChaseLeash
 
     /// <summary>
     /// #1232 (part of #1073, the counter table's "Chase leash" column): the percent of today's chase leash, distance and time,
-    /// that applies to <paramref name="chaser"/> chasing the enemy with target key <paramref name="targetKey"/> on
+    /// that applies to <paramref name="chaser"/> chasing the enemy with target key <paramref name="targetKey"/> (<paramref name="targetStealthed"/>: the live target is stealthed now, the engine flag the board leaves stealthers off by) on
     /// <paramref name="board"/>. The plan is read as the orders read it (<see cref="RvrCounterBonus.Of"/>, one board behind):
     /// no plan (<see cref="RvrBuildCounter.None"/>, a companion's or a player group's board, a stale plan) is 100.
     /// Otherwise the plan's melee percent when the chaser's own entry on the board is a Tank or Melee role
     /// (<see cref="IsMelee"/>), else its other percent; and the plan's stealth-target percent instead of that one when it is
-    /// lower (and set: a stealth-target percent of 100 is the plan saying "as the row" and changes nothing) and the target is a stealth-class enemy remembered and no longer on the board (<see cref="VanishedStealther"/>).
+    /// lower (and set: a stealth-target percent of 100 is the plan saying "as the row" and changes nothing), the target is stealthed now (a visible runner also drops off the board when it is beyond the scan radius of the member that built it, so being off the board is not enough) and it is a stealth-class enemy remembered and no longer on the board (<see cref="VanishedStealther"/>).
     /// No allocation, no lock. Pure.
     /// </summary>
-    public static int LeashPercent(RvrFightBoard board, GameLiving chaser, long targetKey)
+    public static int LeashPercent(RvrFightBoard board, GameLiving chaser, long targetKey, bool targetStealthed)
     {
         RvrCounterRead counter = RvrCounterBonus.Of(board);
         if (counter.IsNone)
@@ -133,7 +135,7 @@ public static class RvrChaseLeash
         RvrCounterPlan plan = counter.Plan;
         int percent = IsMelee(board, chaser) ? plan.MeleeLeashScalePercent : plan.OtherLeashScalePercent;
         if (plan.StealthTargetLeashScalePercent < RvrBuildCounter.FullPercent && plan.StealthTargetLeashScalePercent < percent &&
-            VanishedStealther(board, counter.Seen, targetKey))
+            targetStealthed && VanishedStealther(board, counter.Seen, targetKey))
             percent = plan.StealthTargetLeashScalePercent;
         return percent;
     }

@@ -642,7 +642,7 @@ namespace DOL.AI.Brain
             double boldness = AutonomousRvrPerception.Boldness(personality);
             RvrSkillTier tier = board.Plan?.SkillTier ?? RvrSkillTier.Average;
             // #1232: the counter plan's chase-leash percent for this member and target (100 without a plan: today's leash exactly).
-            int leashPercent = RvrChaseLeash.LeashPercent(board, bot, RvrPartyKey.TargetKey(target));
+            int leashPercent = RvrChaseLeash.LeashPercent(board, bot, RvrPartyKey.TargetKey(target), target.IsStealthed);
             int leash = RvrEngagement.ChaseLeash(tier, boldness, leashPercent);
             long limit = RvrChaseLeash.TimeLimitMilliseconds(tier, boldness, leashPercent);
             (System.Numerics.Vector3 anchor, RvrChaseAnchorKind anchorKind) = RvrChaseLeash.Anchor(board, bot);

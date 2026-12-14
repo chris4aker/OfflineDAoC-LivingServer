@@ -151,7 +151,8 @@ namespace DOL.UnitTests
             });
             string sweep = ReadSource("Managers/GameLoop/DepartedReferenceSweep.cs");
             Assert.That(sweep, Does.Contain("_sightings += RvrEngagementRuntime.ReleaseIdleSightings(GameLoop.GameLoopTime);"));
-            Assert.That(sweep, Does.Contain("Log.Info(Describe("));
+            Assert.That(sweep, Does.Contain("Log.Info(Describe(ReportMinutes / IntervalMinutes, _livings, _failures, _ticks * 1000 / Stopwatch.Frequency, _boards, _sightings));"),
+                "the arguments are in Describe's order: boards, then sightings");
             Assert.That(sweep, Does.Contain("_sightings = 0;"), "the report period starts again");
         }
 
