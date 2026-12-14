@@ -1,5 +1,8 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using DOL.Database;
 using DOL.Events;
 using DOL.GS.Crafting;
@@ -141,6 +144,9 @@ public class Blacksmith : GameNPC
                 return false;
             }
 
+            // #1222: the client rounds condition up, so wear under 1% still shows 100%. Say what the item is really at.
+            SayTo(player, eChatLoc.CL_PopupWindow, ConditionLine(item));
+
             player.TempProperties.SetProperty(REPAIR_ITEM_WEAK, new WeakRef(item));
             // Pop-up dialog prompting repair with ACCEPT/DECLINE options
             // Message: It will cost {0} to repair {1}. Do you accept?
@@ -220,7 +226,7 @@ public class Blacksmith : GameNPC
 
     private void AskRepairAll(GamePlayer player)
     {
-        bool foundItemToRepair = false;
+        List<string> worn = [];
         long cost = 0;
 
         foreach (DbInventoryItem inventoryItem in player.Inventory.AllItems)
@@ -228,16 +234,60 @@ public class Blacksmith : GameNPC
             if (!CanBeRepaired(inventoryItem))
                 continue;
 
-            foundItemToRepair = true;
+            worn.Add(WornEntry(inventoryItem));
             cost += inventoryItem.RepairCost;
         }
 
         cost = PlayerCraftingRules.SmithCost((long) (cost * (1 + REPAIR_ALL_TAX)));
 
-        if (foundItemToRepair)
-            player.Client.Out.SendCustomDialog($"It will cost {Money.GetString(cost)} to repair everything. Do you accept?", RepairAll);
+        if (worn.Count > 0)
+        {
+            // #1222: the client rounds condition up, so wear under 1% still shows 100%. List what the money is for.
+            SayTo(player, eChatLoc.CL_PopupWindow, RepairAllListText(worn));
+            player.Client.Out.SendCustomDialog($"It will cost {Money.GetString(cost)} to repair {worn.Count} item{(worn.Count == 1 ? "" : "s")}. Do you accept?", RepairAll);
+        }
         else
             SayTo(player, eChatLoc.CL_PopupWindow, "All items are fully repaired already.");
+    }
+
+    /// <summary>
+    /// #1222: an item's real condition as the smith says it, to one decimal and rounded down, so an item a few points
+    /// short of full reads "99.9%" and never "100.0%". The client's own display (ConditionPercent) rounds up, which hides
+    /// the first 1% of wear.
+    /// </summary>
+    public static string ExactCondition(int condition, int maxCondition)
+    {
+        if (maxCondition <= 0)
+            return "0.0%";
+
+        double tenths = Math.Floor(Math.Clamp((double) condition, 0, maxCondition) * 1000 / maxCondition);
+        return (tenths / 10).ToString("0.0", CultureInfo.InvariantCulture) + "%";
+    }
+
+    /// <summary>#1222: what the smith says before the cost prompt when handed one worn item.</summary>
+    public static string ConditionLine(DbInventoryItem item) =>
+        $"Your {item.Name} is at {ExactCondition(item.Condition, item.MaxCondition)} condition.";
+
+    /// <summary>
+    /// #1222: one item in the repair-all list, with its real condition. Repair all also covers the vault (the player
+    /// inventory loads every slot up to LastVault), so a vault item says so: the player can't see it at the smith.
+    /// </summary>
+    public static string WornEntry(DbInventoryItem item)
+    {
+        bool inVault = item.SlotPosition >= (int) eInventorySlot.FirstVault && item.SlotPosition <= (int) eInventorySlot.LastVault;
+        string condition = ExactCondition(item.Condition, item.MaxCondition);
+        return inVault ? $"{item.Name} ({condition}, in your vault)" : $"{item.Name} ({condition})";
+    }
+
+    /// <summary>#1222: the most items the repair-all line names before it says how many more there are.</summary>
+    public const int REPAIR_ALL_LIST_MAX = 10;
+
+    /// <summary>#1222: the line before the repair-all prompt, naming each item it will repair and its real condition.</summary>
+    public static string RepairAllListText(IReadOnlyList<string> worn)
+    {
+        string named = string.Join(", ", worn.Take(REPAIR_ALL_LIST_MAX));
+        int more = worn.Count - REPAIR_ALL_LIST_MAX;
+        return more > 0 ? $"These have some wear on them: {named}, and {more} more." : $"These have some wear on them: {named}.";
     }
 
     private static bool CanBeRepaired(DbInventoryItem item)
