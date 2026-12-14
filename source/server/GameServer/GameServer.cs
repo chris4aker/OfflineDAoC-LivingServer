@@ -384,6 +384,11 @@ namespace DOL.GS
 				InitComponent(PeriodItemDataRepair.Run(), "Period item data repair");
 
 				//---------------------------------------------------------------
+				//One-time move of spawn rows stored below the ground (#1215: Smastein), before the World Manager loads the mobs.
+				//Never stops the start.
+				InitComponent(MobPlacementRepair.Run(), "Mob placement repair");
+
+				//---------------------------------------------------------------
 				//Try to init the RSA key
 				/* No Cryptlib currently
 					if (log.IsInfoEnabled)
