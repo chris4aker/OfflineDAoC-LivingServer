@@ -921,6 +921,137 @@ namespace DOL.UnitTests
             }
         }
 
+        // ---- #1203: the counter plan a group publishes in its state ------------------------------------------------------
+
+        private static List<RvrCombatant> BombEnemies() =>
+        [
+            Head(eRealm.Hibernia, eCharacterClass.Enchanter, 3_000, 0, targetsGroup: true), Head(eRealm.Hibernia, eCharacterClass.Enchanter, 3_050, 0, targetsGroup: true),
+            Head(eRealm.Hibernia, eCharacterClass.Enchanter, 3_100, 0, targetsGroup: true), Head(eRealm.Hibernia, eCharacterClass.Druid, 3_150, 0, targetsGroup: true),
+        ];
+
+        private static List<RvrCombatant> TankEnemies() =>
+        [
+            Head(eRealm.Hibernia, eCharacterClass.Druid, 3_000, 0, targetsGroup: true), Head(eRealm.Hibernia, eCharacterClass.Hero, 3_050, 0, targetsGroup: true),
+            Head(eRealm.Hibernia, eCharacterClass.Hero, 3_100, 0, targetsGroup: true), Head(eRealm.Hibernia, eCharacterClass.Blademaster, 3_150, 0, targetsGroup: true),
+            Head(eRealm.Hibernia, eCharacterClass.Champion, 3_200, 0, targetsGroup: true),
+        ];
+
+        private static (Bot Leader, Group Group) CounterGroup()
+        {
+            Bot leader = Gamebot(objective: "RvR");
+            leader.Region = 163;
+            var group = new Group(leader);
+            leader.Group = group;
+            return (leader, group);
+        }
+
+        private static RvrFightBoard CounterBoard(Group group, IEnumerable<RvrCombatant> enemies, long built,
+            RvrTacticsProfile profile = RvrTacticsProfile.Field) =>
+            Board(Eight(), enemies, built) with
+            {
+                State = RvrFightBoards.StateOf(group), Profile = profile,
+                Plan = RvrFightPlan.Neutral(built, RvrGroupState.Empty) with { Stance = RvrStance.Engage, StanceSince = T0 },
+            };
+
+        [Test]
+        public void A_gamebot_group_publishes_its_counter_plan_and_clears_it_when_the_read_returns_to_none()
+        {
+            (Bot leader, Group group) = CounterGroup();
+            try
+            {
+                long now = GameLoop.GameLoopTime + 1_000;
+                RvrEngagementRuntime.Observe(leader, CounterBoard(group, BombEnemies(), now), now);
+                RvrCounterRead published = RvrFightBoards.StateOf(group).Counter;
+                Assert.Multiple(() =>
+                {
+                    Assert.That(published.IsNone, Is.False, "published");
+                    Assert.That(published.Plan.Source, Is.EqualTo("BombGroup/default"));
+                    Assert.That(published.At, Is.EqualTo(now));
+                    Assert.That(published.Seen, Is.Not.Null);
+                });
+                RvrEngagementRuntime.Observe(leader, CounterBoard(group, BombEnemies(), now + 1_000), now + 1_000);
+                Assert.That(RvrFightBoards.StateOf(group).Counter.At, Is.EqualTo(now + 1_000), "stored again while the plan stands");
+                RvrEngagementRuntime.Observe(leader, CounterBoard(group, [], now + 2_000), now + 2_000);
+                Assert.That(RvrFightBoards.StateOf(group).Counter.IsNone, Is.True, "the enemy went out of view: the read is Unknown, the plan None, the state cleared");
+            }
+            finally
+            {
+                RvrFightBoards.Forget(group);
+            }
+        }
+
+        [Test]
+        public void A_plan_does_not_outlive_its_fight_even_when_the_read_ledger_still_says_nothing_was_seen()
+        {
+            (Bot leader, Group group) = CounterGroup();
+            try
+            {
+                long now = GameLoop.GameLoopTime + 1_000;
+                RvrEngagementRuntime.Observe(leader, CounterBoard(group, TankEnemies(), now), now);
+                RvrEngagementRuntime.Observe(leader, CounterBoard(group, [], now + 500), now + 500);
+                // back inside RVR_ENEMY_BUILD's 2 s gap: the build ledger stays on Unknown while the plan is published
+                RvrEngagementRuntime.Observe(leader, CounterBoard(group, TankEnemies(), now + 1_000), now + 1_000);
+                Assert.That(RvrFightBoards.StateOf(group).Counter.Plan.Source, Is.EqualTo("TankTrain/default"), "the plan stands");
+                RvrEngagementRuntime.Observe(leader, CounterBoard(group, [], now + 1_500), now + 1_500);
+                Assert.That(RvrFightBoards.StateOf(group).Counter.IsNone, Is.True, "the early return of the build read drops it");
+            }
+            finally
+            {
+                RvrFightBoards.Forget(group);
+            }
+        }
+
+        [Test]
+        public void Companions_and_the_players_group_publish_nothing_and_a_plan_is_cleared_when_a_player_joins()
+        {
+            foreach (RvrTacticsProfile profile in new[] { RvrTacticsProfile.Off, RvrTacticsProfile.PlayerGroup })
+            {
+                (Bot leader, Group group) = CounterGroup();
+                try
+                {
+                    long now = GameLoop.GameLoopTime + 1_000;
+                    RvrEngagementRuntime.Observe(leader, CounterBoard(group, BombEnemies(), now, profile), now);
+                    Assert.That(RvrFightBoards.StateOf(group).Counter.IsNone, Is.True, profile.ToString());
+                }
+                finally
+                {
+                    RvrFightBoards.Forget(group);
+                }
+            }
+            (Bot gamebot, Group gamebots) = CounterGroup();
+            try
+            {
+                long now = GameLoop.GameLoopTime + 1_000;
+                RvrEngagementRuntime.Observe(gamebot, CounterBoard(gamebots, BombEnemies(), now), now);
+                Assert.That(RvrFightBoards.StateOf(gamebots).Counter.IsNone, Is.False, "the gamebot group has one");
+                RvrEngagementRuntime.Observe(gamebot, CounterBoard(gamebots, BombEnemies(), now + 1_000, RvrTacticsProfile.PlayerGroup), now + 1_000);
+                Assert.That(RvrFightBoards.StateOf(gamebots).Counter.IsNone, Is.True, "a player joined: the plan is gone");
+                RvrEngagementRuntime.Observe(gamebot, CounterBoard(gamebots, BombEnemies(), now + 2_000), now + 2_000);
+                Assert.That(RvrFightBoards.StateOf(gamebots).Counter.Plan?.Source, Is.EqualTo("BombGroup/default"), "and back when he leaves");
+            }
+            finally
+            {
+                RvrFightBoards.Forget(gamebots);
+            }
+        }
+
+        [Test]
+        public void With_the_master_switch_off_no_plan_is_published()
+        {
+            (Bot leader, Group group) = CounterGroup();
+            try
+            {
+                Properties.RVR_BOT_FIELD_TACTICS = false;
+                long now = GameLoop.GameLoopTime + 1_000;
+                RvrEngagementRuntime.Observe(leader, CounterBoard(group, BombEnemies(), now), now);
+                Assert.That(RvrFightBoards.StateOf(group).Counter.IsNone, Is.True);
+            }
+            finally
+            {
+                RvrFightBoards.Forget(group);
+            }
+        }
+
         // ---- the regroup flap (owner's PC log, 1.2 test build 19e7037) --------------------------------------------------
 
         private static RvrFightBoard RegionBoard(ushort region, bool main, IEnumerable<RvrCombatant> members, IEnumerable<RvrCombatant> enemies,
