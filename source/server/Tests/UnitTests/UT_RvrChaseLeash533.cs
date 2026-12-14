@@ -48,7 +48,8 @@ namespace DOL.UnitTests
                 Assert.That(body, Does.Contain("RvrChaseLeash.Tick("));
                 Assert.That(body, Does.Contain("NearestEnemyKeeps(bot, bot.X, bot.Y, target.X, target.Y)"), "one keep lookup for both");
                 Assert.That(body, Does.Contain("RvrChaseLeash.Decide("));
-                Assert.That(body, Does.Contain("why={RvrChaseLeash.Word(stop)}"), "RVR_CHASE says why");
+                Assert.That(body, Does.Contain("RvrChaseLeash.DescribeGamebot("), "RVR_CHASE is written by the row builder");
+                Assert.That(Source(Bots + "autonomous/RvrChaseLeash.cs"), Does.Contain("why={Word(stop)}"), "RVR_CHASE says why");
             });
         }
 
