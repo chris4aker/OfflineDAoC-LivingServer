@@ -10,10 +10,10 @@ namespace DOL.GS.Tests;
 [TestFixture]
 public sealed class UT_EpicChain
 {
-    private const int Infiltrator = 9, Armsman = 2, Heretic = 33;
+    private const int Infiltrator = 9, Armsman = 2, Heretic = 33, Thane = 21;
 
-    private static EpicQuest Q(int id, string name, int level, string classes, string dependency, ushort region = 10) =>
-        new(id, name, level, 50, region, EpicChain.ParseClasses(classes), EpicChain.ParseDependencies(dependency));
+    private static EpicQuest Q(int id, string name, int level, string classes, string dependency, ushort region = 10, int maxLevel = 50) =>
+        new(id, name, level, maxLevel, region, EpicChain.ParseClasses(classes), EpicChain.ParseDependencies(dependency));
 
     // A Guild of Shadows chain cut short (with epic-chains-v1's links), a Defenders-like line mixing pinned IDs and a
     // name, and a quest with no links.
@@ -33,6 +33,14 @@ public sealed class UT_EpicChain
         Q(20600, "Feast of the Decadent", 43, "2", "Hands Of Fate"),
         Q(20407, "Feast of the Decadent", 45, "2", "#20600"),
         Q(21287, "Feast of the Decadent", 48, "2|3|10|5", "#20407"),
+        // The Thane's line as released (issue 1213): two starts that don't close each other, Jordheim's Traveler's Way
+        // and Aegirhamn's Helping Dalea and Dark Essence, and The Red Dagger 15 offered at 15-19 (here with the route
+        // EpicStepWindows adds; the server also opens the window, which these rows leave at 19 to test /epic).
+        Q(20993, "Traveler's Way", 7, "21", "", region: 101),
+        Q(20341, "Helping Dalea", 7, "21", "", region: 151),
+        Q(21025, "Dark Essence", 11, "21", "Helping Dalea", region: 151),
+        Q(21067, "The Red Dagger", 15, "21", "#20993/21025", region: 101, maxLevel: 19),
+        Q(21072, "The Red Dagger", 20, "21", "#21067", region: 100),
     };
 
     // The same chain with the 11s' links tools/claude-version/epic_chains.py writes: each 11 needs
@@ -272,6 +280,57 @@ public sealed class UT_EpicChain
             Assert.That(EpicChain.FinishBelow(chain, 50, Progress(50, null, new Dictionary<int, int> { [20478] = 1 })),
                 Is.EqualTo(new[] { 20478, 20469, 20188 }));
         });
+    }
+
+    private static IReadOnlyList<EpicQuest> Thanes => EpicChain.ChainFor(Quests, Thane);
+
+    [Test]
+    public void AStepPastItsLevelWindowIsClosed()
+    {
+        // Issue 1213: at 20 Frode no longer offers The Red Dagger 15 (levels 15-19). /epic said "can take".
+        IReadOnlyList<EpicStep> steps = EpicChain.Steps(Thanes, Progress(20, new[] { 20993 }));
+        Assert.Multiple(() =>
+        {
+            Assert.That(Ids(Thanes), Is.EqualTo(new[] { 20993, 20341, 21025, 21067, 21072 }));
+            EpicStep fifteen = steps.Single(s => s.Quest.Id == 21067);
+            Assert.That((fifteen.State, fifteen.Detail), Is.EqualTo((EpicStepState.Closed, "closed: offered only up to level 19")));
+            EpicStep twenty = steps.Single(s => s.Quest.Id == 21072);
+            Assert.That((twenty.State, twenty.Detail),
+                Is.EqualTo((EpicStepState.Closed, "closed: needs #21067, but 21067 is closed: offered only up to level 19")));
+            // Within the window it can be taken.
+            Assert.That(EpicChain.Steps(Thanes, Progress(19, new[] { 20993 })).Single(s => s.Quest.Id == 21067).State,
+                Is.EqualTo(EpicStepState.CanTake));
+        });
+    }
+
+    [Test]
+    public void DoneTakesOneStartWhereTheStartsDontCloseEachOther()
+    {
+        Assert.Multiple(() =>
+        {
+            // Nothing taken: Jordheim's start only, not Aegirhamn's as well.
+            Assert.That(EpicChain.FinishBelow(Thanes, 16, Progress(16)), Is.EqualTo(new[] { 20993, 21067 }));
+            // Aegirhamn's start finished: Traveler's Way is not marked, and the 15 follows Dark Essence.
+            Assert.That(EpicChain.FinishBelow(Thanes, 16, Progress(16, new[] { 20341, 21025 })), Is.EqualTo(new[] { 21067 }));
+            // Helping Dalea active: it is the one marked, then Dark Essence.
+            Assert.That(EpicChain.FinishBelow(Thanes, 16, Progress(16, null, new Dictionary<int, int> { [20341] = 1 })),
+                Is.EqualTo(new[] { 20341, 21025, 21067 }));
+        });
+    }
+
+    [Test]
+    public void DoneStillMarksTwoNeededStepsOfOneLaterLevel()
+    {
+        // Only the starts (below 15) are one-or-the-other: a later step that needs one quest from the Shrouded Isles and
+        // one from elsewhere, both of one level, gets both marked.
+        var chain = EpicChain.ChainFor(new[]
+        {
+            Q(30020, "Mainland Errand", 20, "99", "", region: 10),
+            Q(30021, "Isles Errand", 20, "99", "", region: 51),
+            Q(30025, "Both Errands Done", 25, "99", "#30020|#30021", region: 10),
+        }, 99);
+        var progress = new EpicProgress(new List<string>(), new HashSet<int>(), new Dictionary<int, int>(), 30);
+        Assert.That(EpicChain.FinishBelow(chain, 30, progress), Is.EqualTo(new[] { 30020, 30021, 30025 }));
     }
 
     [Test]
