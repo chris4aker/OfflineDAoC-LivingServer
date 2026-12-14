@@ -9,7 +9,9 @@ namespace DOL.GS.Quests;
 // Read from a 1.2.3-era world (main ccd5928, 2026-12-13). Every row here is a classic class quest that a later step of
 // the same class needs, so once its window closed the chain could only go on through "/epic done": a Thane or Skald
 // who reached 20 before visiting the trainer was never offered The Red Dagger 15, while Genlu Edrill's 20 stayed open.
-// The other epic steps of these lines are offered up to level 50.
+// The other epic steps of these lines are offered up to level 50. Short-window classic quests that no later step
+// needs are left as released, since nothing dead-ends on them: Rasczel's Nose (Skald, 11-11), Hill Cat Hunt (11-14),
+// Hunt for Dorga (11-17), Jewel Hunt (11-16) and the generic quests and kill tasks.
 public static class EpicStepWindows
 {
     /// <summary>The MaxLevel these steps open to: the one every other step of their chains has.</summary>

@@ -352,9 +352,10 @@ namespace DOL.UnitTests
                     "an edited MaxLevel is left alone; the route still follows the released dependency");
                 Assert.That((Row(rows, 21069).MaxLevel, Row(rows, 21069).QuestDependency), Is.EqualTo(((byte)50, "Something Else")));
                 Assert.That((Row(rows, 21065).MaxLevel, Row(rows, 21065).QuestDependency), Is.EqualTo(((byte)50, "Traveler's Way")));
-                Assert.That(Row(rows, 21066).MaxLevel, Is.EqualTo((byte)19), "only classic quest rows");
+                Assert.That((Row(rows, 21066).MaxLevel, Row(rows, 21066).QuestDependency), Is.EqualTo(((byte)19, "Traveler's Way")),
+                    "only classic quest rows");
                 Assert.That(rows.Where(r => r.Dirty), Is.Empty, "nothing is marked for saving");
-                Assert.That(EpicChainLinks.Current.Summary(), Does.Contain("windows 3, routes 3"));
+                Assert.That(EpicChainLinks.Current.Summary(), Does.Contain("windows 3, routes 2"));
                 // A row read on its own (a player's quest at login) gets the same values.
                 Assert.That(EpicChainLinks.Link(RedDagger(21067, "21")).MaxLevel, Is.EqualTo((byte)50));
             });

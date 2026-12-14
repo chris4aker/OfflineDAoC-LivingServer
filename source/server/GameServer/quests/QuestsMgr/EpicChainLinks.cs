@@ -272,12 +272,15 @@ public static class EpicChainLinks
     }
 
     // Issue 1213: a step that needs one start's quest also accepts the other start's (EpicStepWindows.Routes), only
-    // while the row still holds its released QuestDependency.
+    // while the row is a classic quest row and still holds its released QuestDependency.
     private static void PlanRoutes(Changes ch)
     {
         foreach ((int id, string released, string routed) in EpicStepWindows.Routes)
         {
-            if (ch.Has(id) && (ch.Value(id, "QuestDependency") ?? string.Empty) == released)
+            DbDataQuest row = ch.Row(id);
+            if (row == null || !(row.ClassType ?? string.Empty).Contains(ClassicType, StringComparison.Ordinal))
+                continue;
+            if ((ch.Value(id, "QuestDependency") ?? string.Empty) == released)
                 ch.Set(id, "QuestDependency", routed, "routes");
         }
     }

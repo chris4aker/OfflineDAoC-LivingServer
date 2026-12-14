@@ -319,6 +319,21 @@ public sealed class UT_EpicChain
     }
 
     [Test]
+    public void DoneStillMarksTwoNeededStepsOfOneLaterLevel()
+    {
+        // Only the starts (below 15) are one-or-the-other: a later step that needs one quest from the Shrouded Isles and
+        // one from elsewhere, both of one level, gets both marked.
+        var chain = EpicChain.ChainFor(new[]
+        {
+            Q(30020, "Mainland Errand", 20, "99", "", region: 10),
+            Q(30021, "Isles Errand", 20, "99", "", region: 51),
+            Q(30025, "Both Errands Done", 25, "99", "#30020|#30021", region: 10),
+        }, 99);
+        var progress = new EpicProgress(new List<string>(), new HashSet<int>(), new Dictionary<int, int>(), 30);
+        Assert.That(EpicChain.FinishBelow(chain, 30, progress), Is.EqualTo(new[] { 30020, 30021, 30025 }));
+    }
+
+    [Test]
     public void ParsingTheRowValues()
     {
         Assert.Multiple(() =>

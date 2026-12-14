@@ -142,9 +142,10 @@ public static class EpicChain
 
     // The steps below <level> that "/epic done" marks finished, in chain order: each one whose entries are met by
     // what the character has finished, plus the steps marked before it. A closed step is never marked; an active
-    // one is (EpicCommand ends it). A step is not marked once a step of its level from the other start (given in the
-    // Shrouded Isles or not) is finished, marked or active, unless it is the one active: where the two starts don't close each
-    // other (the Midgard lines, issue 1213), one start is enough.
+    // one is (EpicCommand ends it). A start step (below level StartsBelow) is not marked once a step of its level from
+    // the other start (given in the Shrouded Isles or not) is finished, marked or active, unless it is the one active:
+    // where the two starts don't close each other (the Midgard lines, issue 1213), one start is enough. Later steps
+    // are not held back this way, so a chain that needs two steps of one level from both places still gets both.
     public static IReadOnlyList<int> FinishBelow(IReadOnlyList<EpicQuest> chain, int level, EpicProgress progress)
     {
         var names = new List<string>(progress.FinishedNames);
@@ -156,7 +157,7 @@ public static class EpicChain
             if (quest.MinLevel >= level || finished.Contains(quest.Id) || IsClosedForAll(quest))
                 continue;
             bool shroudedIsles = ShroudedIslesRegions.Contains(quest.StartRegion);
-            if (!active.Contains(quest.Id) && chain.Any(other => other.MinLevel == quest.MinLevel
+            if (quest.MinLevel < StartsBelow && !active.Contains(quest.Id) && chain.Any(other => other.MinLevel == quest.MinLevel
                     && ShroudedIslesRegions.Contains(other.StartRegion) != shroudedIsles
                     && (finished.Contains(other.Id) || active.Contains(other.Id))))
                 continue;
@@ -209,6 +210,9 @@ public static class EpicChain
             ? new EpicStep(quest, EpicStepState.CanTake, "can take")
             : new EpicStep(quest, EpicStepState.Waiting, "needs " + string.Join(", ", needs));
     }
+
+    // The levels of the two starts (Camelot's or the home city's 7 and 11, and the Shrouded Isles' 7 and 11).
+    private const int StartsBelow = 15;
 
     private const string OfferedToNoOne = "offered to no one", ClosedBy = "closed by ", PastWindow = "closed: offered only up to level ";
 
