@@ -142,7 +142,8 @@ public static class RvrInterruptPlan
             covered.Add(caster.Living);
         }
 
-        casters.Sort((a, b) => Order(b, facts).CompareTo(Order(a, facts)));
+        RvrCounterRead counter = RvrCounterBonus.Of(board); // #1203
+        casters.Sort((a, b) => Order(b, facts, counter).CompareTo(Order(a, facts, counter)));
         foreach (RvrCombatant caster in casters)
         {
             if (jobs.Count >= cap)
@@ -177,7 +178,10 @@ public static class RvrInterruptPlan
         return plan with { Interrupts = jobs.ToImmutable() };
     }
 
-    /// <summary>Healers first, then by the kill order.</summary>
-    private static double Order(RvrCombatant enemy, RvrFieldFacts facts) =>
-        (enemy.Role == RvrRole.Healer ? 1_000 : 0) + RvrTargetPriority.Score(enemy, facts.Enemy(enemy));
+    /// <summary>Healers first, then by the kill order; a seen bomber's interrupt bonus on top (#1203). The counter's kill bonus is not added here.</summary>
+    public static double Order(RvrCombatant enemy, RvrFieldFacts facts, RvrCounterRead counter = null)
+    {
+        double order = (enemy.Role == RvrRole.Healer ? 1_000 : 0) + RvrTargetPriority.Score(enemy, facts.Enemy(enemy));
+        return counter == null || counter.IsNone ? order : order + RvrCounterBonus.Interrupt(counter.Plan, enemy, counter.Seen);
+    }
 }

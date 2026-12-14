@@ -182,6 +182,11 @@ public static class RvrAssist
     public static double CallScore(RvrCombatant enemy, in RvrEnemyFacts facts, RvrSkillTier tier, ulong seed, long calledAt) =>
         RvrTargetPriority.Score(enemy, facts) * RvrTargetPriority.Jitter(tier, Roll(seed, enemy?.Key ?? 0, calledAt, CallSalt));
 
+    /// <summary><see cref="CallScore(RvrCombatant, in RvrEnemyFacts, RvrSkillTier, ulong, long)"/> with the counter table's kill bonus (#1203), added before the wobble. Pure.</summary>
+    public static double CallScore(RvrCombatant enemy, in RvrEnemyFacts facts, RvrSkillTier tier, ulong seed, long calledAt,
+        RvrCounterRead counter) =>
+        RvrTargetPriority.Score(enemy, facts, counter) * RvrTargetPriority.Jitter(tier, Roll(seed, enemy?.Key ?? 0, calledAt, CallSalt));
+
     /// <summary>
     /// The chance per board (about once a second) that the caller notices a rising enemy: Veteran 90%, Average 75%,
     /// Casual 60%. A rising enemy is noticed within a second or two in most groups, and later in the casual ones.
@@ -244,6 +249,8 @@ public static class RvrAssist
         if (RvrPlayerGroupProfile.Player(board, facts) is { } player)
             return RvrPlayerGroupProfile.PlanAssist(plan, board, player, now);
         List<RvrCombatant> candidates = Candidates(board, facts);
+        // #1203: the counter table's plan for this group (none for a player's group, a companion or a stale read).
+        RvrCounterRead counter = RvrCounterBonus.Of(board);
         // #599 step 2: a battlegroup's follower group takes the lead group's call when it is on its own board, before its
         // own call and its own rising-enemy switch ("one leader group calls the targets, the others follow"). A call already
         // on that target keeps its time, so the members' follow delays do not start again.
@@ -266,7 +273,7 @@ public static class RvrAssist
             RvrEnemyFacts enemyFacts = facts.Enemy(enemy);
             if (!enemyFacts.Rising || Roll(seed, enemy.Key, now / 1_000, RiseSalt) >= RiseNoticeChance(tier))
                 continue;
-            double score = RvrTargetPriority.Score(enemy, enemyFacts);
+            double score = RvrTargetPriority.Score(enemy, enemyFacts, counter);
             if (score > risingScore)
             {
                 rising = enemy;
@@ -291,8 +298,8 @@ public static class RvrAssist
 
         RvrCombatant pick = null;
         if (WrongCall(tier, seed, now))
-            pick = Best(candidates, facts, tier, seed, now, tanksOnly: true);
-        pick ??= Best(candidates, facts, tier, seed, now, tanksOnly: false);
+            pick = Best(candidates, facts, tier, seed, now, tanksOnly: true, counter);
+        pick ??= Best(candidates, facts, tier, seed, now, tanksOnly: false, counter);
         return plan with { MainAssist = mainAssist.Living, CalledTarget = pick.Living, CalledAt = now, CallFromBattlegroup = false };
     }
 
@@ -301,7 +308,7 @@ public static class RvrAssist
         Roll(seed, now, 0, WrongSalt) < RvrTargetPriority.WrongCallShare(tier);
 
     private static RvrCombatant Best(List<RvrCombatant> candidates, RvrFieldFacts facts, RvrSkillTier tier, ulong seed,
-        long now, bool tanksOnly)
+        long now, bool tanksOnly, RvrCounterRead counter)
     {
         RvrCombatant best = null;
         double bestScore = double.MinValue;
@@ -309,7 +316,7 @@ public static class RvrAssist
         {
             if (tanksOnly && RvrTargetPriority.KillRole(enemy) != RvrKillRole.Tank)
                 continue;
-            double score = CallScore(enemy, facts.Enemy(enemy), tier, seed, now);
+            double score = CallScore(enemy, facts.Enemy(enemy), tier, seed, now, counter);
             if (score > bestScore)
             {
                 best = enemy;
