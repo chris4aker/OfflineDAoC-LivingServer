@@ -1230,6 +1230,15 @@ loki.process "offlinedaoc" {
 	}
 
 	stage.match {
+		selector = "{job=\"offlinedaoc\"} |~ \"^(?:RVR_COUNTER_PLAN)(?: |$)\""
+
+		stage.replace {
+			expression = "( (?:overlay)=(?:\"(?:[^\"\\\\]|\\\\.)*\"|[^ ]*))"
+			replace    = ""
+		}
+	}
+
+	stage.match {
 		selector = "{job=\"offlinedaoc\"} |~ \"^(?:HIRED_COMPANION|HIRED_COMPANION_DISMISSED|HIRED_COMPANION_LOGIN|HIRED_COMPANION_LOGOUT|HIRED_COMPANION_ORPHAN|HIRED_COMPANION_RELEASED|HIRED_COMPANION_SUMMONED)(?: |$)\""
 
 		stage.replace {
