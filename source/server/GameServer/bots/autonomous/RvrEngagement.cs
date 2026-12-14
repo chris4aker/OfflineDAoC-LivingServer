@@ -819,6 +819,10 @@ public static class RvrEngagement
         return boldness >= BoldChaser ? (int)Math.Round(leash * BoldLeashFactor) : leash;
     }
 
+    /// <summary>#1232: <see cref="ChaseLeash(RvrSkillTier, double)"/> scaled by the leash percent that applies to the chaser (<see cref="RvrChaseLeash.LeashPercent"/>); 100 is today's value untouched. Pure.</summary>
+    public static int ChaseLeash(RvrSkillTier tier, double boldness, int percent) =>
+        RvrChaseLeash.Scale(ChaseLeash(tier, boldness), percent);
+
     /// <summary>
     /// Whether a chasing member gives up: it is beyond its leash from its group's centre and the enemy is further out
     /// still (running away). A bot that is hit never stops: it fights back. Pure.

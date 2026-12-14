@@ -97,6 +97,91 @@ public static class RvrChaseLeash
     }
 
     /// <summary>
+    /// #1232 (part of #1073): <see cref="TimeLimitMilliseconds(RvrSkillTier, double)"/> scaled by <paramref name="percent"/> (the
+    /// leash percent that applies to the chasing member, <see cref="LeashPercent"/>). 100 percent (or less than 1) returns today's
+    /// value untouched. Pure.
+    /// </summary>
+    public static long TimeLimitMilliseconds(RvrSkillTier tier, double boldness, int percent) =>
+        Scale(TimeLimitMilliseconds(tier, boldness), percent);
+
+    /// <summary>
+    /// #1232: a leash distance or time scaled by <paramref name="percent"/> in integer arithmetic: (value x percent + 50) / 100
+    /// in 64 bits (half rounds up). 100 percent returns <paramref name="value"/> itself, not a recomputed value, and so does a
+    /// percent below 1 (no plan sets one). Pure.
+    /// </summary>
+    public static long Scale(long value, int percent) =>
+        percent == RvrBuildCounter.FullPercent || percent < 1 ? value : (value * percent + 50) / 100;
+
+    /// <summary>#1232: <see cref="Scale(long, int)"/> for a distance.</summary>
+    public static int Scale(int value, int percent) => (int)Scale((long)value, percent);
+
+    /// <summary>
+    /// #1232 (part of #1073, the counter table's "Chase leash" column): the percent of today's chase leash, distance and time,
+    /// that applies to <paramref name="chaser"/> chasing the enemy with target key <paramref name="targetKey"/> on
+    /// <paramref name="board"/>. The plan is read as the orders read it (<see cref="RvrCounterBonus.Of"/>, one board behind):
+    /// no plan (<see cref="RvrBuildCounter.None"/>, a companion's or a player group's board, a stale plan) is 100.
+    /// Otherwise the plan's melee percent when the chaser's own entry on the board is a Tank or Melee role
+    /// (<see cref="IsMelee"/>), else its other percent; and the plan's stealth-target percent instead of that one when it is
+    /// lower and the target is a stealth-class enemy remembered and no longer on the board (<see cref="VanishedStealther"/>).
+    /// No allocation, no lock. Pure.
+    /// </summary>
+    public static int LeashPercent(RvrFightBoard board, GameLiving chaser, long targetKey)
+    {
+        RvrCounterRead counter = RvrCounterBonus.Of(board);
+        if (counter.IsNone)
+            return RvrBuildCounter.FullPercent;
+        RvrCounterPlan plan = counter.Plan;
+        int percent = IsMelee(board, chaser) ? plan.MeleeLeashScalePercent : plan.OtherLeashScalePercent;
+        if (plan.StealthTargetLeashScalePercent < percent && VanishedStealther(board, counter.Seen, targetKey))
+            percent = plan.StealthTargetLeashScalePercent;
+        return percent;
+    }
+
+    /// <summary>#1232: the chaser's own entry on the board is a Tank or Melee role. A chaser not on the board is not. Pure.</summary>
+    public static bool IsMelee(RvrFightBoard board, GameLiving chaser)
+    {
+        if (board == null || chaser == null || board.Members.IsDefaultOrEmpty)
+            return false;
+        for (int i = 0; i < board.Members.Length; i++)
+        {
+            RvrCombatant member = board.Members[i];
+            if (member != null && ReferenceEquals(member.Living, chaser))
+                return member.Role is RvrRole.Tank or RvrRole.Melee;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// #1232: the target is a stealth-class enemy the group remembers (<see cref="RvrBuildSeen.Stealthers"/>: seen within the
+    /// window, not dead-marked) that the board no longer lists. A target still listed (visible) is never one. Pure.
+    /// </summary>
+    public static bool VanishedStealther(RvrFightBoard board, RvrBuildSeen seen, long targetKey)
+    {
+        if (board == null || seen == null || !seen.Stealthers.Contains(targetKey))
+            return false;
+        if (board.Enemies.IsDefaultOrEmpty)
+            return true;
+        for (int i = 0; i < board.Enemies.Length; i++)
+            if (board.Enemies[i] != null && board.Enemies[i].Key == targetKey)
+                return false;
+        return true;
+    }
+
+    /// <summary>
+    /// The RVR_CHASE row of an autonomous gamebot's give-up (#533 step 1; #1232 adds <c>leashPct=</c>, the percent of today's
+    /// leash that applied, 100 when none). <paramref name="keep"/> is the distance to the nearest enemy keep, already clamped. Pure.
+    /// </summary>
+    public static string DescribeGamebot(string group, string bot, string target, RvrChaseStop stop, RvrChaseAnchorKind anchor,
+        int fromGroup, int targetFromGroup, int leash, int leashPercent, long chasedMilliseconds, long limitMilliseconds, int keep,
+        double boldness, RvrSkillTier? skill) =>
+        $"RVR_CHASE who=gamebot group={group} bot=\"{bot}\" target=\"{target}\" " +
+        $"why={Word(stop)} anchor={Word(anchor)} " +
+        $"fromGroup={fromGroup} targetFromGroup={targetFromGroup} leash={leash} leashPct={leashPercent} " +
+        $"chaseS={chasedMilliseconds / 1000.0:0.0} limitS={limitMilliseconds / 1000.0:0.0} " +
+        $"keep={keep} boldness={boldness:0.00} " +
+        $"skill={skill}";
+
+    /// <summary>
     /// The centre of the living healers among <paramref name="members"/> (pets never count), leaving out the chaser
     /// itself (<paramref name="exclude"/>, a live object or null): a healer who chases must not drag its own anchor.
     /// Null when there is none. Pure.

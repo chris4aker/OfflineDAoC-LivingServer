@@ -44,7 +44,7 @@ namespace DOL.UnitTests
             {
                 Assert.That(body, Does.Contain("RvrChaseLeash.Anchor(board, bot)"));
                 Assert.That(body, Does.Not.Contain("board.FriendlyCentroid"), "the moving centre is no longer the leash's anchor");
-                Assert.That(body, Does.Contain("RvrChaseLeash.TimeLimitMilliseconds(tier, boldness)"));
+                Assert.That(body, Does.Contain("RvrChaseLeash.TimeLimitMilliseconds(tier, boldness, leashPercent)"), "#1232: the time is scaled by the same percent as the distance");
                 Assert.That(body, Does.Contain("RvrChaseLeash.Tick("));
                 Assert.That(body, Does.Contain("NearestEnemyKeeps(bot, bot.X, bot.Y, target.X, target.Y)"), "one keep lookup for both");
                 Assert.That(body, Does.Contain("RvrChaseLeash.Decide("));
