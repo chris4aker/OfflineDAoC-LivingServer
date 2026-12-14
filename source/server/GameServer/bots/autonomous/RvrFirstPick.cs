@@ -33,7 +33,7 @@ public readonly record struct RvrFirstPickCandidate(RvrCombatant Enemy, bool Eng
 /// eight opened on two or three targets and converged only when the assist's call came 4-8 s later ("every bot on a
 /// different target", reference.md 3.4's fail). Now the scan proposes its contacts and this rule picks one target for
 /// the whole group: the call if there is one, else the target mates already fight, else the kill order the call itself
-/// uses (<see cref="RvrTargetPriority.Score"/>), so the first pick and the later call agree.
+/// uses (<see cref="RvrTargetPriority.Score"/>), so the first pick and the later call agree. Since #1203 the call can move: it adds the group's counter bonus to that order once the group's plan is read, and this first pick does not read the plan (it opens on the plain kill order).
 ///
 /// Sourced (reference.md 3.2, 3.4): one main assist's target for everyone (FH Nov 2003); the kill order (Jan 2003) and
 /// its realm variants; a mezzed enemy is left alone (any damage breaks the mez); the first death is a caster or healer

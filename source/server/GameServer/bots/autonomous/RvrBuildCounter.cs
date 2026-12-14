@@ -16,8 +16,8 @@ public enum RvrCounterStance : byte
 /// <summary>
 /// #1199, #1201: what the counter table says for one pair of builds. Immutable. Every "0 = as today" and "100 = as today"
 /// field changes nothing at that value.
-/// Nothing reads a plan yet; the pieces that wire it into the kill order, the stance, the leash, the spread, the peel and
-/// True Sight follow (#1073).
+/// The kill, hold and interrupt orders read a plan (<see cref="RvrCounterBonus"/>, #1203); the pieces that wire it into the
+/// stance, the leash, the spread, the peel and True Sight follow (#1073).
 /// </summary>
 public sealed record RvrCounterPlan
 {
@@ -66,8 +66,8 @@ public sealed record RvrCounterPlan
 
 /// <summary>
 /// #1199 (part of #1073): the counter table, as one pure function: our group's build against the enemy's build gives how
-/// our group should fight. The owner approved the table on 2026-12-10 (#1073, #1201). Nothing calls it yet, so no bot
-/// behaves differently. EVERY NUMBER BELOW IS A DESIGN VALUE approved by the owner on 2026-12-10; the period sources give
+/// our group should fight. The owner approved the table on 2026-12-10 (#1073, #1201). The kill, hold and
+/// interrupt orders read it (#1203). EVERY NUMBER BELOW IS A DESIGN VALUE approved by the owner on 2026-12-10; the period sources give
 /// directions, not numbers. KiteMelee (today's rule against a melee-heavy enemy) runs first, beside the table, and is not expressed here (so the TankTrain row says HoldGround: "kite when KiteMelee fires, else hold ground, no Push").
 /// </summary>
 public static class RvrBuildCounter
@@ -148,7 +148,7 @@ public static class RvrBuildCounter
     public static bool StealthOverlay(RvrBuildRead read) =>
         !read.Matches.IsDefault && read.Matches.Contains(RvrGroupBuild.StealthGroup) || read.Counts.Remembered > 0;
 
-    /// <summary>The stealth counters laid on a plan: hold ground (a Push is cancelled), the striking-stealther bonuses (set, not summed: the StealthGroup row already has them, and a second layer must not double them), the short leash on a target that has gone back into stealth (the plan's own melee and other leashes are left as they are), the peel radius, True Sight.</summary>
+    /// <summary>The stealth counters laid on a plan: hold ground (a Push is cancelled, and with it the push's melee leash goes back to 100 percent: owner, 2026-12-10, #1073, #1203), the striking-stealther bonuses (set, not summed: the StealthGroup row already has them, and a second layer must not double them), the short leash on a target that has gone back into stealth (the plan's own melee and other leashes are left as they are, except a cancelled Push's melee leash), the peel radius, True Sight.</summary>
     private static RvrCounterPlan WithStealthOverlay(RvrCounterPlan plan)
     {
         bool push = plan.Stance == RvrCounterStance.Push;
@@ -157,9 +157,10 @@ public static class RvrBuildCounter
             Stance = RvrCounterStance.HoldGround,
             WatchScalePercent = push ? FullPercent : plan.WatchScalePercent,
             EngageOddsShift = push ? 0 : plan.EngageOddsShift,
+            // The caster-push row's melee 150 belongs to the push: with the push cancelled it goes back to today's chase.
+            MeleeLeashScalePercent = push ? FullPercent : plan.MeleeLeashScalePercent,
             StrikingStealtherKillBonus = StrikingStealtherKill,
             StrikingStealtherHoldBonus = StrikingStealtherHold,
-            // The caster-push row's melee 150 stays under the overlay: the literal approved table; an open owner question (#1201).
             StealthTargetLeashScalePercent = ShortLeashPercent,
             PeelCloseRadius = StealthPeelCloseRadius,
             TrueSightWhileRead = true,

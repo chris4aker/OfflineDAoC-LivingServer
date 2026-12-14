@@ -435,7 +435,7 @@ namespace DOL.AI.Brain
                     if (ReferenceEquals(listed.Living, plan.CalledTarget))
                         enemy = listed;
             RvrEnemyFacts facts = RvrFieldReader.Of(board).Enemy(enemy);
-            double score = enemy == null ? 0 : RvrAssist.CallScore(enemy, facts, plan.SkillTier, RvrAssist.GroupSeed(board), plan.CalledAt);
+            double score = enemy == null ? 0 : RvrAssist.CallScore(enemy, facts, plan.SkillTier, RvrAssist.GroupSeed(board), plan.CalledAt, RvrCounterBonus.Of(board));
             GameLiving target = plan.CalledTarget;
             log.Info($"RVR_ASSIST_CALL group={RvrGroupLogId()} realm={GlobalConstants.RealmToName(Body.Realm)} region={Body.CurrentRegionID} " +
                      $"mainAssist=\"{plan.MainAssist?.Name}\" target=\"{target.Name}\" targetRealm={GlobalConstants.RealmToName(target.Realm)} " +
