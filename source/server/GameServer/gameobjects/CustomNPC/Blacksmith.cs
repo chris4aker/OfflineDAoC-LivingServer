@@ -145,7 +145,7 @@ public class Blacksmith : GameNPC
             }
 
             // #1222: the client rounds condition up, so wear under 1% still shows 100%. Say what the item is really at.
-            SayTo(player, eChatLoc.CL_PopupWindow, $"Your {item.GetName(0, false)} is at {ExactCondition(item.Condition, item.MaxCondition)} condition.");
+            SayTo(player, eChatLoc.CL_PopupWindow, ConditionLine(item));
 
             player.TempProperties.SetProperty(REPAIR_ITEM_WEAK, new WeakRef(item));
             // Pop-up dialog prompting repair with ACCEPT/DECLINE options
@@ -234,7 +234,7 @@ public class Blacksmith : GameNPC
             if (!CanBeRepaired(inventoryItem))
                 continue;
 
-            worn.Add($"{inventoryItem.GetName(0, false)} ({ExactCondition(inventoryItem.Condition, inventoryItem.MaxCondition)})");
+            worn.Add(WornEntry(inventoryItem));
             cost += inventoryItem.RepairCost;
         }
 
@@ -262,6 +262,21 @@ public class Blacksmith : GameNPC
 
         double tenths = Math.Floor(Math.Clamp((double) condition, 0, maxCondition) * 1000 / maxCondition);
         return (tenths / 10).ToString("0.0", CultureInfo.InvariantCulture) + "%";
+    }
+
+    /// <summary>#1222: what the smith says before the cost prompt when handed one worn item.</summary>
+    public static string ConditionLine(DbInventoryItem item) =>
+        $"Your {item.Name} is at {ExactCondition(item.Condition, item.MaxCondition)} condition.";
+
+    /// <summary>
+    /// #1222: one item in the repair-all list, with its real condition. Repair all also covers the vault (the player
+    /// inventory loads every slot up to LastVault), so a vault item says so: the player can't see it at the smith.
+    /// </summary>
+    public static string WornEntry(DbInventoryItem item)
+    {
+        bool inVault = item.SlotPosition >= (int) eInventorySlot.FirstVault && item.SlotPosition <= (int) eInventorySlot.LastVault;
+        string condition = ExactCondition(item.Condition, item.MaxCondition);
+        return inVault ? $"{item.Name} ({condition}, in your vault)" : $"{item.Name} ({condition})";
     }
 
     /// <summary>#1222: the most items the repair-all line names before it says how many more there are.</summary>

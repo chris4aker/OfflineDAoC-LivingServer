@@ -46,6 +46,39 @@ namespace DOL.UnitTests
                 Is.EqualTo("These have some wear on them: Sword (99.6%), Helm (98.0%)."));
         }
 
+        private static GameInventoryItem Sword(int condition, int slot = (int) eInventorySlot.RightHandWeapon)
+        {
+            var item = new GameInventoryItem(new DbItemTemplate { Id_nb = "ut-1222-sword", Name = "Sword", MaxCondition = 50000, Price = 100000 });
+            item.Condition = condition;
+            item.SlotPosition = slot;
+            return item;
+        }
+
+        [Test]
+        public void Single_item_line_names_the_item_once()
+        {
+            Assert.That(Blacksmith.ConditionLine(Sword(49_800)), Is.EqualTo("Your Sword is at 99.6% condition."));
+        }
+
+        [Test]
+        public void Worn_entry_marks_vault_items()
+        {
+            Assert.That(Blacksmith.WornEntry(Sword(49_800)), Is.EqualTo("Sword (99.6%)"));
+            Assert.That(Blacksmith.WornEntry(Sword(49_800, (int) eInventorySlot.FirstBackpack)), Is.EqualTo("Sword (99.6%)"));
+            Assert.That(Blacksmith.WornEntry(Sword(49_000, (int) eInventorySlot.FirstVault)), Is.EqualTo("Sword (98.0%, in your vault)"));
+            Assert.That(Blacksmith.WornEntry(Sword(49_000, (int) eInventorySlot.LastVault)), Is.EqualTo("Sword (98.0%, in your vault)"));
+        }
+
+        [Test]
+        public void Repair_all_list_at_the_cap_names_all_with_no_more()
+        {
+            var worn = Enumerable.Range(1, Blacksmith.REPAIR_ALL_LIST_MAX).Select(i => $"Item{i} (99.9%)").ToList();
+            string text = Blacksmith.RepairAllListText(worn);
+
+            Assert.That(text, Does.Contain($"Item{Blacksmith.REPAIR_ALL_LIST_MAX} (99.9%)."));
+            Assert.That(text, Does.Not.Contain("more"));
+        }
+
         [Test]
         public void Repair_all_list_is_capped()
         {
