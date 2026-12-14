@@ -307,10 +307,10 @@ namespace DOL.UnitTests
         }
 
         [Test]
-        public void StealthOverlay_is_false_for_a_strike_seen_with_no_stealth_match_and_nothing_remembered()
+        public void StealthOverlay_is_true_for_a_lone_strike_with_no_stealth_match_and_nothing_remembered()
         {
             // A stealther on the board swinging at a member: a strike is seen, but one of eight is no stealth group and
-            // nothing is remembered (it is still on the board). The strike alone is not a trigger (the owner has not been asked).
+            // nothing is remembered (it is still on the board). The strike alone switches the overlay on (owner, 2026-12-10, #1073).
             RvrCombatant striker = Head(eCharacterClass.Infiltrator, attacking: true, targetsGroup: true);
             List<RvrCombatant> board = AlbionSkeleton().Take(7).Append(striker).ToList();
             RvrBuildSightings memory = RvrBuildSightings.Empty.Note(board, 1_000);
@@ -320,8 +320,60 @@ namespace DOL.UnitTests
                 Assert.That(read.Counts.SeenStrikes, Is.EqualTo(1));
                 Assert.That(read.Counts.Remembered, Is.Zero);
                 Assert.That(read.Matches, Does.Not.Contain(RvrGroupBuild.StealthGroup));
-                Assert.That(RvrBuildCounter.StealthOverlay(read), Is.False);
+                Assert.That(RvrBuildCounter.StealthOverlay(read), Is.True);
+                Assert.That(RvrBuildCounter.OverlayTrigger(read), Is.EqualTo(RvrOverlayTrigger.Strike));
             });
+        }
+
+        [Test]
+        public void OverlayTrigger_names_the_first_that_applies_in_the_order_group_remembered_strike()
+        {
+            // Group alone: three Nightshades on the board, none striking, none gone.
+            RvrBuildRead group = RvrEnemyBuild.Read(Group(eCharacterClass.Nightshade, eCharacterClass.Nightshade,
+                eCharacterClass.Nightshade, eCharacterClass.Cleric, eCharacterClass.Cleric, eCharacterClass.Cleric,
+                eCharacterClass.Cleric, eCharacterClass.Cleric), Seen());
+            // Remembered alone: one Nightshade seen at 1,000 ms and gone at 2,000 ms, never striking.
+            RvrCombatant lurker = Head(eCharacterClass.Nightshade);
+            List<RvrCombatant> skeleton = AlbionSkeleton();
+            RvrBuildSightings lurked = RvrBuildSightings.Empty.Note(skeleton.Append(lurker).ToList(), 1_000).Note(skeleton, 2_000);
+            RvrBuildRead remembered = RvrEnemyBuild.Read(skeleton, lurked.Recent(2_000, 8));
+            // Strike alone: the striker is on the board.
+            RvrCombatant striker = Head(eCharacterClass.Infiltrator, attacking: true, targetsGroup: true);
+            List<RvrCombatant> board = AlbionSkeleton().Take(7).Append(striker).ToList();
+            RvrBuildRead strike = RvrEnemyBuild.Read(board, RvrBuildSightings.Empty.Note(board, 1_000).Recent(1_000, 8));
+            // Strike and remembered: the striker struck at 1,000 ms and is gone at 2,000 ms (alive, so remembered AND a strike).
+            RvrBuildSightings struck = RvrBuildSightings.Empty.Note(board, 1_000).Note(AlbionSkeleton().Take(7).ToList(), 2_000);
+            RvrBuildRead both = RvrEnemyBuild.Read(AlbionSkeleton().Take(7).ToList(), struck.Recent(2_000, 8));
+            // Group and remembered and strike: three Nightshades, one striking, one gone.
+            RvrCombatant a = Head(eCharacterClass.Nightshade, attacking: true, targetsGroup: true);
+            List<RvrCombatant> three = Group(eCharacterClass.Nightshade, eCharacterClass.Nightshade, eCharacterClass.Cleric,
+                eCharacterClass.Cleric, eCharacterClass.Cleric, eCharacterClass.Cleric).Append(a).ToList();
+            RvrCombatant gone = Head(eCharacterClass.Shadowblade);
+            RvrBuildSightings all = RvrBuildSightings.Empty.Note(three.Append(gone).ToList(), 1_000).Note(three, 2_000);
+            RvrBuildRead everything = RvrEnemyBuild.Read(three, all.Recent(2_000, 8));
+            // Nothing.
+            RvrBuildRead nothing = RvrEnemyBuild.Read(AlbionSkeleton(), Seen());
+            Assert.Multiple(() =>
+            {
+                Assert.That(RvrBuildCounter.OverlayTrigger(group), Is.EqualTo(RvrOverlayTrigger.Group));
+                Assert.That(RvrBuildCounter.OverlayTrigger(remembered), Is.EqualTo(RvrOverlayTrigger.Remembered));
+                Assert.That(RvrBuildCounter.OverlayTrigger(strike), Is.EqualTo(RvrOverlayTrigger.Strike));
+                Assert.That(both.Counts.Remembered, Is.EqualTo(1), "the striker is gone");
+                Assert.That(both.Counts.SeenStrikes, Is.EqualTo(1), "and was seen striking");
+                Assert.That(RvrBuildCounter.OverlayTrigger(both), Is.EqualTo(RvrOverlayTrigger.Remembered), "remembered before strike");
+                Assert.That(everything.Matches, Does.Contain(RvrGroupBuild.StealthGroup));
+                Assert.That(everything.Counts.Remembered, Is.EqualTo(1));
+                Assert.That(everything.Counts.SeenStrikes, Is.EqualTo(1));
+                Assert.That(RvrBuildCounter.OverlayTrigger(everything), Is.EqualTo(RvrOverlayTrigger.Group), "group before remembered and strike");
+                Assert.That(RvrBuildCounter.OverlayTrigger(nothing), Is.EqualTo(RvrOverlayTrigger.None));
+                Assert.That(RvrBuildCounter.StealthOverlay(nothing), Is.False);
+            });
+        }
+
+        [Test]
+        public void OverlayTrigger_of_a_default_read_is_none()
+        {
+            Assert.That(RvrBuildCounter.OverlayTrigger(default), Is.EqualTo(RvrOverlayTrigger.None), "a default read has no matches (IsDefault) and no counts");
         }
 
         [Test]

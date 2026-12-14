@@ -16,8 +16,12 @@ public sealed record RvrCounterRead(RvrCounterPlan Plan, RvrBuildSeen Seen, long
     public bool IsNone => Plan == null || ReferenceEquals(Plan, RvrBuildCounter.None);
 }
 
-/// <summary>#1203: the pair of builds a group's plan was made from (its own, the enemy's) and whether the stealth overlay was on.</summary>
-public readonly record struct RvrCounterKey(RvrGroupBuild Ours, RvrGroupBuild Theirs, bool Overlay);
+/// <summary>#1203: the pair of builds a group's plan was made from (its own, the enemy's) and what held the stealth overlay on (#1230).</summary>
+public readonly record struct RvrCounterKey(RvrGroupBuild Ours, RvrGroupBuild Theirs, RvrOverlayTrigger Trigger)
+{
+    /// <summary>Whether the stealth overlay was on.</summary>
+    public bool Overlay => Trigger != RvrOverlayTrigger.None;
+}
 
 /// <summary>
 /// #1203: the plan a group last worked out, the pair of builds it came from (so the plan is made again only when they
@@ -140,7 +144,7 @@ public static class RvrCounterBonus
     /// </summary>
     public static RvrCounterStep Track(RvrCounterLedger ledger, in RvrBuildRead read, RvrGroupBuild ours, long now)
     {
-        var key = new RvrCounterKey(ours, read.Build, RvrBuildCounter.StealthOverlay(read));
+        var key = new RvrCounterKey(ours, read.Build, RvrBuildCounter.OverlayTrigger(read));
         RvrCounterPlan plan = key == ledger.Key && ledger.Plan != null ? ledger.Plan : RvrBuildCounter.For(ours, read.Build, key.Overlay);
         return Step(ledger, key, plan, now, force: false);
     }
@@ -151,7 +155,7 @@ public static class RvrCounterBonus
     /// ends a plan without its end. Pure.
     /// </summary>
     public static RvrCounterStep Clear(RvrCounterLedger ledger, long now) =>
-        Step(ledger, ledger.Key with { Theirs = RvrGroupBuild.Unknown, Overlay = false }, RvrBuildCounter.None, now, force: true);
+        Step(ledger, ledger.Key with { Theirs = RvrGroupBuild.Unknown, Trigger = RvrOverlayTrigger.None }, RvrBuildCounter.None, now, force: true);
 
     private static RvrCounterStep Step(RvrCounterLedger ledger, RvrCounterKey key, RvrCounterPlan plan, long now, bool force)
     {
@@ -162,8 +166,17 @@ public static class RvrCounterBonus
         return new RvrCounterStep(new RvrCounterLedger(key, plan, plan.Source, now, 0), true, ledger.LoggedSource, ledger.Unlogged);
     }
 
-    /// <summary>The RVR_COUNTER_PLAN row: the group (its leader's id, as RVR_ENEMY_BUILD), our build, theirs, the plan's source and its callout key ("-" for none), and the changes not written since the last row. No names. Pure.</summary>
+    /// <summary>The RVR_COUNTER_PLAN row: the group (its leader's id, as RVR_ENEMY_BUILD), our build, theirs, the plan's source and its callout key ("-" for none), the changes not written since the last row and, last, which trigger holds the stealth overlay (#1230: <c>overlay=none|group|remembered|strike</c>, lower case). No names. Pure.</summary>
     public static string Describe(string group, in RvrCounterKey key, RvrCounterPlan plan, int unlogged) =>
         $"RVR_COUNTER_PLAN group={group} ours={key.Ours} theirs={key.Theirs} source=\"{plan.Source}\" " +
-        $"callout={(string.IsNullOrEmpty(plan.Callout) ? "-" : plan.Callout)} unlogged={unlogged}";
+        $"callout={(string.IsNullOrEmpty(plan.Callout) ? "-" : plan.Callout)} unlogged={unlogged} " +
+        $"overlay={OverlayName(key.Trigger)}";
+
+    private static string OverlayName(RvrOverlayTrigger trigger) => trigger switch
+    {
+        RvrOverlayTrigger.Group => "group",
+        RvrOverlayTrigger.Remembered => "remembered",
+        RvrOverlayTrigger.Strike => "strike",
+        _ => "none",
+    };
 }

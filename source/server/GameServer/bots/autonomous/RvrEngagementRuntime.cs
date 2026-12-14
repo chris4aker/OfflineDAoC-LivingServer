@@ -252,36 +252,56 @@ public static class RvrEngagementRuntime
     /// </summary>
     private static void ObserveBuild(Runtime runtime, GameBot bot, RvrFightBoard board, long now)
     {
-        RvrBuildSightings sightings;
-        RvrBuildLedger ledger;
-        lock (runtime.Lock)
-        {
-            sightings = runtime.BuildSightings;
-            ledger = runtime.BuildLedger;
-        }
         // Nothing in view, nothing remembered and nothing logged: the usual board of a group between fights. A counter plan
         // does not outlive the fight: it is dropped here, whatever the read ledger says (#1203).
-        if (board.Enemies.IsDefaultOrEmpty && sightings.IsEmpty && ledger.Build == RvrGroupBuild.Unknown)
+        bool between;
+        lock (runtime.Lock)
+            between = board.Enemies.IsDefaultOrEmpty && runtime.BuildSightings.IsEmpty && runtime.BuildLedger.Build == RvrGroupBuild.Unknown;
+        if (between)
         {
             DropCounter(runtime, bot, now);
             return;
         }
-        sightings = sightings.Note(board.Enemies, now, CastSeenOf);
+        // Everything that reads the game or the board is done before the lock: what each enemy is casting (a game read), the
+        // realm read, our own heads and our own build, and whether this group has a plan at all.
+        Dictionary<long, RvrCastSeen> casts = null;
+        if (!board.Enemies.IsDefaultOrEmpty)
+            foreach (RvrCombatant enemy in board.Enemies)
+            {
+                if (enemy == null || enemy.IsPet)
+                    continue;
+                RvrCastSeen cast = CastSeenOf(enemy);
+                if (cast != RvrCastSeen.None)
+                    (casts ??= new Dictionary<long, RvrCastSeen>())[enemy.Key] = cast;
+            }
         eRealm enemyRealm = RvrEnemyBuild.RealmToRead(board.Enemies);
-        RvrBuildSeen seen = sightings.Recent(now, RvrEngagement.SideStrength(board).Count, enemyRealm);
-        RvrBuildRead read = RvrEnemyBuild.Read(RvrEnemyBuild.OfRealm(board.Enemies, enemyRealm), seen);
-        RvrBuildStep step = RvrEnemyBuild.Track(ledger, read.Build, read.Confidence, now);
+        int ourHeads = RvrEngagement.SideStrength(board).Count;
         RvrBuildRead ours = RvrEnemyBuild.Read(board.Members);
         bool allowed = CounterAllowed(bot, board);
+        RvrBuildSeen seen;
+        RvrBuildRead read;
+        RvrBuildStep step;
         RvrCounterStep counter;
+        // #1230: ONE critical section for the sightings (the #1182 review): recording this board's sightings, reading them
+        // back, the two ledgers and the swap of the published plan happen together, so two members acting on boards at the same
+        // moment cannot each start from the same old memory and drop the other's sighting (a strike without its striker, or
+        // the reverse), and a plan made from the older memory cannot be published after a newer one. No game call runs under
+        // the lock (the casts were read above; the only game reads left are a stealther's IsAlive in Recent) and nothing is
+        // logged under it.
         lock (runtime.Lock)
         {
+            RvrBuildSightings sightings = runtime.BuildSightings.Note(board.Enemies, now,
+                enemy => casts != null && casts.TryGetValue(enemy.Key, out RvrCastSeen cast) ? cast : RvrCastSeen.None);
             runtime.BuildSightings = sightings;
+            seen = sightings.Recent(now, ourHeads, enemyRealm);
+            read = RvrEnemyBuild.Read(RvrEnemyBuild.OfRealm(board.Enemies, enemyRealm), seen);
+            step = RvrEnemyBuild.Track(runtime.BuildLedger, read.Build, read.Confidence, now, read.Counts.Stealthers, read.Counts.Remembered);
             runtime.BuildLedger = step.Next;
             counter = allowed ? RvrCounterBonus.Track(runtime.CounterLedger, read, ours.Build, now) : RvrCounterBonus.Clear(runtime.CounterLedger, now);
             runtime.CounterLedger = counter.Next;
+            StoreCounter(bot?.Group, counter.Next.Plan, allowed, seen, now);
         }
-        PublishCounter(bot, counter, allowed, seen, now);
+        LogCounter(bot, counter);
         if (!step.Log || !Log.IsInfoEnabled)
             return;
         string groupName = GroupName(bot);
@@ -307,17 +327,26 @@ public static class RvrEngagementRuntime
     /// </summary>
     private static void PublishCounter(GameBot bot, RvrCounterStep step, bool allowed, RvrBuildSeen seen, long now)
     {
-        Group group = bot?.Group;
-        RvrCounterPlan plan = step.Next.Plan;
-        if (group != null)
-        {
-            if (allowed && !ReferenceEquals(plan, RvrBuildCounter.None))
-                RvrFightBoards.UpdateState(group, current => current with { Counter = new RvrCounterRead(plan, seen, now) });
-            else if (!RvrFightBoards.StateOf(group).Counter.IsNone)
-                RvrFightBoards.UpdateState(group, current => current with { Counter = RvrCounterRead.None });
-        }
+        StoreCounter(bot?.Group, step.Next.Plan, allowed, seen, now);
+        LogCounter(bot, step);
+    }
+
+    /// <summary>#1230: the state swap of <see cref="PublishCounter"/> (lock-free, so it may run inside the group's critical section).</summary>
+    private static void StoreCounter(Group group, RvrCounterPlan plan, bool allowed, RvrBuildSeen seen, long now)
+    {
+        if (group == null)
+            return;
+        if (allowed && !ReferenceEquals(plan, RvrBuildCounter.None))
+            RvrFightBoards.UpdateState(group, current => current with { Counter = new RvrCounterRead(plan, seen, now) });
+        else if (!RvrFightBoards.StateOf(group).Counter.IsNone)
+            RvrFightBoards.UpdateState(group, current => current with { Counter = RvrCounterRead.None });
+    }
+
+    /// <summary>#1230: the RVR_COUNTER_PLAN row of <see cref="PublishCounter"/>, written when the step says so (never under the group's lock).</summary>
+    private static void LogCounter(GameBot bot, RvrCounterStep step)
+    {
         if (step.Log && Log.IsInfoEnabled)
-            Log.Info(RvrCounterBonus.Describe(GroupName(bot), step.Next.Key, plan, step.Unlogged));
+            Log.Info(RvrCounterBonus.Describe(GroupName(bot), step.Next.Key, step.Next.Plan, step.Unlogged));
     }
 
     /// <summary>

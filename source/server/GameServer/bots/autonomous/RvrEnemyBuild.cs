@@ -195,12 +195,21 @@ public sealed record RvrBuildSeen
 /// #1072: one bot group's memory of what it saw, kept between boards for <see cref="RvrEnemyBuild.SeenMilliseconds"/>.
 /// Immutable and pure: <see cref="Note"/> makes the next memory from a board's enemies, <see cref="Recent"/> hands the
 /// classifier what is still fresh. It is fed from <see cref="RvrFightBoard.Enemies"/> only, which lists visible enemies.
-/// A stealther killed within the window is still remembered until it ages out (the memory holds keys, not lives).
+/// #1230: a stealth-class enemy known to be dead is not remembered and not a striker (<see cref="Lives"/>: the memory keeps
+/// the live object of each stealth-class enemy it noted, and <see cref="Recent"/> leaves out the dead, as
+/// <see cref="RvrFightVoice.DeadOn"/> finds them). The other signs are keys only.
 /// </summary>
 public sealed record RvrBuildSightings
 {
     public ImmutableDictionary<(long Key, RvrBuildSign Sign), (eRealm Realm, long At)> Seen { get; init; } =
         ImmutableDictionary<(long Key, RvrBuildSign Sign), (eRealm Realm, long At)>.Empty;
+
+    /// <summary>
+    /// #1230: the live object of each stealth-class enemy with a fresh <see cref="RvrBuildSign.Stealther"/> entry (kept while
+    /// that entry is). Only so <see cref="Recent"/> can tell a dead enemy from one that merely left the board; a head noted
+    /// without a live object (tests) counts as alive.
+    /// </summary>
+    public ImmutableDictionary<long, GameLiving> Lives { get; init; } = ImmutableDictionary<long, GameLiving>.Empty;
 
     public static RvrBuildSightings Empty { get; } = new();
 
@@ -214,9 +223,14 @@ public sealed record RvrBuildSightings
     public RvrBuildSightings Note(IEnumerable<RvrCombatant> enemies, long now, Func<RvrCombatant, RvrCastSeen> castOf = null)
     {
         ImmutableDictionary<(long Key, RvrBuildSign Sign), (eRealm Realm, long At)>.Builder next = null;
+        ImmutableDictionary<long, GameLiving>.Builder lives = null;
         foreach (var pair in Seen)
             if (!RvrEnemyBuild.IsFresh(now, pair.Value.At))
+            {
                 (next ??= Seen.ToBuilder()).Remove(pair.Key);
+                if (pair.Key.Sign == RvrBuildSign.Stealther && Lives.ContainsKey(pair.Key.Key))
+                    (lives ??= Lives.ToBuilder()).Remove(pair.Key.Key);
+            }
         if (enemies != null)
             foreach (RvrCombatant enemy in enemies)
             {
@@ -225,6 +239,8 @@ public sealed record RvrBuildSightings
                 if ((RvrClassKit.Of(enemy) & RvrKitTag.Stealther) != 0)
                 {
                     (next ??= Seen.ToBuilder())[(enemy.Key, RvrBuildSign.Stealther)] = (enemy.Realm, now);
+                    if (enemy.Living != null)
+                        (lives ??= Lives.ToBuilder())[enemy.Key] = enemy.Living;
                     if (enemy.Attacking && enemy.TargetsGroup)
                         next[(enemy.Key, RvrBuildSign.StealthStrike)] = (enemy.Realm, now);
                 }
@@ -237,12 +253,17 @@ public sealed record RvrBuildSightings
                 if (cast is { } sign)
                     (next ??= Seen.ToBuilder())[(enemy.Key, sign)] = (enemy.Realm, now);
             }
-        return next == null ? this : this with { Seen = next.ToImmutable() };
+        return next == null && lives == null ? this
+            : this with { Seen = next?.ToImmutable() ?? Seen, Lives = lives?.ToImmutable() ?? Lives };
     }
+
+    /// <summary>#1230: the enemy with this key was noted with a live object that is dead now (<see cref="GameLiving.IsAlive"/> false). Reads the game.</summary>
+    private bool IsDead(long key) => Lives.TryGetValue(key, out GameLiving living) && living is { IsAlive: false };
 
     /// <summary>
     /// What is still fresh at <paramref name="now"/> about enemies of <paramref name="realm"/> (every realm for
-    /// <see cref="eRealm.None"/>), with the reading side's own heads. Pure.
+    /// <see cref="eRealm.None"/>), with the reading side's own heads, without the stealthers known dead (#1230). Pure but for
+    /// the live objects' <see cref="GameLiving.IsAlive"/>.
     /// </summary>
     public RvrBuildSeen Recent(long now, int ourHeads, eRealm realm = eRealm.None)
     {
@@ -255,6 +276,9 @@ public sealed record RvrBuildSightings
                 continue;
             int index = (int)pair.Key.Sign;
             if (index < 0 || index >= sets.Length)
+                continue;
+            // #1230: a dead stealther is neither remembered nor a striker. (Lives is empty unless stealth-class enemies were noted.)
+            if (pair.Key.Sign is RvrBuildSign.Stealther or RvrBuildSign.StealthStrike && !Lives.IsEmpty && IsDead(pair.Key.Key))
                 continue;
             (sets[index] ??= ImmutableHashSet.CreateBuilder<long>()).Add(pair.Key.Key);
         }
@@ -285,7 +309,7 @@ public readonly record struct RvrBuildCounts
     public int Archers { get; init; }
     /// <summary>Stealth-class heads on the board plus <see cref="Remembered"/>.</summary>
     public int Stealthers { get; init; }
-    /// <summary>Stealth-class enemies seen within the window that are no longer on the board.</summary>
+    /// <summary>Stealth-class enemies seen within the window that are no longer on the board and not known dead (#1230).</summary>
     public int Remembered { get; init; }
     public int Singers { get; init; }
     public int Support { get; init; }
@@ -325,8 +349,12 @@ public readonly record struct RvrBuildRead(RvrGroupBuild Build, RvrBuildConfiden
     }
 }
 
-/// <summary>#1072: what a group last logged about the enemy's build, so RVR_ENEMY_BUILD is written on a change only.</summary>
-public readonly record struct RvrBuildLedger(RvrGroupBuild Build, RvrBuildConfidence Confidence, long LoggedAt, int Unlogged)
+/// <summary>
+/// #1072: what a group last logged about the enemy's build, so RVR_ENEMY_BUILD is written on a change only. #1230: with the
+/// stealthers and remembered stealthers it counted, so stealthers coming and going under an unchanged read are logged too.
+/// </summary>
+public readonly record struct RvrBuildLedger(RvrGroupBuild Build, RvrBuildConfidence Confidence, long LoggedAt, int Unlogged,
+    int Stealthers = 0, int Remembered = 0)
 {
     public static RvrBuildLedger Empty { get; } = new(RvrGroupBuild.Unknown, RvrBuildConfidence.Low, long.MinValue / 2, 0);
 }
@@ -600,18 +628,21 @@ public static class RvrEnemyBuild
     /// <summary>
     /// The log's step: a read that differs from the one last logged (build or confidence) is logged, at most once per
     /// <see cref="LogGapMilliseconds"/> (a change inside the gap is counted and logged when the gap is over, if the read
-    /// still differs). An enemy going out of view (Unknown) is not logged; the next read is then logged as new. Pure.
+    /// still differs). #1230: a change in the stealthers or remembered stealthers counted, under an unchanged build and
+    /// confidence, is a change too (same gap, same <c>unlogged=</c>). An enemy going out of view (Unknown) is not logged; the
+    /// next read is then logged as new. Pure.
     /// </summary>
-    public static RvrBuildStep Track(RvrBuildLedger ledger, RvrGroupBuild build, RvrBuildConfidence confidence, long now)
+    public static RvrBuildStep Track(RvrBuildLedger ledger, RvrGroupBuild build, RvrBuildConfidence confidence, long now,
+        int stealthers = 0, int remembered = 0)
     {
         if (build == RvrGroupBuild.Unknown)
             return new RvrBuildStep(ledger.Build == RvrGroupBuild.Unknown ? ledger
                 : ledger with { Build = RvrGroupBuild.Unknown, Confidence = RvrBuildConfidence.Low }, false, ledger.Build, 0);
-        if (build == ledger.Build && confidence == ledger.Confidence)
+        if (build == ledger.Build && confidence == ledger.Confidence && stealthers == ledger.Stealthers && remembered == ledger.Remembered)
             return new RvrBuildStep(ledger, false, ledger.Build, 0);
         if (now - ledger.LoggedAt < LogGapMilliseconds)
             return new RvrBuildStep(ledger with { Unlogged = ledger.Unlogged + 1 }, false, ledger.Build, 0);
-        return new RvrBuildStep(new RvrBuildLedger(build, confidence, now, 0), true, ledger.Build, ledger.Unlogged);
+        return new RvrBuildStep(new RvrBuildLedger(build, confidence, now, 0, stealthers, remembered), true, ledger.Build, ledger.Unlogged);
     }
 
     /// <summary>
