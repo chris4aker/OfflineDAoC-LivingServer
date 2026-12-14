@@ -27,7 +27,7 @@ public static class RvrEngagementRuntime
     /// <summary>The reason prefix of the retreat orders the RvR stance publishes.</summary>
     public const string OrderReasonPrefix = "rvr ";
 
-    /// <summary>One group's bookkeeping between boards. Guarded by its own lock.</summary>
+    /// <summary>One group's bookkeeping between boards. Guarded by its own lock. Public for tests (#1232): nothing outside this class uses it, and a caller must take <see cref="Lock"/> to read or change a field.</summary>
     public sealed class Runtime
     {
         public readonly object Lock = new();
@@ -55,6 +55,7 @@ public static class RvrEngagementRuntime
 
     private static readonly ConditionalWeakTable<Group, Runtime> Groups = new();
 
+    /// <summary>The group's bookkeeping, made on first use. Public for tests (#1232): production code goes through <see cref="Observe"/>; a caller of this must take <see cref="Runtime.Lock"/>.</summary>
     public static Runtime For(Group group) => Groups.GetValue(group, static _ => new Runtime());
 
     // ---- facts -------------------------------------------------------------------------------------------------------
