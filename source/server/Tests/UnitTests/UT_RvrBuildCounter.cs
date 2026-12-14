@@ -187,11 +187,11 @@ namespace DOL.UnitTests
         }
 
         [Test]
-        public void The_overlay_on_Theirs_RangedCasters_cancels_the_Push_and_the_caster_row_keeps_its_melee_leash_of_150()
+        public void The_overlay_on_Theirs_RangedCasters_cancels_the_Push_and_the_melee_leash_goes_back_to_100()
         {
             AssertPlan(RvrBuildCounter.For(RvrGroupBuild.Balanced, RvrGroupBuild.RangedCasters, true), RvrCounterStance.HoldGround,
                 "caster-push+stealthers-stay-tight", "RangedCasters/default +stealth overlay", strikeKill: 60, strikeHold: 35,
-                meleeLeash: 150, otherLeash: 100, stealthTargetLeash: 50, peel: 450, trueSight: true);
+                meleeLeash: 100, otherLeash: 100, stealthTargetLeash: 50, peel: 450, trueSight: true);
             AssertPlan(RvrBuildCounter.For(RvrGroupBuild.RangedCasters, RvrGroupBuild.RangedCasters, true), RvrCounterStance.HoldGround,
                 "caster-hold+stealthers-stay-tight", "RangedCasters/ours RangedCasters +stealth overlay", strikeKill: 60,
                 strikeHold: 35, stealthTargetLeash: 50, peel: 450, trueSight: true);
@@ -216,7 +216,7 @@ namespace DOL.UnitTests
         }
 
         [Test]
-        public void The_overlay_leaves_the_melee_and_other_leashes_as_the_plan_has_them_and_sets_the_stealth_target_leash()
+        public void The_overlay_leaves_the_leashes_as_the_plan_has_them_except_a_cancelled_Push_melee_leash_which_goes_back_to_100_and_sets_the_stealth_target_leash()
         {
             // The leash is per target: only a target that has gone back into stealth gets the short one (#1201).
             foreach (RvrGroupBuild theirs in AllBuilds)
@@ -224,7 +224,8 @@ namespace DOL.UnitTests
                 {
                     RvrCounterPlan plain = RvrBuildCounter.For(ours, theirs, false);
                     RvrCounterPlan overlaid = RvrBuildCounter.For(ours, theirs, true);
-                    Assert.That(overlaid.MeleeLeashScalePercent, Is.EqualTo(plain.MeleeLeashScalePercent), $"{ours} against {theirs}");
+                    Assert.That(overlaid.MeleeLeashScalePercent,
+                        Is.EqualTo(plain.Stance == RvrCounterStance.Push ? 100 : plain.MeleeLeashScalePercent), $"{ours} against {theirs}");
                     Assert.That(overlaid.OtherLeashScalePercent, Is.EqualTo(plain.OtherLeashScalePercent), $"{ours} against {theirs}");
                     Assert.That(overlaid.StealthTargetLeashScalePercent, Is.EqualTo(50), $"{ours} against {theirs}");
                     Assert.That(plain.StealthTargetLeashScalePercent, Is.EqualTo(theirs == RvrGroupBuild.StealthGroup ? 50 : 100), $"{ours} against {theirs}");
@@ -335,26 +336,50 @@ namespace DOL.UnitTests
 
         // ---- the source pin -----------------------------------------------------------------------------------------------------
 
-        /// <summary>
-        /// A SOURCE PIN, not a behaviour test: no file under source/server/GameServer other than RvrBuildCounter.cs names
-        /// RvrBuildCounter, so "no behaviour change" holds until the wiring pieces of #1073 (which delete or relax this pin
-        /// as they land).
-        /// </summary>
-        [Test]
-        public void Source_pin_nothing_else_in_the_game_server_names_RvrBuildCounter()
+        private static readonly string[] CounterNames =
+            ["RvrBuildCounter", "RvrCounterPlan", "RvrCounterRead", "RvrCounterBonus", "RvrCounterLedger", "RvrCounterStep"];
+
+        private static IEnumerable<string> GameServerFiles(out string root)
         {
             string dir = TestContext.CurrentContext.TestDirectory;
             while (dir != null && !Directory.Exists(Path.Combine(dir, "source", "server", "GameServer")))
                 dir = Path.GetDirectoryName(dir);
             Assert.That(dir, Is.Not.Null, "the repository root above the test directory");
-            string root = Path.Combine(dir, "source", "server", "GameServer");
+            root = Path.Combine(dir, "source", "server", "GameServer");
             string sep = Path.DirectorySeparatorChar.ToString();
-            List<string> files = Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
+            return Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
                 .Where(path => !path.Contains(sep + "obj" + sep) && !path.Contains(sep + "bin" + sep)).ToList();
+        }
+
+        /// <summary>
+        /// A SOURCE PIN, not a behaviour test, in two parts, so the levers of the plan that no piece has wired yet (the stance,
+        /// the watch and engage shifts, the leashes, the spread, the peel radius, True Sight, the melee interrupt range, the
+        /// callout) cannot be wired unnoticed (each piece of #1073 that wires one relaxes this pin on purpose).
+        /// 1. Only these files name the counter table or its plan: the table, the bonus functions and the runtime that works
+        ///    the plan out and publishes it, the group state that holds it, and the three orders (kill: RvrTargetPriority,
+        ///    RvrAssist and the call log in BotBrain.RvrTactics; hold: RvrCrowdControlPlan; interrupt: RvrInterruptPlan).
+        /// 2. Outside the table and the bonus functions, none of them reads a lever of the plan.
+        /// </summary>
+        [Test]
+        public void Source_pin_only_the_wired_files_name_the_counter_and_none_reads_an_unwired_lever()
+        {
+            List<string> files = GameServerFiles(out string root).ToList();
+            string[] allowed =
+            [
+                "RvrBuildCounter.cs", "RvrCounterBonus.cs", "RvrEngagementRuntime.cs", "RvrGroupState.cs", "RvrTargetPriority.cs",
+                "RvrAssist.cs", "RvrCrowdControlPlan.cs", "RvrInterruptPlan.cs", "BotBrain.RvrTactics.cs",
+            ];
             Assert.That(files, Does.Contain(Path.Combine(root, "bots", "autonomous", "RvrBuildCounter.cs")), "the pin does see the file");
-            string[] naming = files.Where(path => Path.GetFileName(path) != "RvrBuildCounter.cs" &&
-                File.ReadAllText(path).Contains("RvrBuildCounter")).ToArray();
-            Assert.That(naming, Is.Empty, "wiring the table in is a later piece of #1073");
+            string[] naming = files.Where(path => CounterNames.Any(name => File.ReadAllText(path).Contains(name)))
+                .Select(Path.GetFileName).Distinct().OrderBy(n => n).ToArray();
+            Assert.That(naming, Is.EqualTo(allowed.OrderBy(n => n).ToArray()),
+                "a file that names the counter is a new consumer of the table: wiring a lever is a later piece of #1073");
+            var lever = new System.Text.RegularExpressions.Regex(
+                @"\b(WatchScalePercent|EngageOddsShift|BackLineSpread|MeleeLeashScalePercent|OtherLeashScalePercent|StealthTargetLeashScalePercent|" +
+                @"PeelCloseRadius|TrueSightWhileRead|MeleeInterruptRange|StealthOverlay)\b|\.Callout\b|Counter[^;]*\.Stance\b");
+            foreach (string path in files.Where(path => naming.Contains(Path.GetFileName(path)) &&
+                         Path.GetFileName(path) is not ("RvrBuildCounter.cs" or "RvrCounterBonus.cs")))
+                Assert.That(lever.Matches(File.ReadAllText(path)).Select(m => m.Value), Is.Empty, Path.GetFileName(path) + " reads an unwired lever");
         }
     }
 }

@@ -126,6 +126,16 @@ public static class RvrTargetPriority
         return score;
     }
 
+    /// <summary>
+    /// <see cref="Score(RvrCombatant, in RvrEnemyFacts)"/> with the counter table's kill bonus (#1203). With no counter
+    /// (null or <see cref="RvrCounterRead.None"/>) it is the same number. Pure.
+    /// </summary>
+    public static double Score(RvrCombatant enemy, in RvrEnemyFacts facts, RvrCounterRead counter)
+    {
+        double score = Score(enemy, facts);
+        return counter == null || counter.IsNone ? score : score + RvrCounterBonus.Kill(counter.Plan, enemy, counter.Seen);
+    }
+
     /// <summary>How far a caller's scores wobble either way (about 20%, by tier): Veteran 12%, Average 20%, Casual 28%.</summary>
     public static double Wobble(RvrSkillTier tier) => tier switch
     {
@@ -177,6 +187,16 @@ public static class RvrTargetPriority
             _ => 5,
         };
         return enemy.TargetsGroup ? score + 10 : score;
+    }
+
+    /// <summary>
+    /// <see cref="HoldScore(RvrCombatant)"/> with the counter table's hold bonus (#1203): a mez or a stun, never a root
+    /// (<see cref="RootScore"/> takes no plan). With no counter it is the same number. Pure.
+    /// </summary>
+    public static double HoldScore(RvrCombatant enemy, RvrCounterRead counter)
+    {
+        double score = HoldScore(enemy);
+        return counter == null || counter.IsNone ? score : score + RvrCounterBonus.Hold(counter.Plan, enemy, counter.Seen);
     }
 
     /// <summary>Whom a rooter holds first: the melee coming at the group, tanks, stealthers; casters last. Pure.</summary>
