@@ -10,7 +10,7 @@ rows marked **ships**, and removes the fields listed under *Dropped* (they could
 bot's, a guild's or an account's name, or free text). How a field is judged: `tools/grafana/privacy.py`;
 the reviewed exceptions: `tools/grafana/row-policy.json`.
 
-- Rows in code: **848**; pending (#625, not on main yet): **0**; shipped by the pipeline: **814**.
+- Rows in code: **849**; pending (#625, not on main yet): **0**; shipped by the pipeline: **815**.
 - *Frequency* is filled where the code or the policy states it; `-` means per event, not stated.
 - *Written in* names the files (search them for the marker); *Meaning* is the comment above the first writing site,
   cut to its first sentence.
@@ -719,6 +719,7 @@ the reviewed exceptions: `tools/grafana/row-policy.json`.
 | `RVR_CONTACT_SHADOW` | server.log | **ships** | `bots/autonomous/RvrContactShadow.cs` | `board`, `known`, `listed`, `pairs`, `pairsUnknown`, `pairsUnknownPlayers`, `pairsUnknownShare`, `realm`, `stale`, `unknown`, `unknownPlayers`, `unknownShare`, `windowS` | - | once a minute per realm, when a fight board of that realm listed an enemy in the minute (#529) | One minute of one realm's fight-board shadow, counting board-listed enemies and group-enemy pairs no member knew of. |
 | `RVR_CONTACT_SHADOW_FAILED` | server.log | **ships** | `bots/autonomous/RvrFightBoards.cs` | `failures` | - | the shadow's first failure, then every 1,000th (warn; the board is still built) (#529) | The shadow threw and was dropped, and the board was built without it. |
 | `RVR_CONTACT_UNKNOWN` | server.log | **ships** | `bots/autonomous/RvrFightBoards.cs` | `board`, `boardGroup`, `distance`, `group`, `kind`, `members`, `party`, `realm`, `region`, `target` | `target` | at most 20 a minute per realm: the first listed-but-unknown listing of a group-enemy pair in the shadow's minute (#529) | One enemy within the board's scan radius that no member of the group noticed, was told of or was hit by (from step 3 on, with board=contacts, one the board left out). |
+| `RVR_COUNTER_PLAN` | server.log | **ships** | `bots/autonomous/RvrCounterBonus.cs` | `callout`, `group`, `ours`, `source`, `theirs`, `unlogged` | - | - | - |
 | `RVR_DECIDE` | server.log | **ships** | `bots/autonomous/RvrRecord.cs` | `bot`, `force`, `from`, `id`, `layer`, `realm`, `rule`, `t`, `to`, `what`, `why` | `bot` | one per change of an RvR decision, within the RvR record's minute budget | Piece A: RVR_DECIDE, one row per change of a decision, written where it is made. |
 | `RVR_DEFENSE_BREAKOFF_DECLINED` | server.log | **ships** | `bots/autonomous/AutonomousRvrEventLayer.cs` | `force`, `from`, `otherDefenses`, `realm`, `reason`, `size`, `sourceDefenders`, `sourceNeeds`, `sourceRelics`, `targetDefenders`, `targetMarching`, `targetStarted`, `to` | - | - | - |
 | `RVR_DEFENSE_CALLED` | server.log | **ships** | `bots/autonomous/AutonomousRvrEventLayer.cs` | `cap`, `defenders`, `marched`, `reason`, `target` | - | - | - |
