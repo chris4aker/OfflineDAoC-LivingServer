@@ -26,6 +26,13 @@ namespace DOL.GS
             item?.Object_Type == (int)eObjectType.Instrument &&
             (requiredInstrument <= 0 || item.DPS_AF == requiredInstrument || item.DPS_AF == (int)eInstrumentType.Harp);
 
+        /// <summary>
+        /// Whether a song twist ends the previous song's pulse: only when the instrument now held can't play it
+        /// (a harp keeps playing a drum song when the twist moves to a lute song).
+        /// </summary>
+        public static bool EndsPreviousSong(DbInventoryItem active, int previousRequirement) =>
+            !PlaysSong(active, previousRequirement);
+
         /// <summary>One of the free training instruments this class makes; any other instrument was bought, looted or given.</summary>
         public static bool IsTraining(DbInventoryItem item) =>
             item?.Id_nb?.StartsWith("bot_starter_instrument_", StringComparison.Ordinal) == true ||

@@ -2828,7 +2828,7 @@ namespace DOL.AI.Brain
             // list replace the old source only when the new song actually takes;
             // an asynchronously rejected request must not silence the anchor.
             if (activePulse?.SpellHandler.Spell is Spell previousSong && previousSong.NeedInstrument &&
-                !BotStarterInstruments.PlaysSong(bot.ActiveWeapon, previousSong.InstrumentRequirement))
+                BotStarterInstruments.EndsPreviousSong(bot.ActiveWeapon, previousSong.InstrumentRequirement))
                 activePulse.End();
 
             GameObject previousTarget = bot.TargetObject;
@@ -3180,14 +3180,15 @@ namespace DOL.AI.Brain
 
             // #1198: a bought, looted or given instrument (a harp plays every song) is used before a training one.
             DbInventoryItem active = bot.ActiveWeapon;
+            if (Plays(active) && !BotStarterInstruments.IsTraining(active))
+                return true;
             DbInventoryItem distance = bot.Inventory?.GetItem(eInventorySlot.DistanceWeapon);
             DbInventoryItem twoHand = bot.Inventory?.GetItem(eInventorySlot.TwoHandWeapon);
-            DbInventoryItem[] packed = bot.Inventory?.AllItems.Where(item =>
-                item != null && item.SlotPosition >= (int)eInventorySlot.FirstBackpack &&
-                item.SlotPosition <= (int)eInventorySlot.LastBackpack && Plays(item)).ToArray() ?? [];
+            DbInventoryItem[] packed = null;
 
-            foreach (bool trainingAllowed in new[] { false, true })
+            for (int pass = 0; pass < 2; pass++)
             {
+                bool trainingAllowed = pass == 1;
                 bool Usable(DbInventoryItem item) => Plays(item) && (trainingAllowed || !BotStarterInstruments.IsTraining(item));
 
                 if (Usable(active))
@@ -3205,6 +3206,9 @@ namespace DOL.AI.Brain
                     return true;
                 }
 
+                packed ??= bot.Inventory?.AllItems.Where(item =>
+                    item != null && item.SlotPosition >= (int)eInventorySlot.FirstBackpack &&
+                    item.SlotPosition <= (int)eInventorySlot.LastBackpack && Plays(item)).ToArray() ?? [];
                 DbInventoryItem fromPack = packed.FirstOrDefault(Usable);
                 if (fromPack != null && bot.Inventory.MoveItem(
                         (eInventorySlot)fromPack.SlotPosition,

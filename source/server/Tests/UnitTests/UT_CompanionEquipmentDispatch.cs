@@ -334,6 +334,16 @@ public class UT_CompanionEquipmentDispatch
         Assert.That(BotStarterInstruments.PlaysSong(drum, (int)eInstrumentType.Flute), Is.False);
     }
 
+    // #1198 review: a harp keeps its own song pulsing when the twist moves to a song of another type.
+    [TestCase(eInstrumentType.Harp, eInstrumentType.Drum, false)]
+    [TestCase(eInstrumentType.Drum, eInstrumentType.Drum, false)]
+    [TestCase(eInstrumentType.Lute, eInstrumentType.Drum, true)]
+    public void ASongEndsOnlyWhenTheHeldInstrumentCannotPlayIt(eInstrumentType held, eInstrumentType previous, bool ends) =>
+        Assert.That(BotStarterInstruments.EndsPreviousSong(BoughtInstrument(held, held.ToString()), (int)previous), Is.EqualTo(ends));
+
+    [Test] public void ASongEndsWhenNoInstrumentIsHeld() =>
+        Assert.That(BotStarterInstruments.EndsPreviousSong(null, (int)eInstrumentType.Drum), Is.True);
+
     [Test] public void SkaldsUseVocalChantsAndAreNotGivenUnusableInstruments()
     {
         var bot = Make(eRealm.Midgard, eCharacterClass.Skald, 1, false);
