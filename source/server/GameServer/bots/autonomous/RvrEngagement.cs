@@ -105,6 +105,17 @@ public readonly record struct RvrSizeUp
 /// </summary>
 public readonly record struct RvrStanceDecision(RvrStance Stance, string Reason, Vector3? Rally = null, bool Relays = false);
 
+/// <summary>
+/// #1234 (part of #1073): what a Push plan changes in the stance engine for one group: the percent of today's watch time
+/// (<see cref="RvrBuildCounter.FullPercent"/> or a value below 1 = as today) and the shift added to the engage threshold (0 = as
+/// today). <c>default</c> is today's engine exactly: the parameter of every changed function defaults to it.
+/// </summary>
+public readonly record struct RvrStancePush(int WatchPercent, double OddsShift)
+{
+    /// <summary>Whether this changes nothing.</summary>
+    public bool IsToday => (WatchPercent < 1 || WatchPercent == RvrBuildCounter.FullPercent) && OddsShift == 0;
+}
+
 /// <summary>One living member of a group as the main-body rule sees it: its region, where it stands, whether it leads.</summary>
 public readonly record struct RvrMemberSpot(ushort Region, float X, float Y, bool Leader);
 
@@ -330,12 +341,47 @@ public static class RvrEngagement
     public static double EngageThreshold(int recentWipes, double boldness) =>
         EngageOdds + WipeCaution * Math.Clamp(recentWipes, 0, MaxCautionWipes) - BoldEngageSwing * (2 * Math.Clamp(boldness, 0, 1) - 1);
 
+    /// <summary>
+    /// #1234: the engage threshold with a counter plan's shift (a Push's -0.05): the shift goes on the base first (0.45 becomes
+    /// 0.40), then wipe caution and boldness are added exactly as before. A shift of 0 is today's expression itself. Pure.
+    /// </summary>
+    public static double EngageThreshold(int recentWipes, double boldness, double oddsShift) =>
+        oddsShift == 0
+            ? EngageThreshold(recentWipes, boldness)
+            : EngageOdds + oddsShift + WipeCaution * Math.Clamp(recentWipes, 0, MaxCautionWipes) - BoldEngageSwing * (2 * Math.Clamp(boldness, 0, 1) - 1);
+
+    /// <summary>
+    /// #1234 (part of #1073): what the group's counter plan changes in the stance engine. Read through
+    /// <see cref="RvrCounterBonus.Of(RvrFightBoard)"/> (a companion's or a player group's board, a stale plan and no plan give
+    /// today's), and only a Push plan changes anything: hold ground and as-today give <c>default</c>. Any read may push: the
+    /// plan is not gated on the read's confidence (owner, 2026-12-15). No allocation. Pure.
+    /// </summary>
+    public static RvrStancePush PushOf(RvrFightBoard board)
+    {
+        RvrCounterPlan plan = RvrCounterBonus.Of(board).Plan;
+        return plan != null && plan.Stance == RvrCounterStance.Push ? new RvrStancePush(plan.WatchScalePercent, plan.EngageOddsShift) : default;
+    }
+
+    /// <summary>
+    /// #1234: a watch scaled by a counter plan's percent. 100 (and anything below 1) returns <paramref name="watchMilliseconds"/>
+    /// itself, not a recomputed value. Applied after the cap, so a pushed watch is the same share of today's whether or not
+    /// today's was capped. Pure.
+    /// </summary>
+    public static long ScaleWatch(long watchMilliseconds, int percent) =>
+        percent < 1 || percent == RvrBuildCounter.FullPercent ? watchMilliseconds : (long)Math.Round(watchMilliseconds * (percent / 100.0));
+
     /// <summary>The retreat threshold for a group (see <see cref="EngageThreshold"/>). Pure.</summary>
     public static double RetreatThreshold(int recentWipes, double boldness) =>
         RetreatOdds + WipeCaution * Math.Clamp(recentWipes, 0, MaxCautionWipes) - BoldRetreatSwing * (2 * Math.Clamp(boldness, 0, 1) - 1);
 
     /// <summary>How long the group watches before it decides: its tier's base x (0.5 + patience / 9) x 0.8-1.2. Pure.</summary>
-    public static long WatchMilliseconds(RvrSkillTier tier, int patience, double roll)
+    public static long WatchMilliseconds(RvrSkillTier tier, int patience, double roll) => WatchMilliseconds(tier, patience, roll, RvrBuildCounter.FullPercent);
+
+    /// <summary>
+    /// #1234: <see cref="WatchMilliseconds(RvrSkillTier, int, double)"/> with a counter plan's watch percent. The cap
+    /// (<see cref="MaxWatchMilliseconds"/>) is applied first, the percent after it (<see cref="ScaleWatch"/>). Pure.
+    /// </summary>
+    public static long WatchMilliseconds(RvrSkillTier tier, int patience, double roll, int watchPercent)
     {
         long baseWatch = tier switch
         {
@@ -344,14 +390,18 @@ public static class RvrEngagement
             _ => AverageWatchMilliseconds,
         };
         double factor = (0.5 + Math.Clamp(patience, 0, 9) / 9.0) * (0.8 + 0.4 * Math.Clamp(roll, 0, 1));
-        return Math.Min(MaxWatchMilliseconds, (long)Math.Round(baseWatch * factor));
+        return ScaleWatch(Math.Min(MaxWatchMilliseconds, (long)Math.Round(baseWatch * factor)), watchPercent);
     }
 
     /// <summary>How long this group watches an encounter whose watch began at <paramref name="since"/>. Pure.</summary>
-    public static long WatchMilliseconds(RvrEngagementFacts facts, RvrSkillTier tier, long since)
+    public static long WatchMilliseconds(RvrEngagementFacts facts, RvrSkillTier tier, long since) =>
+        WatchMilliseconds(facts, tier, since, default);
+
+    /// <summary>#1234: <see cref="WatchMilliseconds(RvrEngagementFacts, RvrSkillTier, long)"/> for a group whose plan says <paramref name="push"/>. Pure.</summary>
+    public static long WatchMilliseconds(RvrEngagementFacts facts, RvrSkillTier tier, long since, RvrStancePush push)
     {
         facts ??= RvrEngagementFacts.Empty;
-        return WatchMilliseconds(tier, facts.Patience, Roll(facts.GroupKey, since, WatchSalt));
+        return WatchMilliseconds(tier, facts.Patience, Roll(facts.GroupKey, since, WatchSalt), push.WatchPercent);
     }
 
     /// <summary>
@@ -455,11 +505,16 @@ public static class RvrEngagement
     /// this encounter yet). Pure.
     /// </summary>
     public static RvrStanceDecision Decide(RvrStance current, long since, in RvrSizeUp s, RvrEngagementFacts facts,
-        RvrGroupState state, RvrEngagementOptions options, RvrSkillTier tier, long now)
+        RvrGroupState state, RvrEngagementOptions options, RvrSkillTier tier, long now) =>
+        Decide(current, since, s, facts, state, options, tier, now, default);
+
+    /// <summary>#1234: <see cref="Decide(RvrStance, long, in RvrSizeUp, RvrEngagementFacts, RvrGroupState, RvrEngagementOptions, RvrSkillTier, long)"/> for a group whose counter plan says <paramref name="push"/> (<see cref="PushOf"/>). Pure.</summary>
+    public static RvrStanceDecision Decide(RvrStance current, long since, in RvrSizeUp s, RvrEngagementFacts facts,
+        RvrGroupState state, RvrEngagementOptions options, RvrSkillTier tier, long now, RvrStancePush push)
     {
         facts ??= RvrEngagementFacts.Empty;
         state ??= RvrGroupState.Empty;
-        RvrStanceDecision want = Want(current, since, s, facts, state, options, tier, now);
+        RvrStanceDecision want = Want(current, since, s, facts, state, options, tier, now, push);
         if (want.Stance == current)
             return want;
         bool undecided = current == RvrStance.Engage && since <= facts.EncounterSince;
@@ -470,7 +525,7 @@ public static class RvrEngagement
     }
 
     private static RvrStanceDecision Want(RvrStance current, long since, in RvrSizeUp s, RvrEngagementFacts f,
-        RvrGroupState state, RvrEngagementOptions o, RvrSkillTier tier, long now)
+        RvrGroupState state, RvrEngagementOptions o, RvrSkillTier tier, long now, RvrStancePush push)
     {
         bool aware = s.InContact || s.EnemyInView && now - f.LastNoticedAt <= AwareMilliseconds;
         bool coolingDown = now - f.LastRetreatAt < RetreatCooldownMilliseconds;
@@ -504,7 +559,7 @@ public static class RvrEngagement
         if (current == RvrStance.Regroup)
         {
             if (s.InContact)
-                return Fight(s, f, wipes, o, coolingDown, "contact while regrouping");
+                return Fight(s, f, wipes, o, coolingDown, "contact while regrouping", push.OddsShift);
             if (!o.Regroup)
                 return new(RvrStance.Engage, "regroup switched off");
             if (now - since < MinRegroupMilliseconds(tier))
@@ -539,22 +594,22 @@ public static class RvrEngagement
             {
                 if (current != RvrStance.Observe)
                     return new(RvrStance.Observe, s.ThirdParty ? "third-party fight in view" : "enemy group in view");
-                if (now - since < WatchMilliseconds(f, tier, since))
+                if (now - since < WatchMilliseconds(f, tier, since, push))
                     return new(RvrStance.Observe, "watching");
-                return Fight(s, f, wipes, o, coolingDown, "watched");
+                return Fight(s, f, wipes, o, coolingDown, "watched", push.OddsShift);
             }
         }
-        return Fight(s, f, wipes, o, coolingDown, s.InContact ? "in contact" : "sized up");
+        return Fight(s, f, wipes, o, coolingDown, s.InContact ? "in contact" : "sized up", push.OddsShift);
     }
 
     /// <summary>Engage, Kite or Retreat on a size-up. Pure.</summary>
     public static RvrStanceDecision Fight(in RvrSizeUp s, RvrEngagementFacts f, int recentWipes, RvrEngagementOptions o,
-        bool retreatCoolingDown, string why)
+        bool retreatCoolingDown, string why, double engageOddsShift = 0)
     {
         f ??= RvrEngagementFacts.Empty;
         double odds = s.PerceivedOdds;
         bool lost = s.InContact && s.Friendly.Healers == 0 && s.Enemy.Healers > 0 && odds < LostOdds;
-        return FightStance(odds, lost, s.KiteMelee, o, retreatCoolingDown, recentWipes, f.Boldness, why);
+        return FightStance(odds, lost, s.KiteMelee, o, retreatCoolingDown, recentWipes, f.Boldness, why, engageOddsShift);
     }
 
     /// <summary>
@@ -563,11 +618,11 @@ public static class RvrEngagement
     /// running again. Pure.
     /// </summary>
     public static RvrStanceDecision FightStance(double perceivedOdds, bool lost, bool kiteMelee, RvrEngagementOptions o,
-        bool retreatCoolingDown, int recentWipes, double boldness, string why)
+        bool retreatCoolingDown, int recentWipes, double boldness, string why, double engageOddsShift = 0)
     {
         if (o.Retreat && !retreatCoolingDown && (perceivedOdds < RetreatThreshold(recentWipes, boldness) || lost))
             return new(RvrStance.Retreat, lost ? why + ": fight lost" : why + ": bad odds", Relays: true);
-        if (o.Kite && (perceivedOdds < EngageThreshold(recentWipes, boldness) || kiteMelee && perceivedOdds < KiteMeleeMaxOdds))
+        if (o.Kite && (perceivedOdds < EngageThreshold(recentWipes, boldness, engageOddsShift) || kiteMelee && perceivedOdds < KiteMeleeMaxOdds))
             return new(RvrStance.Kite, kiteMelee ? why + ": melee-heavy enemy" : why + ": odds below fair");
         return new(RvrStance.Engage, why + ": fair odds");
     }
@@ -642,7 +697,7 @@ public static class RvrEngagement
         if (!board.MainBody)
             return Neutral(plan, now, "away from the main body");
         RvrSizeUp sizeUp = SizeUp(board, facts, plan.SkillTier);
-        RvrStanceDecision decision = Decide(plan.Stance, plan.StanceSince, sizeUp, facts, state, options, plan.SkillTier, now);
+        RvrStanceDecision decision = Decide(plan.Stance, plan.StanceSince, sizeUp, facts, state, options, plan.SkillTier, now, PushOf(board));
         if (decision.Stance != plan.Stance)
             plan = plan with
             {

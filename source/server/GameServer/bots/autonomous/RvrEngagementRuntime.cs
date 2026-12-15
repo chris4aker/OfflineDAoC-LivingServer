@@ -205,7 +205,7 @@ public static class RvrEngagementRuntime
         // The reason the planner gave; recomputed only for a plan without one.
         string reason = !string.IsNullOrEmpty(plan.StanceReason) ? plan.StanceReason : RvrEngagement.Decide(previous,
             previousSince == long.MinValue ? plan.StanceSince : previousSince,
-            sizeUp, board.State.Engagement, board.State, options, plan.SkillTier, board.BuiltAt).Reason;
+            sizeUp, board.State.Engagement, board.State, options, plan.SkillTier, board.BuiltAt, RvrEngagement.PushOf(board)).Reason;
         string groupName = GroupName(bot);
         // The relay this stance acted on: the board's stored facts are the ones the planner decided from.
         string relayFrom = reason.StartsWith("relayed", StringComparison.Ordinal)
@@ -661,10 +661,24 @@ public static class RvrEngagementRuntime
         }
         RvrEngagementFacts f = board.State.Engagement ?? RvrEngagementFacts.Empty;
         if (Log.IsInfoEnabled)
-            Log.Info($"RVR_WATCH group={groupName} realm={GlobalConstants.RealmToName(board.Realm)} region={board.RegionId} " +
-                     $"enemies={s.Enemy.Count} thirdParty={s.ThirdParty} distance={(double.IsInfinity(s.EnemyDistance) ? -1 : (int)s.EnemyDistance)} " +
-                     $"watchMs={RvrEngagement.WatchMilliseconds(f, plan.SkillTier, plan.StanceSince)} " +
-                     $"patience={f.Patience} skill={plan.SkillTier} odds={s.Odds:0.00}");
+            Log.Info(WatchRow(groupName, GlobalConstants.RealmToName(board.Realm), board.RegionId, s, f, plan.SkillTier, plan.StanceSince,
+                RvrEngagement.PushOf(board)));
+    }
+
+    /// <summary>
+    /// The RVR_WATCH row. #1234: <c>watchMs=</c> is the watch the group applies (scaled by its counter plan's percent while it
+    /// pushes), <c>watchPct=</c> the percent applied (100 = as today) and <c>oddsShift=</c> the shift added to the engage
+    /// threshold (0.00 = as today), so a PC log shows whether a group watched and engaged as a push. No names. Pure.
+    /// </summary>
+    public static string WatchRow(string groupName, string realm, int region, in RvrSizeUp s, RvrEngagementFacts f, RvrSkillTier skill,
+        long since, RvrStancePush push)
+    {
+        f ??= RvrEngagementFacts.Empty;
+        int pct = push.WatchPercent < 1 ? RvrBuildCounter.FullPercent : push.WatchPercent;
+        return $"RVR_WATCH group={groupName} realm={realm} region={region} " +
+               $"enemies={s.Enemy.Count} thirdParty={s.ThirdParty} distance={(double.IsInfinity(s.EnemyDistance) ? -1 : (int)s.EnemyDistance)} " +
+               $"watchMs={RvrEngagement.WatchMilliseconds(f, skill, since, push)} " +
+               $"patience={f.Patience} skill={skill} odds={s.Odds:0.00} watchPct={pct} oddsShift={push.OddsShift:0.00}";
     }
 
     /// <summary>The group's name in the logs: its leader's database id (as RVR_FIGHT_BOARD).</summary>

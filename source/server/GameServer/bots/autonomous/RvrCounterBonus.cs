@@ -58,7 +58,7 @@ public static class RvrCounterBonus
     /// Kill-order points: the sum of the plan's kill bonuses over the enemy's kit tags (<see cref="RvrClassKit.Of(RvrCombatant)"/>),
     /// except that the bomber's is given once whether the head carries the Bomber tag, was seen casting a point-blank spell
     /// (<see cref="RvrBuildSeen.PbaoeCasters"/>) or both; plus the striking stealther's when it was seen striking
-    /// (<see cref="RvrBuildSeen.StealthStrikes"/>). Pure.
+    /// (<see cref="RvrBuildSeen.AssassinStrikes"/>: an Infiltrator, Shadowblade or Nightshade; an archer's shot is not one, owner, 2026-12-15, #1234). Pure.
     /// </summary>
     public static int Kill(RvrCounterPlan plan, RvrCombatant enemy, RvrBuildSeen seen)
     {
@@ -81,14 +81,14 @@ public static class RvrCounterBonus
         }
         else if (plan.SeenBomberKillBonus != 0 && seen.PbaoeCasters.Contains(enemy.Key))
             total += plan.SeenBomberKillBonus;
-        if (plan.StrikingStealtherKillBonus != 0 && seen.StealthStrikes.Contains(enemy.Key))
+        if (plan.StrikingStealtherKillBonus != 0 && seen.AssassinStrikes.Contains(enemy.Key))
             total += plan.StrikingStealtherKillBonus;
         return total;
     }
 
     /// <summary>
     /// Hold-order points for a mez or a stun (never a root: <see cref="RvrTargetPriority.RootScore"/> does not read a plan;
-    /// owner, 2026-12-10, #1073): the seen bomber's and the striking stealther's. Pure.
+    /// owner, 2026-12-10, #1073): the seen bomber's and the striking assassin's (<see cref="RvrBuildSeen.AssassinStrikes"/>, #1234). Pure.
     /// </summary>
     public static int Hold(RvrCounterPlan plan, RvrCombatant enemy, RvrBuildSeen seen)
     {
@@ -98,7 +98,7 @@ public static class RvrCounterBonus
         int total = 0;
         if (plan.SeenBomberHoldBonus != 0 && seen.PbaoeCasters.Contains(enemy.Key))
             total += plan.SeenBomberHoldBonus;
-        if (plan.StrikingStealtherHoldBonus != 0 && seen.StealthStrikes.Contains(enemy.Key))
+        if (plan.StrikingStealtherHoldBonus != 0 && seen.AssassinStrikes.Contains(enemy.Key))
             total += plan.StrikingStealtherHoldBonus;
         return total;
     }

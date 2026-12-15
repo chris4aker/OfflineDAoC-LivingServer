@@ -47,7 +47,12 @@ namespace DOL.UnitTests
         private static RvrBuildSeen SeenBombing(params RvrCombatant[] heads) =>
             new() { PbaoeCasters = heads.Select(h => h.Key).ToImmutableHashSet() };
 
+        /// <summary>Assassins that struck (#1234: the set the striking bonuses read; the real memory keeps every striker in StealthStrikes too, assassins also in AssassinStrikes).</summary>
         private static RvrBuildSeen SeenStriking(params RvrCombatant[] heads) =>
+            new() { StealthStrikes = heads.Select(h => h.Key).ToImmutableHashSet(), AssassinStrikes = heads.Select(h => h.Key).ToImmutableHashSet() };
+
+        /// <summary>Stealth-class heads that struck but are not assassins (an archer's shot): in StealthStrikes only, as the real memory keeps them.</summary>
+        private static RvrBuildSeen SeenShooting(params RvrCombatant[] heads) =>
             new() { StealthStrikes = heads.Select(h => h.Key).ToImmutableHashSet() };
 
         private static RvrCounterRead Read(RvrCounterPlan plan, RvrBuildSeen seen, long at = 1_000) => new(plan, seen, at);
@@ -153,7 +158,7 @@ namespace DOL.UnitTests
             RvrCounterPlan both = Plan(RvrGroupBuild.Balanced, RvrGroupBuild.BombGroup, overlay: true);
             RvrBuildSeen seenBoth = new()
             {
-                PbaoeCasters = ImmutableHashSet.Create(wizard.Key), StealthStrikes = ImmutableHashSet.Create(infiltrator.Key),
+                PbaoeCasters = ImmutableHashSet.Create(wizard.Key), AssassinStrikes = ImmutableHashSet.Create(infiltrator.Key),
             };
             Assert.Multiple(() =>
             {
@@ -191,13 +196,13 @@ namespace DOL.UnitTests
                 all.Add(Foe(eRealm.Midgard, c));
             RvrBuildSeen everything = new()
             {
-                PbaoeCasters = all.Select(h => h.Key).ToImmutableHashSet(), StealthStrikes = all.Select(h => h.Key).ToImmutableHashSet(),
+                PbaoeCasters = all.Select(h => h.Key).ToImmutableHashSet(), AssassinStrikes = all.Select(h => h.Key).ToImmutableHashSet(),
             };
             RvrCounterPlan loaded = Plan(RvrGroupBuild.TankTrain, RvrGroupBuild.BombGroup, overlay: true);
             RvrCombatant pet = Foe(eRealm.Midgard, eCharacterClass.Spiritmaster) with { IsPet = true };
             RvrBuildSeen petSeen = new()
             {
-                PbaoeCasters = ImmutableHashSet.Create(pet.Key), StealthStrikes = ImmutableHashSet.Create(pet.Key),
+                PbaoeCasters = ImmutableHashSet.Create(pet.Key), AssassinStrikes = ImmutableHashSet.Create(pet.Key),
             };
             Assert.Multiple(() =>
             {
@@ -285,7 +290,7 @@ namespace DOL.UnitTests
             RvrCombatant infiltrator = Foe(eRealm.Albion, eCharacterClass.Infiltrator);
             RvrBuildSeen seen = new()
             {
-                PbaoeCasters = ImmutableHashSet.Create(enchanter.Key), StealthStrikes = ImmutableHashSet.Create(infiltrator.Key),
+                PbaoeCasters = ImmutableHashSet.Create(enchanter.Key), AssassinStrikes = ImmutableHashSet.Create(infiltrator.Key),
             };
             RvrCounterRead bomb = Read(Plan(RvrGroupBuild.Balanced, RvrGroupBuild.BombGroup), seen);
             RvrCounterRead stealth = Read(Plan(RvrGroupBuild.Balanced, RvrGroupBuild.StealthGroup), seen);
@@ -459,7 +464,7 @@ namespace DOL.UnitTests
             board.Add(Foe(eRealm.Midgard, eCharacterClass.Spiritmaster) with { IsPet = true });
             RvrBuildSeen everything = new()
             {
-                PbaoeCasters = board.Select(h => h.Key).ToImmutableHashSet(), StealthStrikes = board.Select(h => h.Key).ToImmutableHashSet(),
+                PbaoeCasters = board.Select(h => h.Key).ToImmutableHashSet(), AssassinStrikes = board.Select(h => h.Key).ToImmutableHashSet(),
             };
             RvrEnemyFacts none = default;
             Assert.Multiple(() =>
