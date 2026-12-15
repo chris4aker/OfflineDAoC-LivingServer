@@ -178,7 +178,7 @@ namespace DOL.UnitTests
                     "the cap holds first, then half: exactly half of today's");
                 Assert.That(RvrEngagement.WatchMilliseconds(RvrSkillTier.Veteran, 9, 1.0, 50), Is.LessThanOrEqualTo(RvrEngagement.MaxWatchMilliseconds));
                 Assert.That(RvrEngagement.ScaleWatch(12_345, 100), Is.EqualTo(12_345));
-                Assert.That(RvrEngagement.ScaleWatch(12_345, 50), Is.EqualTo(6_173), "rounded half up");
+                Assert.That(RvrEngagement.ScaleWatch(12_345, 50), Is.EqualTo(6_172), "Math.Round, as the watch itself is rounded (half to even)");
             });
         }
 
