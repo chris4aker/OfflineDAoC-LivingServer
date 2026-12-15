@@ -87,7 +87,7 @@ namespace DOL.GS.Tests.Rehearsal
 
         /// <summary>The tank's protection target and the board key of the attacker its peel turn picked (0: nobody), on a turn where he did not over-extend.</summary>
         public sealed record PeelResult(bool Found, GameLiving Foe, GameLiving ProtectionTarget, long PeelAttackerKey, bool ProtectionAnswered,
-            bool PeelAnswered, int Errors);
+            bool PeelAnswered, int Errors, long FoeKey = 0);
 
         /// <summary>
         /// A Midgard Warrior (Guard, Protect, Intercept) with a Healer to guard and a Spiritmaster, and an enemy Mercenary
@@ -126,7 +126,7 @@ namespace DOL.GS.Tests.Rehearsal
                 typeof(BotBrain).GetField("_rvrPeelAttackerKey", Private)!.SetValue(brain, 0L);
                 bool protection = brain.RvrTacticsProtectionTarget(out GameLiving target);
                 bool peel = brain.RvrTacticsPeel();
-                return new PeelResult(true, foe, target, Field<long>(brain, "_rvrPeelAttackerKey"), protection, peel, world.ServiceErrors);
+                return new PeelResult(true, foe, target, Field<long>(brain, "_rvrPeelAttackerKey"), protection, peel, world.ServiceErrors, RvrPartyKey.TargetKey(foe));
             }
             return new PeelResult(false, foe, null, 0L, false, false, world.ServiceErrors);
         }

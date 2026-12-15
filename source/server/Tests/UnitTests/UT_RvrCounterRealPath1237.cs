@@ -85,7 +85,7 @@ namespace DOL.UnitTests
                 Assert.That(plan.ProtectionAnswered && none.ProtectionAnswered && plan.PeelAnswered && none.PeelAnswered, Is.True,
                     "the hooks answered for the open-field fight");
                 Assert.That(plan.ProtectionTarget, Is.SameAs(plan.Foe), "the protection target at 400 under the plan");
-                Assert.That(plan.PeelAttackerKey, Is.EqualTo(RvrPartyKey.TargetKey(plan.Foe)).And.Not.Zero, "the guard's peel turn picked him at 400 under the plan");
+                Assert.That(plan.PeelAttackerKey, Is.EqualTo(plan.FoeKey).And.Not.Zero, "the guard's peel turn picked him at 400 under the plan");
                 Assert.That(none.ProtectionTarget, Is.Null, "None: 400 is outside 300");
                 Assert.That(none.PeelAttackerKey, Is.Zero, "None: the peel turn picked nobody");
                 Assert.That(past.ProtectionTarget, Is.Null, "460 is outside 450 under the plan");
