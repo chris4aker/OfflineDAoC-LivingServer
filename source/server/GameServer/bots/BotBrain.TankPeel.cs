@@ -397,7 +397,7 @@ namespace DOL.AI.Brain
                 LogRvrPeel(charge, Body.TargetObject as GameLiving, "overextend", plan, now);
                 return true;
             }
-            GameLiving attacker = RvrPeelPlan.AttackerOf(RvrPeelPlan.Find(board.Members, charge), board.Enemies)?.Living;
+            GameLiving attacker = RvrPeelPlan.AttackerFor(board, charge)?.Living;
             if (protect && bot.IsWithinRadius(charge, ProtectAbilityHandler.PROTECT_DISTANCE) && Apply(eEffect.Protect, charge))
                 LogRvrPeel(charge, attacker, "protect", plan, now);
             if (guard && ShieldInUse(bot) && bot.IsWithinRadius(charge, GuardAbilityHandler.GUARD_DISTANCE) && Apply(eEffect.Guard, charge))

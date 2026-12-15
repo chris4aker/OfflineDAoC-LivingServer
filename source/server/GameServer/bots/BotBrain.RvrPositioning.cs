@@ -185,7 +185,9 @@ namespace DOL.AI.Brain
             foreach (RvrCombatant foe in board.Enemies)
                 targeted |= foe.TargetsGroup;
             bool incoming = RvrPositioning.Incoming(board.Enemies, targeted, centre);
-            var slots = RvrPositioning.Layout(placed, enemy, tier, incoming, now);
+            // #1237: a counter plan with a back-line spread holds it from sight into contact (0: today's, which contact drops to the mez spread).
+            float heldSpread = RvrPositioning.HeldSpread(board, incoming, targeted);
+            var slots = RvrPositioning.Layout(placed, enemy, tier, incoming, now, heldSpread: heldSpread);
             RvrSlot mine = default;
             foreach (RvrSlot slot in slots)
                 if (ReferenceEquals(slot.Member, Body))
@@ -215,7 +217,7 @@ namespace DOL.AI.Brain
                 if (slot.Stand == RvrStand.Back && !ReferenceEquals(slot.Member, Body) &&
                     RvrPeelPlan.Find(board.Members, slot.Member) is { } other)
                     others.Add((RvrPeelPlan.At(other), slot.Healer));
-            RvrMoveReason reason = RvrPositioning.NeedsMove(self, mine, line, front, incoming, others);
+            RvrMoveReason reason = RvrPositioning.NeedsMove(self, mine, line, front, incoming, others, heldSpread);
             if (reason == RvrMoveReason.None)
             {
                 _rvrPlaceDueAt = 0;
@@ -230,7 +232,7 @@ namespace DOL.AI.Brain
             Vector2 spot = mine.Spot;
             // #531 step 2e: a healer takes a place near its own that the casters across the field can't see
             if (mine.Healer && line is Vector2 coverLine)
-                spot = RvrCoverSpot(bot, board, spot, coverLine, incoming, others);
+                spot = RvrCoverSpot(bot, board, spot, coverLine, incoming, others, heldSpread);
             if (!support && target != null && PrefersCurrentSpellRange())
                 spot = RvrPositioning.WithinRange(spot, Flat(target), Math.Max(300, OffensiveApproachRange(target) - 75));
             if (!StartRvrPlaceWalk(bot, spot, RvrPlaceWalk.Place, now))
@@ -276,7 +278,7 @@ namespace DOL.AI.Brain
         /// once a second).
         /// </summary>
         private Vector2 RvrCoverSpot(GameBot bot, RvrFightBoard board, Vector2 spot, Vector2 line, bool incoming,
-            IReadOnlyList<(Vector2 Position, bool Healer)> others)
+            IReadOnlyList<(Vector2 Position, bool Healer)> others, float heldSpread = 0)
         {
             RvrCombatant caster = null;
             float nearest = RvrCoverCasterRange;
@@ -295,7 +297,7 @@ namespace DOL.AI.Brain
             Zone zone = bot.CurrentZone;
             if (caster == null || nav == null || zone == null || !nav.HasNavmesh(zone))
                 return spot;
-            return RvrCoverPick(nav, zone, new Vector3(caster.X, caster.Y, caster.Z), bot.Z, spot, line, incoming, others);
+            return RvrCoverPick(nav, zone, new Vector3(caster.X, caster.Y, caster.Z), bot.Z, spot, line, incoming, others, heldSpread);
         }
 
         /// <summary>
@@ -305,14 +307,14 @@ namespace DOL.AI.Brain
         /// (<see cref="RvrPositioning.CoverNearSlot"/>); else <paramref name="spot"/>. Eyes at +48.
         /// </summary>
         public static Vector2 RvrCoverPick(IPathfindingMgr nav, Zone zone, Vector3 caster, float z, Vector2 spot, Vector2 line,
-            bool incoming, IReadOnlyList<(Vector2 Position, bool Healer)> others)
+            bool incoming, IReadOnlyList<(Vector2 Position, bool Healer)> others, float heldSpread = 0)
         {
             Vector2[] candidates = RvrPositioning.CoverCandidates(spot, line);
             var seen = new List<(bool SeesLine, bool SeenByCaster)>(candidates.Length);
             Vector3 eye = new(caster.X, caster.Y, caster.Z + 48), lineAt = new(line.X, line.Y, z + 48);
             for (int i = 0; i < candidates.Length; i++)
             {
-                if (i > 0 && (!RvrPositioning.CoverKeepsSpread(candidates[i], incoming, others)
+                if (i > 0 && (!RvrPositioning.CoverKeepsSpread(candidates[i], incoming, others, heldSpread)
                     || !RvrPositioning.CoverNearSlot(candidates[i], spot)))
                 {
                     seen.Add((false, true)); // no raycast: standing there would break the spread or send it back (Far)

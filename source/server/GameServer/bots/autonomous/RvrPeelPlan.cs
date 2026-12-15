@@ -235,10 +235,10 @@ public static class RvrPeelPlan
 
     /// <summary>
     /// Whom a guard pulls off <paramref name="charge"/>: first an enemy hitting it in melee, then any enemy that targets
-    /// it, then an enemy melee fighter (tank, melee, stealther or pet) within <see cref="CloseRadius"/> of it; nearest
-    /// to the charge first. A mezzed enemy is never peeled (a hit would break the group's own mez). Null: nobody. Pure.
+    /// it, then an enemy melee fighter (tank, melee, stealther or pet) within <paramref name="closeRadius"/> of it (today
+    /// <see cref="CloseRadius"/>; a counter plan's, <see cref="CloseRadiusOf"/>, #1237); nearest to the charge first. A mezzed enemy is never peeled (a hit would break the group's own mez). Null: nobody. Pure.
     /// </summary>
-    public static RvrCombatant AttackerOf(RvrCombatant charge, ImmutableArray<RvrCombatant> enemies)
+    public static RvrCombatant AttackerOf(RvrCombatant charge, ImmutableArray<RvrCombatant> enemies, int closeRadius = CloseRadius)
     {
         if (charge?.Living == null || enemies.IsDefaultOrEmpty)
             return null;
@@ -256,7 +256,7 @@ public static class RvrPeelPlan
                 tier = 0;
             else if (targets)
                 tier = 1;
-            else if (IsMeleeKind(enemy.Role) && distance <= (long)CloseRadius * CloseRadius)
+            else if (IsMeleeKind(enemy.Role) && distance <= (long)closeRadius * closeRadius)
                 tier = 2;
             else
                 continue;
@@ -280,8 +280,26 @@ public static class RvrPeelPlan
         GameLiving charge = ChargeOf(plan, protector);
         if (charge == null || board == null)
             return null;
-        return AttackerOf(Find(board.Members, charge), board.Enemies)?.Living;
+        return AttackerFor(board, charge)?.Living;
     }
+
+    /// <summary>
+    /// #1237 (part of #1073): the close radius of a peel on this board: the counter plan's <see cref="RvrCounterPlan.PeelCloseRadius"/>
+    /// (read one board behind, <see cref="RvrCounterBonus.Of"/>), never above <see cref="LeashRadius"/>, where the plan sets one;
+    /// else today's <see cref="CloseRadius"/>. A stale plan, a companion's board and the player's group give today's. Pure.
+    /// </summary>
+    public static int CloseRadiusOf(RvrFightBoard board)
+    {
+        int planned = RvrCounterBonus.Of(board).Plan.PeelCloseRadius;
+        return planned > 0 ? Math.Min(planned, LeashRadius) : CloseRadius;
+    }
+
+    /// <summary>
+    /// #1237: the enemy to pull off <paramref name="charge"/> on this board (<see cref="AttackerOf"/> with
+    /// <see cref="CloseRadiusOf"/>): the one rule the guard's peel turn and the protection target both ask. Pure.
+    /// </summary>
+    public static RvrCombatant AttackerFor(RvrFightBoard board, GameLiving charge) =>
+        board == null ? null : AttackerOf(Find(board.Members, charge), board.Enemies, CloseRadiusOf(board));
 
     /// <summary>A style with a stun proc (Slam and the like): what a slam queues. Pure.</summary>
     public static bool IsStunStyle(Style style)
