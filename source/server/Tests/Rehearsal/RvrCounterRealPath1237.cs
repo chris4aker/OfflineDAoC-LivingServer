@@ -212,7 +212,7 @@ namespace DOL.GS.Tests.Rehearsal
                           $"ahead={(line.HasValue ? RvrPositioning.Ahead(self, line.Value, front) : 0):0} " +
                           $"needs0={RvrPositioning.NeedsMove(self, mineHeld, line, front, false, other, 0)} needs450={RvrPositioning.NeedsMove(self, mineHeld, line, front, false, other, 450)} " +
                           $"dueAt={Field<long>(brain, "_rvrPlaceDueAt")} next={Field<long>(brain, "_rvrPlaceNextCheck")} now={world.Now} applies={brain.RvrTacticsActive()} " +
-                          $"casting={b.IsCasting} speed={b.MaxSpeed}";
+                          $"casting={b.IsCasting} speed={b.MaxSpeed} A=({a.X},{a.Y}) B=({b.X},{b.Y}) line={line} enemy={enemyNow} spotB={mineHeld.Spot} planned=({at},{bt}) slotA0={slotA.Spot} slotB0={slotB.Spot} front={front:0.00}";
             return new SpreadResult(true, distance, first, second, walking, world.ServiceErrors, diag);
         }
     }
