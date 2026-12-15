@@ -189,6 +189,9 @@ namespace DOL.GS.Tests.Rehearsal
             var brain = (BotBrain)b.Brain;
             bool first = brain.TryRvrTacticsMove(foe);
             world.Run(5);
+            // the game loop drifts idle group members toward their leader: put the casters back where they stood
+            a.MoveTo(region.ID, (int)at.X, (int)at.Y, 0, 1024);
+            b.MoveTo(region.ID, (int)bt.X, (int)bt.Y, 0, 1024);
             Publish(world, b, plan);
             bool second = brain.TryRvrTacticsMove(foe);
             bool walking = Field<object>(brain, "_rvrPlaceWalk").ToString() != "None";
