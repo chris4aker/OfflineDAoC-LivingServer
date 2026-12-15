@@ -641,8 +641,10 @@ namespace DOL.AI.Brain
             BotPersonality? personality = AutonomousBotPersonality.Applies(bot) ? AutonomousBotPersonality.For(bot) : null;
             double boldness = AutonomousRvrPerception.Boldness(personality);
             RvrSkillTier tier = board.Plan?.SkillTier ?? RvrSkillTier.Average;
-            int leash = RvrEngagement.ChaseLeash(tier, boldness);
-            long limit = RvrChaseLeash.TimeLimitMilliseconds(tier, boldness);
+            // #1232: the counter plan's chase-leash percent for this member and target (100 without a plan: today's leash exactly).
+            int leashPercent = RvrChaseLeash.LeashPercent(board, bot, RvrPartyKey.TargetKey(target), target.IsStealthed);
+            int leash = RvrEngagement.ChaseLeash(tier, boldness, leashPercent);
+            long limit = RvrChaseLeash.TimeLimitMilliseconds(tier, boldness, leashPercent);
             (System.Numerics.Vector3 anchor, RvrChaseAnchorKind anchorKind) = RvrChaseLeash.Anchor(board, bot);
             double botFrom = RvrChaseLeash.Distance(anchor, bot.X, bot.Y);
             double targetFrom = RvrChaseLeash.Distance(anchor, target.X, target.Y);
@@ -668,12 +670,9 @@ namespace DOL.AI.Brain
             if (now - _rvrStanceChaseLogAt >= RvrChaseGiveUpMilliseconds && log.IsInfoEnabled)
             {
                 _rvrStanceChaseLogAt = now;
-                log.Info($"RVR_CHASE who=gamebot group={RvrEngagementRuntime.GroupName(bot)} bot=\"{bot.Name}\" target=\"{target.Name}\" " +
-                         $"why={RvrChaseLeash.Word(stop)} anchor={RvrChaseLeash.Word(anchorKind)} " +
-                         $"fromGroup={(int)botFrom} targetFromGroup={(int)targetFrom} leash={leash} " +
-                         $"chaseS={chased / 1000.0:0.0} limitS={limit / 1000.0:0.0} " +
-                         $"keep={(int)Math.Min(Math.Min(botToKeep, targetToKeep), int.MaxValue)} boldness={boldness:0.00} " +
-                         $"skill={board.Plan?.SkillTier}");
+                log.Info(RvrChaseLeash.DescribeGamebot(RvrEngagementRuntime.GroupName(bot), bot.Name, target.Name, stop, anchorKind,
+                    (int)botFrom, (int)targetFrom, leash, leashPercent, chased, limit,
+                    (int)Math.Min(Math.Min(botToKeep, targetToKeep), int.MaxValue), boldness, board.Plan?.SkillTier));
             }
         }
 

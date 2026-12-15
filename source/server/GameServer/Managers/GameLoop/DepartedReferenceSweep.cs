@@ -20,7 +20,7 @@ namespace DOL.GS
         public const int IntervalMinutes = 2;
         public const int ReportMinutes = 30;
         private static int _minutes;
-        private static long _livings, _failures, _ticks, _boards;
+        private static long _livings, _failures, _ticks, _boards, _sightings;
 
         /// <summary>Called once a minute from the game loop's work report.</summary>
         public static void Minute()
@@ -30,11 +30,18 @@ namespace DOL.GS
                 Sweep();
             if (_minutes % ReportMinutes == 0)
             {
-                Log.Info($"SERVER_DEPARTED_SWEEP sweeps={ReportMinutes / IntervalMinutes} livings={_livings} failures={_failures} " +
-                         $"totalMs={_ticks * 1000 / Stopwatch.Frequency} boards={_boards}");
-                _livings = _failures = _ticks = _boards = 0;
+                Log.Info(Describe(ReportMinutes / IntervalMinutes, _livings, _failures, _ticks * 1000 / Stopwatch.Frequency, _boards, _sightings));
+                _livings = _failures = _ticks = _boards = _sightings = 0;
             }
         }
+
+        /// <summary>
+        /// The SERVER_DEPARTED_SWEEP row (#865 boards=; #1232 sightings=, how many groups' stealther memories the sweep changed:
+        /// <see cref="RvrEngagementRuntime.ReleaseIdleSightings"/>). Pure.
+        /// </summary>
+        public static string Describe(long sweeps, long livings, long failures, long totalMilliseconds, long boards, long sightings) =>
+            $"SERVER_DEPARTED_SWEEP sweeps={sweeps} livings={livings} failures={failures} " +
+            $"totalMs={totalMilliseconds} boards={boards} sightings={sightings}";
 
         private static void Sweep()
         {
@@ -70,7 +77,7 @@ namespace DOL.GS
             // #1230: a group's memory of the stealthers it saw lets go of them once its sightings are older than the window.
             try
             {
-                RvrEngagementRuntime.ReleaseIdleSightings(GameLoop.GameLoopTime);
+                _sightings += RvrEngagementRuntime.ReleaseIdleSightings(GameLoop.GameLoopTime);
             }
             catch (Exception exception)
             {

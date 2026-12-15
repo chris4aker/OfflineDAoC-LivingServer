@@ -261,7 +261,15 @@ public sealed record RvrBuildSightings
             foreach (var pair in Lives)
                 if (!Dead.Contains(pair.Key) && (onBoard == null || !onBoard.Contains(pair.Key)) &&
                     Seen.TryGetValue((pair.Key, RvrBuildSign.Stealther), out var last) && !(last.At <= now && now - last.At > RvrEnemyBuild.SeenMilliseconds) && IsGone(pair.Value))
+                {
                     (dead ??= Dead.ToBuilder()).Add(pair.Key);
+                    // #1232: a killed stealther's old strike goes with it (both sets), so that it does not come back when the
+                    // stealther is revived and listed again without striking.
+                    if (Seen.ContainsKey((pair.Key, RvrBuildSign.StealthStrike)))
+                        (next ??= Seen.ToBuilder()).Remove((pair.Key, RvrBuildSign.StealthStrike));
+                    if (Seen.ContainsKey((pair.Key, RvrBuildSign.AssassinStrike)))
+                        (next ??= Seen.ToBuilder()).Remove((pair.Key, RvrBuildSign.AssassinStrike));
+                }
         }
         if (enemies != null)
             foreach (RvrCombatant enemy in enemies)
