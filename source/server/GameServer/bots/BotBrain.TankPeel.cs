@@ -335,6 +335,8 @@ namespace DOL.AI.Brain
         private string _rvrPeelLogKey;
         private long _rvrPeelLogKeyAt = long.MinValue / 2;
         private long _rvrPeelLogAt = long.MinValue / 2;
+        /// <summary>The enemy the last open-field peel turn picked to pull off its charge (null: nobody); read by the real-path tests.</summary>
+        private GameLiving _rvrPeelAttacker;
         private GameLiving _rvrSlamTarget;
         private Style _rvrSlamStyle;
 
@@ -398,6 +400,7 @@ namespace DOL.AI.Brain
                 return true;
             }
             GameLiving attacker = RvrPeelPlan.AttackerFor(board, charge)?.Living;
+            _rvrPeelAttacker = attacker;
             if (protect && bot.IsWithinRadius(charge, ProtectAbilityHandler.PROTECT_DISTANCE) && Apply(eEffect.Protect, charge))
                 LogRvrPeel(charge, attacker, "protect", plan, now);
             if (guard && ShieldInUse(bot) && bot.IsWithinRadius(charge, GuardAbilityHandler.GUARD_DISTANCE) && Apply(eEffect.Guard, charge))

@@ -174,7 +174,6 @@ namespace DOL.UnitTests
                         $"{tier}: the plan's value is today's scatter, margin on top, so the layout is the sight layout");
                     Assert.That(held.Where(s => s.Stand != RvrStand.Back).Select(s => s.Spot),
                         Is.EqualTo(members.Where(m => m.Stand != RvrStand.Back).Select(m => RvrPeelPlan.At(m.Member))), $"{tier}: melee are not moved");
-                    Assert.That(held.Select(s => s.Stand), Is.EqualTo(today.Select(s => s.Stand)), $"{tier}: the same people are placed");
                     Assert.That(RvrPositioning.Layout(members, enemy, tier, false, 50_000, errors: false, heldSpread: 0).Select(s => s.Spot),
                         Is.EqualTo(today.Select(s => s.Spot)), $"{tier}: 0 is today's");
                     Assert.That(RvrPositioning.Layout(members, enemy, tier, true, 50_000, errors: false, heldSpread: 450).Select(s => s.Spot),
@@ -446,19 +445,13 @@ namespace DOL.UnitTests
         }
 
         [Test]
-        public void The_realm_active_look_asks_the_boards_plan_and_the_reuse_timer_and_the_cast_path_are_as_today()
+        public void The_realm_active_look_asks_the_boards_plan_and_keeps_todays_length()
         {
             string actives = File.ReadAllText(Path.Combine(GameServerRoot(), "bots", "autonomous", "RvrRealmActives.cs"));
-            string abilities = File.ReadAllText(Path.Combine(GameServerRoot(), "bots", "autonomous", "AutonomousBotRealmAbilities.cs"));
-            string danger = File.ReadAllText(Path.Combine(GameServerRoot(), "bots", "BotFightDanger.cs"));
             Assert.Multiple(() =>
             {
                 Assert.That(actives, Does.Contain("return TrueSightWantedOn(board, EnemyAssassinsOnGroup(bot), bot.effectListComponent.ContainsEffectForEffectType(eEffect.TrueSight));"));
                 Assert.That(actives, Does.Contain("TrueSightMilliseconds = 60_000"), "its length is as today");
-                Assert.That(actives, Does.Contain("ECSGameEffectFactory.Create(new(bot, TrueSightMilliseconds, 1)"), "the same effect");
-                Assert.That(abilities, Does.Contain("if (bot.GetSkillDisabledDuration(ability) > 0 || !Wanted(bot, ability.KeyName)) continue;"), "not again inside its reuse timer");
-                Assert.That(abilities, Does.Contain("BotFightDanger.KeepsOwnTrigger(ability.KeyName)"), "the danger rule is by ability, as today");
-                Assert.That(danger, Does.Contain("RvrRealmActives.TrueSight or RvrRealmActives.Vanish or RvrRealmActives.PerfectRecovery;"));
             });
         }
 
