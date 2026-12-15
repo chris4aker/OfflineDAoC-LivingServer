@@ -298,6 +298,17 @@ namespace DOL.UnitTests
         }
 
         [Test]
+        public void A_plan_radius_past_the_leash_radius_is_held_at_it()
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(RvrPeelPlan.CloseRadiusOf(Board([], [], Read(Stealth with { PeelCloseRadius = 600 }))), Is.EqualTo(RvrPeelPlan.LeashRadius));
+                Assert.That(RvrPeelPlan.CloseRadiusOf(Board([], [], Read(Stealth with { PeelCloseRadius = 380 }))), Is.EqualTo(380));
+                Assert.That(RvrPeelPlan.CloseRadiusOf(Board([], [], Read(Bomb))), Is.EqualTo(RvrPeelPlan.CloseRadius), "a plan with no radius: 300");
+            });
+        }
+
+        [Test]
         public void A_stale_plan_a_companions_board_and_the_players_group_peel_at_300()
         {
             Assert.Multiple(() =>
