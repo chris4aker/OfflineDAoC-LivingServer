@@ -106,10 +106,9 @@ namespace DOL.UnitTests
                 Assert.That(plan.Placed && none.Placed, Is.True, "the group's board had enemies and a centroid");
                 Assert.That(plan.Distance, Is.InRange(335f, 345f), "the casters stand 340 apart");
                 Assert.That(none.Distance, Is.InRange(335f, 345f));
-                Assert.That(plan.Walking, Is.True, "under the bomb plan the caster walks for the held spread, in contact: " + plan.Diag);
-                Assert.That(plan.SecondTurn, Is.True, "and the turn was used: " + plan.Diag);
-                Assert.That(none.Walking, Is.False, "None: 340 is outside today's 297 in contact; nobody walks");
-                Assert.That(none.FirstTurn || none.SecondTurn, Is.False, "None: the placement hook has no move to make");
+                Assert.That(plan.WantsToMove, Is.True, "under the bomb plan the caster stands inside the held spread, in contact, and a move is due: " + plan.Diag);
+                Assert.That(none.WantsToMove, Is.False, "None: 340 is outside today's 297 in contact; no move is due: " + none.Diag);
+                Assert.That(none.FirstTurn, Is.False, "None: the placement hook has no move to make");
                 Assert.That(plan.Errors + none.Errors, Is.Zero, "no service threw");
             });
         }

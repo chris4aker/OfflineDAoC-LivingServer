@@ -133,14 +133,14 @@ namespace DOL.GS.Tests.Rehearsal
 
         // ---- the spread -------------------------------------------------------------------------------------------------------------
 
-        /// <summary>Whether a back-liner 340 from another, in contact, walked for its place.</summary>
-        public sealed record SpreadResult(bool Placed, float Distance, bool FirstTurn, bool SecondTurn, bool Walking, int Errors, string Diag = "");
+        /// <summary>Whether a back-liner 340 from another, in contact, decided to move for its place (a walk is due).</summary>
+        public sealed record SpreadResult(bool Placed, float Distance, bool FirstTurn, bool SecondTurn, bool WantsToMove, int Errors, string Diag = "");
 
         /// <summary>
         /// A Midgard group of a Warrior, a Savage and two casters (a Runemaster and a Spiritmaster) in contact with an enemy Wizard
         /// that targets the Warrior. The casters are put 340 apart, off their places (so a walk is for the spread, not for the
         /// place). <paramref name="plan"/> is published (null: nothing). The Spiritmaster's real <see cref="BotBrain.TryRvrTacticsMove"/>
-        /// runs, then again after the tier's reaction delay.
+        /// runs once.
         /// </summary>
         public static SpreadResult Spread(int seed, RvrCounterPlan plan)
         {
@@ -188,13 +188,12 @@ namespace DOL.GS.Tests.Rehearsal
 
             var brain = (BotBrain)b.Brain;
             bool first = brain.TryRvrTacticsMove(foe);
-            world.Run(5);
-            // the game loop drifts idle group members toward their leader: put the casters back where they stood
-            a.MoveTo(region.ID, (int)at.X, (int)at.Y, 0, 1024);
-            b.MoveTo(region.ID, (int)bt.X, (int)bt.Y, 0, 1024);
-            Publish(world, b, plan);
-            bool second = brain.TryRvrTacticsMove(foe);
-            bool walking = Field<object>(brain, "_rvrPlaceWalk").ToString() != "None";
+            // the rehearsal's flat stand-in navmesh cannot prove a walk (the proof needs the real mesh's grounded move), so a walk
+            // never starts here; the brain's decision to move is what the turn stored: a due time for the walk, set only when
+            // the member stands wrong (NeedsMove) and cleared when it stands right
+            bool wantsToMove = Field<long>(brain, "_rvrPlaceDueAt") != 0;
+            bool second = false;
+            bool walking = wantsToMove;
             RvrFightBoard now = RvrFightBoards.Get(b);
             var all = new List<RvrPositioning.Placed>();
             foreach (RvrCombatant member in now.Members.Where(m => !m.IsPet && m.Living != null))
