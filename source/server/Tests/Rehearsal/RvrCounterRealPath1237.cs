@@ -128,7 +128,7 @@ namespace DOL.GS.Tests.Rehearsal
                 bool peel = brain.RvrTacticsPeel();
                 return new PeelResult(true, foe, target, Field<long>(brain, "_rvrPeelAttackerKey"), protection, peel, world.ServiceErrors);
             }
-            return new PeelResult(false, foe, null, null, false, false, world.ServiceErrors);
+            return new PeelResult(false, foe, null, 0L, false, false, world.ServiceErrors);
         }
 
         // ---- the spread -------------------------------------------------------------------------------------------------------------
