@@ -134,7 +134,7 @@ namespace DOL.GS.Tests.Rehearsal
         // ---- the spread -------------------------------------------------------------------------------------------------------------
 
         /// <summary>Whether a back-liner 340 from another, in contact, walked for its place.</summary>
-        public sealed record SpreadResult(bool Placed, float Distance, bool FirstTurn, bool SecondTurn, bool Walking, int Errors);
+        public sealed record SpreadResult(bool Placed, float Distance, bool FirstTurn, bool SecondTurn, bool Walking, int Errors, string Diag = "");
 
         /// <summary>
         /// A Midgard group of a Warrior, a Savage and two casters (a Runemaster and a Spiritmaster) in contact with an enemy Wizard
@@ -192,7 +192,28 @@ namespace DOL.GS.Tests.Rehearsal
             Publish(world, b, plan);
             bool second = brain.TryRvrTacticsMove(foe);
             bool walking = Field<object>(brain, "_rvrPlaceWalk").ToString() != "None";
-            return new SpreadResult(true, distance, first, second, walking, world.ServiceErrors);
+            RvrFightBoard now = RvrFightBoards.Get(b);
+            var all = new List<RvrPositioning.Placed>();
+            foreach (RvrCombatant member in now.Members.Where(m => !m.IsPet && m.Living != null))
+            {
+                RvrStand stand = RvrPositioning.StandFor(member.Role, member.Class);
+                all.Add(new RvrPositioning.Placed(member, stand, null, BotBrain.RvrPlacedReach(member, stand)));
+            }
+            Vector2 enemyNow = new(now.EnemyCentroid.Value.X, now.EnemyCentroid.Value.Y);
+            var positions = all.Select(p => (RvrPeelPlan.At(p.Member), p.Stand)).ToList();
+            Vector2? line = RvrPositioning.Line(positions);
+            double front = RvrPositioning.Bearing(line ?? Vector2.Zero, enemyNow);
+            var held = RvrPositioning.Layout(all, enemyNow, now.Plan.SkillTier, false, world.Now, heldSpread: 450);
+            RvrSlot mineHeld = held.First(s => ReferenceEquals(s.Member, b));
+            var other = new List<(Vector2, bool)> { (new Vector2(a.X, a.Y), false) };
+            Vector2 self = new(b.X, b.Y);
+            string diag = $"stance={now.Plan.Stance} tier={now.Plan.SkillTier} contact={now.InContact} enemies={now.Enemies.Length} counter={now.State.Counter.Plan.Source} " +
+                          $"stand={mineHeld.Stand} error={mineHeld.Error} toSlot={Vector2.Distance(self, mineHeld.Spot):0} line={(line.HasValue ? "y" : "n")} " +
+                          $"ahead={(line.HasValue ? RvrPositioning.Ahead(self, line.Value, front) : 0):0} " +
+                          $"needs0={RvrPositioning.NeedsMove(self, mineHeld, line, front, false, other, 0)} needs450={RvrPositioning.NeedsMove(self, mineHeld, line, front, false, other, 450)} " +
+                          $"dueAt={Field<long>(brain, "_rvrPlaceDueAt")} next={Field<long>(brain, "_rvrPlaceNextCheck")} now={world.Now} applies={brain.RvrTacticsActive()} " +
+                          $"casting={b.IsCasting} speed={b.MaxSpeed}";
+            return new SpreadResult(true, distance, first, second, walking, world.ServiceErrors, diag);
         }
     }
 }
