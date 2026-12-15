@@ -66,10 +66,10 @@ namespace DOL.UnitTests
         };
 
         /// <summary>A size-up of a watched enemy group not in contact, with the odds the group reads set by hand.</summary>
-        private static RvrSizeUp Sized(double perceivedOdds, bool kiteMelee = false) => new()
+        private static RvrSizeUp Sized(double perceivedOdds, bool kiteMelee = false, bool contact = false) => new()
         {
             Friendly = Strength(8, 2), Side = Strength(8, 2), Enemy = Strength(6, 1), Odds = perceivedOdds, PerceivedOdds = perceivedOdds,
-            EnemyInView = true, InContact = false, KiteMelee = kiteMelee, Cohesion = 1, StrungOut = false, EnemyDistance = 2_000,
+            EnemyInView = true, InContact = contact, KiteMelee = kiteMelee, Cohesion = 1, StrungOut = false, EnemyDistance = 2_000,
             FriendlyCentre = Vector3.Zero, EnemyCentre = new Vector3(2_000, 0, 0),
         };
 
@@ -212,7 +212,6 @@ namespace DOL.UnitTests
                     foreach (double boldness in new[] { 0.0, 0.25, 0.5, 1.0 })
                     {
                         double today = RvrEngagement.EngageThreshold(wipes, boldness);
-                        Assert.That(RvrEngagement.EngageThreshold(wipes, boldness, 0), Is.EqualTo(today), "a shift of 0 is today's, bit for bit");
                         Assert.That(RvrEngagement.EngageThreshold(wipes, boldness, -0.05), Is.EqualTo(today - 0.05).Within(1e-12), $"wipes {wipes} boldness {boldness}");
                     }
                 Assert.That(RvrEngagement.EngageThreshold(0, 0.5, -0.05), Is.EqualTo(0.40).Within(1e-12), "0.40 before the terms");
@@ -301,7 +300,7 @@ namespace DOL.UnitTests
         }
 
         [Test]
-        public void A_push_of_nothing_decides_exactly_as_the_old_Decide_does_over_a_sweep_of_odds_times_and_stances()
+        public void A_push_of_100_and_0_decides_like_no_push_over_a_sweep_and_today_has_the_stated_absolute_values()
         {
             Assert.Multiple(() =>
             {
@@ -317,15 +316,89 @@ namespace DOL.UnitTests
                                     state = state.WithWipe(now - 1_000 - i);
                                 RvrSizeUp size = Sized(odds);
                                 foreach (RvrStance current in new[] { RvrStance.Engage, RvrStance.Observe, RvrStance.Hold, RvrStance.Kite })
-                                {
-                                    RvrStanceDecision old = RvrEngagement.Decide(current, T0, size, facts, state, RvrEngagementOptions.AllOn, tier, now);
-                                    RvrStanceDecision none = RvrEngagement.Decide(current, T0, size, facts, state, RvrEngagementOptions.AllOn, tier, now, default);
-                                    RvrStanceDecision hundred = RvrEngagement.Decide(current, T0, size, facts, state, RvrEngagementOptions.AllOn, tier, now, new RvrStancePush(100, 0));
-                                    string why = $"{tier} odds {odds} +{elapsed} wipes {wipes} from {current}";
-                                    Assert.That(none, Is.EqualTo(old), why);
-                                    Assert.That(hundred, Is.EqualTo(old), why);
-                                }
+                                    Assert.That(RvrEngagement.Decide(current, T0, size, facts, state, RvrEngagementOptions.AllOn, tier, now, new RvrStancePush(100, 0)),
+                                        Is.EqualTo(RvrEngagement.Decide(current, T0, size, facts, state, RvrEngagementOptions.AllOn, tier, now, default)),
+                                        $"{tier} odds {odds} +{elapsed} wipes {wipes} from {current}");
                             }
+                // Main's numbers, written out (not derived from the code under test): the threshold 0.45 + 0.04 per wipe (three at most)
+                // - 0.06 x (2 x boldness - 1), and the watch tier base x (0.5 + patience / 9) x (0.8 + 0.4 roll), rounded.
+                Assert.That(RvrEngagement.EngageThreshold(0, 0.5), Is.EqualTo(0.45).Within(1e-12));
+                Assert.That(RvrEngagement.EngageThreshold(1, 0.5), Is.EqualTo(0.49).Within(1e-12));
+                Assert.That(RvrEngagement.EngageThreshold(0, 1.0), Is.EqualTo(0.39).Within(1e-12));
+                Assert.That(RvrEngagement.EngageThreshold(3, 0.0), Is.EqualTo(0.63).Within(1e-12));
+                Assert.That(RvrEngagement.EngageThreshold(9, 0.0), Is.EqualTo(0.63).Within(1e-12), "three wipes at most");
+                Assert.That(RvrEngagement.EngageThreshold(0, 0.5, 0), Is.EqualTo(0.45).Within(1e-12));
+                Assert.That(RvrEngagement.EngageThreshold(1, 0.5, 0), Is.EqualTo(0.49).Within(1e-12));
+                Assert.That(RvrEngagement.EngageThreshold(0, 1.0, 0), Is.EqualTo(0.39).Within(1e-12));
+                Assert.That(RvrEngagement.EngageThreshold(0, 0.5, -0.05), Is.EqualTo(0.40).Within(1e-12));
+                Assert.That(RvrEngagement.EngageThreshold(1, 0.5, -0.05), Is.EqualTo(0.44).Within(1e-12));
+                Assert.That(RvrEngagement.EngageThreshold(0, 1.0, -0.05), Is.EqualTo(0.34).Within(1e-12));
+                Assert.That(RvrEngagement.WatchMilliseconds(RvrSkillTier.Casual, 5, 0.5), Is.EqualTo(6_333));
+                Assert.That(RvrEngagement.WatchMilliseconds(RvrSkillTier.Average, 5, 0.5), Is.EqualTo(9_500));
+                Assert.That(RvrEngagement.WatchMilliseconds(RvrSkillTier.Veteran, 5, 0.5), Is.EqualTo(12_667));
+                Assert.That(RvrEngagement.WatchMilliseconds(RvrSkillTier.Average, 0, 0.0), Is.EqualTo(3_600), "9000 x 0.5 x 0.8");
+                Assert.That(RvrEngagement.WatchMilliseconds(RvrSkillTier.Casual, 5, 0.5, 50), Is.EqualTo(3_166));
+                Assert.That(RvrEngagement.WatchMilliseconds(RvrSkillTier.Average, 5, 0.5, 50), Is.EqualTo(4_750));
+                Assert.That(RvrEngagement.WatchMilliseconds(RvrSkillTier.Veteran, 5, 0.5, 50), Is.EqualTo(6_334));
+            });
+        }
+
+        // ---- the shift at the in-fight Fight calls (the review of #1235, finding 1) ------------------------------------------------
+
+        private static RvrStanceDecision InFight(RvrStance current, bool contact, RvrStancePush push, double odds = 0.42, bool cooling = false)
+        {
+            long since = T0 + 1_000;                 // after the encounter began: the stance was chosen, not the neutral start
+            long now = since + 6_000;                // past the 5 s minimum stance time
+            RvrEngagementFacts facts = Facts(now) with { LastContactAt = now };
+            if (cooling)
+                facts = facts with { LastRetreatAt = now - 1_000 };
+            RvrGroupState state = State(facts);
+            return RvrEngagement.Decide(current, since, Sized(odds, contact: contact), facts, state, RvrEngagementOptions.AllOn,
+                RvrSkillTier.Average, now, push);
+        }
+
+        [Test]
+        public void In_contact_with_the_stance_already_chosen_today_kites_at_042_and_a_push_engages()
+        {
+            RvrStanceDecision today = InFight(RvrStance.Engage, contact: true, default);
+            RvrStanceDecision pushing = InFight(RvrStance.Engage, contact: true, Push);
+            Assert.Multiple(() =>
+            {
+                Assert.That(today.Stance, Is.EqualTo(RvrStance.Kite));
+                Assert.That(today.Reason, Is.EqualTo("in contact: odds below fair"));
+                Assert.That(pushing.Stance, Is.EqualTo(RvrStance.Engage));
+                Assert.That(pushing.Reason, Is.EqualTo("in contact: fair odds"));
+                Assert.That(InFight(RvrStance.Engage, contact: true, Push, odds: 0.39).Stance, Is.EqualTo(RvrStance.Kite), "below 0.40 the push kites");
+            });
+        }
+
+        [Test]
+        public void Not_in_contact_a_group_that_kites_stays_kiting_at_042_today_and_a_push_engages()
+        {
+            RvrStanceDecision today = InFight(RvrStance.Kite, contact: false, default);
+            RvrStanceDecision pushing = InFight(RvrStance.Kite, contact: false, Push);
+            Assert.Multiple(() =>
+            {
+                Assert.That(today.Stance, Is.EqualTo(RvrStance.Kite));
+                Assert.That(today.Reason, Is.EqualTo("sized up: odds below fair"));
+                Assert.That(pushing.Stance, Is.EqualTo(RvrStance.Engage));
+                Assert.That(pushing.Reason, Is.EqualTo("sized up: fair odds"));
+                Assert.That(InFight(RvrStance.Kite, contact: false, Push, odds: 0.39).Stance, Is.EqualTo(RvrStance.Kite));
+            });
+        }
+
+        [Test]
+        public void A_regrouping_group_caught_in_contact_during_the_retreat_cooldown_kites_at_042_today_and_a_push_engages_at_once()
+        {
+            RvrStanceDecision today = InFight(RvrStance.Regroup, contact: true, default, cooling: true);
+            RvrStanceDecision pushing = InFight(RvrStance.Regroup, contact: true, Push, cooling: true);
+            Assert.Multiple(() =>
+            {
+                Assert.That(today.Stance, Is.EqualTo(RvrStance.Kite));
+                Assert.That(today.Reason, Is.EqualTo("contact while regrouping: odds below fair"));
+                Assert.That(pushing.Stance, Is.EqualTo(RvrStance.Engage));
+                Assert.That(pushing.Reason, Is.EqualTo("contact while regrouping: fair odds"));
+                Assert.That(InFight(RvrStance.Regroup, contact: true, Push, odds: 0.39, cooling: true).Stance, Is.EqualTo(RvrStance.Kite));
             });
         }
 
@@ -393,6 +466,59 @@ namespace DOL.UnitTests
             Assert.That(lapsed.StanceSince, Is.EqualTo(T0));
         }
 
+        // ---- the runtime's wiring (the review of #1235, finding 2) ---------------------------------------------------------------
+
+        private static RvrFightBoard RuntimeBoard(long now, RvrEngagementFacts facts, RvrCounterRead counter) =>
+            RvrFightBoard.Build(now, 163, eRealm.Albion, Eight(), Shamans(6)) with
+            {
+                Profile = RvrTacticsProfile.Field, State = State(facts, counter ?? RvrCounterRead.None),
+            };
+
+        [Test]
+        public void The_runtime_recomputes_a_missing_reason_with_the_boards_push()
+        {
+            long now = T0 + Math.Max(Watch(Push), RvrEngagement.MinStanceMilliseconds);
+            RvrEngagementFacts facts = Facts(now);
+            RvrFightPlan plan = Observing(facts) with { Stance = RvrStance.Engage, StanceSince = now, StanceReason = "" };
+            RvrCounterRead push = Read(RvrBuildCounter.For(RvrGroupBuild.Balanced, RvrGroupBuild.RangedCasters, false), now);
+            RvrCounterRead hold = Read(RvrBuildCounter.For(RvrGroupBuild.RangedCasters, RvrGroupBuild.RangedCasters, false), now);
+            RvrSizeUp size = Sized(0.42);
+            Assert.Multiple(() =>
+            {
+                Assert.That(RvrEngagementRuntime.StanceReasonOf(RvrStance.Observe, T0, plan, RuntimeBoard(now, facts, push), size, RvrEngagementOptions.AllOn),
+                    Is.EqualTo("watched: fair odds"), "a pushing group has finished its watch");
+                Assert.That(RvrEngagementRuntime.StanceReasonOf(RvrStance.Observe, T0, plan, RuntimeBoard(now, facts, hold), size, RvrEngagementOptions.AllOn),
+                    Is.EqualTo("watching"), "hold ground: today's watch is still running");
+                Assert.That(RvrEngagementRuntime.StanceReasonOf(RvrStance.Observe, T0, plan, RuntimeBoard(now, facts, null), size, RvrEngagementOptions.AllOn),
+                    Is.EqualTo("watching"), "no plan");
+                Assert.That(RvrEngagementRuntime.StanceReasonOf(RvrStance.Observe, T0, plan with { StanceReason = "kept" }, RuntimeBoard(now, facts, push), size, RvrEngagementOptions.AllOn),
+                    Is.EqualTo("kept"), "the planner's own reason is used as it is");
+            });
+        }
+
+        [Test]
+        public void The_runtimes_watch_row_for_a_pushing_group_carries_the_applied_percent_shift_and_watch()
+        {
+            long now = T0 + 7_000;
+            RvrEngagementFacts facts = Facts(now);
+            RvrFightPlan plan = Observing(facts);
+            RvrCounterRead push = Read(RvrBuildCounter.For(RvrGroupBuild.Balanced, RvrGroupBuild.RangedCasters, false), now);
+            RvrCounterRead hold = Read(RvrBuildCounter.For(RvrGroupBuild.RangedCasters, RvrGroupBuild.RangedCasters, false), now);
+            RvrSizeUp size = Sized(0.60);
+            string pushing = RvrEngagementRuntime.WatchRowOf("g1", RuntimeBoard(now, facts, push), size, plan);
+            string holding = RvrEngagementRuntime.WatchRowOf("g1", RuntimeBoard(now, facts, hold), size, plan);
+            string none = RvrEngagementRuntime.WatchRowOf("g1", RuntimeBoard(now, facts, null), size, plan);
+            Assert.Multiple(() =>
+            {
+                Assert.That(pushing, Does.StartWith("RVR_WATCH group=g1 realm=Albion region=163 "));
+                Assert.That(pushing, Does.EndWith("watchPct=50 oddsShift=-0.05"));
+                Assert.That(pushing, Does.Contain($"watchMs={Watch(Push)} "));
+                Assert.That(holding, Does.EndWith("watchPct=100 oddsShift=0.00"));
+                Assert.That(holding, Does.Contain($"watchMs={Watch(default)} "));
+                Assert.That(none, Does.EndWith("watchPct=100 oddsShift=0.00"));
+            });
+        }
+
         // ---- the log row ---------------------------------------------------------------------------------------------------------
 
         [Test]
@@ -445,6 +571,26 @@ namespace DOL.UnitTests
                             Is.EqualTo(RvrBuildCounter.StrikingStealtherKill), assassinClass + " kill");
                         Assert.That(RvrCounterBonus.Hold(plan, assassin, seen), Is.EqualTo(RvrBuildCounter.StrikingStealtherHold), assassinClass + " hold");
                     }
+            });
+        }
+
+        [Test]
+        public void A_dead_assassin_gets_no_striking_bonus_in_kill_or_hold_order_under_a_plan_that_carries_it()
+        {
+            RvrCounterPlan stealth = RvrBuildCounter.For(RvrGroupBuild.Balanced, RvrGroupBuild.StealthGroup, false);
+            Assert.That(stealth.StrikingStealtherKillBonus, Is.EqualTo(60), "the plan does carry the bonus");
+            RvrCombatant dead = Head(eRealm.Albion, eCharacterClass.Infiltrator, 3_200, striking: true);
+            RvrCombatant living = Head(eRealm.Albion, eCharacterClass.Nightshade, 3_250, striking: true);
+            RvrBuildSightings memory = RvrBuildSightings.Empty.Note([dead, living], 1_000);
+            ((Bot)dead.Living).Alive = false;
+            RvrBuildSeen seen = memory.Recent(1_500, 8);
+            Assert.Multiple(() =>
+            {
+                Assert.That(seen.AssassinStrikes, Is.EquivalentTo(new[] { living.Key }), "the dead one is left out");
+                Assert.That(RvrCounterBonus.Kill(stealth, dead, seen), Is.EqualTo(RvrCounterBonus.Kill(stealth, dead, RvrBuildSeen.None)), "no kill bonus for the dead");
+                Assert.That(RvrCounterBonus.Hold(stealth, dead, seen), Is.Zero, "no hold bonus for the dead");
+                Assert.That(RvrCounterBonus.Kill(stealth, living, seen) - RvrCounterBonus.Kill(stealth, living, RvrBuildSeen.None), Is.EqualTo(60), "the living one beside it keeps it");
+                Assert.That(RvrCounterBonus.Hold(stealth, living, seen), Is.EqualTo(35));
             });
         }
 

@@ -112,8 +112,6 @@ public readonly record struct RvrStanceDecision(RvrStance Stance, string Reason,
 /// </summary>
 public readonly record struct RvrStancePush(int WatchPercent, double OddsShift)
 {
-    /// <summary>Whether this changes nothing.</summary>
-    public bool IsToday => (WatchPercent < 1 || WatchPercent == RvrBuildCounter.FullPercent) && OddsShift == 0;
 }
 
 /// <summary>One living member of a group as the main-body rule sees it: its region, where it stands, whether it leads.</summary>

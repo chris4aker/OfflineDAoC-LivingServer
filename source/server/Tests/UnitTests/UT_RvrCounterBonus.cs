@@ -51,10 +51,6 @@ namespace DOL.UnitTests
         private static RvrBuildSeen SeenStriking(params RvrCombatant[] heads) =>
             new() { StealthStrikes = heads.Select(h => h.Key).ToImmutableHashSet(), AssassinStrikes = heads.Select(h => h.Key).ToImmutableHashSet() };
 
-        /// <summary>Stealth-class heads that struck but are not assassins (an archer's shot): in StealthStrikes only, as the real memory keeps them.</summary>
-        private static RvrBuildSeen SeenShooting(params RvrCombatant[] heads) =>
-            new() { StealthStrikes = heads.Select(h => h.Key).ToImmutableHashSet() };
-
         private static RvrCounterRead Read(RvrCounterPlan plan, RvrBuildSeen seen, long at = 1_000) => new(plan, seen, at);
 
         private static RvrFightBoard WithCounter(RvrFightBoard board, RvrCounterRead counter, RvrTacticsProfile profile = RvrTacticsProfile.Field) =>

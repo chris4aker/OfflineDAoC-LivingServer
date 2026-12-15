@@ -203,9 +203,7 @@ public static class RvrEngagementRuntime
         RvrSizeUp sizeUp = RvrEngagement.SizeUp(board, board.State.Engagement, plan.SkillTier);
         RvrEngagementOptions options = RvrEngagementOptions.From(RvrTacticsSwitches.Current, BotGroupRetreat.Enabled);
         // The reason the planner gave; recomputed only for a plan without one.
-        string reason = !string.IsNullOrEmpty(plan.StanceReason) ? plan.StanceReason : RvrEngagement.Decide(previous,
-            previousSince == long.MinValue ? plan.StanceSince : previousSince,
-            sizeUp, board.State.Engagement, board.State, options, plan.SkillTier, board.BuiltAt, RvrEngagement.PushOf(board)).Reason;
+        string reason = StanceReasonOf(previous, previousSince, plan, board, sizeUp, options);
         string groupName = GroupName(bot);
         // The relay this stance acted on: the board's stored facts are the ones the planner decided from.
         string relayFrom = reason.StartsWith("relayed", StringComparison.Ordinal)
@@ -651,6 +649,21 @@ public static class RvrEngagementRuntime
                      $"wipes={board.State.WipesWithin(now)} partners={s.Partners}");
     }
 
+    /// <summary>
+    /// The reason a stance change is logged with: the planner's own, else the one <see cref="RvrEngagement.Decide(RvrStance, long, in RvrSizeUp, RvrEngagementFacts, RvrGroupState, RvrEngagementOptions, RvrSkillTier, long, RvrStancePush)"/>
+    /// gives again on the board's facts and counter plan. Extracted so a test can reach it (#1234); behaviour as before. Pure.
+    /// </summary>
+    public static string StanceReasonOf(RvrStance previous, long previousSince, RvrFightPlan plan, RvrFightBoard board, in RvrSizeUp sizeUp,
+        RvrEngagementOptions options) =>
+        !string.IsNullOrEmpty(plan.StanceReason) ? plan.StanceReason : RvrEngagement.Decide(previous,
+            previousSince == long.MinValue ? plan.StanceSince : previousSince,
+            sizeUp, board.State.Engagement, board.State, options, plan.SkillTier, board.BuiltAt, RvrEngagement.PushOf(board)).Reason;
+
+    /// <summary>The RVR_WATCH row of a board and its plan: the arguments <see cref="LogWatch"/> gathers, extracted so a test can read them (#1234). Pure.</summary>
+    public static string WatchRowOf(string groupName, RvrFightBoard board, in RvrSizeUp s, RvrFightPlan plan) =>
+        WatchRow(groupName, GlobalConstants.RealmToName(board.Realm), board.RegionId, s, board.State.Engagement ?? RvrEngagementFacts.Empty,
+            plan.SkillTier, plan.StanceSince, RvrEngagement.PushOf(board));
+
     private static void LogWatch(Runtime runtime, string groupName, RvrFightBoard board, in RvrSizeUp s, RvrFightPlan plan, long now)
     {
         lock (runtime.Lock)
@@ -659,10 +672,8 @@ public static class RvrEngagementRuntime
                 return;
             runtime.LastWatchLogAt = now;
         }
-        RvrEngagementFacts f = board.State.Engagement ?? RvrEngagementFacts.Empty;
         if (Log.IsInfoEnabled)
-            Log.Info(WatchRow(groupName, GlobalConstants.RealmToName(board.Realm), board.RegionId, s, f, plan.SkillTier, plan.StanceSince,
-                RvrEngagement.PushOf(board)));
+            Log.Info(WatchRowOf(groupName, board, s, plan));
     }
 
     /// <summary>

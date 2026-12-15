@@ -309,6 +309,7 @@ namespace DOL.UnitTests
             Assert.Multiple(() =>
             {
                 Assert.That(seen.StealthStrikes, Is.EquivalentTo(new[] { living.Key }));
+                Assert.That(seen.AssassinStrikes, Is.EquivalentTo(new[] { living.Key }), "the set the striking bonuses read (#1234)");
                 Assert.That(seen.Stealthers, Is.EquivalentTo(new[] { living.Key }));
             });
         }
