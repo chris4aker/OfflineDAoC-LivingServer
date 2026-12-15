@@ -115,7 +115,7 @@ namespace DOL.UnitTests
         }
 
         [Test]
-        public void A_member_that_is_not_melee_by_role_gets_the_other_percent_and_one_not_on_the_board_too()
+        public void Melee_is_the_class_kits_Melee_tag_or_the_Tank_role_and_everyone_else_and_a_chaser_not_on_the_board_get_the_other_percent()
         {
             RvrCounterPlan plan = RvrBuildCounter.For(RvrGroupBuild.Balanced, RvrGroupBuild.RangedCasters, false);
             RvrCombatant runner = Head(eRealm.Midgard, eCharacterClass.Runemaster, 800);
@@ -123,9 +123,19 @@ namespace DOL.UnitTests
             {
                 foreach ((eCharacterClass characterClass, int expected) in new[]
                          {
+                             // Melee by the class kit's tag (owner, 2026-12-15): the Tank and Melee classes, and Friar and Skald.
                              (eCharacterClass.Armsman, 150), (eCharacterClass.Mercenary, 150), (eCharacterClass.Paladin, 150),
-                             (eCharacterClass.Cleric, 100), (eCharacterClass.Sorcerer, 100), (eCharacterClass.Scout, 100),
-                             (eCharacterClass.Infiltrator, 100), (eCharacterClass.Minstrel, 100),
+                             (eCharacterClass.Reaver, 150), (eCharacterClass.Friar, 150), (eCharacterClass.Warrior, 150),
+                             (eCharacterClass.Thane, 150), (eCharacterClass.Berserker, 150), (eCharacterClass.Savage, 150),
+                             (eCharacterClass.Skald, 150), (eCharacterClass.Hero, 150), (eCharacterClass.Champion, 150),
+                             (eCharacterClass.Blademaster, 150), (eCharacterClass.Valewalker, 150),
+                             // Not melee: healers, casters, archers, assassins and the singers and supports without the tag.
+                             (eCharacterClass.Cleric, 100), (eCharacterClass.Healer, 100), (eCharacterClass.Druid, 100),
+                             (eCharacterClass.Sorcerer, 100), (eCharacterClass.Wizard, 100), (eCharacterClass.Runemaster, 100),
+                             (eCharacterClass.Scout, 100), (eCharacterClass.Hunter, 100), (eCharacterClass.Ranger, 100),
+                             (eCharacterClass.Infiltrator, 100), (eCharacterClass.Shadowblade, 100), (eCharacterClass.Nightshade, 100),
+                             (eCharacterClass.Minstrel, 100), (eCharacterClass.Bard, 100), (eCharacterClass.Shaman, 100),
+                             (eCharacterClass.Warden, 100),
                          })
                 {
                     RvrCombatant chaser = Head(eRealm.Albion, characterClass);

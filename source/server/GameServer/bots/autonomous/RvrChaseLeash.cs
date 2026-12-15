@@ -122,7 +122,7 @@ public static class RvrChaseLeash
     /// that applies to <paramref name="chaser"/> chasing the enemy with target key <paramref name="targetKey"/> (<paramref name="targetStealthed"/>: the live target is stealthed now, the engine flag the board leaves stealthers off by) on
     /// <paramref name="board"/>. The plan is read as the orders read it (<see cref="RvrCounterBonus.Of"/>, one board behind):
     /// no plan (<see cref="RvrBuildCounter.None"/>, a companion's or a player group's board, a stale plan) is 100.
-    /// Otherwise the plan's melee percent when the chaser's own entry on the board is a Tank or Melee role
+    /// Otherwise the plan's melee percent when the chaser's own entry on the board is melee
     /// (<see cref="IsMelee"/>), else its other percent; and the plan's stealth-target percent instead of that one when it is
     /// lower (and set: a stealth-target percent of 100 is the plan saying "as the row" and changes nothing), the target is stealthed now (a visible runner also drops off the board when it is beyond the scan radius of the member that built it, so being off the board is not enough) and it is a stealth-class enemy remembered and no longer on the board (<see cref="VanishedStealther"/>).
     /// No allocation, no lock. Pure.
@@ -140,7 +140,10 @@ public static class RvrChaseLeash
         return percent;
     }
 
-    /// <summary>#1232: the chaser's own entry on the board is a Tank or Melee role. A chaser not on the board is not. Pure.</summary>
+    /// <summary>
+    /// #1232 (owner, 2026-12-15): the chaser's own entry on the board carries the class kit's Melee tag (<see cref="RvrClassKit.Of(RvrCombatant)"/>:
+    /// the class table, the board role only for a class without a row) or has the Tank role. A chaser not on the board is not. Pure.
+    /// </summary>
     public static bool IsMelee(RvrFightBoard board, GameLiving chaser)
     {
         if (board == null || chaser == null || board.Members.IsDefaultOrEmpty)
@@ -149,7 +152,7 @@ public static class RvrChaseLeash
         {
             RvrCombatant member = board.Members[i];
             if (member != null && ReferenceEquals(member.Living, chaser))
-                return member.Role is RvrRole.Tank or RvrRole.Melee;
+                return (RvrClassKit.Of(member) & RvrKitTag.Melee) != 0 || member.Role == RvrRole.Tank;
         }
         return false;
     }
