@@ -53,9 +53,17 @@ namespace DOL.UnitTests
             /// <summary>The uninitialized bot has no casting component: it is never casting (#1230: the sightings read it for every enemy on a board).</summary>
             public override bool IsCasting => false;
             public override int X => TestX;
-            public override int Y => 0;
+            public override int Y => TestY;
             public override int Z => 0;
             public override ushort CurrentRegionID { get => Region; set { } }
+            public int TestY;
+            /// <summary>#1232: what the chase leash reads of a runner and of the chaser, which the uninitialized bot has no components for.</summary>
+            public bool TestMoving, TestStealthed;
+            public override bool IsMoving => TestMoving;
+            public override bool IsStealthed => TestStealthed;
+            public override bool IsAttacking => false;
+            public override void StopMoving() { }
+            public override void StopAttack() { }
         }
 
         internal sealed class Player : GamePlayer

@@ -405,7 +405,7 @@ namespace DOL.UnitTests
 
         /// <summary>
         /// A SOURCE PIN, not a behaviour test, in two parts, so the levers of the plan that no piece has wired yet (the stance,
-        /// the watch and engage shifts, the leashes, the spread, the peel radius, True Sight, the melee interrupt range, the
+        /// the watch and engage shifts, the spread, the peel radius, True Sight, the melee interrupt range, the
         /// callout) cannot be wired unnoticed (each piece of #1073 that wires one relaxes this pin on purpose).
         /// 1. Only these files name the counter table or its plan: the table, the bonus functions and the runtime that works
         ///    the plan out and publishes it, the group state that holds it, and the three orders (kill: RvrTargetPriority,
@@ -419,7 +419,7 @@ namespace DOL.UnitTests
             string[] allowed =
             [
                 "RvrBuildCounter.cs", "RvrCounterBonus.cs", "RvrEngagementRuntime.cs", "RvrGroupState.cs", "RvrTargetPriority.cs",
-                "RvrAssist.cs", "RvrCrowdControlPlan.cs", "RvrInterruptPlan.cs", "BotBrain.RvrTactics.cs",
+                "RvrAssist.cs", "RvrCrowdControlPlan.cs", "RvrInterruptPlan.cs", "BotBrain.RvrTactics.cs", "RvrChaseLeash.cs",
             ];
             Assert.That(files, Does.Contain(Path.Combine(root, "bots", "autonomous", "RvrBuildCounter.cs")), "the pin does see the file");
             string[] naming = files.Where(path => CounterNames.Any(name => File.ReadAllText(path).Contains(name)))
@@ -427,11 +427,18 @@ namespace DOL.UnitTests
             Assert.That(naming, Is.EqualTo(allowed.OrderBy(n => n).ToArray()),
                 "a file that names the counter is a new consumer of the table: wiring a lever is a later piece of #1073");
             var lever = new System.Text.RegularExpressions.Regex(
-                @"\b(WatchScalePercent|EngageOddsShift|BackLineSpread|MeleeLeashScalePercent|OtherLeashScalePercent|StealthTargetLeashScalePercent|" +
+                @"\b(WatchScalePercent|EngageOddsShift|BackLineSpread|" +
                 @"PeelCloseRadius|TrueSightWhileRead|MeleeInterruptRange|StealthOverlay)\b|\.Callout\b|Counter[^;]*\.Stance\b");
             foreach (string path in files.Where(path => naming.Contains(Path.GetFileName(path)) &&
                          Path.GetFileName(path) is not ("RvrBuildCounter.cs" or "RvrCounterBonus.cs")))
                 Assert.That(lever.Matches(File.ReadAllText(path)).Select(m => m.Value), Is.Empty, Path.GetFileName(path) + " reads an unwired lever");
+            // #1232: the three leash fields are wired, and only in the leash file (RvrChaseLeash.cs); no other file may read them.
+            var leashFields = new System.Text.RegularExpressions.Regex(@"\b(MeleeLeashScalePercent|OtherLeashScalePercent|StealthTargetLeashScalePercent)\b");
+            foreach (string path in files.Where(path => Path.GetFileName(path) is not ("RvrBuildCounter.cs" or "RvrCounterBonus.cs" or "RvrChaseLeash.cs")))
+                Assert.That(leashFields.Matches(File.ReadAllText(path)).Select(m => m.Value), Is.Empty,
+                    Path.GetFileName(path) + " reads a leash field outside the leash file");
+            Assert.That(leashFields.Matches(File.ReadAllText(Path.Combine(root, "bots", "autonomous", "RvrChaseLeash.cs"))).Select(m => m.Value).Distinct().OrderBy(n => n),
+                Is.EqualTo(new[] { "MeleeLeashScalePercent", "OtherLeashScalePercent", "StealthTargetLeashScalePercent" }), "the leash file reads exactly the three");
         }
     }
 }

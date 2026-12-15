@@ -657,7 +657,10 @@ namespace DOL.UnitTests
         {
             RvrCombatant x = Head(eRealm.Hibernia, eCharacterClass.Nightshade, 3_000, striking: true);
             RvrBuildSightings memory = RvrBuildSightings.Empty.Note([x], 9_000).Note([x], 8_000);
-            Assert.That(memory.Recent(9_000, 8).AssassinStrikes, Is.EquivalentTo(new[] { x.Key }), "still the later time: fresh at 9,000");
+            // Stale from 8,000, fresh from 9,000: only the "keep the later time" rule passes here (#1232, item 7).
+            long staleFromEarlier = 8_000 + RvrEnemyBuild.SeenMilliseconds + 1;
+            Assert.That(memory.Recent(staleFromEarlier, 8).AssassinStrikes, Is.EquivalentTo(new[] { x.Key }), "still the later time: fresh at " + staleFromEarlier);
+            Assert.That(memory.Recent(9_000 + RvrEnemyBuild.SeenMilliseconds + 1, 8).AssassinStrikes, Is.Empty, "and stale 30 s after the later time");
         }
 
         private static string Source(params string[] parts)

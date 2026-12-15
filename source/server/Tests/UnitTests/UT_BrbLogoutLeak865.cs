@@ -310,7 +310,7 @@ namespace DOL.UnitTests
             string sweep = Source(Server + "Managers/GameLoop/DepartedReferenceSweep.cs");
             Assert.That(Between(sweep, "private static void Sweep()", "_ticks += Stopwatch.GetTimestamp() - started;"),
                 Does.Contain("RvrFightBoards.ReleaseIdle(GameLoop.GameLoopTime)"));
-            Assert.That(sweep, Does.Contain("boards={_boards}"));
+            Assert.That(sweep, Does.Contain("boards={boards}"), "the row (DepartedReferenceSweep.Describe) reports the boards released");
         }
 
         [Test]
