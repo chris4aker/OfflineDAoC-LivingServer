@@ -18,6 +18,9 @@ namespace DOL.GS.Tests.Rehearsal
         private const ushort RegionId = RvrFightRehearsal.FrontierRegion, ZoneId = RvrFightRehearsal.FrontierZone;
         private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
 
+        /// <summary>The board lists every enemy in the area (the groups here have not perceived anyone: their brains are stopped).</summary>
+        private static readonly IReadOnlyDictionary<string, object> AreaBoard = new Dictionary<string, object> { ["rvr_board_from_contacts"] = false };
+
         private static void Hit(GameLiving attacker, GameLiving victim, int damage) => victim.OnAttackedByEnemy(new AttackData
         {
             Attacker = attacker, Target = victim, AttackType = AttackData.eAttackType.MeleeOneHand,
@@ -94,7 +97,7 @@ namespace DOL.GS.Tests.Rehearsal
         /// </summary>
         public static PeelResult Peel(int seed, RvrCounterPlan plan, int distance)
         {
-            using var world = new RvrFightWorld(seed);
+            using var world = new RvrFightWorld(seed, AreaBoard);
             Region region = world.AddRegion(RegionId, ZoneId, "Hadrian's Wall flat stand-in (rehearsal)");
             GameBot tank = world.NewBot(eRealm.Midgard, eCharacterClass.Warrior, 50, "PTank");
             GameBot healer = world.NewBot(eRealm.Midgard, eCharacterClass.Healer, 50, "PHealer");
@@ -141,7 +144,7 @@ namespace DOL.GS.Tests.Rehearsal
         /// </summary>
         public static SpreadResult Spread(int seed, RvrCounterPlan plan)
         {
-            using var world = new RvrFightWorld(seed);
+            using var world = new RvrFightWorld(seed, AreaBoard);
             Region region = world.AddRegion(RegionId, ZoneId, "Hadrian's Wall flat stand-in (rehearsal)");
             GameBot tank = world.NewBot(eRealm.Midgard, eCharacterClass.Warrior, 50, "WTank");
             GameBot savage = world.NewBot(eRealm.Midgard, eCharacterClass.Savage, 50, "WSavage");
