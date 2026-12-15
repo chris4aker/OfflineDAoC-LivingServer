@@ -129,6 +129,11 @@ namespace DOL.UnitTests
                              (eCharacterClass.Thane, 150), (eCharacterClass.Berserker, 150), (eCharacterClass.Savage, 150),
                              (eCharacterClass.Skald, 150), (eCharacterClass.Hero, 150), (eCharacterClass.Champion, 150),
                              (eCharacterClass.Blademaster, 150), (eCharacterClass.Valewalker, 150),
+                             // #1234 (owner, 2026-12-15): melee through the board role, not the class table (no row): Valkyrie, Vampiir, the
+                             // three Maulers, and the healer base classes Acolyte, Seer and Naturalist.
+                             (eCharacterClass.Valkyrie, 150), (eCharacterClass.Vampiir, 150), (eCharacterClass.MaulerAlb, 150),
+                             (eCharacterClass.MaulerMid, 150), (eCharacterClass.MaulerHib, 150), (eCharacterClass.Acolyte, 150),
+                             (eCharacterClass.Seer, 150), (eCharacterClass.Naturalist, 150),
                              // Not melee: healers, casters, archers, assassins and the singers and supports without the tag.
                              (eCharacterClass.Cleric, 100), (eCharacterClass.Healer, 100), (eCharacterClass.Druid, 100),
                              (eCharacterClass.Sorcerer, 100), (eCharacterClass.Wizard, 100), (eCharacterClass.Runemaster, 100),

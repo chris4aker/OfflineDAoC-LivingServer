@@ -49,9 +49,9 @@ public sealed record RvrCounterPlan
     /// whether it carries the Bomber tag (<see cref="KillOrderBonus"/>), was seen, or both: never both summed.
     /// </summary>
     public int SeenBomberKillBonus { get; init; }
-    /// <summary>Kill-order points added for a stealther seen striking a member.</summary>
+    /// <summary>Kill-order points added for an assassin (Infiltrator, Shadowblade, Nightshade; not an archer) seen striking a member (#1234).</summary>
     public int StrikingStealtherKillBonus { get; init; }
-    /// <summary>Hold-order (crowd control) points added for a stealther seen striking a member.</summary>
+    /// <summary>Hold-order (crowd control) points added for an assassin (not an archer) seen striking a member (#1234).</summary>
     public int StrikingStealtherHoldBonus { get; init; }
     /// <summary>Hold-order (crowd control) points added for a bomber seen casting a point-blank spell.</summary>
     public int SeenBomberHoldBonus { get; init; }

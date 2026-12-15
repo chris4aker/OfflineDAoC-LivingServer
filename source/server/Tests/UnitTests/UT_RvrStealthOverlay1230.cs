@@ -196,7 +196,7 @@ namespace DOL.UnitTests
         // ---- the strike trigger is an assassin's: an archer's shot is not one -------------------------------------------------
 
         [Test]
-        public void An_enemy_Ranger_shooting_a_member_does_not_switch_the_overlay_on_but_still_feeds_the_strike_bonuses()
+        public void An_enemy_Ranger_shooting_a_member_does_not_switch_the_overlay_on_and_is_no_assassin_strike()
         {
             foreach (eCharacterClass archerClass in new[] { eCharacterClass.Scout, eCharacterClass.Hunter, eCharacterClass.Ranger })
             {
@@ -206,7 +206,7 @@ namespace DOL.UnitTests
                 RvrBuildRead read = ReadOf(board, memory, 1_000);
                 Assert.Multiple(() =>
                 {
-                    Assert.That(read.Counts.SeenStrikes, Is.EqualTo(1), archerClass + ": the striking-stealther bonus set is as before");
+                    Assert.That(read.Counts.SeenStrikes, Is.EqualTo(1), archerClass + ": the archer still counts as a stealth-class striker for the build read (#1234: the bonuses read AssassinStrikes, which it is not in)");
                     Assert.That(read.Counts.SeenAssassinStrikes, Is.Zero, archerClass.ToString());
                     Assert.That(RvrBuildCounter.OverlayTrigger(read), Is.EqualTo(RvrOverlayTrigger.None), archerClass.ToString());
                     Assert.That(RvrBuildCounter.StealthOverlay(read), Is.False, archerClass.ToString());
@@ -309,6 +309,7 @@ namespace DOL.UnitTests
             Assert.Multiple(() =>
             {
                 Assert.That(seen.StealthStrikes, Is.EquivalentTo(new[] { living.Key }));
+                Assert.That(seen.AssassinStrikes, Is.EquivalentTo(new[] { living.Key }), "the set the striking bonuses read (#1234)");
                 Assert.That(seen.Stealthers, Is.EquivalentTo(new[] { living.Key }));
             });
         }
