@@ -85,8 +85,8 @@ namespace DOL.GS.Tests.Rehearsal
 
         // ---- the peel -------------------------------------------------------------------------------------------------------------
 
-        /// <summary>The tank's protection target and the attacker its peel turn picked, on a turn where he did not over-extend.</summary>
-        public sealed record PeelResult(bool Found, GameLiving Foe, GameLiving ProtectionTarget, GameLiving PeelAttacker, bool ProtectionAnswered,
+        /// <summary>The tank's protection target and the board key of the attacker its peel turn picked (0: nobody), on a turn where he did not over-extend.</summary>
+        public sealed record PeelResult(bool Found, GameLiving Foe, GameLiving ProtectionTarget, long PeelAttackerKey, bool ProtectionAnswered,
             bool PeelAnswered, int Errors);
 
         /// <summary>
@@ -123,10 +123,10 @@ namespace DOL.GS.Tests.Rehearsal
                 RvrFightBoard board = RvrFightBoards.Get(tank);
                 if (board?.Plan == null || (bool)overExtended.Invoke(brain, [board.Plan, world.Now]))
                     continue;
-                typeof(BotBrain).GetField("_rvrPeelAttacker", Private)!.SetValue(brain, null);
+                typeof(BotBrain).GetField("_rvrPeelAttackerKey", Private)!.SetValue(brain, 0L);
                 bool protection = brain.RvrTacticsProtectionTarget(out GameLiving target);
                 bool peel = brain.RvrTacticsPeel();
-                return new PeelResult(true, foe, target, Field<GameLiving>(brain, "_rvrPeelAttacker"), protection, peel, world.ServiceErrors);
+                return new PeelResult(true, foe, target, Field<long>(brain, "_rvrPeelAttackerKey"), protection, peel, world.ServiceErrors);
             }
             return new PeelResult(false, foe, null, null, false, false, world.ServiceErrors);
         }
