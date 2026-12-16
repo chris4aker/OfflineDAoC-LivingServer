@@ -273,7 +273,7 @@ namespace DOL.UnitTests
         // ---- Execute: the effect and the timer, in that order -----------------------------------------------------------------------
 
         [Test]
-        public void Execute_puts_the_effect_on_and_starts_the_reuse_timer_in_one_call()
+        public void Execute_puts_the_effect_on_and_starts_the_reuse_timer_after_the_effect_is_on()
         {
             using var world = new TrueSightStagger1239(Seed, 1, null, assassin: false);
             var ts = (DOL.GS.RealmAbilities.TimedRealmAbility)world.Archers[0].GetAbility(RvrRealmActives.TrueSight);
@@ -281,10 +281,24 @@ namespace DOL.UnitTests
             bool done = RvrRealmActives.Execute(world.Archers[0], ts);
             Assert.Multiple(() =>
             {
+                Assert.That(ts, Is.SameAs(world.Probes[0]), "control: the archer's True Sight is the probe");
                 Assert.That(before, Is.False);
                 Assert.That(done, Is.True);
                 Assert.That(world.Running(0), Is.True, "the effect is on");
                 Assert.That(world.TimerMs(0), Is.GreaterThan(29 * 60_000L), "and the 30-minute timer runs");
+                Assert.That(world.Probes[0].EffectOnWhenTimerStarted, Is.True, "the effect was already on when the timer started: a mate's look in between sees it running");
+            });
+        }
+
+        [Test]
+        public void The_real_realm_active_look_starts_the_effect_before_the_timer()
+        {
+            using var world = new TrueSightStagger1239(Seed, 1, Stealth, assassin: false);
+            world.LookTogether(0);
+            Assert.Multiple(() =>
+            {
+                Assert.That(world.Running(0), Is.True);
+                Assert.That(world.Probes[0].EffectOnWhenTimerStarted, Is.True, "through UseActives: the effect first, then the timer");
             });
         }
 

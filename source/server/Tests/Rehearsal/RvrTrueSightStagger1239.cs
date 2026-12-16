@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using DOL.Database;
 using DOL.GS.RealmAbilities;
 
 namespace DOL.GS.Tests.Rehearsal
@@ -24,6 +25,23 @@ namespace DOL.GS.Tests.Rehearsal
         public Group Group { get; }
         private readonly RvrCounterPlan _plan;
 
+        /// <summary>
+        /// True Sight as the archers' own, with a look at the moment its reuse timer starts: was the effect already on the bot? (The
+        /// stagger relies on the effect starting BEFORE the timer: a mate seen between the two reads is ready or running, never neither.)
+        /// </summary>
+        public sealed class OrderProbe : AtlasOF_TrueSight
+        {
+            public bool? EffectOnWhenTimerStarted;
+            public OrderProbe() : base(new DbAbility { KeyName = RvrRealmActives.TrueSight, Name = "True Sight" }, 1) { }
+            public override void DisableSkill(GameLiving living)
+            {
+                EffectOnWhenTimerStarted = living.effectListComponent.ContainsEffectForEffectType(eEffect.TrueSight);
+                base.DisableSkill(living);
+            }
+        }
+
+        public OrderProbe[] Probes { get; }
+
         public TrueSightStagger1239(int seed, int archers, RvrCounterPlan plan, bool assassin)
         {
             World = new RvrFightWorld(seed, AreaBoard);
@@ -41,6 +59,9 @@ namespace DOL.GS.Tests.Rehearsal
             Group = World.Form(members);
             foreach (GameBot bot in members.OfType<GameBot>().Append(Foe))
                 bot.Brain?.Stop();
+            Probes = Archers.Select(a => new OrderProbe()).ToArray();
+            for (int i = 0; i < Archers.Length; i++)
+                Archers[i].AddAbility(Probes[i], false);
             new RvrFightActives().Grant(Archers);
             World.Run(1.1);
         }
