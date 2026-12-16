@@ -159,11 +159,11 @@ public static class RvrChaseLeash
 
     /// <summary>
     /// #1232: the target is a stealth-class enemy the group remembers (<see cref="RvrBuildSeen.Stealthers"/>: seen within the
-    /// window, not dead-marked) that the board no longer lists. A target still listed (visible) is never one. Pure.
+    /// window, not dead-marked, and not one that left in view: <see cref="RvrBuildSeen.Ran"/>, #1239, the same count as <see cref="RvrBuildCounts.Remembered"/>) that the board no longer lists. A target still listed (visible) is never one. Pure.
     /// </summary>
     public static bool VanishedStealther(RvrFightBoard board, RvrBuildSeen seen, long targetKey)
     {
-        if (board == null || seen == null || !seen.Stealthers.Contains(targetKey))
+        if (board == null || seen == null || !seen.Stealthers.Contains(targetKey) || seen.Ran.Contains(targetKey))
             return false;
         if (board.Enemies.IsDefaultOrEmpty)
             return true;

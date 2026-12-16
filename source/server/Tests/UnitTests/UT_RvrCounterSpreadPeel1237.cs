@@ -450,7 +450,7 @@ namespace DOL.UnitTests
             string actives = File.ReadAllText(Path.Combine(GameServerRoot(), "bots", "autonomous", "RvrRealmActives.cs"));
             Assert.Multiple(() =>
             {
-                Assert.That(actives, Does.Contain("return TrueSightWantedOn(board, EnemyAssassinsOnGroup(bot), bot.effectListComponent.ContainsEffectForEffectType(eEffect.TrueSight));"));
+                Assert.That(actives, Does.Contain("bool wanted = TrueSightWantedOn(board, EnemyAssassinsOnGroup(bot), bot.effectListComponent.ContainsEffectForEffectType(eEffect.TrueSight));"));
                 Assert.That(actives, Does.Contain("TrueSightMilliseconds = 60_000"), "its length is as today");
             });
         }
