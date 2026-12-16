@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using DOL.AI.Brain;
 using DOL.GS;
 using DOL.GS.Tests.Rehearsal;
 using NUnit.Framework;
@@ -217,21 +218,94 @@ namespace DOL.UnitTests
             });
         }
 
-        // ---- the source: the order the rule depends on ----------------------------------------------------------------------------------
+        // ---- who counts as an earlier archer that would fire (review of #1240) ------------------------------------------------------
 
         [Test]
-        public void Source_pin_True_Sights_effect_starts_before_its_timer_and_the_stagger_reads_readiness_before_running()
+        public void An_earlier_mate_holds_the_next_back_only_when_every_gate_of_its_own_look_passes()
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(RvrRealmActives.TrueSightMateWouldFire(true, true, true, true, true), Is.True, "all gates: it fires");
+                Assert.That(RvrRealmActives.TrueSightMateWouldFire(false, true, true, true, true), Is.False, "tactics Off (relic carrier, siege operator)");
+                Assert.That(RvrRealmActives.TrueSightMateWouldFire(true, false, true, true, true), Is.False, "mezzed, stunned or sitting");
+                Assert.That(RvrRealmActives.TrueSightMateWouldFire(true, true, false, true, true), Is.False, "its think ends before the actives");
+                Assert.That(RvrRealmActives.TrueSightMateWouldFire(true, true, true, false, true), Is.False, "True Sight on its timer");
+                Assert.That(RvrRealmActives.TrueSightMateWouldFire(true, true, true, true, false), Is.False, "its own trigger does not hold");
+            });
+        }
+
+        [Test]
+        public void An_earlier_archer_whose_tactics_are_off_does_not_block_the_next_but_one_that_would_fire_still_does()
+        {
+            using var control = new TrueSightStagger1239(Seed, 2, Stealth, assassin: false);
+            control.LookTogether(1);
+            bool blockedByReady = !control.Running(1);
+            using var world = new TrueSightStagger1239(Seed, 2, Stealth, assassin: false);
+            // a gamebot the open-field tactics leave alone (a relic carrier or a siege operator is Off by the same gate)
+            typeof(GameBot).GetProperty(nameof(GameBot.IsTemporaryGroupHelper))!.SetValue(world.Archers[0], true);
+            Assert.That(BotBrain.RvrTacticsApplyTo(world.Archers[0]), Is.False, "control: its tactics are Off");
+            world.LookTogether(1);
+            Assert.Multiple(() =>
+            {
+                Assert.That(blockedByReady, Is.True, "an earlier archer that would fire holds the later one (the stagger itself)");
+                Assert.That(world.Running(1), Is.True, "an earlier archer that never reaches its own True Sight does not");
+                Assert.That(world.Errors + control.Errors, Is.Zero);
+            });
+        }
+
+        [Test]
+        public void Under_the_assassin_trigger_an_earlier_archer_out_of_reach_does_not_block_the_archer_whose_trigger_holds()
+        {
+            using var apart = new TrueSightStagger1239(Seed, 2, null, assassin: true);
+            apart.World.Place(apart.Archers[0], apart.Region, 56_000, 60_000, 0, 1024);   // 4,300 from the struck Warrior
+            apart.LookTogether(1, 0);
+            using var near = new TrueSightStagger1239(Seed, 2, null, assassin: true);
+            near.LookTogether(1, 0);
+            Assert.Multiple(() =>
+            {
+                Assert.That(apart.Running(1), Is.True, "the first archer's own trigger does not hold, so the second fires");
+                Assert.That(apart.Running(0), Is.False, "and the first does not (no assassin near it)");
+                Assert.That(near.Running(0) && !near.Running(1), Is.True, "control: both in reach, the first fires and holds the second");
+                Assert.That(apart.Errors + near.Errors, Is.Zero);
+            });
+        }
+
+        // ---- Execute: the effect and the timer, in that order -----------------------------------------------------------------------
+
+        [Test]
+        public void Execute_puts_the_effect_on_and_starts_the_reuse_timer_in_one_call()
+        {
+            using var world = new TrueSightStagger1239(Seed, 1, null, assassin: false);
+            var ts = (DOL.GS.RealmAbilities.TimedRealmAbility)world.Archers[0].GetAbility(RvrRealmActives.TrueSight);
+            bool before = world.Running(0);
+            bool done = RvrRealmActives.Execute(world.Archers[0], ts);
+            Assert.Multiple(() =>
+            {
+                Assert.That(before, Is.False);
+                Assert.That(done, Is.True);
+                Assert.That(world.Running(0), Is.True, "the effect is on");
+                Assert.That(world.TimerMs(0), Is.GreaterThan(29 * 60_000L), "and the 30-minute timer runs");
+            });
+        }
+
+        [Test]
+        public void Source_pin_in_Executes_True_Sight_case_the_effect_starts_before_the_timer_and_the_stagger_reads_readiness_before_running()
         {
             string actives = File.ReadAllText(Path.Combine(GameServerRoot(), "bots", "autonomous", "RvrRealmActives.cs"));
-            int effect = actives.IndexOf("ECSGameEffectFactory.Create(new(bot, TrueSightMilliseconds, 1)", StringComparison.Ordinal);
-            int timer = actives.IndexOf("ability.DisableSkill(bot);", effect, StringComparison.Ordinal);
+            int execute = actives.IndexOf("public static bool Execute(GameBot bot, TimedRealmAbility ability)", StringComparison.Ordinal);
+            int caseStart = execute < 0 ? -1 : actives.IndexOf("case TrueSight:", execute, StringComparison.Ordinal);
+            int caseEnd = caseStart < 0 ? -1 : actives.IndexOf("case Vanish:", caseStart, StringComparison.Ordinal);
+            string block = caseStart < 0 || caseEnd < 0 ? "" : actives.Substring(caseStart, caseEnd - caseStart);
+            int effect = block.IndexOf("ECSGameEffectFactory.Create(new(bot, TrueSightMilliseconds, 1)", StringComparison.Ordinal);
+            int timer = block.IndexOf("ability.DisableSkill(bot);", StringComparison.Ordinal);
             int staggered = actives.IndexOf("public static bool TrueSightStaggered(", StringComparison.Ordinal);
             int ready = actives.IndexOf("GetSkillDisabledDuration(ts) <= 0", staggered, StringComparison.Ordinal);
             int running = actives.IndexOf("ContainsEffectForEffectType(eEffect.TrueSight)", ready, StringComparison.Ordinal);
             Assert.Multiple(() =>
             {
-                Assert.That(effect, Is.GreaterThan(0));
-                Assert.That(timer, Is.GreaterThan(effect), "the effect first, then the timer");
+                Assert.That(block, Is.Not.Empty, "the True Sight case of Execute was found (up to Vanish's)");
+                Assert.That(effect, Is.GreaterThanOrEqualTo(0));
+                Assert.That(timer, Is.GreaterThan(effect), "within the True Sight case: the effect first, then the timer");
                 Assert.That(actives, Does.Contain("TrueSightMilliseconds = 60_000"), "its length is as today");
                 Assert.That(ready, Is.GreaterThan(staggered), "the stagger reads readiness ...");
                 Assert.That(running, Is.GreaterThan(ready), "... before it reads who is running");

@@ -156,13 +156,27 @@ public static class RvrRealmActives
     public static bool TrueSightStaggerHolds(bool applies, bool mateRunning, bool earlierReady) => applies && (mateRunning || earlierReady);
 
     /// <summary>
+    /// #1239 (review): whether an earlier archer would ITSELF fire now, each gate its own <see cref="Wanted"/> and its think apply:
+    /// the tactics apply to it, it can act, its think reaches <see cref="AutonomousBotRealmAbilities.UseActives"/> this second, its True
+    /// Sight is ready and its own trigger holds. Only such an archer holds a later one back. Pure.
+    /// </summary>
+    public static bool TrueSightMateWouldFire(bool tacticsApply, bool ableToAct, bool reachesActives, bool ready, bool ownTrigger) =>
+        tacticsApply && ableToAct && reachesActives && ready && ownTrigger;
+
+    /// <summary>
     /// #1239: whether <paramref name="bot"/> holds its True Sight back for the stagger. The group's member order (join order,
-    /// <see cref="Group.GetMembersInTheGroup"/>) is stable within a fight; the first ready archer in it fires. "Ready" is a living gamebot mate in
-    /// the bot's region that can act (not mezzed, stunned or sitting) with True Sight off its reuse timer. The order of the reads is
-    /// the rule's: readiness first, then who is running, because <see cref="Execute"/> starts the effect BEFORE the reuse timer, so
-    /// a mate that fires between the two reads shows as ready or as running, never as neither (two archers on different threads
-    /// in one second cannot both pass). No allocation (the member list is the loop's pooled one), no lock held across the reads
-    /// (each read takes the mate's own short lock) and no reference kept. Reads the game.
+    /// <see cref="Group.GetMembersInTheGroup"/>) is stable within a fight; the first archer in it that would fire now fires
+    /// (<see cref="TrueSightMateWouldFire"/>). The checks on an earlier mate, in order: a living gamebot in the bot's region;
+    /// <see cref="BotBrain.RvrTacticsApplyTo"/> (a relic carrier, a siege operator and a raid are Off); not mezzed, stunned or sitting;
+    /// not stowed for a ride and not holding a retreat (<see cref="BotBrain.RetreatHeld"/>: its think ends before the actives); True Sight
+    /// off its reuse timer; and its OWN trigger: the plan's <see cref="RvrCounterPlan.TrueSightWhileRead"/> on this board, or an enemy
+    /// assassin among the recent attackers of it or of a mate within <see cref="TrueSightGuardRange"/> of it. NOT seen: the stuck
+    /// watchdog's early end of a think (state private to it), and a think that is simply late; a mate stuck that way holds the
+    /// next archer until it is unstuck. The order of the reads is the rule's: readiness first, then who is running, because
+    /// <see cref="Execute"/> starts the effect BEFORE the reuse timer, so a mate that fires between the two reads shows as ready or as
+    /// running, never as neither (two archers on different threads in one second cannot both pass). No allocation but the attacker
+    /// tracker's enumerator on the rare assassin read, and no lock held across reads: each read takes one mate's own short lock
+    /// (ability table, disabled skills, effect list), none nested, after the group's member lock is released. Reads the game.
     /// </summary>
     public static bool TrueSightStaggered(GameBot bot, RvrFightBoard board)
     {
@@ -171,8 +185,11 @@ public static class RvrRealmActives
         List<GameLiving> members = bot.Group.GetMembersInTheGroup();
         bool earlierReady = false;
         for (int i = 0; i < members.Count && !ReferenceEquals(members[i], bot); i++)
-            if (members[i] is GameBot mate && mate.IsAlive && mate.CurrentRegionID == bot.CurrentRegionID && !mate.IsMezzed && !mate.IsStunned &&
-                !mate.IsSitting && mate.GetAbility(TrueSight) is TimedRealmAbility ts && mate.GetSkillDisabledDuration(ts) <= 0)
+            if (members[i] is GameBot mate && mate.IsAlive && mate.CurrentRegionID == bot.CurrentRegionID &&
+                mate.GetAbility(TrueSight) is TimedRealmAbility ts &&
+                TrueSightMateWouldFire(BotBrain.RvrTacticsApplyTo(mate), !mate.IsMezzed && !mate.IsStunned && !mate.IsSitting,
+                    !mate.StowedForRide && !(mate.Brain is BotBrain brain && brain.RetreatHeld), mate.GetSkillDisabledDuration(ts) <= 0,
+                    RvrCounterBonus.Of(board).Plan.TrueSightWhileRead || AssassinOnGroup(mate, members)))
             {
                 earlierReady = true;
                 break;
@@ -186,6 +203,27 @@ public static class RvrRealmActives
                 break;
             }
         return TrueSightStaggerHolds(true, mateRunning, earlierReady);
+    }
+
+    /// <summary>#1239: <see cref="EnemyAssassinsOnGroup"/> as a yes or no from <paramref name="who"/>'s own place (the same rule: the recent attackers of it and of its living mates within 2,000), on the member list already in hand.</summary>
+    private static bool AssassinOnGroup(GameBot who, List<GameLiving> members)
+    {
+        if (AssassinAmongAttackers(who, who))
+            return true;
+        for (int i = 0; i < members.Count; i++)
+            if (members[i] is { } member && !ReferenceEquals(member, who) && member.IsAlive && member.CurrentRegionID == who.CurrentRegionID &&
+                who.IsWithinRadius(member, TrueSightGuardRange) && AssassinAmongAttackers(who, member))
+                return true;
+        return false;
+    }
+
+    private static bool AssassinAmongAttackers(GameBot who, GameLiving member)
+    {
+        foreach (GameLiving attacker in member.attackComponent?.AttackerTracker?.Attackers ?? (ICollection<GameLiving>)Array.Empty<GameLiving>())
+            if (attacker != null && attacker.IsAlive && attacker.Realm != who.Realm && attacker.Realm != eRealm.None &&
+                RvrRoles.For(ClassOf(attacker)) == RvrRole.Stealther)
+                return true;
+        return false;
     }
 
     /// <summary>
