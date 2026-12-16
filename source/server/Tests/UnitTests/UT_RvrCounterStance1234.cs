@@ -25,7 +25,7 @@ namespace DOL.UnitTests
 
         private static RvrCombatant Head(eRealm realm, eCharacterClass characterClass, int x = 0, int y = 0, bool striking = false) => new()
         {
-            Living = Gamebot(realm: realm, objective: "RvR"),
+            Living = AsClass(Gamebot(realm: realm, objective: "RvR"), characterClass),
             Key = System.Threading.Interlocked.Increment(ref _nextKey),
             Realm = realm, Class = characterClass, Role = RvrRoles.For(characterClass), Level = 50, X = x, Y = y,
             TargetsGroup = striking, Attacking = striking,

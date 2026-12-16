@@ -25,7 +25,7 @@ namespace DOL.UnitTests
 
         private static RvrCombatant Head(eRealm realm, eCharacterClass characterClass, int x = 0) => new()
         {
-            Living = DutyLeaseTestKit.Gamebot(realm: realm, objective: "RvR"),
+            Living = DutyLeaseTestKit.AsClass(DutyLeaseTestKit.Gamebot(realm: realm, objective: "RvR"), characterClass),
             Key = System.Threading.Interlocked.Increment(ref _nextKey),
             Realm = realm, Class = characterClass, Role = RvrRoles.For(characterClass), Level = 50, X = x,
         };

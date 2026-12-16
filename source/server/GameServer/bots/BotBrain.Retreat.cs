@@ -32,6 +32,8 @@ namespace DOL.AI.Brain
 
         private PersonalRetreat _personalRetreat;
         private long _activeRetreatId;
+        /// <summary>#1239: this bot's think is holding a retreat now (it ends before the realm actives). A plain read from another thread: a flag that is set and cleared by the brain's own thread, read for a decision that only waits a second.</summary>
+        public bool RetreatHeld => System.Threading.Volatile.Read(ref _activeRetreatId) != 0;
         private string _activeRetreatKind;
         private int _retreatRoutesLeft;
         private long _nextRetreatMoveTick;

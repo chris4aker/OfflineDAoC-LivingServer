@@ -187,6 +187,12 @@ public sealed record RvrBuildSeen
     public ImmutableHashSet<long> StealthStrikes { get; init; } = ImmutableHashSet<long>.Empty;
     /// <summary>#1230: assassins (not archers) seen striking a member within the window; a subset of <see cref="StealthStrikes"/>.</summary>
     public ImmutableHashSet<long> AssassinStrikes { get; init; } = ImmutableHashSet<long>.Empty;
+    /// <summary>
+    /// #1239 (owner, 2026-12-16): stealth-class enemies that left the board in view, not stealthed (a visible runner, an archer
+    /// out of range included), or that were not stealthed at the first look off the board. They are in <see cref="Stealthers"/>
+    /// but are not remembered (<see cref="RvrEnemyBuild.Count"/>). Empty: every off-board stealther counts as before.
+    /// </summary>
+    public ImmutableHashSet<long> Ran { get; init; } = ImmutableHashSet<long>.Empty;
     /// <summary>Enemies seen casting a point-blank area damage spell within the window.</summary>
     public ImmutableHashSet<long> PbaoeCasters { get; init; } = ImmutableHashSet<long>.Empty;
     /// <summary>Enemies seen casting a bolt at a member from beyond <see cref="RvrEnemyBuild.LongBoltRange"/> within the window.</summary>
@@ -223,6 +229,21 @@ public sealed record RvrBuildSightings
     /// </summary>
     public ImmutableHashSet<long> Dead { get; init; } = ImmutableHashSet<long>.Empty;
 
+    /// <summary>
+    /// #1239 (owner, 2026-12-16): stealth-class enemies that were STEALTHED when they left the board (read from the weak handle at
+    /// the first <see cref="Note"/> that found them off it). Only these are remembered. A mark per key: it follows the entry's
+    /// window and is cleared when the enemy is listed on a board again, as <see cref="Dead"/> is.
+    /// </summary>
+    public ImmutableHashSet<long> Hidden { get; init; } = ImmutableHashSet<long>.Empty;
+
+    /// <summary>
+    /// #1239: stealth-class enemies that were NOT stealthed at the first look off the board (visible and out of range, collected
+    /// or not). They are not remembered, and a later stealth, still off the board, does not change that (it was not seen
+    /// stealthing). Same life as <see cref="Hidden"/>. A key is in at most one of the two; one in neither was not yet looked at,
+    /// or was noted without a live object (tests): it counts as remembered, as before.
+    /// </summary>
+    public ImmutableHashSet<long> Ran { get; init; } = ImmutableHashSet<long>.Empty;
+
     public static RvrBuildSightings Empty { get; } = new();
 
     public bool IsEmpty => Seen.IsEmpty;
@@ -236,7 +257,7 @@ public sealed record RvrBuildSightings
     {
         ImmutableDictionary<(long Key, RvrBuildSign Sign), (eRealm Realm, long At)>.Builder next = null;
         ImmutableDictionary<long, WeakReference<GameLiving>>.Builder lives = null;
-        ImmutableHashSet<long>.Builder dead = null;
+        ImmutableHashSet<long>.Builder dead = null, hidden = null, ran = null;
         foreach (var pair in Seen)
             if (pair.Value.At <= now && now - pair.Value.At > RvrEnemyBuild.SeenMilliseconds)   // expired (a later sighting than this board's is kept: #1230)
             {
@@ -247,6 +268,10 @@ public sealed record RvrBuildSightings
                         (lives ??= Lives.ToBuilder()).Remove(pair.Key.Key);
                     if (Dead.Contains(pair.Key.Key))
                         (dead ??= Dead.ToBuilder()).Remove(pair.Key.Key);
+                    if (Hidden.Contains(pair.Key.Key))
+                        (hidden ??= Hidden.ToBuilder()).Remove(pair.Key.Key);
+                    if (Ran.Contains(pair.Key.Key))
+                        (ran ??= Ran.ToBuilder()).Remove(pair.Key.Key);
                 }
             }
         // #1230: a stealther noted before, not on this board and not alive now is dead: mark it (sticky). Death is seen here,
@@ -270,6 +295,20 @@ public sealed record RvrBuildSightings
                     if (Seen.ContainsKey((pair.Key, RvrBuildSign.AssassinStrike)))
                         (next ??= Seen.ToBuilder()).Remove((pair.Key, RvrBuildSign.AssassinStrike));
                 }
+                // #1239 (owner, 2026-12-16): the FIRST look at a stealther that is off the board, alive and not yet looked at, says
+                // whether it was stealthed when it left: stealthed now is a hidden mark (it counts for the rest of its window), not
+                // stealthed is a ran mark (it never does, whatever it does off the board later). Not on a release sweep
+                // (enemies == null: that only forgets), and never for a dead one (the dead mark above comes first).
+                else if (enemies != null && !Hidden.Contains(pair.Key) && !Ran.Contains(pair.Key) &&
+                         (onBoard == null || !onBoard.Contains(pair.Key)) &&
+                         Seen.TryGetValue((pair.Key, RvrBuildSign.Stealther), out var fresh) && !(fresh.At <= now && now - fresh.At > RvrEnemyBuild.SeenMilliseconds) &&
+                         !(dead != null ? dead.Contains(pair.Key) : Dead.Contains(pair.Key)) && (hidden == null || !hidden.Contains(pair.Key)) && (ran == null || !ran.Contains(pair.Key)))
+                {
+                    if (pair.Value.TryGetTarget(out GameLiving living) && living.IsStealthed)
+                        (hidden ??= Hidden.ToBuilder()).Add(pair.Key);
+                    else
+                        (ran ??= Ran.ToBuilder()).Add(pair.Key);
+                }
         }
         if (enemies != null)
             foreach (RvrCombatant enemy in enemies)
@@ -284,6 +323,11 @@ public sealed record RvrBuildSightings
                     // Listed on a board: it is alive, whatever was marked before.
                     if (dead != null ? dead.Contains(enemy.Key) : Dead.Contains(enemy.Key))
                         (dead ??= Dead.ToBuilder()).Remove(enemy.Key);
+                    // #1239: and it is looked at again the next time it leaves (the hidden and ran marks go as the dead mark does).
+                    if (hidden != null ? hidden.Contains(enemy.Key) : Hidden.Contains(enemy.Key))
+                        (hidden ??= Hidden.ToBuilder()).Remove(enemy.Key);
+                    if (ran != null ? ran.Contains(enemy.Key) : Ran.Contains(enemy.Key))
+                        (ran ??= Ran.ToBuilder()).Remove(enemy.Key);
                     if (enemy.Attacking && enemy.TargetsGroup)
                     {
                         Put(next, enemy.Key, RvrBuildSign.StealthStrike, enemy.Realm, now);
@@ -301,8 +345,12 @@ public sealed record RvrBuildSightings
                 if (cast is { } sign)
                     Put(next ??= Seen.ToBuilder(), enemy.Key, sign, enemy.Realm, now);
             }
-        return next == null && lives == null && dead == null ? this
-            : this with { Seen = next?.ToImmutable() ?? Seen, Lives = lives?.ToImmutable() ?? Lives, Dead = dead?.ToImmutable() ?? Dead };
+        return next == null && lives == null && dead == null && hidden == null && ran == null ? this
+            : this with
+            {
+                Seen = next?.ToImmutable() ?? Seen, Lives = lives?.ToImmutable() ?? Lives, Dead = dead?.ToImmutable() ?? Dead,
+                Hidden = hidden?.ToImmutable() ?? Hidden, Ran = ran?.ToImmutable() ?? Ran,
+            };
     }
 
     /// <summary>
@@ -345,6 +393,7 @@ public sealed record RvrBuildSightings
         return new RvrBuildSeen
         {
             OurHeads = ourHeads,
+            Ran = Ran,
             Stealthers = sets[(int)RvrBuildSign.Stealther]?.ToImmutable() ?? ImmutableHashSet<long>.Empty,
             StealthStrikes = sets[(int)RvrBuildSign.StealthStrike]?.ToImmutable() ?? ImmutableHashSet<long>.Empty,
             AssassinStrikes = sets[(int)RvrBuildSign.AssassinStrike]?.ToImmutable() ?? ImmutableHashSet<long>.Empty,
@@ -370,7 +419,7 @@ public readonly record struct RvrBuildCounts
     public int Archers { get; init; }
     /// <summary>Stealth-class heads on the board plus <see cref="Remembered"/>.</summary>
     public int Stealthers { get; init; }
-    /// <summary>Stealth-class enemies seen within the window that are no longer on the board and not known dead (#1230).</summary>
+    /// <summary>Stealth-class enemies seen within the window that are no longer on the board, not known dead (#1230) and stealthed when they left it (#1239, owner 2026-12-16; <see cref="RvrBuildSightings.Hidden"/>).</summary>
     public int Remembered { get; init; }
     public int Singers { get; init; }
     public int Support { get; init; }
@@ -546,7 +595,7 @@ public static class RvrEnemyBuild
         int remembered = 0;
         if (onBoard != null)
             foreach (long key in seen.Stealthers)
-                if (!onBoard.Contains(key))
+                if (!onBoard.Contains(key) && !seen.Ran.Contains(key))   // #1239: one that left in view is not remembered
                     remembered++;
         return new RvrBuildCounts
         {

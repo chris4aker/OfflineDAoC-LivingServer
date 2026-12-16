@@ -147,6 +147,86 @@ public static class RvrRealmActives
         TrueSightWanted(enemyAssassinsOnGroup, RvrCounterBonus.Of(board).Plan.TrueSightWhileRead, trueSightRunning);
 
     /// <summary>
+    /// #1239 (owner, 2026-12-16, decision 2): archers of one autonomous gamebot group stagger True Sight. An archer waits while a
+    /// living group mate has True Sight running (<paramref name="mateRunning"/>) or an archer ahead of it in the group's member order has
+    /// it ready (<paramref name="earlierReady"/>: that one fires first), so one fires at a time and the next fires after the running
+    /// effect has ended. Only where <paramref name="applies"/>: a group the counter plan applies to (<see cref="RvrCounterBonus.Applies"/>); a
+    /// companion or the player's group is as today. A lone archer has no mate and no earlier archer: never held. Pure.
+    /// </summary>
+    public static bool TrueSightStaggerHolds(bool applies, bool mateRunning, bool earlierReady) => applies && (mateRunning || earlierReady);
+
+    /// <summary>
+    /// #1239 (review): whether an earlier archer would ITSELF fire now, each gate its own <see cref="Wanted"/> and its think apply:
+    /// the tactics apply to it, it can act, its think reaches <see cref="AutonomousBotRealmAbilities.UseActives"/> this second, its True
+    /// Sight is ready and its own trigger holds. Only such an archer holds a later one back. Pure.
+    /// </summary>
+    public static bool TrueSightMateWouldFire(bool tacticsApply, bool ableToAct, bool reachesActives, bool ready, bool ownTrigger) =>
+        tacticsApply && ableToAct && reachesActives && ready && ownTrigger;
+
+    /// <summary>
+    /// #1239: whether <paramref name="bot"/> holds its True Sight back for the stagger. The group's member order (join order,
+    /// <see cref="Group.GetMembersInTheGroup"/>) is stable within a fight; the first archer in it that would fire now fires
+    /// (<see cref="TrueSightMateWouldFire"/>). The checks on an earlier mate, in order: a living gamebot in the bot's region;
+    /// <see cref="BotBrain.RvrTacticsApplyTo"/> (a relic carrier, a siege operator and a raid are Off); not mezzed, stunned or sitting;
+    /// not stowed for a ride and not holding a retreat (<see cref="BotBrain.RetreatHeld"/>: its think ends before the actives); True Sight
+    /// off its reuse timer; and its OWN trigger: the plan's <see cref="RvrCounterPlan.TrueSightWhileRead"/> on this board, or an enemy
+    /// assassin among the recent attackers of it or of a mate within <see cref="TrueSightGuardRange"/> of it. NOT seen: the stuck
+    /// watchdog's early end of a think (state private to it), and a think that is simply late; a mate stuck that way holds the
+    /// next archer until it is unstuck. The order of the reads is the rule's: readiness first, then who is running, because
+    /// <see cref="Execute"/> starts the effect BEFORE the reuse timer, so a mate that fires between the two reads shows as ready or as
+    /// running, never as neither (two archers on different threads in one second cannot both pass). No allocation but the attacker
+    /// tracker's enumerator on the rare assassin read, and no lock held across reads: each read takes one mate's own short lock
+    /// (ability table, disabled skills, effect list), none nested, after the group's member lock is released. Reads the game.
+    /// </summary>
+    public static bool TrueSightStaggered(GameBot bot, RvrFightBoard board)
+    {
+        if (bot?.Group == null || board == null || !RvrCounterBonus.Applies(board.Profile))
+            return false;
+        List<GameLiving> members = bot.Group.GetMembersInTheGroup();
+        bool earlierReady = false;
+        for (int i = 0; i < members.Count && !ReferenceEquals(members[i], bot); i++)
+            if (members[i] is GameBot mate && mate.IsAlive && mate.CurrentRegionID == bot.CurrentRegionID &&
+                mate.GetAbility(TrueSight) is TimedRealmAbility ts &&
+                TrueSightMateWouldFire(BotBrain.RvrTacticsApplyTo(mate), !mate.IsMezzed && !mate.IsStunned && !mate.IsSitting,
+                    !mate.StowedForRide && !(mate.Brain is BotBrain brain && brain.RetreatHeld), mate.GetSkillDisabledDuration(ts) <= 0,
+                    RvrCounterBonus.Of(board).Plan.TrueSightWhileRead || AssassinOnGroup(mate, members)))
+            {
+                earlierReady = true;
+                break;
+            }
+        bool mateRunning = false;
+        for (int i = 0; i < members.Count; i++)
+            if (members[i] is { } mate && !ReferenceEquals(mate, bot) && mate.IsAlive && mate.CurrentRegionID == bot.CurrentRegionID &&
+                mate.effectListComponent.ContainsEffectForEffectType(eEffect.TrueSight))
+            {
+                mateRunning = true;
+                break;
+            }
+        return TrueSightStaggerHolds(true, mateRunning, earlierReady);
+    }
+
+    /// <summary>#1239: <see cref="EnemyAssassinsOnGroup"/> as a yes or no from <paramref name="who"/>'s own place (the same rule: the recent attackers of it and of its living mates within 2,000), on the member list already in hand.</summary>
+    private static bool AssassinOnGroup(GameBot who, List<GameLiving> members)
+    {
+        if (AssassinAmongAttackers(who, who))
+            return true;
+        for (int i = 0; i < members.Count; i++)
+            if (members[i] is { } member && !ReferenceEquals(member, who) && member.IsAlive && member.CurrentRegionID == who.CurrentRegionID &&
+                who.IsWithinRadius(member, TrueSightGuardRange) && AssassinAmongAttackers(who, member))
+                return true;
+        return false;
+    }
+
+    private static bool AssassinAmongAttackers(GameBot who, GameLiving member)
+    {
+        foreach (GameLiving attacker in member.attackComponent?.AttackerTracker?.Attackers ?? (ICollection<GameLiving>)Array.Empty<GameLiving>())
+            if (attacker != null && attacker.IsAlive && attacker.Realm != who.Realm && attacker.Realm != eRealm.None &&
+                RvrRoles.For(ClassOf(attacker)) == RvrRole.Stealther)
+                return true;
+        return false;
+    }
+
+    /// <summary>
     /// The fight's interrupt count after one look. A new interrupt (an enemy's interrupt running now that was not at the last
     /// look) adds one. The count starts again after <see cref="FightGapMilliseconds"/> out of combat. Pure.
     /// </summary>
@@ -226,7 +306,11 @@ public static class RvrRealmActives
                        PerfectRecoveryWanted(board?.InContact == true || bot.InCombat, bot.IsCasting, corpses.Select(c => FallenOf(bot, c)).ToList());
             }
             case TrueSight:
-                return TrueSightWantedOn(board, EnemyAssassinsOnGroup(bot), bot.effectListComponent.ContainsEffectForEffectType(eEffect.TrueSight));
+            {
+                bool wanted = TrueSightWantedOn(board, EnemyAssassinsOnGroup(bot), bot.effectListComponent.ContainsEffectForEffectType(eEffect.TrueSight));
+                // #1239: the stagger is read only when the trigger holds (no extra work on the once-a-second look otherwise)
+                return wanted && !TrueSightStaggered(bot, board);
+            }
             // Vanish is fired when a retreat begins (TryVanishOnRetreat), never from the once-a-second look
             default:
                 return false;
@@ -384,9 +468,10 @@ public static class RvrRealmActives
                 return started;
             }
             case TrueSight:
-                // the handler's effect (AtlasOF_TrueSight): 60 s, then its 30-minute timer
-                ability.DisableSkill(bot);
+                // the handler's effect (AtlasOF_TrueSight): 60 s, then its 30-minute timer. #1239: the effect first, then the timer
+                // (the same two steps, in the order the archers' stagger reads them: TrueSightStaggered)
                 ECSGameEffectFactory.Create(new(bot, TrueSightMilliseconds, 1), static (in ECSGameEffectInitParams i) => new AtlasOF_TrueSightECSEffect(i));
+                ability.DisableSkill(bot);
                 return true;
             case Vanish:
                 if (!bot.VanishHide())
