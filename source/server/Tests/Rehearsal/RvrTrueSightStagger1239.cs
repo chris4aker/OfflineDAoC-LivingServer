@@ -48,6 +48,13 @@ namespace DOL.GS.Tests.Rehearsal
         /// <summary>One member's realm-active turn: the enemy's blow on the Warrior is fresh, the plan is published, the board is built, then <see cref="AutonomousBotRealmAbilities.UseActives"/> runs.</summary>
         public void Look(GameBot archer)
         {
+            Prime(archer);
+            AutonomousBotRealmAbilities.UseActives(archer);
+        }
+
+        /// <summary>The first half of <see cref="Look"/>: the blow, the published plan and the group's board as <paramref name="archer"/> sees it; no realm-active turn.</summary>
+        public RvrFightBoard Prime(GameBot archer)
+        {
             Mate.OnAttackedByEnemy(new AttackData
             {
                 Attacker = Foe, Target = Mate, AttackType = AttackData.eAttackType.MeleeOneHand,
@@ -58,8 +65,7 @@ namespace DOL.GS.Tests.Rehearsal
                 long at = World.Now;
                 RvrFightBoards.UpdateState(Group, state => state with { Counter = new RvrCounterRead(_plan, RvrBuildSeen.None, at) });
             }
-            RvrFightBoards.Get(archer);
-            AutonomousBotRealmAbilities.UseActives(archer);
+            return RvrFightBoards.Get(archer);
         }
 
         /// <summary>The realm-active turns of the archers in the order given, all in the same second.</summary>

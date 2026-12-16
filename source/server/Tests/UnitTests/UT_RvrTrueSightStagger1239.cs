@@ -190,7 +190,7 @@ namespace DOL.UnitTests
         public void The_stagger_is_for_a_board_the_counter_plan_applies_to_and_not_a_companions_or_the_players_group()
         {
             using var world = new TrueSightStagger1239(Seed, 2, Stealth, assassin: false);
-            RvrFightBoard field = RvrFightBoards.Get(world.Archers[1]);
+            RvrFightBoard field = world.Prime(world.Archers[1]);
             Assert.Multiple(() =>
             {
                 Assert.That(field, Is.Not.Null, "control: the group has a board");
@@ -208,7 +208,7 @@ namespace DOL.UnitTests
         public void The_players_groups_board_keeps_todays_rule_both_archers_want_True_Sight_on_an_assassin()
         {
             using var world = new TrueSightStagger1239(Seed, 2, null, assassin: true);
-            RvrFightBoard board = RvrFightBoards.Get(world.Archers[1]);
+            RvrFightBoard board = world.Prime(world.Archers[1]);
             // the player's group keeps today's rule: both archers want True Sight on an assassin (no stagger)
             Assert.Multiple(() =>
             {
