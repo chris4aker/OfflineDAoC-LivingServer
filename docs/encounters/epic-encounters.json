@@ -703,7 +703,7 @@
    "finals": [
     "AlbGolestandt"
    ],
-   "line": 607
+   "line": 612
   },
   {
    "id": "dragon-midgard",
@@ -715,7 +715,7 @@
    "finals": [
     "MidGjalpinulva"
    ],
-   "line": 608
+   "line": 613
   },
   {
    "id": "dragon-hibernia",
@@ -727,7 +727,7 @@
    "finals": [
     "HibCuuldurach"
    ],
-   "line": 609
+   "line": 614
   },
   {
    "id": "epic-albion",
@@ -739,7 +739,7 @@
    "finals": [
     "Apocalypse"
    ],
-   "line": 610
+   "line": 615
   },
   {
    "id": "epic-midgard",
@@ -752,7 +752,7 @@
     "KingTuscar",
     "QueenKula"
    ],
-   "line": 611
+   "line": 616
   },
   {
    "id": "epic-hibernia",
@@ -764,7 +764,7 @@
    "finals": [
     "Olcasgean"
    ],
-   "line": 612
+   "line": 617
   },
   {
    "id": "summoners-albion",
@@ -776,7 +776,7 @@
    "finals": [
     "GrandSummonerGovannon"
    ],
-   "line": 613
+   "line": 618
   },
   {
    "id": "summoners-midgard",
@@ -788,7 +788,7 @@
    "finals": [
     "GrandSummonerGovannon"
    ],
-   "line": 614
+   "line": 619
   },
   {
    "id": "summoners-hibernia",
@@ -800,7 +800,7 @@
    "finals": [
     "GrandSummonerGovannon"
    ],
-   "line": 615
+   "line": 620
   },
   {
    "id": "darkness-albion",
@@ -812,7 +812,7 @@
    "finals": [
     "Legion"
    ],
-   "line": 616
+   "line": 621
   },
   {
    "id": "darkness-midgard",
@@ -824,7 +824,7 @@
    "finals": [
     "Legion"
    ],
-   "line": 617
+   "line": 622
   },
   {
    "id": "darkness-hibernia",
@@ -836,7 +836,7 @@
    "finals": [
     "Legion"
    ],
-   "line": 618
+   "line": 623
   },
   {
    "id": "openworld-albion-greenknight",
@@ -848,7 +848,7 @@
    "finals": [
     "OFGreenKnight"
    ],
-   "line": 3268
+   "line": 3336
   },
   {
    "id": "openworld-albion-coliath",
@@ -860,7 +860,7 @@
    "finals": [
     "Colialt"
    ],
-   "line": 3270
+   "line": 3338
   },
   {
    "id": "openworld-albion-emthoro",
@@ -872,7 +872,7 @@
    "finals": [
     "SpiritOfLordEmthoro"
    ],
-   "line": 3272
+   "line": 3340
   },
   {
    "id": "openworld-midgard-glaciergiant",
@@ -884,7 +884,7 @@
    "finals": [
     "GlacierGiant"
    ],
-   "line": 3275
+   "line": 3343
   },
   {
    "id": "openworld-midgard-wreth-jotun",
@@ -896,7 +896,7 @@
    "finals": [
     "WrethOfWinterJotun"
    ],
-   "line": 3277
+   "line": 3345
   },
   {
    "id": "openworld-midgard-wreth-arachite",
@@ -908,7 +908,7 @@
    "finals": [
     "WrethOfWinterArachite"
    ],
-   "line": 3279
+   "line": 3347
   },
   {
    "id": "openworld-midgard-wreth-spider",
@@ -920,7 +920,7 @@
    "finals": [
     "WrethOfWinterSpider"
    ],
-   "line": 3281
+   "line": 3349
   },
   {
    "id": "openworld-midgard-wreth-crab",
@@ -932,7 +932,7 @@
    "finals": [
     "WrethOfWinterCrab"
    ],
-   "line": 3283
+   "line": 3351
   },
   {
    "id": "openworld-midgard-wreth-scorpion",
@@ -944,7 +944,7 @@
    "finals": [
     "WrethOfWinterScorp"
    ],
-   "line": 3285
+   "line": 3353
   },
   {
    "id": "openworld-midgard-revenant",
@@ -956,7 +956,7 @@
    "finals": [
     "RaumarikRevenant"
    ],
-   "line": 3287
+   "line": 3355
   },
   {
    "id": "openworld-midgard-mortufoghus",
@@ -968,7 +968,7 @@
    "finals": [
     "Mortufoghus"
    ],
-   "line": 3289
+   "line": 3357
   },
   {
    "id": "openworld-hibernia-evern",
@@ -980,7 +980,7 @@
    "finals": [
     "Evern"
    ],
-   "line": 3292
+   "line": 3360
   },
   {
    "id": "openworld-hibernia-juggernaut",
@@ -992,7 +992,7 @@
    "finals": [
     "EpicJuggernaut"
    ],
-   "line": 3294
+   "line": 3362
   },
   {
    "id": "openworld-hibernia-curengkur",
@@ -1004,7 +1004,7 @@
    "finals": [
     "Curengkur"
    ],
-   "line": 3296
+   "line": 3364
   },
   {
    "id": "openworld-hibernia-marfoirwort",
@@ -1016,7 +1016,7 @@
    "finals": [
     "Marfoirwort"
    ],
-   "line": 3298
+   "line": 3366
   },
   {
    "id": "openworld-hibernia-mollunero",
@@ -1028,7 +1028,7 @@
    "finals": [
     "Mollunero"
    ],
-   "line": 3300
+   "line": 3368
   }
  ],
  "neutralObjectives": {

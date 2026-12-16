@@ -34,8 +34,13 @@ namespace DOL.GS
                 // a reference left in a former group's member list.
                 if (member?.Group == null || !member.Group.IsInTheGroup(member) ||
                     member.Group != group && (spell.Target != eSpellTarget.REALM ||
-                        member is not GameBot ally ||
-                        !ReferenceEquals(supportScope, AutonomousRealmRaid.SupportScope(ally))))
+                        !ReferenceEquals(supportScope, member switch
+                        {
+                            GameBot ally => AutonomousRealmRaid.SupportScope(ally),
+                            // #1212: a real player seated in another party of the same realm raid.
+                            GamePlayer guest => AutonomousRealmRaid.RaidScopeOf(guest.Group),
+                            _ => null,
+                        })))
                     continue;
                 // Match native GROUP expansion: the owner must be in range too.
                 if (spell.Target == eSpellTarget.GROUP && !caster.IsWithinRadius(member, range))
