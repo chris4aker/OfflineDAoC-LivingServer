@@ -396,13 +396,16 @@ public static class RvrPositioning
     /// #531 step 2e: whether a healer's cover place at <paramref name="at"/> keeps the spread from the other back-liners
     /// <paramref name="others"/>: at least the spread (<see cref="ScatterSpread"/> on "incoming", else <see cref="MezSpread"/>)
     /// from each, and <see cref="MezSpread"/> + 10 from another healer. That is wider than <see cref="NeedsMove"/>'s
-    /// "Spread" test, so a healer that took the place is not sent off it again. Pure.
+    /// "Spread" test, so a healer that took the place is not sent off it again. With <paramref name="heldSpread"/> above 0 (the counter
+    /// plan's, #1237: <see cref="HeldSpread(RvrFightBoard, bool, bool)"/>) that is the spread in force whether or not the group is
+    /// "incoming"; 0 is today's. Pure.
     /// </summary>
-    public static bool CoverKeepsSpread(Vector2 at, bool incoming, IReadOnlyList<(Vector2 Position, bool Healer)> others)
+    public static bool CoverKeepsSpread(Vector2 at, bool incoming, IReadOnlyList<(Vector2 Position, bool Healer)> others,
+        float heldSpread = 0)
     {
         if (others == null)
             return true;
-        float spread = incoming ? ScatterSpread : MezSpread;
+        float spread = heldSpread > 0 ? heldSpread : incoming ? ScatterSpread : MezSpread;
         foreach ((Vector2 position, bool healer) in others)
         {
             float distance = Vector2.Distance(at, position);
@@ -439,10 +442,12 @@ public static class RvrPositioning
     /// (<see cref="ScatterSpread"/> when <paramref name="incoming"/>), ragged by tier, then pushed apart; the tier's
     /// errors moved in (too close, charging); each guard beside his charge, toward the enemy. Members who stand front or
     /// beside, and the unplaced, keep their positions. With no line (no tank or melee), the backline is laid around the
-    /// group's centre. With <paramref name="errors"/> false nobody makes a mistake (for tests). Pure.
+    /// group's centre. With <paramref name="errors"/> false nobody makes a mistake (for tests). With <paramref name="heldSpread"/> above 0
+    /// (the counter plan's back-line spread, #1237) the backline's spread is that value (plus the margin) instead of the scatter or
+    /// the mez spread; 0 is today's. Pure.
     /// </summary>
     public static ImmutableArray<RvrSlot> Layout(IReadOnlyList<Placed> members, Vector2 enemy, RvrSkillTier tier,
-        bool incoming, long now, bool errors = true)
+        bool incoming, long now, bool errors = true, float heldSpread = 0)
     {
         if (members == null || members.Count == 0)
             return ImmutableArray<RvrSlot>.Empty;
@@ -457,7 +462,7 @@ public static class RvrPositioning
         centre /= members.Count;
         Vector2 anchor = Line(positions) ?? centre;
         double front = Bearing(anchor, enemy);
-        float spread = (incoming ? ScatterSpread : MezSpread) + SpreadMargin;
+        float spread = (heldSpread > 0 ? heldSpread : incoming ? ScatterSpread : MezSpread) + SpreadMargin;
 
         // the backline, in key order, then laid along the arc
         var backs = new List<int>();
@@ -596,14 +601,31 @@ public static class RvrPositioning
     }
 
     /// <summary>
+    /// #1237 (part of #1073): the back-line spread a counter plan holds from sight into contact. The plan's
+    /// <paramref name="planSpread"/> (<see cref="RvrCounterPlan.BackLineSpread"/>) while the group sees the enemy coming
+    /// (<paramref name="incoming"/>) or is in contact (<paramref name="inContact"/>), where today contact drops the scatter to
+    /// <see cref="MezSpread"/>; 0 (today's rule) with no plan value or when neither holds. Pure.
+    /// </summary>
+    public static float HeldSpread(int planSpread, bool incoming, bool inContact) =>
+        planSpread > 0 && (incoming || inContact) ? planSpread : 0;
+
+    /// <summary>
+    /// #1237: <see cref="HeldSpread(int, bool, bool)"/> for the group on <paramref name="board"/>: the plan is read one board behind
+    /// (<see cref="RvrCounterBonus.Of"/>), so a stale plan, a companion's board and the player's group give 0 (today's). Pure.
+    /// </summary>
+    public static float HeldSpread(RvrFightBoard board, bool incoming, bool inContact) =>
+        HeldSpread(RvrCounterBonus.Of(board).Plan.BackLineSpread, incoming, inContact);
+
+    /// <summary>
     /// Whether a backline member at <paramref name="self"/> walks to its place <paramref name="slot"/>, and why: it stands
     /// in front of the line or level with it; within the spread of another backline member (healers: within
     /// <see cref="MezSpread"/> of another healer, a "too close" healer excepted); on "incoming" within the scatter spread;
     /// or far from its place. A charging healer walks to the front when it is far from it. Others ("never move"): none.
-    /// <paramref name="others"/> are the other backline members (position and whether a healer). Pure.
+    /// <paramref name="others"/> are the other backline members (position and whether a healer). With <paramref name="heldSpread"/> above 0
+    /// (the counter plan's, #1237) the spread test uses that value whether or not the group is "incoming"; 0 is today's. Pure.
     /// </summary>
     public static RvrMoveReason NeedsMove(Vector2 self, RvrSlot slot, Vector2? line, double front, bool incoming,
-        IReadOnlyList<(Vector2 Position, bool Healer)> others)
+        IReadOnlyList<(Vector2 Position, bool Healer)> others, float heldSpread = 0)
     {
         if (slot.Stand != RvrStand.Back)
             return RvrMoveReason.None;
@@ -616,7 +638,7 @@ public static class RvrPositioning
             return RvrMoveReason.Backline;
         if ((slot.Error & RvrSlotError.TooClose) == 0 && others != null)
         {
-            float spread = incoming ? ScatterSpread : MezSpread;
+            float spread = heldSpread > 0 ? heldSpread : incoming ? ScatterSpread : MezSpread;
             foreach ((Vector2 position, bool otherHealer) in others)
             {
                 float distance = Vector2.Distance(self, position);

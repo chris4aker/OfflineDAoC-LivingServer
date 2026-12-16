@@ -404,8 +404,7 @@ namespace DOL.UnitTests
         }
 
         /// <summary>
-        /// A SOURCE PIN, not a behaviour test, in two parts, so the levers of the plan that no piece has wired yet (the stance,
-        /// the watch and engage shifts, the spread, the peel radius, True Sight, the melee interrupt range, the
+        /// A SOURCE PIN, not a behaviour test, in two parts, so the levers of the plan that no piece has wired yet (the melee interrupt range, the
         /// callout) cannot be wired unnoticed (each piece of #1073 that wires one relaxes this pin on purpose). #1234 wired the
         /// stance, the watch percent and the engage shift, in the stance engine (RvrEngagement.cs) only.
         /// 1. Only these files name the counter table or its plan: the table, the bonus functions and the runtime that works
@@ -421,7 +420,7 @@ namespace DOL.UnitTests
             [
                 "RvrBuildCounter.cs", "RvrCounterBonus.cs", "RvrEngagementRuntime.cs", "RvrGroupState.cs", "RvrTargetPriority.cs",
                 "RvrAssist.cs", "RvrCrowdControlPlan.cs", "RvrInterruptPlan.cs", "BotBrain.RvrTactics.cs", "RvrChaseLeash.cs",
-                "RvrEngagement.cs",
+                "RvrEngagement.cs", "RvrPositioning.cs", "RvrPeelPlan.cs", "RvrRealmActives.cs",
             ];
             Assert.That(files, Does.Contain(Path.Combine(root, "bots", "autonomous", "RvrBuildCounter.cs")), "the pin does see the file");
             string[] naming = files.Where(path => CounterNames.Any(name => File.ReadAllText(path).Contains(name)))
@@ -429,7 +428,7 @@ namespace DOL.UnitTests
             Assert.That(naming, Is.EqualTo(allowed.OrderBy(n => n).ToArray()),
                 "a file that names the counter is a new consumer of the table: wiring a lever is a later piece of #1073");
             var lever = new System.Text.RegularExpressions.Regex(
-                @"\b(BackLineSpread|PeelCloseRadius|TrueSightWhileRead|MeleeInterruptRange|StealthOverlay)\b|\.Callout\b");
+                @"\b(MeleeInterruptRange|StealthOverlay)\b|\.Callout\b");
             // #1234: the stance, the watch percent and the engage shift are wired, and only in the stance engine (RvrEngagement.cs).
             var stanceLevers = new System.Text.RegularExpressions.Regex(@"\b(WatchScalePercent|EngageOddsShift)\b|Counter[^;]*\.Stance\b");
             foreach (string path in files.Where(path => naming.Contains(Path.GetFileName(path)) &&
@@ -439,6 +438,14 @@ namespace DOL.UnitTests
                 if (Path.GetFileName(path) != "RvrEngagement.cs")
                     Assert.That(stanceLevers.Matches(File.ReadAllText(path)).Select(m => m.Value), Is.Empty,
                         Path.GetFileName(path) + " reads a stance lever outside the stance engine");
+            }
+            // #1237: the spread, the peel radius and True Sight are wired, each only in the file that wires it; no other file may read them.
+            foreach ((string field, string owner) in new[] { ("BackLineSpread", "RvrPositioning.cs"), ("PeelCloseRadius", "RvrPeelPlan.cs"), ("TrueSightWhileRead", "RvrRealmActives.cs") })
+            {
+                var fieldRead = new System.Text.RegularExpressions.Regex(@"\b" + field + @"\b");
+                foreach (string path in files.Where(path => Path.GetFileName(path) is not ("RvrBuildCounter.cs" or "RvrCounterBonus.cs") && Path.GetFileName(path) != owner))
+                    Assert.That(fieldRead.Matches(File.ReadAllText(path)).Select(m => m.Value), Is.Empty, Path.GetFileName(path) + " reads " + field + " outside " + owner);
+                Assert.That(fieldRead.IsMatch(File.ReadAllText(files.Single(path => Path.GetFileName(path) == owner))), Is.True, owner + " reads " + field);
             }
             string engine = File.ReadAllText(Path.Combine(root, "bots", "autonomous", "RvrEngagement.cs"));
             Assert.That(engine, Does.Contain("plan.Stance == RvrCounterStance.Push"), "the engine reads the stance, and only a Push changes it");
