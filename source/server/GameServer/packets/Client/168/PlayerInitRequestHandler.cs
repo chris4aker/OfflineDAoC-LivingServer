@@ -61,8 +61,9 @@ namespace DOL.GS.PacketHandler.Client.v168
             else
             {
                 player.Notify(GamePlayerEvent.RegionChanged, player);
-                // Companions arrive with the player here; NPCs the loading client misses are resent (GamePlayer).
-                player.ScheduleWorldRefreshAfterTeleport();
+                // Companions arrive with the player here; NPCs the loading client misses are resent (GamePlayer),
+                // timed from when the client is back in the world (#1227).
+                player.ScheduleWorldRefreshAfterTeleport(regionChange: true);
             }
 
             if (player.TempProperties.GetProperty<bool>(GamePlayer.RELEASING_PROPERTY))

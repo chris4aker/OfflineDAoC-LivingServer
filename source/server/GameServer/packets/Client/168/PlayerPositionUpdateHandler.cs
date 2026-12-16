@@ -161,6 +161,7 @@ namespace DOL.GS.PacketHandler.Client.v168
                 }
 
                 client.Player.LastPositionUpdatePacketReceivedTime = GameLoop.GameLoopTime;
+                client.Player.ClientPositionPacketTime = GameLoop.GameLoopTime; // #1227: the client is in the world
                 client.Player.X = (int) x;
                 client.Player.Y = (int) y;
                 client.Player.Z = (int) z;
@@ -344,6 +345,7 @@ namespace DOL.GS.PacketHandler.Client.v168
                 }
 
                 client.Player.LastPositionUpdatePacketReceivedTime = GameLoop.GameLoopTime;
+                client.Player.ClientPositionPacketTime = GameLoop.GameLoopTime; // #1227: the client is in the world
                 ushort headingflag = packet.ReadShort();
                 ushort flyingflag = packet.ReadShort();
                 ProcessActionFlags(client.Player, (ActionFlags) packet.ReadByte());
