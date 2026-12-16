@@ -147,6 +147,48 @@ public static class RvrRealmActives
         TrueSightWanted(enemyAssassinsOnGroup, RvrCounterBonus.Of(board).Plan.TrueSightWhileRead, trueSightRunning);
 
     /// <summary>
+    /// #1239 (owner, 2026-12-16, decision 2): archers of one autonomous gamebot group stagger True Sight. An archer waits while a
+    /// living group mate has True Sight running (<paramref name="mateRunning"/>) or an archer ahead of it in the group's member order has
+    /// it ready (<paramref name="earlierReady"/>: that one fires first), so one fires at a time and the next fires after the running
+    /// effect has ended. Only where <paramref name="applies"/>: a group the counter plan applies to (<see cref="RvrCounterBonus.Applies"/>); a
+    /// companion or the player's group is as today. A lone archer has no mate and no earlier archer: never held. Pure.
+    /// </summary>
+    public static bool TrueSightStaggerHolds(bool applies, bool mateRunning, bool earlierReady) => applies && (mateRunning || earlierReady);
+
+    /// <summary>
+    /// #1239: whether <paramref name="bot"/> holds its True Sight back for the stagger. The group's member order (join order,
+    /// <see cref="Group.GetMembersInTheGroup"/>) is stable within a fight; the first ready archer in it fires. "Ready" is a living gamebot mate in
+    /// the bot's region that can act (not mezzed, stunned or sitting) with True Sight off its reuse timer. The order of the reads is
+    /// the rule's: readiness first, then who is running, because <see cref="Execute"/> starts the effect BEFORE the reuse timer, so
+    /// a mate that fires between the two reads shows as ready or as running, never as neither (two archers on different threads
+    /// in one second cannot both pass). No allocation (the member list is the loop's pooled one), no lock held across the reads
+    /// (each read takes the mate's own short lock) and no reference kept. Reads the game.
+    /// </summary>
+    public static bool TrueSightStaggered(GameBot bot, RvrFightBoard board)
+    {
+        if (bot?.Group == null || board == null || !RvrCounterBonus.Applies(board.Profile))
+            return false;
+        List<GameLiving> members = bot.Group.GetMembersInTheGroup();
+        bool earlierReady = false;
+        for (int i = 0; i < members.Count && !ReferenceEquals(members[i], bot); i++)
+            if (members[i] is GameBot mate && mate.IsAlive && mate.CurrentRegionID == bot.CurrentRegionID && !mate.IsMezzed && !mate.IsStunned &&
+                !mate.IsSitting && mate.GetAbility(TrueSight) is TimedRealmAbility ts && mate.GetSkillDisabledDuration(ts) <= 0)
+            {
+                earlierReady = true;
+                break;
+            }
+        bool mateRunning = false;
+        for (int i = 0; i < members.Count; i++)
+            if (members[i] is { } mate && !ReferenceEquals(mate, bot) && mate.IsAlive && mate.CurrentRegionID == bot.CurrentRegionID &&
+                mate.effectListComponent.ContainsEffectForEffectType(eEffect.TrueSight))
+            {
+                mateRunning = true;
+                break;
+            }
+        return TrueSightStaggerHolds(true, mateRunning, earlierReady);
+    }
+
+    /// <summary>
     /// The fight's interrupt count after one look. A new interrupt (an enemy's interrupt running now that was not at the last
     /// look) adds one. The count starts again after <see cref="FightGapMilliseconds"/> out of combat. Pure.
     /// </summary>
@@ -226,7 +268,11 @@ public static class RvrRealmActives
                        PerfectRecoveryWanted(board?.InContact == true || bot.InCombat, bot.IsCasting, corpses.Select(c => FallenOf(bot, c)).ToList());
             }
             case TrueSight:
-                return TrueSightWantedOn(board, EnemyAssassinsOnGroup(bot), bot.effectListComponent.ContainsEffectForEffectType(eEffect.TrueSight));
+            {
+                bool wanted = TrueSightWantedOn(board, EnemyAssassinsOnGroup(bot), bot.effectListComponent.ContainsEffectForEffectType(eEffect.TrueSight));
+                // #1239: the stagger is read only when the trigger holds (no extra work on the once-a-second look otherwise)
+                return wanted && !TrueSightStaggered(bot, board);
+            }
             // Vanish is fired when a retreat begins (TryVanishOnRetreat), never from the once-a-second look
             default:
                 return false;
@@ -384,9 +430,10 @@ public static class RvrRealmActives
                 return started;
             }
             case TrueSight:
-                // the handler's effect (AtlasOF_TrueSight): 60 s, then its 30-minute timer
-                ability.DisableSkill(bot);
+                // the handler's effect (AtlasOF_TrueSight): 60 s, then its 30-minute timer. #1239: the effect first, then the timer
+                // (the same two steps, in the order the archers' stagger reads them: TrueSightStaggered)
                 ECSGameEffectFactory.Create(new(bot, TrueSightMilliseconds, 1), static (in ECSGameEffectInitParams i) => new AtlasOF_TrueSightECSEffect(i));
+                ability.DisableSkill(bot);
                 return true;
             case Vanish:
                 if (!bot.VanishHide())

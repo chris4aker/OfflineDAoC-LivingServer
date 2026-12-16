@@ -96,6 +96,16 @@ namespace DOL.UnitTests
             return bot;
         }
 
+        /// <summary>
+        /// #1239: a gamebot standing in for an enemy head of <paramref name="characterClass"/>: stealthed when the class is a stealth class
+        /// (as one that hides is when it slips out of view), visible otherwise. A test sets <c>TestStealthed</c> to say otherwise.
+        /// </summary>
+        internal static Bot AsClass(Bot bot, eCharacterClass characterClass)
+        {
+            bot.TestStealthed = (RvrClassKit.For(characterClass) & RvrKitTag.Stealther) != 0;
+            return bot;
+        }
+
         /// <summary>A /spawn companion: a temporary helper, not an autonomous gamebot.</summary>
         internal static Bot Companion()
         {
