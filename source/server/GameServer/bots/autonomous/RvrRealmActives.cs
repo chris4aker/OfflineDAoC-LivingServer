@@ -129,7 +129,22 @@ public static class RvrRealmActives
     /// of a group mate within 2,000, so the archer can find it when it hides again. Not while True Sight already runs. Pure.
     /// </summary>
     public static bool TrueSightWanted(int enemyAssassinsOnGroup, bool trueSightRunning) =>
-        enemyAssassinsOnGroup >= 1 && !trueSightRunning;
+        TrueSightWanted(enemyAssassinsOnGroup, false, trueSightRunning);
+
+    /// <summary>
+    /// #1237 (part of #1073): <see cref="TrueSightWanted(int, bool)"/> with the counter plan's say: also while the plan stands
+    /// (<paramref name="planWhileRead"/>, <see cref="RvrCounterPlan.TrueSightWhileRead"/>), without an assassin seen. Never while True
+    /// Sight already runs. Its length and its reuse timer are the ability's, as today. Pure.
+    /// </summary>
+    public static bool TrueSightWanted(int enemyAssassinsOnGroup, bool planWhileRead, bool trueSightRunning) =>
+        (enemyAssassinsOnGroup >= 1 || planWhileRead) && !trueSightRunning;
+
+    /// <summary>
+    /// #1237: <see cref="TrueSightWanted(int, bool, bool)"/> for the group on <paramref name="board"/>: the plan is read one board behind
+    /// (<see cref="RvrCounterBonus.Of"/>), so no board, a stale plan, a companion's board and the player's group leave today's rule. Pure.
+    /// </summary>
+    public static bool TrueSightWantedOn(RvrFightBoard board, int enemyAssassinsOnGroup, bool trueSightRunning) =>
+        TrueSightWanted(enemyAssassinsOnGroup, RvrCounterBonus.Of(board).Plan.TrueSightWhileRead, trueSightRunning);
 
     /// <summary>
     /// The fight's interrupt count after one look. A new interrupt (an enemy's interrupt running now that was not at the last
@@ -211,7 +226,7 @@ public static class RvrRealmActives
                        PerfectRecoveryWanted(board?.InContact == true || bot.InCombat, bot.IsCasting, corpses.Select(c => FallenOf(bot, c)).ToList());
             }
             case TrueSight:
-                return TrueSightWanted(EnemyAssassinsOnGroup(bot), bot.effectListComponent.ContainsEffectForEffectType(eEffect.TrueSight));
+                return TrueSightWantedOn(board, EnemyAssassinsOnGroup(bot), bot.effectListComponent.ContainsEffectForEffectType(eEffect.TrueSight));
             // Vanish is fired when a retreat begins (TryVanishOnRetreat), never from the once-a-second look
             default:
                 return false;
