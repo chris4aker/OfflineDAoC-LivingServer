@@ -116,6 +116,8 @@ namespace DOL.UnitTests
             });
         }
 
+        // Regression pin, not a test of the change: it repeats the case above over many picks. The real pick is exercised
+        // in UT_BotSpellPower (#1245 region).
         [Test]
         public void NeverTheLowerRankFirstWhenTheHigherIsAffordable_RunTheOldRandomPickManyTimes()
         {
@@ -157,6 +159,8 @@ namespace DOL.UnitTests
             Assert.That(TemporaryCompanionBalance.SameRank(StrConLow, DexQuiHigh, NoPayload), Is.False);
         }
 
+        // Regression pin: tests BotBuffTargetPolicy.Benefits, which this change does not touch; it proves a refused type is
+        // never a candidate at any rank, so the rank rule has nothing to keep.
         [Test]
         public void ARefusedBuffTypeIsCastAtNoRank()
         {
@@ -173,6 +177,42 @@ namespace DOL.UnitTests
         }
 
         [Test]
+        public void TheSpellTypeAloneKeepsTwoBuffsApart()
+        {
+            // Same target, same spell group, same flags: only the spell type differs (a base buff and a spec buff that
+            // reuse one group number). The higher level of the two must not remove the other.
+            Spell baseStrength = Buff(9301, eSpellType.StrengthBuff, 40, 70, 20, 750);
+            Spell specStrCon = Buff(9302, eSpellType.StrengthConstitutionBuff, 30, 40, 10, 750);
+            Assert.That(TemporaryCompanionBalance.SameRank(baseStrength, specStrCon, NoPayload), Is.False);
+            Assert.That(Candidates(Shaman(100), new[] { baseStrength, specStrCon }), Is.EquivalentTo(new[] { baseStrength, specStrCon }));
+        }
+
+        [Test]
+        public void ThreeRanksLeaveOnlyTheHighest()
+        {
+            Spell mid = Buff(9103, eSpellType.StrengthConstitutionBuff, 33, 46, 15, StrConGroup);
+            foreach (Spell[] order in new[] { new[] { StrConLow, mid, StrConHigh }, new[] { StrConHigh, mid, StrConLow }, new[] { mid, StrConHigh, StrConLow } })
+                Assert.That(Candidates(Shaman(100), order), Is.EqualTo(new[] { StrConHigh }));
+            Assert.That(Candidates(Shaman(16), new[] { StrConLow, mid, StrConHigh }), Is.EqualTo(new[] { mid }), "the top does not fit: the next one does");
+        }
+
+        [Test]
+        public void TwoRanksOfEqualLevelKeepTheHigherId()
+        {
+            Spell a = Buff(9401, eSpellType.StrengthConstitutionBuff, 38, 52, 20, StrConGroup);
+            Spell b = Buff(9402, eSpellType.StrengthConstitutionBuff, 38, 52, 20, StrConGroup);
+            Assert.That(Candidates(Shaman(100), new[] { a, b }), Is.EqualTo(new[] { b }));
+            Assert.That(Candidates(Shaman(100), new[] { b, a }), Is.EqualTo(new[] { b }));
+        }
+
+        [Test]
+        public void AnEmptyOrOneItemListIsLeftAlone()
+        {
+            Assert.That(Candidates(Shaman(100), Array.Empty<Spell>()), Is.Empty);
+            Assert.That(Candidates(Shaman(100), new[] { StrConLow }), Is.EqualTo(new[] { StrConLow }));
+        }
+
+        [Test]
         public void OnlyHiredAndBotCommandCompanionsFollowTheRule() => Assert.Multiple(() =>
         {
             Assert.That(BotBuffRankPolicy.Applies(autonomousWorldBot: true, temporaryGroupHelper: false, hiredCompanion: true), Is.True, "a hired companion");
@@ -183,6 +223,8 @@ namespace DOL.UnitTests
                 "a /spawn helper: level 50 already picks the highest; below 50 is asked on the issue");
         });
 
+        // Regression pin: tests code this change does not touch (IsEndgame, HighestRanks); the real pick for a level 50 helper is
+        // in UT_BotSpellPower.
         [Test]
         public void EndgameHelpersAndSpecialForcesStillPickTheHighestByLevel() => Assert.Multiple(() =>
         {
@@ -229,6 +271,7 @@ namespace DOL.UnitTests
             Assert.That(pick.Split("KeepHighestRanks").Length, Is.EqualTo(2), "one use");
         }
 
+        // Regression pin on a line of main (the candidate filter); the behaviour is in UT_BotSpellPower.
         [Test]
         public void ACandidateStillHasToFitItsConcentrationAndHavePower()
         {

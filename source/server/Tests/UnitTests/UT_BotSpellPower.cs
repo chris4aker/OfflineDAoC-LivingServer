@@ -35,6 +35,20 @@ namespace DOL.UnitTests
             public ICharacterClass Class;
             public int Stat = 100;
             public int Focus;
+            /// <summary>#1245: when set, a cast is only recorded (and reported as started), never run.</summary>
+            public List<Spell> Casts;
+            public override bool CastSpell(Spell spell, SpellLine line, ISpellCastingAbilityHandler ability = null, bool checkLos = true)
+            {
+                if (Casts == null) return base.CastSpell(spell, line, ability, checkLos);
+                Casts.Add(spell);
+                return true;
+            }
+            public override bool CastSpell(Spell spell, SpellLine line, bool checkLos)
+            {
+                if (Casts == null) return base.CastSpell(spell, line, checkLos);
+                Casts.Add(spell);
+                return true;
+            }
             public override byte Level { get; set; }
             public override ICharacterClass CharacterClass => Class;
             public override int Mana { get; set; }
@@ -91,6 +105,11 @@ namespace DOL.UnitTests
             protected override bool CheckInstantOffensiveSpells(Spell spell) { InstantOffense++; return true; }
             protected override bool CheckInstantDefensiveSpells(Spell spell) { InstantDefense++; return true; }
             protected override bool CheckOffensiveSpells(Spell spell) { Normal++; return true; }
+        }
+        /// <summary>#1245: the real upkeep pick with the target search stubbed to the bot itself.</summary>
+        private sealed class PickBrain : BotBrain
+        {
+            protected override GameLiving FindTargetForDefensiveSpell(Spell spell) => Body;
         }
         private sealed class DebitOnlyDamage : DirectDamageSpellHandler
         {
@@ -762,6 +781,92 @@ namespace DOL.UnitTests
                 Assert.That(notArmed.PowerCost(bot), Is.EqualTo(unarmedCost), "its own power");
             });
         }
+
+        #region #1245: the real buff pick (CheckDefensiveSpells(List<Spell>)) takes the highest affordable rank
+
+        private static Spell Rank(int id, string type, int level, int concentration, int group) =>
+            new(new DbSpell { SpellID = id, Name = $"{type} {level}", Type = type, Target = "Group", Concentration = concentration,
+                Power = 1, CastTime = 2, Value = 10 + level, Duration = 600, Range = 1500, SpellGroup = group }, level);
+
+        private static readonly Spell StrConLow1245 = Rank(99701, "StrengthConstitutionBuff", 28, 4, 801);
+        private static readonly Spell StrConHigh1245 = Rank(99702, "StrengthConstitutionBuff", 38, 8, 801);
+        private static readonly Spell DexQuiLow1245 = Rank(99711, "DexterityQuicknessBuff", 27, 4, 802);
+        private static readonly Spell DexQuiHigh1245 = Rank(99712, "DexterityQuicknessBuff", 37, 8, 802);
+
+        /// <summary>A level 44 Shaman bot, as a /bot companion (neither autonomous nor a helper) unless a flag says otherwise, with
+        /// <paramref name="free"/> concentration free; every cast the pick starts is recorded in <c>Casts</c>.</summary>
+        private Bot RankBot(int free, bool autonomous = false, bool helper = false, byte level = 44)
+        {
+            Bot bot = MakeBot(typeof(ClassShaman), level, helper);
+            Field(typeof(GameNPC), bot, "m_ownBrain", new PickBrain { Body = bot });
+            if (autonomous) Field(typeof(GameBot), bot, "<IsAutonomousWorldBot>k__BackingField", true);
+            bot.Mana = bot.MaxMana;
+            Field(typeof(EffectListComponent), bot.effectListComponent, "_usedConcentration", Math.Max(0, bot.MaxConcentration - free));
+            Assume.That(bot.Concentration, Is.EqualTo(free), "the concentration pool this test sets up");
+            bot.Casts = new List<Spell>();
+            return bot;
+        }
+
+        private static bool PickBuff(Bot bot, params Spell[] book)
+        {
+            var pick = typeof(BotBrain).GetMethod("CheckDefensiveSpells", Hidden, null, new[] { typeof(List<Spell>) }, null);
+            return (bool)pick.Invoke(bot.Brain, new object[] { new List<Spell>(book) });
+        }
+
+        [Test]
+        public void ACompanionsPickCastsTheHigherRankEveryTimeWhenBothFit()
+        {
+            Bot bot = RankBot(free: 20);
+            Assume.That(bot.CastsHighestBuffRank, Is.True, "a /bot companion");
+            for (int i = 0; i < 80; i++)
+                Assert.That(PickBuff(bot, StrConLow1245, StrConHigh1245, DexQuiLow1245, DexQuiHigh1245), Is.True);
+            Assert.That(bot.Casts, Is.All.AnyOf(StrConHigh1245, DexQuiHigh1245), "the old random pick cast a lower rank about half the time");
+            Assert.That(bot.Casts, Does.Contain(StrConHigh1245).And.Contain(DexQuiHigh1245), "the choice between the two buffs stays open");
+        }
+
+        [Test]
+        public void ACompanionsPickCastsTheLowerRankWhenOnlyItFits()
+        {
+            Bot bot = RankBot(free: 5);
+            for (int i = 0; i < 40; i++)
+                Assert.That(PickBuff(bot, StrConHigh1245, StrConLow1245), Is.True);
+            Assert.That(bot.Casts, Is.All.EqualTo(StrConLow1245), "8 does not fit, 4 does");
+            Bot none = RankBot(free: 3);
+            Assert.That(PickBuff(none, StrConHigh1245, StrConLow1245), Is.False);
+            Assert.That(none.Casts, Is.Empty);
+        }
+
+        [Test]
+        public void AnAutonomousGamebotPicksAtRandomAsOnMain()
+        {
+            Bot bot = RankBot(free: 20, autonomous: true);
+            Assume.That(bot.CastsHighestBuffRank, Is.False, "an autonomous gamebot");
+            for (int i = 0; i < 200; i++)
+                PickBuff(bot, StrConLow1245, StrConHigh1245);
+            Assert.That(bot.Casts, Does.Contain(StrConLow1245).And.Contain(StrConHigh1245), "still any rank at random");
+        }
+
+        [Test]
+        public void ALevel50HelperPicksTheHighestByLevelAsOnMain()
+        {
+            Bot bot = RankBot(free: 20, helper: true, level: 50);
+            Assume.That(bot.IsEndgameCompanion, Is.True);
+            for (int i = 0; i < 40; i++)
+                PickBuff(bot, StrConLow1245, StrConHigh1245);
+            Assert.That(bot.Casts, Is.All.EqualTo(StrConHigh1245));
+        }
+
+        [Test]
+        public void ASpawnHelperBelow50StillPicksAtRandom_OwnerQuestion1OnIssue1245()
+        {
+            Bot bot = RankBot(free: 20, helper: true, level: 44);
+            Assume.That(bot.CastsHighestBuffRank, Is.False);
+            for (int i = 0; i < 200; i++)
+                PickBuff(bot, StrConLow1245, StrConHigh1245);
+            Assert.That(bot.Casts, Does.Contain(StrConLow1245).And.Contain(StrConHigh1245));
+        }
+
+        #endregion
 
         private Bot MakeBot(Type cls, byte level, bool temporary = false)
         {
