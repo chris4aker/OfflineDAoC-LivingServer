@@ -5630,7 +5630,6 @@ namespace DOL.AI.Brain
                 if (spell?.SpellType == eSpellType.Bladeturn && EpicEncounterTactics.NoBladeturnHere(BotBody)) return false;
 
                 if (spell.Level > Body.Level || Body.Mana < BotBody.PowerCost(spell) ||
-                    !BotBody.CanAffordConcentration(spell) ||
                     BotSongTwistPolicy.IsReservedPulse(BotBody, spell) ||
                     spell.NeedInstrument || BotInterruptPolicy.CastWouldBeLost(Body, spell) ||
                     (spell.HasRecastDelay && Body.GetSkillDisabledDuration(spell) > 0))
