@@ -38,7 +38,7 @@ namespace DOL.AI.Brain
         /// last think that held one and cleared when it ended) and the bot is not on a stable-master route (a boarded bot's think goes past it to
         /// the actives). Plain reads from another thread, no lock, no game object kept: a decision that only waits a second.
         /// </summary>
-        public bool RetreatHeld => System.Threading.Volatile.Read(ref _activeRetreatId) != 0 && BotBody is { IsOnStableMasterRoute: false };
+        public bool RetreatHeld => System.Threading.Volatile.Read(ref _activeRetreatId) != 0;
         private string _activeRetreatKind;
         private int _retreatRoutesLeft;
         private long _nextRetreatMoveTick;
