@@ -209,7 +209,7 @@ public static class RvrRealmActives
     /// #1247: the one "can act" rule of the realm actives, shared by <see cref="Wanted"/>, <see cref="TryVanishOnRetreat"/> and the stagger's look at an
     /// earlier mate (<see cref="TrueSightStaggered"/>): a living bot that is not mezzed, stunned or sitting. Reads the game.
     /// </summary>
-    private static bool AbleToAct(GameBot bot) => bot != null && bot.IsAlive && !bot.IsMezzed && !bot.IsStunned && !bot.IsSitting;
+    private static bool AbleToAct(GameBot bot) => bot != null && bot.IsAlive && !bot.IsMezzed && !bot.IsStunned;
 
     /// <summary>
     /// #1247: the one assassin rule, shared by <see cref="EnemyAssassinsOnGroup"/> and <see cref="AssassinOnGroup"/>: an attacker that is alive, of
