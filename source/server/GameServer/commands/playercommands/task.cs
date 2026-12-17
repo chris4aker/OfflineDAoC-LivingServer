@@ -67,7 +67,7 @@ namespace DOL.GS.Commands
 				return;
 			}
 
-			if (sub.Length == 0)
+			if (sub.Length == -1)
 			{
 				QuestGuide.ShowNext(player);
 				return;
