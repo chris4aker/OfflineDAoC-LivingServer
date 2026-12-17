@@ -187,7 +187,7 @@ public static class RvrRealmActives
         for (int i = 0; i < members.Count && !ReferenceEquals(members[i], bot); i++)
             if (members[i] is GameBot mate && mate.IsAlive && mate.CurrentRegionID == bot.CurrentRegionID &&
                 mate.GetAbility(TrueSight) is TimedRealmAbility ts &&
-                TrueSightMateWouldFire(BotBrain.RvrTacticsApplyTo(mate), !mate.IsMezzed && !mate.IsStunned && !mate.IsSitting,
+                TrueSightMateWouldFire(BotBrain.RvrTacticsApplyTo(mate), AbleToAct(mate),
                     !mate.StowedForRide && !(mate.Brain is BotBrain brain && brain.RetreatHeld), mate.GetSkillDisabledDuration(ts) <= 0,
                     RvrCounterBonus.Of(board).Plan.TrueSightWhileRead || AssassinOnGroup(mate, members)))
             {
@@ -205,23 +205,50 @@ public static class RvrRealmActives
         return TrueSightStaggerHolds(true, mateRunning, earlierReady);
     }
 
+    /// <summary>
+    /// #1247: the one "can act" rule of the realm actives, shared by <see cref="Wanted"/>, <see cref="TryVanishOnRetreat"/> and the stagger's look at an
+    /// earlier mate (<see cref="TrueSightStaggered"/>): a living bot that is not mezzed, stunned or sitting. Reads the game.
+    /// </summary>
+    private static bool AbleToAct(GameBot bot) => bot != null && bot.IsAlive && !bot.IsMezzed && !bot.IsStunned && !bot.IsSitting;
+
+    /// <summary>
+    /// #1247: the one assassin rule, shared by <see cref="EnemyAssassinsOnGroup"/> and <see cref="AssassinOnGroup"/>: an attacker that is alive, of
+    /// another realm than <paramref name="who"/> (not realm None) and of the Stealther role.
+    /// </summary>
+    private static bool IsEnemyAssassin(GameBot who, GameLiving attacker) =>
+        attacker != null && attacker.IsAlive && attacker.Realm != who.Realm && attacker.Realm != eRealm.None &&
+        RvrRoles.For(ClassOf(attacker)) == RvrRole.Stealther;
+
+    /// <summary>#1247: the one "mate in reach" rule of the assassin read: a living group mate of <paramref name="who"/> in its region within <see cref="TrueSightGuardRange"/>.</summary>
+    private static bool MateInGuardReach(GameBot who, GameLiving member) =>
+        member != null && !ReferenceEquals(member, who) && member.IsAlive && member.CurrentRegionID == who.CurrentRegionID &&
+        who.IsWithinRadius(member, TrueSightGuardRange);
+
+    /// <summary>
+    /// #1247: the enemy assassins among the recent attackers of <paramref name="member"/> (<see cref="IsEnemyAssassin"/>): added to
+    /// <paramref name="into"/> when given; true when there is one. With no set it stops at the first.
+    /// </summary>
+    private static bool AssassinsAmongAttackers(GameBot who, GameLiving member, HashSet<GameLiving> into)
+    {
+        bool any = false;
+        foreach (GameLiving attacker in member.attackComponent?.AttackerTracker?.Attackers ?? (ICollection<GameLiving>)Array.Empty<GameLiving>())
+            if (IsEnemyAssassin(who, attacker))
+            {
+                if (into == null)
+                    return true;
+                into.Add(attacker);
+                any = true;
+            }
+        return any;
+    }
+
     /// <summary>#1239: <see cref="EnemyAssassinsOnGroup"/> as a yes or no from <paramref name="who"/>'s own place (the same rule: the recent attackers of it and of its living mates within 2,000), on the member list already in hand.</summary>
     private static bool AssassinOnGroup(GameBot who, List<GameLiving> members)
     {
-        if (AssassinAmongAttackers(who, who))
+        if (AssassinsAmongAttackers(who, who, null))
             return true;
         for (int i = 0; i < members.Count; i++)
-            if (members[i] is { } member && !ReferenceEquals(member, who) && member.IsAlive && member.CurrentRegionID == who.CurrentRegionID &&
-                who.IsWithinRadius(member, TrueSightGuardRange) && AssassinAmongAttackers(who, member))
-                return true;
-        return false;
-    }
-
-    private static bool AssassinAmongAttackers(GameBot who, GameLiving member)
-    {
-        foreach (GameLiving attacker in member.attackComponent?.AttackerTracker?.Attackers ?? (ICollection<GameLiving>)Array.Empty<GameLiving>())
-            if (attacker != null && attacker.IsAlive && attacker.Realm != who.Realm && attacker.Realm != eRealm.None &&
-                RvrRoles.For(ClassOf(attacker)) == RvrRole.Stealther)
+            if (MateInGuardReach(who, members[i]) && AssassinsAmongAttackers(who, members[i], null))
                 return true;
         return false;
     }
@@ -271,7 +298,7 @@ public static class RvrRealmActives
     /// <summary>Whether the bot should use this active now (only bots the open-field tactics apply to).</summary>
     public static bool Wanted(GameBot bot, string key)
     {
-        if (bot == null || !bot.IsAlive || bot.IsMezzed || bot.IsStunned || bot.IsSitting || !BotBrain.RvrTacticsApplyTo(bot))
+        if (!AbleToAct(bot) || !BotBrain.RvrTacticsApplyTo(bot))
             return false;
         RvrFightBoard board = RvrFightBoards.Peek(bot);
         switch (key)
@@ -357,11 +384,8 @@ public static class RvrRealmActives
     private static int EnemyAssassinsOnGroup(GameBot bot)
     {
         var seen = new HashSet<GameLiving>();
-        foreach (GameLiving member in Mates(bot).Where(m => m.IsAlive && bot.IsWithinRadius(m, TrueSightGuardRange)).Prepend(bot))
-            foreach (GameLiving attacker in member.attackComponent?.AttackerTracker?.Attackers ?? (ICollection<GameLiving>)Array.Empty<GameLiving>())
-                if (attacker != null && attacker.IsAlive && attacker.Realm != bot.Realm && attacker.Realm != eRealm.None &&
-                    RvrRoles.For(ClassOf(attacker)) == RvrRole.Stealther)
-                    seen.Add(attacker);
+        foreach (GameLiving member in Mates(bot).Where(m => MateInGuardReach(bot, m)).Prepend(bot))
+            AssassinsAmongAttackers(bot, member, seen);
         return seen.Count;
     }
 
@@ -375,7 +399,7 @@ public static class RvrRealmActives
     /// </summary>
     public static bool TryVanishOnRetreat(GameBot bot)
     {
-        if (bot == null || !bot.IsAlive || bot.IsMezzed || bot.IsStunned || bot.IsSitting || !BotBrain.RvrTacticsApplyTo(bot) ||
+        if (!AbleToAct(bot) || !BotBrain.RvrTacticsApplyTo(bot) ||
             bot.GetAbility(Vanish) is not TimedRealmAbility vanish || bot.GetSkillDisabledDuration(vanish) > 0)
             return false;
         long since = bot.LastAttackedByEnemyTickPvP > 0 ? GameLoop.GameLoopTime - bot.LastAttackedByEnemyTickPvP : -1;
