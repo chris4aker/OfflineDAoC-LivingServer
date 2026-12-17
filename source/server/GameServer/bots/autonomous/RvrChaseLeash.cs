@@ -165,7 +165,7 @@ public static class RvrChaseLeash
     /// </summary>
     public static bool VanishedStealther(RvrFightBoard board, RvrBuildSeen seen, long targetKey)
     {
-        if (board == null || seen == null || !seen.Stealthers.Contains(targetKey))
+        if (board == null || seen == null || !seen.Stealthers.Contains(targetKey) || seen.Ran.Contains(targetKey))
             return false;
         if (board.Enemies.IsDefaultOrEmpty)
             return true;
