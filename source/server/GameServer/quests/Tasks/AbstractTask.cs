@@ -567,7 +567,7 @@ namespace DOL.GS.Quests
 
             if (player.GameTask is {TaskActive: true})
             {
-                player.Out.SendMessage("You already have a Task. Select yourself and type /Task for more Information.",
+                player.Out.SendMessage("You already have a Task. Type /task status for more information.",
                     eChatType.CT_System, eChatLoc.CL_SystemWindow);
                 return false;
             }
