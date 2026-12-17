@@ -188,7 +188,7 @@ public static class RvrRealmActives
             if (members[i] is GameBot mate && mate.IsAlive && mate.CurrentRegionID == bot.CurrentRegionID &&
                 mate.GetAbility(TrueSight) is TimedRealmAbility ts &&
                 TrueSightMateWouldFire(BotBrain.RvrTacticsApplyTo(mate), AbleToAct(mate),
-                    !mate.StowedForRide && !(mate.Brain is BotBrain brain && brain.RetreatHeld), mate.GetSkillDisabledDuration(ts) <= 0,
+                    !mate.StowedForRide, mate.GetSkillDisabledDuration(ts) <= 0,
                     RvrCounterBonus.Of(board).Plan.TrueSightWhileRead || AssassinOnGroup(mate, members)))
             {
                 earlierReady = true;
