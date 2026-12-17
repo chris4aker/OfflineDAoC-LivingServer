@@ -10,7 +10,7 @@ using NUnit.Framework;
 namespace DOL.UnitTests;
 
 [TestFixture, NonParallelizable]
-public class UT_BotWeaponStats
+public class UT_BotWeaponStats : FakeGameServerFixture
 {
     private static DbItemTemplate LargeWeapon(int dps = 15, int speed = 45, int quality = 89) => new()
     {

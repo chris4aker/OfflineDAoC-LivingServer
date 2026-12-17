@@ -11,7 +11,7 @@ namespace DOL.UnitTests
     /// (the same code path as GamePlayer), not the fixed NPC template chances.
     /// </summary>
     [TestFixture]
-    public class UT_BotPlayerDefense
+    public class UT_BotPlayerDefense : FakeGameServerFixture
     {
         [Test]
         public void BotsAndPlayersUsePlayerDefenseButOrdinaryNpcsDoNot()

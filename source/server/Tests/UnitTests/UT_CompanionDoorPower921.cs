@@ -13,7 +13,7 @@ namespace DOL.UnitTests
     /// door while it is below half power, under its "Save power" row. Gamebots, hybrids and other targets are unchanged.
     /// </summary>
     [TestFixture]
-    public class UT_CompanionDoorPower921
+    public class UT_CompanionDoorPower921 : FakeGameServerFixture
     {
         private static Spell Make(string type, int damage = 0, string target = "Enemy", int range = 1500, int radius = 0,
             double value = 0) =>
