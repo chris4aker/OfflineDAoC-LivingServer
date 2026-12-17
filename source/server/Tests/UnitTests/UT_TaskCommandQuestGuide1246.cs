@@ -52,6 +52,32 @@ namespace DOL.UnitTests
             public override string Description => "Find a test wolf and kill it.";
         }
 
+        /// <summary>A gamebot of the player's realm named like a guard ("Sir Kay"), standing where the player does.</summary>
+        private sealed class GuardLikeBot : GameBot
+        {
+            private GuardLikeBot() : base((OfflineWorldBotRecord)null) { }
+            private ushort _region;
+            private int _x, _y;
+
+            public static GuardLikeBot Make(GamePlayer near)
+            {
+                var bot = (GuardLikeBot)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(GuardLikeBot));
+                Fields.Fill(bot);
+                bot._region = near.CurrentRegionID;
+                bot._x = near.X + 50;
+                bot._y = near.Y;
+                bot.ObjectState = eObjectState.Active;
+                return bot;
+            }
+
+            public override string Name { get => "Sir Kay"; set { } }
+            public override ushort CurrentRegionID { get => _region; set => _region = value; }
+            public override int X { get => _x; set => _x = value; }
+            public override int Y { get => _y; set => _y = value; }
+            public override int Z { get => 0; set { } }
+            public override eRealm Realm { get => eRealm.Albion; set { } }
+        }
+
         private QuestHarness.QuestHarness _harness;
         private HarnessPlayer _player;
         private Sent _sent;
@@ -138,8 +164,9 @@ namespace DOL.UnitTests
         }
 
         [Test]
-        public void BareTask_ABlankArgumentIsBare()
+        public void BareTask_ABlankArgumentIsBare_Defensive()
         {
+            // The server's parser never produces a blank argument (only a quoted /task " " does); the handler tolerates it.
             Task(" ");
             AssertGuideOpened();
         }
@@ -189,8 +216,11 @@ namespace DOL.UnitTests
         public void BareTask_ATownspersonTargeted_AsksForATask_NoGuide()
         {
             Begin(25);
-            GameNPC townsperson = _harness.Npc("Lady Grayson");
+            // Not "Lady ...": that is a named guard. This name goes through the townsperson branch only.
+            GameNPC townsperson = _harness.Npc("Elvar Tambor");
             _player.TargetObject = townsperson;
+            Assert.That(KillTask.CheckNamedGuard(townsperson), Is.False, "a townsperson, not a named guard");
+            Assert.That(AbstractTask.IsTownsperson(townsperson, _player.Realm), Is.True);
             Assert.That(TaskCommandHandler.IsTaskGiver(townsperson, _player), Is.True);
             Task();
             Assert.Multiple(() =>
@@ -213,6 +243,31 @@ namespace DOL.UnitTests
                 Assert.That(_sent.Messages[0], Does.EndWith("is too far away to interact"));
                 Assert.That(_sent.Windows, Is.Empty);
             });
+        }
+
+        [Test]
+        public void BareTask_ABotNamedLikeAGuardTargeted_OpensTheGuide()
+        {
+            var bot = GuardLikeBot.Make(_player);
+            Assert.That(KillTask.CheckNamedGuard(bot), Is.True, "its name reads as a named guard");
+            _player.TargetObject = bot;
+            Assert.That(TaskCommandHandler.IsTaskGiver(bot, _player), Is.False, "a bot gives no tasks");
+            Task();
+            AssertGuideOpened();
+        }
+
+        [Test]
+        public void IsTaskGiver_ACrafterOfYourTradeIsAGiver_AnotherTradeIsNot()
+        {
+            var master = (TailoringMaster)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(TailoringMaster));
+            Fields.Fill(master);
+            master.Name = "Master Tailor";
+            master.Realm = _player.Realm;
+            Assert.That(KillTask.CheckNamedGuard(master), Is.False, "not a named guard, so the crafter branch decides");
+            _player.CraftingPrimarySkill = master.TheCraftingSkill;
+            Assert.That(TaskCommandHandler.IsTaskGiver(master, _player), Is.True, "your trade");
+            _player.CraftingPrimarySkill = master.TheCraftingSkill == eCraftingSkill.Fletching ? eCraftingSkill.Alchemy : eCraftingSkill.Fletching;
+            Assert.That(TaskCommandHandler.IsTaskGiver(master, _player), Is.False, "another trade");
         }
 
         // /task with an argument

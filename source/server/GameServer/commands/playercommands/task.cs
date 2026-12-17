@@ -84,6 +84,9 @@ namespace DOL.GS.Commands
 		{
 			if (npc == null || player == null || npc.Realm != player.Realm)
 				return false;
+			// Bots give no tasks (AbstractTask.CheckAvailability), whatever their name looks like.
+			if (npc is GameBot)
+				return false;
 			if (KillTask.CheckNamedGuard(npc))
 				return true;
 			if (npc is CraftNPC crafter)
