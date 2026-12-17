@@ -13,7 +13,7 @@ namespace DOL.UnitTests
     /// steps, the throttles, who is left out, the caster's step, the stand-off and the turns that don't snap.
     /// </summary>
     [TestFixture]
-    public sealed class UT_BotCombatMovement
+    public sealed class UT_BotCombatMovement : FakeGameServerFixture
     {
         [Test]
         public void OnlyAnAutonomousGamebotOutsideRaidsAndPlayerGroupsMovesAgainstAMonster() => Assert.Multiple(() =>
