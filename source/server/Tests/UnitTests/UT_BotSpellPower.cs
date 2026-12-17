@@ -840,7 +840,7 @@ namespace DOL.UnitTests
         public void AnAutonomousGamebotPicksAtRandomAsOnMain()
         {
             Bot bot = RankBot(free: 20, autonomous: true);
-            Assume.That(bot.CastsHighestBuffRank, Is.False, "an autonomous gamebot");
+            Assert.That(bot.CastsHighestBuffRank, Is.False, "an autonomous gamebot");
             for (int i = 0; i < 200; i++)
                 PickBuff(bot, StrConLow1245, StrConHigh1245);
             Assert.That(bot.Casts, Does.Contain(StrConLow1245).And.Contain(StrConHigh1245), "still any rank at random");
@@ -860,7 +860,7 @@ namespace DOL.UnitTests
         public void ASpawnHelperBelow50StillPicksAtRandom_OwnerQuestion1OnIssue1245()
         {
             Bot bot = RankBot(free: 20, helper: true, level: 44);
-            Assume.That(bot.CastsHighestBuffRank, Is.False);
+            Assert.That(bot.CastsHighestBuffRank, Is.False);
             for (int i = 0; i < 200; i++)
                 PickBuff(bot, StrConLow1245, StrConHigh1245);
             Assert.That(bot.Casts, Does.Contain(StrConLow1245).And.Contain(StrConHigh1245));
