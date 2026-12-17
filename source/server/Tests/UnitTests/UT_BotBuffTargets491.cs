@@ -1,4 +1,6 @@
+using System.Reflection;
 using System.Runtime.CompilerServices;
+using DOL.Database;
 using DOL.GS;
 using DOL.GS.PlayerClass;
 using NUnit.Framework;
@@ -11,8 +13,33 @@ namespace DOL.UnitTests
     /// group's healers, and the critical buffs come first.
     /// </summary>
     [TestFixture]
+    [NonParallelizable]
     public class UT_BotBuffTargets491
     {
+        // GameObject's type initializer reads GameServer.Database, so a fake server must be in place before any bot is made
+        // (#1255: the class failed alone, and passed in the full suite only because an earlier class had set one up).
+        private static readonly IObjectDatabase EmptyDatabase = DispatchProxy.Create<IObjectDatabase, UT_UnobservedConcentration.EmptyReads>();
+
+        private sealed class Server : GameServer
+        {
+            protected override IObjectDatabase DataBaseImpl => EmptyDatabase;
+        }
+
+        private GameServer _previous;
+
+        [OneTimeSetUp]
+        public void InitializeLogging() => DOL.Logging.LoggerManager.InitializeWithExplicitLibrary(null, DOL.Logging.LogLibrary.None);
+
+        [SetUp]
+        public void Setup()
+        {
+            _previous = GameServer.Instance;
+            GameServer.LoadTestDouble((Server)RuntimeHelpers.GetUninitializedObject(typeof(Server)));
+        }
+
+        [TearDown]
+        public void Cleanup() => GameServer.LoadTestDouble(_previous);
+
         /// <summary>A bot with a class and nothing else (no constructor runs).</summary>
         private class ClassBot : GameBot
         {
