@@ -1343,7 +1343,7 @@
    "lines": [
     "ask a town guard with /task, he gives you a mob to kill for xp and coin. works till 19",
     "/task at a guard, kill what he says, hand it in. only up to 19",
-    "the guards hand them out, /task near one. good xp early on"
+    "the guards hand them out, target one and /task. good xp early on"
    ],
    "source": "commands/playercommands/task.cs (/task; kill tasks to level 19)"
   }
