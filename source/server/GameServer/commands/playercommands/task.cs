@@ -87,7 +87,7 @@ namespace DOL.GS.Commands
 			if (KillTask.CheckNamedGuard(npc))
 				return true;
 			if (npc is CraftNPC crafter)
-				return crafter.TheCraftingSkill == player.CraftingPrimarySkill;
+				return false;
 			return AbstractTask.IsTownsperson(npc, player.Realm);
 		}
 
