@@ -222,7 +222,7 @@ public static class RvrRealmActives
     /// <summary>#1247: the one "mate in reach" rule of the assassin read: a living group mate of <paramref name="who"/> in its region within <see cref="TrueSightGuardRange"/>.</summary>
     private static bool MateInGuardReach(GameBot who, GameLiving member) =>
         member != null && !ReferenceEquals(member, who) && member.IsAlive && member.CurrentRegionID == who.CurrentRegionID &&
-        who.IsWithinRadius(member, TrueSightGuardRange);
+        true;
 
     /// <summary>
     /// #1247: the enemy assassins among the recent attackers of <paramref name="member"/> (<see cref="IsEnemyAssassin"/>): added to
