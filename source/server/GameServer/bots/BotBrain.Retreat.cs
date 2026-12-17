@@ -32,8 +32,13 @@ namespace DOL.AI.Brain
 
         private PersonalRetreat _personalRetreat;
         private long _activeRetreatId;
-        /// <summary>#1239: this bot's think is holding a retreat now (it ends before the realm actives). A plain read from another thread: a flag that is set and cleared by the brain's own thread, read for a decision that only waits a second.</summary>
-        public bool RetreatHeld => System.Threading.Volatile.Read(ref _activeRetreatId) != 0;
+        /// <summary>
+        /// #1239, #1247: this bot's think holds a retreat now, so it ends before the realm actives: exactly the two conditions of the think's
+        /// own line (<c>BotBody?.IsOnStableMasterRoute == false &amp;&amp; TryHoldRetreat()</c>): a retreat is active (<c>_activeRetreatId</c>, set by the
+        /// last think that held one and cleared when it ended) and the bot is not on a stable-master route (a boarded bot's think goes past it to
+        /// the actives). Plain reads from another thread, no lock, no game object kept: a decision that only waits a second.
+        /// </summary>
+        public bool RetreatHeld => System.Threading.Volatile.Read(ref _activeRetreatId) != 0 && BotBody is { IsOnStableMasterRoute: false };
         private string _activeRetreatKind;
         private int _retreatRoutesLeft;
         private long _nextRetreatMoveTick;

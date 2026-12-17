@@ -292,8 +292,9 @@ namespace DOL.UnitTests
         }
 
         [Test]
-        public void The_leashs_vanished_stealther_check_does_not_take_a_runner_that_hid_after_it_left()
+        public void The_leashs_vanished_stealther_check_takes_a_runner_that_hid_after_it_left_as_it_takes_one_that_hid_before()
         {
+            // #1247 (owner, 2026-12-17): a chase rule depends on what the chaser can see now, not on how the target left.
             List<RvrCombatant> others = Others(7);
             RvrCombatant hider = Albion(eCharacterClass.Scout, stealthed: true), runner = Albion(eCharacterClass.Scout, stealthed: false);
             RvrBuildSightings memory = RvrBuildSightings.Empty.Note(others.Concat(new[] { hider, runner }).ToList(), 1_000).Note(others, 2_000);
@@ -302,9 +303,65 @@ namespace DOL.UnitTests
             RvrFightBoard board = BoardOf(2_000, others.ToArray());
             Assert.Multiple(() =>
             {
+                Assert.That(seen.Ran, Does.Contain(runner.Key), "control: the runner carries the ran mark");
                 Assert.That(RvrChaseLeash.VanishedStealther(board, seen, hider.Key), Is.True, "stealthed when it left: vanished");
-                Assert.That(RvrChaseLeash.VanishedStealther(board, seen, runner.Key), Is.False, "left in view: not a vanished stealther");
+                Assert.That(RvrChaseLeash.VanishedStealther(board, seen, runner.Key), Is.True, "left in view, stealthed since: vanished all the same");
                 Assert.That(RvrChaseLeash.VanishedStealther(board, RvrBuildSeen.None, hider.Key), Is.False, "not seen: no");
+            });
+        }
+
+        private static RvrFightBoard PlanBoard(long built, RvrBuildSeen seen, params RvrCombatant[] enemies)
+        {
+            // a plan whose own leash percent is above the stealth-target one (50), so the stealth-target percent is what shows
+            RvrCounterPlan plan = RvrBuildCounter.For(RvrGroupBuild.Balanced, RvrGroupBuild.TankTrain, true) with { MeleeLeashScalePercent = 100, OtherLeashScalePercent = 100 };
+            return BoardOf(built, enemies) with
+            {
+                Profile = RvrTacticsProfile.Field,
+                State = new RvrGroupState { Counter = new RvrCounterRead(plan, seen, built - 1_000) },
+            };
+        }
+
+        [Test]
+        public void A_Scout_that_ran_off_visible_and_then_stealths_is_chased_on_the_stealth_target_leash_a_visible_or_dead_one_is_not()
+        {
+            List<RvrCombatant> others = Others(7);
+            RvrCombatant chaser = Albion(eCharacterClass.Mercenary, stealthed: false);
+            RvrCombatant runner = Albion(eCharacterClass.Scout, stealthed: false), dead = Albion(eCharacterClass.Scout, stealthed: false);
+            RvrBuildSightings memory = RvrBuildSightings.Empty.Note(others.Concat(new[] { runner, dead }).ToList(), 1_000);
+            ((Bot)dead.Living).Alive = false;   // this one dies as it leaves
+            memory = memory.Note(others, 2_000);
+            RvrBuildSeen seen = memory.Recent(2_000, 8);
+            RvrFightBoard board = PlanBoard(5_000, seen);
+            // the runner is looked at again, visible and listed on a board: the member's own percent
+            RvrFightBoard listed = PlanBoard(5_000, seen, runner);
+            Assert.That(seen.Ran, Does.Contain(runner.Key), "control: it left in view");
+            int visibleOffBoard = RvrChaseLeash.LeashPercent(board, chaser.Living, runner.Key, false);
+            SetStealth(runner, true);   // it hides after it ran
+            Assert.Multiple(() =>
+            {
+                Assert.That(RvrChaseLeash.LeashPercent(board, chaser.Living, runner.Key, true), Is.EqualTo(50), "ran off visible, stealthed now: the stealth-target leash");
+                Assert.That(visibleOffBoard, Is.EqualTo(100), "the same Scout still visible: the member's own percent");
+                Assert.That(RvrChaseLeash.LeashPercent(listed, chaser.Living, runner.Key, true), Is.EqualTo(100), "listed on the board: never a vanished one");
+                Assert.That(seen.Stealthers, Does.Not.Contain(dead.Key), "a dead-marked one is left out of the sightings");
+                Assert.That(RvrChaseLeash.LeashPercent(board, chaser.Living, dead.Key, true), Is.EqualTo(100), "dead-marked: never");
+                Assert.That(RvrChaseLeash.LeashPercent(PlanBoard(5_000, RvrBuildSeen.None), chaser.Living, runner.Key, true), Is.EqualTo(100), "not noted by the sightings: no");
+            });
+        }
+
+        [Test]
+        public void A_Ran_marked_Scout_still_does_not_count_as_remembered_and_does_not_switch_the_overlay_on_though_the_leash_takes_it()
+        {
+            List<RvrCombatant> others = Others(7);
+            RvrCombatant scout = Albion(eCharacterClass.Scout, stealthed: false);
+            RvrBuildSightings memory = RvrBuildSightings.Empty.Note(others.Append(scout).ToList(), 1_000).Note(others, 2_000);
+            SetStealth(scout, true);
+            RvrBuildRead read = ReadOf(others, memory, 2_000);
+            Assert.Multiple(() =>
+            {
+                Assert.That(RvrChaseLeash.VanishedStealther(BoardOf(2_000, others.ToArray()), memory.Recent(2_000, 8), scout.Key), Is.True, "the leash takes it");
+                Assert.That(read.Counts.Remembered, Is.Zero, "the count does not");
+                Assert.That(read.Counts.Stealthers, Is.Zero);
+                Assert.That(RvrBuildCounter.OverlayTrigger(read), Is.EqualTo(RvrOverlayTrigger.None), "and the overlay stays off");
             });
         }
 
