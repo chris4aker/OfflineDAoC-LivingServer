@@ -595,7 +595,7 @@ public static class RvrEnemyBuild
         int remembered = 0;
         if (onBoard != null)
             foreach (long key in seen.Stealthers)
-                if (!onBoard.Contains(key) && !seen.Ran.Contains(key))   // #1239: one that left in view is not remembered
+                if (!onBoard.Contains(key))   // #1239: one that left in view is not remembered
                     remembered++;
         return new RvrBuildCounts
         {
