@@ -77,6 +77,9 @@ namespace DOL.GS
         public bool IsInMemoryOnly => IsEpicSpecialForce || IsNoLiferBuffBot;
         public bool IsEndgameCompanion => TemporaryCompanionBalance.IsEndgame(IsTemporaryGroupHelper || IsEpicSpecialForce, Level);
         /// <summary>Equipment is generated from the companion endgame kit (temporary helpers and the Special Forces).</summary>
+        /// <summary>#1245: the buff pick takes the highest affordable rank of each buff (<see cref="BotBuffRankPolicy.Applies"/>):
+        /// hired and <c>/bot</c> companions.</summary>
+        public bool CastsHighestBuffRank => BotBuffRankPolicy.Applies(IsAutonomousWorldBot, IsTemporaryGroupHelper, IsHiredCompanion);
         public bool UsesCompanionKit => IsTemporaryGroupHelper || IsEpicSpecialForce;
 
         /// <summary>
