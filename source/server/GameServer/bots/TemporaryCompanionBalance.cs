@@ -29,7 +29,7 @@ namespace DOL.GS
         private static object RankKey(Spell spell, Func<int, Spell> resolvePayload)
         {
             Spell payload = spell.SubSpellID > 0 ? resolvePayload?.Invoke(spell.SubSpellID) : null;
-            return (spell.SpellType, spell.DamageType, spell.Target, spell.Group,
+            return (spell.DamageType, spell.Target, spell.Group,
                 spell.IsInstantCast, spell.IsAoE, spell.IsPBAoE, spell.IsPulsing,
                 spell.IsConcentration, spell.Frequency > 0,
                 Payload: payload == null ? (object)spell.SubSpellID :
@@ -39,7 +39,7 @@ namespace DOL.GS
         /// <summary>Whether two spells are ranks of one spell (the key <see cref="HighestRanks"/> groups by). The spell
         /// types are compared first, so two different buffs cost no allocation.</summary>
         public static bool SameRank(Spell one, Spell other, Func<int, Spell> resolvePayload = null) =>
-            one != null && other != null && one.SpellType == other.SpellType &&
+            one != null && other != null &&
             Equals(RankKey(one, resolvePayload), RankKey(other, resolvePayload));
 
         /// <summary>Whether <paramref name="spell"/> is the higher rank of two (<see cref="HighestSpell"/>'s order: level, then id).</summary>
