@@ -44,6 +44,14 @@ namespace DOL.UnitTests
             }
         }
 
+        /// <summary>A task with no custom properties (a real kill task needs a monster and a receiver).</summary>
+        private sealed class TestTask : AbstractTask
+        {
+            public TestTask(GamePlayer player) : base(player) { }
+            public override string Name => "Kill Task";
+            public override string Description => "Find a test wolf and kill it.";
+        }
+
         private QuestHarness.QuestHarness _harness;
         private HarnessPlayer _player;
         private Sent _sent;
@@ -88,7 +96,7 @@ namespace DOL.UnitTests
 
         private void GiveActiveTask()
         {
-            _player.GameTask = new KillTask(_player) { TimeOut = DateTime.Now.AddHours(1) };
+            _player.GameTask = new TestTask(_player) { TimeOut = DateTime.Now.AddHours(1) };
             Assert.That(_player.GameTask.TaskActive, Is.True, "the player is on a task");
         }
 

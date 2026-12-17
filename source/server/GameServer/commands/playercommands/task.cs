@@ -48,7 +48,7 @@ namespace DOL.GS.Commands
 			if (player == null || IsSpammingCommand(player, "task"))
 				return;
 
-			string sub = args.Length > 1 ? args[1].ToLowerInvariant() : string.Empty;
+			string sub = args.Length > 1 ? args[1].Trim().ToLowerInvariant() : string.Empty;
 			if (sub == "abort")
 			{
 				if (player.GameTask is { TaskActive: true })
