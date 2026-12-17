@@ -18,7 +18,7 @@ namespace DOL.GS
         /// already cast the highest rank; below 50 they are an open question on the issue).
         /// </summary>
         public static bool Applies(bool autonomousWorldBot, bool temporaryGroupHelper, bool hiredCompanion) =>
-            hiredCompanion || !autonomousWorldBot && !temporaryGroupHelper;
+            hiredCompanion || !autonomousWorldBot;
 
         /// <summary>
         /// Removes from the candidates every spell that has a higher rank of the same spell among them. The candidates are the
