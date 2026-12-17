@@ -5605,6 +5605,11 @@ namespace DOL.AI.Brain
             if (spellsToCast.Count == 0)
                 return false;
 
+            // #1245: a hired or /bot companion casts the highest rank it can afford of each buff, never a lower one that is
+            // only there because the pick below is random. A higher rank that does not fit is no candidate, so its lower rank stays.
+            if (BotBody.CastsHighestBuffRank)
+                BotBuffRankPolicy.KeepHighestRanks(spellsToCast, static entry => entry.Item1, SkillBase.GetSpellByID);
+
             // The most critical buffs go first (#491): endurance regen, spec buffs and haste before the rest.
             int topPriority = spellsToCast.Max(entry => BotBuffTargetPolicy.Priority(BotBody, entry.Item1.SpellType));
             spellsToCast = spellsToCast.Where(entry => BotBuffTargetPolicy.Priority(BotBody, entry.Item1.SpellType) == topPriority).ToList();
