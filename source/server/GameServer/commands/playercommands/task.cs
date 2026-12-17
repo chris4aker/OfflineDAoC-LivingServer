@@ -91,7 +91,7 @@ namespace DOL.GS.Commands
 				return true;
 			if (npc is CraftNPC crafter)
 				return crafter.TheCraftingSkill == player.CraftingPrimarySkill;
-			return AbstractTask.IsTownsperson(npc, player.Realm);
+			return false;
 		}
 
 		/// <summary>The period snapshot of your task.</summary>
