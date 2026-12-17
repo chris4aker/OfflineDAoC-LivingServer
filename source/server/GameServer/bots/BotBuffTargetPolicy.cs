@@ -95,8 +95,6 @@ namespace DOL.GS
         {
             if (target == null || spell == null)
                 return false;
-            if (PlayerBuffRefusals.Refuses(target, spell.SpellType))
-                return false;
             TargetKind kind = KindOf(target, out ICharacterClass characterClass);
             return characterClass == null
                 ? Benefits(spell.SpellType, kind)
