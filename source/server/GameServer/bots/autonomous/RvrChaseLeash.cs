@@ -124,7 +124,7 @@ public static class RvrChaseLeash
     /// no plan (<see cref="RvrBuildCounter.None"/>, a companion's or a player group's board, a stale plan) is 100.
     /// Otherwise the plan's melee percent when the chaser's own entry on the board is melee
     /// (<see cref="IsMelee"/>), else its other percent; and the plan's stealth-target percent instead of that one when it is
-    /// lower (and set: a stealth-target percent of 100 is the plan saying "as the row" and changes nothing), the target is stealthed now (a visible runner also drops off the board when it is beyond the scan radius of the member that built it, so being off the board is not enough) and it is a stealth-class enemy remembered and no longer on the board (<see cref="VanishedStealther"/>).
+    /// lower (and set: a stealth-target percent of 100 is the plan saying "as the row" and changes nothing), the target is stealthed now (a visible runner also drops off the board when it is beyond the scan radius of the member that built it, so being off the board is not enough) and it is a stealth-class enemy noted by the sightings and no longer on the board (<see cref="VanishedStealther"/>).
     /// No allocation, no lock. Pure.
     /// </summary>
     public static int LeashPercent(RvrFightBoard board, GameLiving chaser, long targetKey, bool targetStealthed)
@@ -158,12 +158,14 @@ public static class RvrChaseLeash
     }
 
     /// <summary>
-    /// #1232: the target is a stealth-class enemy the group remembers (<see cref="RvrBuildSeen.Stealthers"/>: seen within the
-    /// window, not dead-marked, and not one that left in view: <see cref="RvrBuildSeen.Ran"/>, #1239, the same count as <see cref="RvrBuildCounts.Remembered"/>) that the board no longer lists. A target still listed (visible) is never one. Pure.
+    /// #1232, #1247 (owner, 2026-12-17: a chase rule depends on what the chaser can see now, not on how the target left): the target is a
+    /// stealth-class enemy the group's sightings hold (<see cref="RvrBuildSeen.Stealthers"/>: seen within the window and not dead-marked) that the board no
+    /// longer lists. A target still listed (visible) is never one. The <see cref="RvrBuildSeen.Ran"/> mark is NOT read here (it is for the
+    /// remembered count, <see cref="RvrEnemyBuild.Count"/>); the live "stealthed now" check is in <see cref="LeashPercent"/>. Pure.
     /// </summary>
     public static bool VanishedStealther(RvrFightBoard board, RvrBuildSeen seen, long targetKey)
     {
-        if (board == null || seen == null || !seen.Stealthers.Contains(targetKey) || seen.Ran.Contains(targetKey))
+        if (board == null || seen == null || !seen.Stealthers.Contains(targetKey))
             return false;
         if (board.Enemies.IsDefaultOrEmpty)
             return true;
