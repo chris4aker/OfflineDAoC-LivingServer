@@ -159,7 +159,7 @@ internal sealed class JoinFriendForm : Form
     }
 
     /// <summary>How a host name is looked up; tests replace it, so no test touches the network.</summary>
-    internal JoinFriend.HostResolver Resolver { get; set; } = JoinFriend.SystemResolver;
+    private JoinFriend.HostResolver _resolver = JoinFriend.SystemResolver;
 
     /// <summary>For tests: the two password boxes.</summary>
     internal (TextBox Host, TextBox Own) PasswordBoxes => (_hostPassword, _password);
@@ -196,7 +196,7 @@ internal sealed class JoinFriendForm : Form
         _joinButton.Enabled = false;
         SetStatus("Looking for your friend's server…", DaocTheme.GoldLight);
         JoinFriend.TargetResult target = await JoinFriend.ResolveTargetAsync(
-            _hostAddress.Text, _client.LoginPort, Resolver, JoinFriend.ResolveTimeout);
+            _hostAddress.Text, _client.LoginPort, _resolver, JoinFriend.ResolveTimeout);
         if (IsDisposed || Disposing)
             return;
         _joinButton.Enabled = true;

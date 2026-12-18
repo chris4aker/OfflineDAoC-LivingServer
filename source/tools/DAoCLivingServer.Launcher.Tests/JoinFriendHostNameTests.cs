@@ -272,7 +272,7 @@ public sealed class JoinFriendFormHostNameTests
         try
         {
             using var form = (Form)Activator.CreateInstance(FormType, runtime)!;
-            FormType.GetProperty("Resolver", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(form, resolver);
+            FormType.GetField("_resolver", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(form, resolver);
             Field<TextBox>(form, "_hostAddress").Text = hostText;
             Field<TextBox>(form, "_guestAccount").Text = "Aaron";
             Field<TextBox>(form, "_password").Text = "aaron-pw";
