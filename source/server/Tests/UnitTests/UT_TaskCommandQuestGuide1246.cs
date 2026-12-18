@@ -330,6 +330,28 @@ namespace DOL.UnitTests
             });
         }
 
+        private const string TasksOnlyUpTo19 = "Tasks are only available to players up to level 19!";
+
+        [TestCase("status", false)]
+        [TestCase("status", true)]
+        [TestCase("foo", false)]
+        [TestCase("abort", false)]
+        public void TaskWithAnArgument_PastTheLimit_IsUnchanged_NoGuide(string argument, bool giverTargeted)
+        {
+            Begin(FirstLevelWithoutTasks);
+            if (giverTargeted)
+                _player.TargetObject = _harness.Npc("Guard Aelfric");
+            Task(argument);
+            Assert.Multiple(() =>
+            {
+                Assert.That(_sent.Windows.Select(w => w.Caption), Does.Not.Contain(GuideWindow), "the guide stays closed");
+                if (argument == "abort")
+                    Assert.That(_sent.Messages, Is.Empty);
+                else
+                    Assert.That(_sent.Messages, Is.EqualTo(new[] { TasksOnlyUpTo19 }), "the same answer as before");
+            });
+        }
+
         // The line for a player on a task with no quests (#1260, owner-approved wording)
 
         private const string TaskPointer = "You have a task. Type /task status to see it.";

@@ -40,8 +40,7 @@ namespace DOL.GS.Commands
 	// owner 2026-12-18, #1260); /task abort gives it up (it fails and still counts for the level).
 	[CmdAttribute("&task", ePrivLevel.Player, "Ask the targeted guard or townsperson for a task, or open the Quest Guide",
 		"/task (target a named guard for a kill task, another townsperson for a delivery task)",
-		"/task (nothing targeted) - the Quest Guide, the same as the Quest Journal's QUEST GUIDE button",
-		"/task (level 20 and above) - the Quest Guide, whatever is targeted (tasks stop at level 19)", "/task status - your current task", "/task abort")]
+		"/task (nothing targeted) - the Quest Guide, the same as the Quest Journal's QUEST GUIDE button", "/task status - your current task", "/task abort")]
 	public class TaskCommandHandler : AbstractCommandHandler, ICommandHandler
 	{
 		public void OnCommand(GameClient client, string[] args)
