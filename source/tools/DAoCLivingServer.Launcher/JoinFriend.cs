@@ -186,7 +186,7 @@ public static class JoinFriend
         }
 
         addresses ??= [];
-        List<IPAddress> ipv4 = addresses.Where(address => address.AddressFamily == AddressFamily.InterNetwork).Distinct().ToList();
+        List<IPAddress> ipv4 = addresses.Distinct().ToList();
         if (ipv4.Count == 0)
             return new TargetResult([], addresses.Length == 0 ? HostNameMessages.NotFound(name) : HostNameMessages.OnlyIpv6(name));
         List<IPAddress> allowed = ipv4.Where(IsAllowedHost).Take(MaxResolvedHosts).ToList();
