@@ -254,7 +254,7 @@ internal sealed class JoinFriendForm : Form
             }
 
             ClientSessionDiagnostics.Start(client, _client.ClientDirectory, _logsDirectory, hostAddress);
-            SaveProfile(_hostAddress.Text.Trim(), guestAccount, password);
+            SaveProfile(hostAddress.ToString(), guestAccount, password);
             // Only the own password is remembered; the host password is needed once.
             _password.Clear();
             _hostPassword.Clear();
