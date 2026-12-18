@@ -380,8 +380,13 @@ namespace DOL.UnitTests
         {
             _player.GameTask = new TestTask(_player) { TimeOut = DateTime.Now.AddHours(-1) };
             Task();
-            AssertGuideOpened();
-            Assert.That(_sent.Windows.SelectMany(w => w.Lines), Does.Not.Contain(TaskPointer));
+            Assert.Multiple(() =>
+            {
+                Assert.That(_sent.Windows.Select(w => w.Caption), Is.EqualTo(new[] { GuideWindow }), "the Quest Guide opens");
+                Assert.That(_sent.Windows.SelectMany(w => w.Lines), Does.Contain(NoActiveQuests));
+                Assert.That(_sent.Windows.SelectMany(w => w.Lines), Does.Not.Contain(TaskPointer), "the task ran out: no line");
+                Assert.That(_sent.Messages, Is.EqualTo(new[] { "Your Kill Task has expired!" }), "the player is told it expired");
+            });
         }
 
         [Test]
