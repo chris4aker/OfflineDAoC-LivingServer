@@ -5761,7 +5761,7 @@ namespace DOL.AI.Brain
         private bool OwnLowerRankIsReplaced(GameLiving target, Spell spell, eEffect spellEffect)
         {
             GameBot bot = BotBody;
-            if (bot == null || !bot.CastsHighestBuffRank || Body.InCombat || !spell.IsConcentration ||
+            if (bot == null || !bot.CastsHighestBuffRank || Body.InCombat ||
                 spell.Level > Body.Level || Body.Mana < bot.PowerCost(spell) || !bot.CanAffordConcentration(spell))
                 return false;
 
