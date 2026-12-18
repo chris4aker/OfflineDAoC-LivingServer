@@ -650,6 +650,34 @@ namespace DOL.GS.Keeps
 
 		#region Claim
 
+		/// <summary>
+		/// #1259: the group members standing in the keep's area, for the claim number. Players and bots count alike (owner,
+		/// 2026-12-18: hired companions and grouped bots inside the keep area count toward the claim number). A player is
+		/// inside when his own area list holds the keep's area; a bot (a GameBot, not a GamePlayer) keeps no list, so its
+		/// areas are read from the spot it stands on, with the same area object. Nothing about life or death is checked for
+		/// either, as before: a dead player in the area counted, and so does a dead bot.
+		/// </summary>
+		public static int CountGroupMembersInArea(Group group, KeepArea area)
+		{
+			if (group == null || area == null)
+				return 0;
+
+			int count = 0;
+			foreach (GameLiving member in group.GetMembersInTheGroup())
+			{
+				if (member is GamePlayer p)
+				{
+					// if (GameServer.KeepManager.GetKeepCloseToSpot(p.CurrentRegionID, p, 1000) == this)
+					if (p.CurrentAreas.Contains(area)) //Check if player is in keep area
+						count++;
+				}
+				else if (member is GameBot bot && bot.CurrentZone != null && bot.CurrentAreas.Contains(area))
+					count++;
+			}
+
+			return count;
+		}
+
 		public virtual bool CheckForClaim(GamePlayer player)
 		{
 			if (InCombat)
@@ -716,13 +744,7 @@ namespace DOL.GS.Keeps
 
 			if (player.Group != null)
 			{
-				int count = 0;
-				foreach (GamePlayer p in player.Group.GetPlayersInTheGroup())
-				{
-					// if (GameServer.KeepManager.GetKeepCloseToSpot(p.CurrentRegionID, p, 1000) == this)
-					if (p.CurrentAreas.Contains(this.Area)) //Check if player is in keep area
-						count++;
-				}
+				int count = CountGroupMembersInArea(player.Group, this.Area);
 
 				int needed = ServerProperties.Properties.CLAIM_NUM;
 				if (this is GameKeepTower)
