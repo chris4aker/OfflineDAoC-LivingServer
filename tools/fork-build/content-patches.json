@@ -2029,11 +2029,12 @@
  {
   "Path": "ALL SERVER COMMANDS.txt",
   "Released": "3144c1c544c410349e2a2ec56208622acfe02a11edfdb37f3a57756719f3b13d",
-  "Fixed": "d5b50ce064e278de2857284d9fcdf2cc17c0b7dcc2cb3dbe33567b4a83bdd664",
-  "Size": 85594,
+  "Fixed": "1a5ad177c44dafa72e2e2744b18248ba387892c84f39ecd9273999f4a50ff072",
+  "Size": 85689,
   "File": "content/base-docs/ALL SERVER COMMANDS.txt",
   "Replaces": [
-   "04c6a2ba5bec9f00ea89ef236b62a21a1e027e9efcb3fc27a33a33a6dfabd050"
+   "04c6a2ba5bec9f00ea89ef236b62a21a1e027e9efcb3fc27a33a33a6dfabd050",
+   "d5b50ce064e278de2857284d9fcdf2cc17c0b7dcc2cb3dbe33567b4a83bdd664"
   ]
  },
  {
