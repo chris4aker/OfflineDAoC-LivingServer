@@ -114,6 +114,7 @@ namespace DOL.GS.Quests
         {
             page = Math.Clamp(page, 0, pages.Count - 1);
             var lines = new List<string> { $"{name} - page {page + 1} of {pages.Count}" };
+            if (player.GameTask is { TaskActive: true }) lines.Add(HasTaskLine);
             // /task opens this guide too, so the player's current task (if any) stays one click away
             player.GameTask?.CheckTaskExpired();
             if (page == 0 && player.GameTask is { TaskActive: true } task)
