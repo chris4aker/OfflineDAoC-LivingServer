@@ -6201,7 +6201,7 @@ namespace DOL.GS
             // the nine resist totals are set here, after every refresh, so no equipment change or weapon switch loses them.
             if (IsEpicSpecialForce)
                 foreach ((eProperty resist, int value) in RaidReferenceGear.ItemResists(Level))
-                    ItemBonus[resist] = value;
+                    ItemBonus[resist] += value;
         }
 
         public override DbInventoryItem ActiveLeftWeapon =>
