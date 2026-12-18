@@ -23,17 +23,23 @@ namespace DOL.GS
 
         /// <summary>
         /// Whether <paramref name="candidate"/> replaces <paramref name="running"/>, a rank of the same buff the bot itself cast
-        /// (#1245, owner 2026-12-18): the same buff, the higher rank, and strictly better by the engine's own comparison
-        /// (<c>ECSGameEffect.IsBetterThan</c>: the spell value when both have one, else the damage). A candidate the engine would not
-        /// let replace the running effect never counts, so a refused cast cannot repeat. Pure.
+        /// (#1245, owner 2026-12-18): the higher rank of the same buff, and strictly better by the engine's own comparison
+        /// (<c>ECSGameEffect.IsBetterThan</c>: <c>Value x Effectiveness</c> when both have a value, else <c>Damage x Effectiveness</c>;
+        /// the engine accepts on "at least", this asks for "more", so whatever it says yes to the engine accepts). The two
+        /// effectivenesses are the running effect's stored one and the one the new cast would get (<c>1 + BuffEffectiveness%</c> of the
+        /// caster now), so a gear change between the casts cannot make the brain ask for a replacement the engine refuses and then
+        /// repeat it. Pure.
         /// </summary>
-        public static bool ReplacesOwnLowerRank(Spell candidate, Spell running, Func<int, Spell> resolvePayload = null)
+        public static bool ReplacesOwnLowerRank(Spell candidate, Spell running, Func<int, Spell> resolvePayload = null,
+            double candidateEffectiveness = 1, double runningEffectiveness = 1)
         {
             if (candidate == null || running == null || candidate.ID == running.ID)
                 return false;
-            if (!TemporaryCompanionBalance.SameRank(candidate, running, resolvePayload) || !TemporaryCompanionBalance.Outranks(candidate, running))
+            if (!TemporaryCompanionBalance.Outranks(candidate, running) || !TemporaryCompanionBalance.SameRank(candidate, running, resolvePayload))
                 return false;
-            return candidate.Value > 0 && running.Value > 0 ? candidate.Value > running.Value : candidate.Damage > running.Damage;
+            return candidate.Value > 0 && running.Value > 0
+                ? candidate.Value * candidateEffectiveness > running.Value * runningEffectiveness
+                : candidate.Damage * candidateEffectiveness > running.Damage * runningEffectiveness;
         }
 
         /// <summary>

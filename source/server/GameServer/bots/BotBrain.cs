@@ -5761,15 +5761,20 @@ namespace DOL.AI.Brain
         private bool OwnLowerRankIsReplaced(GameLiving target, Spell spell, eEffect spellEffect)
         {
             GameBot bot = BotBody;
-            if (bot == null || !bot.CastsHighestBuffRank || Body.InCombat || !spell.IsConcentration ||
-                spell.Level > Body.Level || Body.Mana < bot.PowerCost(spell) || !bot.CanAffordConcentration(spell))
+            // The cheap conditions first: most callers are gamebots and fights, which end here without a rule-flag lookup.
+            if (bot == null || !spell.IsConcentration || Body.InCombat || spell.Level > Body.Level ||
+                !bot.CastsHighestBuffRank || Body.Mana < bot.PowerCost(spell) || !bot.CanAffordConcentration(spell))
                 return false;
 
+            // What the engine will compare (ECSGameEffect.IsBetterThan): the running effect's stored effectiveness against the
+            // new cast's, 1 + BuffEffectiveness% of this bot now (SpellHandler.CalculateBuffDebuffEffectiveness; a bot's
+            // SingleStatBuff spec factor is 1).
+            double newEffectiveness = 1 + Body.GetModified(eProperty.BuffEffectiveness) * 0.01;
             bool replaces = false;
             foreach (ECSGameEffect existing in target.effectListComponent.GetEffects(spellEffect))
             {
                 if (existing is not ECSGameSpellEffect { SpellHandler: { } handler } || handler.Caster != Body ||
-                    !BotBuffRankPolicy.ReplacesOwnLowerRank(spell, handler.Spell, SkillBase.GetSpellByID))
+                    !BotBuffRankPolicy.ReplacesOwnLowerRank(spell, handler.Spell, SkillBase.GetSpellByID, newEffectiveness, existing.Effectiveness))
                     return false;
                 replaces = true;
             }

@@ -909,14 +909,15 @@ namespace DOL.UnitTests
 
         /// <summary>Puts <paramref name="spell"/>, cast by <paramref name="caster"/>, on <paramref name="target"/> as a running effect
         /// (the effect list only; no timers, no concentration entry).</summary>
-        private static void Running(GameLiving target, GameLiving caster, Spell spell)
+        private static ECSGameSpellEffect Running(GameLiving target, GameLiving caster, Spell spell, double effectiveness = 1)
         {
-            var effect = new ECSGameSpellEffect(new(target, 20000, 1, new SpellHandler(caster, spell, TestLine)));
+            var effect = new ECSGameSpellEffect(new(target, 20000, effectiveness, new SpellHandler(caster, spell, TestLine)));
             var effects = (Dictionary<eEffect, List<ECSGameEffect>>)typeof(EffectListComponent)
                 .GetField("_effects", Hidden).GetValue(target.effectListComponent);
             if (!effects.TryGetValue(effect.EffectType, out List<ECSGameEffect> list))
                 effects[effect.EffectType] = list = new List<ECSGameEffect>();
             list.Add(effect);
+            return effect;
         }
 
         private static bool Has(Bot bot, Spell spell) => ((BotBrain)bot.Brain).LivingHasEffect(bot, spell);
@@ -979,7 +980,7 @@ namespace DOL.UnitTests
         public void ANonRuleBotKeepsTheOldHasItAnswer()
         {
             Bot bot = RankBot(free: 20, autonomous: true, realTarget: true);
-            Assume.That(bot.CastsHighestBuffRank, Is.False);
+            Assert.That(bot.CastsHighestBuffRank, Is.False);
             Running(bot, bot, StrConLow1245);
             Assert.Multiple(() =>
             {
@@ -1041,6 +1042,53 @@ namespace DOL.UnitTests
                 Assert.That(BotBuffRankPolicy.ReplacesOwnLowerRank(DexQuiHigh1245, StrConLow1245), Is.False, "another buff");
                 Assert.That(BotBuffRankPolicy.ReplacesOwnLowerRank(weaker, same), Is.False);
             });
+        }
+
+        [Test]
+        public void ATimedOwnLowerRankIsNotReplaced_OnlyConcentrationBuffsAreUpgraded()
+        {
+            // Limit of the second piece: a buff with no concentration cost (a timed one) keeps the answer of main. The engine would
+            // replace an own timed lower rank too; whether to is an owner question on #1245.
+            Spell timedLow = Rank(99731, "StrengthConstitutionBuff", 28, 0, 803);
+            Spell timedHigh = Rank(99732, "StrengthConstitutionBuff", 38, 0, 803);
+            Bot bot = RankBot(free: 20, realTarget: true);
+            Running(bot, bot, timedLow);
+            Assert.Multiple(() =>
+            {
+                Assert.That(timedHigh.IsConcentration, Is.False);
+                Assert.That(Has(bot, timedHigh), Is.True, "a timed lower rank still counts as running");
+                Assert.That(Picks(bot, 20, timedLow, timedHigh), Is.Empty);
+            });
+        }
+
+        [Test]
+        public void ARankAboveTheBotsLevelIsNeverCastOverALowerOne()
+        {
+            Spell tooHigh = Rank(99741, "StrengthConstitutionBuff", 46, 8, 801);
+            Bot bot = RankBot(free: 20, realTarget: true, level: 44);
+            Running(bot, bot, StrConLow1245);
+            Assert.That(Has(bot, tooHigh), Is.True, "level 46 for a level 44 bot");
+            bot.Level = 46;
+            Assert.That(Has(bot, tooHigh), Is.False, "the same rank once the bot is level 46");
+        }
+
+        [Test]
+        public void TheBrainDoesNotAskForAReplacementTheEngineRefuses_EffectivenessIsCompared()
+        {
+            // The running lower rank was cast at 1.5 (a gear bonus since lost): 38 x 1.5 = 57 against the higher rank's 48 x 1.0.
+            // The engine (IsBetterThan, value x effectiveness) would refuse the higher one, so the bot must not recast it.
+            Bot bot = RankBot(free: 20, realTarget: true);
+            Running(bot, bot, StrConLow1245, effectiveness: 1.5);
+            Assert.Multiple(() =>
+            {
+                Assert.That(Has(bot, StrConHigh1245), Is.True);
+                Assert.That(Picks(bot, 50, StrConLow1245, StrConHigh1245), Is.Empty, "nothing is cast, so nothing repeats");
+            });
+            Bot same = RankBot(free: 20, realTarget: true);
+            Running(same, same, StrConLow1245, effectiveness: 1.2);
+            Assert.That(Has(same, StrConHigh1245), Is.False, "48 against 38 x 1.2 = 45.6: the engine accepts");
+            Assert.That(BotBuffRankPolicy.ReplacesOwnLowerRank(StrConHigh1245, StrConLow1245, null, 1.0, 1.5), Is.False);
+            Assert.That(BotBuffRankPolicy.ReplacesOwnLowerRank(StrConHigh1245, StrConLow1245, null, 1.5, 1.5), Is.True);
         }
 
         [Test]
