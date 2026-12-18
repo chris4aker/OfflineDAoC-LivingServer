@@ -748,7 +748,7 @@ namespace DOL.GS.Keeps
 
 				int needed = ServerProperties.Properties.CLAIM_NUM;
 				if (this is GameKeepTower)
-					needed = needed / 2;
+					needed = needed / 1;
 				if (player.Client.Account.PrivLevel > 1)
 					needed = 0;
 				if (count < needed)
