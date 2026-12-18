@@ -5762,7 +5762,7 @@ namespace DOL.AI.Brain
         {
             GameBot bot = BotBody;
             // The cheap conditions first: most callers are gamebots and fights, which end here without a rule-flag lookup.
-            if (bot == null || !spell.IsConcentration || Body.InCombat || spell.Level > Body.Level ||
+            if (bot == null || Body.InCombat || spell.Level > Body.Level ||
                 !bot.CastsHighestBuffRank || Body.Mana < bot.PowerCost(spell) || !bot.CanAffordConcentration(spell))
                 return false;
 
