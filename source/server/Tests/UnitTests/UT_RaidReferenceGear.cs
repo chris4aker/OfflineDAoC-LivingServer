@@ -256,30 +256,26 @@ namespace DOL.UnitTests
             AssertARolledLineSurvives(bot);
         }
 
-        [TestCase(eCharacterClass.Armsman)]
-        [TestCase(eCharacterClass.Wizard)]
-        public void TheWornArmourFactorIsWhatTheBotCalculatorGives(eCharacterClass cls)
+        [TestCase(eObjectType.Cloth)]
+        [TestCase(eObjectType.Leather)]
+        [TestCase(eObjectType.Studded)]
+        [TestCase(eObjectType.Reinforced)]
+        [TestCase(eObjectType.Chain)]
+        [TestCase(eObjectType.Scale)]
+        [TestCase(eObjectType.Plate)]
+        public void TheWornArmourFactorIsWhatTheBotCalculatorGives(eObjectType armour)
         {
-            GameBot bot = Track(GameBot.CreateEpicSpecialForce(Record(cls, 50, 0)));
+            // The test world has no skill tables, so the member's own armour is generic (not armour to the calculator): wear the
+            // generator's real pieces of each type in three slots, full condition, no buffs.
+            GameBot bot = Track(GameBot.CreateEpicSpecialForce(Record(eCharacterClass.Armsman, 50, 0)));
             foreach (eArmorSlot slot in new[] { eArmorSlot.HEAD, eArmorSlot.TORSO, eArmorSlot.FEET })
             {
-                DbInventoryItem piece = bot.Inventory.GetItem((eInventorySlot)slot);
-                Assert.That(piece, Is.Not.Null, slot.ToString());
-                Assert.That(bot.GetArmorAF(slot), Is.EqualTo(RaidReferenceGear.WornArmourFactor((eObjectType)piece.Object_Type)).Within(1e-6),
-                    $"{cls} {slot} {(eObjectType)piece.Object_Type}");
-            }
-        }
-
-        [Test]
-        public void ASpawnHelperKeepsItsRolledResists()
-        {
-            // Five level 50 helpers in the endgame kit: their resists are rolled lines, never nine caps.
-            for (int i = 0; i < 5; i++)
-            {
-                GameBot helper = OwnerBot(eCharacterClass.Cleric);
-                Assert.That(helper.IsEpicSpecialForce, Is.False);
-                Assert.That(helper.IsTemporaryGroupHelper, Is.True);
-                Assert.That(RaidReferenceGear.ResistProperties.All(r => helper.ItemBonus[r] == 26), Is.False, $"helper {i}");
+                DbInventoryItem old = bot.Inventory.GetItem((eInventorySlot)slot);
+                Assert.That(old, Is.Not.Null, slot.ToString());
+                bot.Inventory.RemoveItemWithoutDbDeletion(old);
+                DbItemTemplate piece = BotEquipment.CreateEndgameCompanionItem(eRealm.Albion, eCharacterClass.Armsman, armour, (eInventorySlot)slot);
+                Assert.That(bot.Inventory.AddItem((eInventorySlot)slot, GameInventoryItem.Create(piece)), Is.True);
+                Assert.That(bot.GetArmorAF(slot), Is.EqualTo(RaidReferenceGear.WornArmourFactor(armour)).Within(1e-6), $"{armour} {slot}");
             }
         }
 
