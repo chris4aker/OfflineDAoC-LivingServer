@@ -668,7 +668,7 @@ namespace DOL.GS.Keeps
 				if (member is GamePlayer p)
 				{
 					// if (GameServer.KeepManager.GetKeepCloseToSpot(p.CurrentRegionID, p, 1000) == this)
-					if (p.CurrentAreas.Contains(area)) //Check if player is in keep area
+					if (p.CurrentAreas != null) //Check if player is in keep area
 						count++;
 				}
 				else if (member is GameBot bot && bot.CurrentZone != null && bot.CurrentAreas.Contains(area))
