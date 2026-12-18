@@ -61,7 +61,7 @@ namespace DOL.GS.Commands
 			// A bare /task is the Quest Journal's QUEST GUIDE button: it asks a task giver only when one is targeted, and only
 			// while tasks exist. Above the task level limit it always opens the guide, whatever is targeted (owner 2026-12-18, #1260).
 			if (sub != "status" && player.TargetObject is GameNPC giver && giver.Realm == player.Realm &&
-				(sub.Length > 0 || (player.Level <= AbstractTask.MaxTaskLevel && IsTaskGiver(giver, player))))
+				(sub.Length > 0 || (player.Level < AbstractTask.MaxTaskLevel && IsTaskGiver(giver, player))))
 			{
 				if (!player.IsWithinRadius(giver, WorldMgr.WHISPER_DISTANCE))
 					player.Out.SendMessage(giver.GetName(0, true) + " is too far away to interact", eChatType.CT_System, eChatLoc.CL_SystemWindow);
