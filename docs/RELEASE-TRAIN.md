@@ -46,8 +46,8 @@ or the wizard with another folder), or with the launcher's **Install into a new 
 ### The rc checklist (tier 2)
 
 1. `main` is green, and the last push run's `update-contract` job passed (released launcher takes this build).
-2. `ForkBuildInfo.BuildName` is the version in development (`1.2.3`), with `## 1.2.3 (in development)`.
-3. publish-release: `tag v1.2.3-rc.N`, `run_id` = that push run, `prerelease` on, **dry run first**, then for real.
+2. `ForkBuildInfo.BuildName` is the version in development (`1.3`), with `## 1.3 (in development)`.
+3. publish-release: `tag v1.3-rc.N`, `run_id` = that push run, `prerelease` on, **dry run first**, then for real.
 4. Install it in a test folder (tier 2 above); never in the main game.
 5. The installed-file tests on that folder, with no server running:
    `python source/tools/run_installed_tests.py --game D:\Games\LivingServer-test` (#619; `--list` shows the classes).
