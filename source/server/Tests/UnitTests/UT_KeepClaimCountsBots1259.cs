@@ -92,6 +92,7 @@ namespace DOL.GS.Tests
             scene.Player = StandInPlayer.Make(region, eRealm.Albion, eCharacterClass.Armsman, 50, "Claimer");
             scene.Out = (Capture)DispatchProxy.Create<IPacketLib, Capture>();
             scene.Player.Client.Out = (IPacketLib)scene.Out;
+            scene.Player.InternalID = "claimer-1259";
             var guild = new Guild(new DbGuild());
             ((Dictionary<string, GamePlayer>)typeof(Guild).GetField("m_onlineGuildPlayers", Hidden).GetValue(guild))
                 .Add(scene.Player.InternalID, scene.Player);
