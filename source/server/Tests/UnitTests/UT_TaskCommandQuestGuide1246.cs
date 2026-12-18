@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using DOL.Database;
+using DOL.Events;
 using DOL.GS;
 using DOL.GS.Commands;
 using DOL.GS.PacketHandler;
@@ -197,25 +198,46 @@ namespace DOL.UnitTests
             AssertGuideOpened();
         }
 
-        [Test]
-        public void BareTask_ANamedGuardTargeted_AsksForATask_NoGuide()
+        // At the task limit's last level and below: as merged in #1253 (a task giver asks, anything else opens the guide).
+        // A player already on a task is told so by the giver (deterministic: no chance roll), which proves the giver was asked.
+        private const string AlreadyOnATask = "You already have a Task. Type /task status for more information.";
+        private static byte LastTaskLevel => (byte)AbstractTask.MaxTaskLevel;
+        private static byte FirstLevelWithoutTasks => (byte)(AbstractTask.MaxTaskLevel + 1);
+
+        [TestCase(1)]
+        [TestCase(10)]
+        public void BareTask_ANamedGuardTargeted_AtOrBelowTheLimit_AsksForATask_NoGuide(int level)
         {
-            Begin(25);
+            Begin((byte)level);
+            AssertGuardAskedAt();
+        }
+
+        [Test]
+        public void BareTask_ANamedGuardTargeted_AtTheLastTaskLevel_AsksForATask_NoGuide()
+        {
+            Begin(LastTaskLevel);
+            AssertGuardAskedAt();
+        }
+
+        private void AssertGuardAskedAt()
+        {
+            GiveActiveTask();
             GameNPC guard = _harness.Npc("Guard Aelfric");
             _player.TargetObject = guard;
             Assert.That(TaskCommandHandler.IsTaskGiver(guard, _player), Is.True);
             Task();
             Assert.Multiple(() =>
             {
-                Assert.That(_sent.Messages, Is.EqualTo(new[] { TooHigh }), "the guard was asked (a level 25 player is told the limit)");
+                Assert.That(_sent.Messages, Is.EqualTo(new[] { AlreadyOnATask }), "the guard was asked");
                 Assert.That(_sent.Windows, Is.Empty, "no guide, no snapshot");
             });
         }
 
         [Test]
-        public void BareTask_ATownspersonTargeted_AsksForATask_NoGuide()
+        public void BareTask_ATownspersonTargeted_AtTheLastTaskLevel_AsksForATask_NoGuide()
         {
-            Begin(25);
+            Begin(LastTaskLevel);
+            GiveActiveTask();
             // Not "Lady ...": that is a named guard. This name goes through the townsperson branch only.
             GameNPC townsperson = _harness.Npc("Elvar Tambor");
             _player.TargetObject = townsperson;
@@ -225,8 +247,181 @@ namespace DOL.UnitTests
             Task();
             Assert.Multiple(() =>
             {
-                Assert.That(_sent.Messages, Is.EqualTo(new[] { TooHigh }), "the townsperson was asked");
+                Assert.That(_sent.Messages, Is.EqualTo(new[] { AlreadyOnATask }), "the townsperson was asked");
                 Assert.That(_sent.Windows, Is.Empty);
+            });
+        }
+
+        [Test]
+        public void BareTask_ANonGiverTargeted_AtTheLastTaskLevel_OpensTheGuide()
+        {
+            Begin(LastTaskLevel);
+            _player.TargetObject = _harness.Npc("Guardian Sergeant");
+            Task();
+            AssertGuideOpened();
+        }
+
+        // Above the limit (#1260, owner 2026-12-18): a bare /task always opens the guide, whatever is targeted.
+
+        [Test]
+        public void TheLevelRuleReadsTheTaskLimit()
+        {
+            Assert.That(AbstractTask.MaxTaskLevel, Is.EqualTo(19), "tasks stop at level 20 (period: levels 1 through 19)");
+            Assert.That(FirstLevelWithoutTasks, Is.EqualTo(20));
+        }
+
+        [TestCase(0)]
+        [TestCase(30)]
+        public void BareTask_ANamedGuardTargeted_PastTheLimit_OpensTheGuide_AsksForNoTask(int extraLevels)
+        {
+            Begin((byte)(FirstLevelWithoutTasks + extraLevels));
+            GameNPC guard = _harness.Npc("Guard Aelfric");
+            _player.TargetObject = guard;
+            Assert.That(TaskCommandHandler.IsTaskGiver(guard, _player), Is.True, "a giver by its own rule");
+            Task();
+            AssertGuideOpened();
+        }
+
+        [Test]
+        public void BareTask_ATownspersonTargeted_PastTheLimit_OpensTheGuide_AsksForNoTask()
+        {
+            Begin(FirstLevelWithoutTasks);
+            GameNPC townsperson = _harness.Npc("Elvar Tambor");
+            _player.TargetObject = townsperson;
+            Assert.That(TaskCommandHandler.IsTaskGiver(townsperson, _player), Is.True, "a giver by its own rule");
+            Task();
+            AssertGuideOpened();
+        }
+
+        [Test]
+        public void BareTask_YourTradeCrafterTargeted_PastTheLimit_OpensTheGuide_AsksForNoTask()
+        {
+            Begin(FirstLevelWithoutTasks);
+            var master = (TailoringMaster)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(TailoringMaster));
+            Fields.Fill(master);
+            master.Name = "Master Tailor";
+            master.Realm = _player.Realm;
+            _player.CraftingPrimarySkill = master.TheCraftingSkill;
+            _player.TargetObject = master;
+            Assert.That(TaskCommandHandler.IsTaskGiver(master, _player), Is.True, "your trade's crafter is a giver by its own rule");
+            Task();
+            AssertGuideOpened();
+        }
+
+        [Test]
+        public void BareTask_AGuardNamedBotTargeted_PastTheLimit_OpensTheGuide()
+        {
+            Begin(FirstLevelWithoutTasks);
+            _player.TargetObject = GuardLikeBot.Make(_player);
+            Task();
+            AssertGuideOpened();
+        }
+
+        [Test]
+        public void TaskWithAnArgument_AGiverTargeted_PastTheLimit_IsUnchanged_TheGiverTellsTheLimit()
+        {
+            Begin(FirstLevelWithoutTasks);
+            _player.TargetObject = _harness.Npc("Guard Aelfric");
+            Task("foo");
+            Assert.Multiple(() =>
+            {
+                Assert.That(_sent.Messages, Is.EqualTo(new[] { TooHigh }));
+                Assert.That(_sent.Windows, Is.Empty);
+            });
+        }
+
+        private const string TasksOnlyUpTo19 = "Tasks are only available to players up to level 19!";
+
+        [TestCase("status", false)]
+        [TestCase("status", true)]
+        [TestCase("foo", false)]
+        [TestCase("abort", false)]
+        public void TaskWithAnArgument_PastTheLimit_IsUnchanged_NoGuide(string argument, bool giverTargeted)
+        {
+            Begin(FirstLevelWithoutTasks);
+            if (giverTargeted)
+                _player.TargetObject = _harness.Npc("Guard Aelfric");
+            Task(argument);
+            Assert.Multiple(() =>
+            {
+                Assert.That(_sent.Windows.Select(w => w.Caption), Does.Not.Contain(GuideWindow), "the guide stays closed");
+                if (argument == "abort")
+                    Assert.That(_sent.Messages, Is.Empty);
+                else
+                    Assert.That(_sent.Messages, Is.EqualTo(new[] { TasksOnlyUpTo19 }), "the same answer as before");
+            });
+        }
+
+        // The line for a player on a task with no quests (#1260, owner-approved wording)
+
+        private const string TaskPointer = "You have a task. Type /task status to see it.";
+
+        private sealed class JournalQuest : AbstractQuest
+        {
+            public override string Name => "Journal Test Quest";
+            public override string Description => "Talk to the test quest giver.";
+            public override int Step { get => 1; set { } }
+            public override bool IsDoingQuest() => true;
+            public override bool CheckQuestQualification(GamePlayer player) => true;
+            public override void OnQuestAssigned(GamePlayer player) { }
+            public override void Notify(DOLEvent e, object sender, EventArgs args) { }
+        }
+
+        [Test]
+        public void TheGuide_TaskButNoQuests_AddsThePointerLineRightAfterNoActiveQuests()
+        {
+            GiveActiveTask();
+            Task();
+            List<string> lines = _sent.Windows.Single(w => w.Caption == GuideWindow).Lines;
+            Assert.Multiple(() =>
+            {
+                Assert.That(QuestGuide.HasTaskLine, Is.EqualTo(TaskPointer), "the owner's wording, exactly");
+                Assert.That(lines.IndexOf(TaskPointer), Is.EqualTo(lines.IndexOf(NoActiveQuests) + 1), "right after the no-quests line");
+                Assert.That(lines.Count(l => l == TaskPointer), Is.EqualTo(1));
+            });
+        }
+
+        [Test]
+        public void TheGuide_TaskButNoQuests_ByQuestGuideCommand_ShowsThePointerLineToo()
+        {
+            GiveActiveTask();
+            QuestGuideCommand();
+            Assert.That(_sent.Windows.SelectMany(w => w.Lines), Does.Contain(TaskPointer));
+        }
+
+        [Test]
+        public void TheGuide_NoTaskNoQuests_ShowsWhatItShowedBefore_NoPointerLine()
+        {
+            Task();
+            AssertGuideOpened();
+            Assert.That(_sent.Windows.SelectMany(w => w.Lines), Does.Not.Contain(TaskPointer));
+        }
+
+        [Test]
+        public void TheGuide_AnExpiredTaskNoQuests_NoPointerLine()
+        {
+            _player.GameTask = new TestTask(_player) { TimeOut = DateTime.Now.AddHours(-1) };
+            Task();
+            Assert.Multiple(() =>
+            {
+                Assert.That(_sent.Windows.Select(w => w.Caption), Is.EqualTo(new[] { GuideWindow }), "the Quest Guide opens");
+                Assert.That(_sent.Windows.SelectMany(w => w.Lines), Does.Contain(NoActiveQuests));
+                Assert.That(_sent.Windows.SelectMany(w => w.Lines), Does.Not.Contain(TaskPointer), "the task ran out: no line");
+                Assert.That(_sent.Messages, Is.EqualTo(new[] { "Your Kill Task has expired!" }), "the player is told it expired");
+            });
+        }
+
+        [Test]
+        public void TheGuide_TaskAndAQuest_NoPointerLine()
+        {
+            GiveActiveTask();
+            Assert.That(_player.AddQuest(new JournalQuest()), Is.True);
+            Task();
+            Assert.Multiple(() =>
+            {
+                Assert.That(_sent.Windows.Select(w => w.Caption), Is.EqualTo(new[] { GuideWindow }));
+                Assert.That(_sent.Windows.SelectMany(w => w.Lines), Does.Not.Contain(NoActiveQuests));
+                Assert.That(_sent.Windows.SelectMany(w => w.Lines), Does.Not.Contain(TaskPointer));
             });
         }
 

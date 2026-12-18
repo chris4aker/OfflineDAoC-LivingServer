@@ -36,7 +36,8 @@ namespace DOL.GS.Commands
 	// original client's Quest Journal QUEST GUIDE button sends a bare /task, and that opens the Quest Guide again (owner
 	// 2026-12-17, #1246). So a bare /task (no argument) opens the guide unless a task giver is targeted; /task status shows
 	// your task. /task on a named guard asks for a kill task, on another townsperson of your realm for a delivery task (a
-	// crafter of your trade for a craft task); /task abort gives it up (it fails and still counts for the level).
+	// crafter of your trade for a craft task; above level 19 a bare /task always opens the guide, whatever is targeted,
+	// owner 2026-12-18, #1260); /task abort gives it up (it fails and still counts for the level).
 	[CmdAttribute("&task", ePrivLevel.Player, "Ask the targeted guard or townsperson for a task, or open the Quest Guide",
 		"/task (target a named guard for a kill task, another townsperson for a delivery task)",
 		"/task (nothing targeted) - the Quest Guide, the same as the Quest Journal's QUEST GUIDE button", "/task status - your current task", "/task abort")]
@@ -56,9 +57,10 @@ namespace DOL.GS.Commands
 				return;
 			}
 
-			// A bare /task is the Quest Journal's QUEST GUIDE button: it asks a task giver only when one is targeted.
+			// A bare /task is the Quest Journal's QUEST GUIDE button: it asks a task giver only when one is targeted, and only
+			// while tasks exist. Above the task level limit it always opens the guide, whatever is targeted (owner 2026-12-18, #1260).
 			if (sub != "status" && player.TargetObject is GameNPC giver && giver.Realm == player.Realm &&
-				(sub.Length > 0 || IsTaskGiver(giver, player)))
+				(sub.Length > 0 || (player.Level <= AbstractTask.MaxTaskLevel && IsTaskGiver(giver, player))))
 			{
 				if (!player.IsWithinRadius(giver, WorldMgr.WHISPER_DISTANCE))
 					player.Out.SendMessage(giver.GetName(0, true) + " is too far away to interact", eChatType.CT_System, eChatLoc.CL_SystemWindow);
