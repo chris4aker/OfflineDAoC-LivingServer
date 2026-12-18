@@ -5774,7 +5774,7 @@ namespace DOL.AI.Brain
             foreach (ECSGameEffect existing in target.effectListComponent.GetEffects(spellEffect))
             {
                 if (existing is not ECSGameSpellEffect { SpellHandler: { } handler } || handler.Caster != Body ||
-                    !BotBuffRankPolicy.ReplacesOwnLowerRank(spell, handler.Spell, SkillBase.GetSpellByID, newEffectiveness, existing.Effectiveness))
+                    !BotBuffRankPolicy.ReplacesOwnLowerRank(spell, handler.Spell, SkillBase.GetSpellByID))
                     return false;
                 replaces = true;
             }
