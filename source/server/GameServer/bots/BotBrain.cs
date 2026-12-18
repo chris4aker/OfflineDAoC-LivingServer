@@ -5843,7 +5843,7 @@ namespace DOL.AI.Brain
                     .Any(effect => effect?.SpellHandler?.Spell is Spell existing && DotsConflict(spell, existing));
 
             // #1245: the bot's own lower rank of this buff is not "has it" when the higher rank fits (OwnLowerRankIsReplaced).
-            if (EffectListService.GetEffectOnTarget(target, spellEffect) != null && !OwnLowerRankIsReplaced(target, spell, spellEffect))
+            if (EffectListService.GetEffectOnTarget(target, spellEffect) != null)
                 return true;
 
             return HasImmunityEffect(EffectHelper.GetImmunityEffectFromSpell(spell)) || HasImmunityEffect(EffectHelper.GetNpcImmunityEffectFromSpell(spell));
