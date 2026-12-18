@@ -33,7 +33,7 @@ namespace DOL.GS
                 return false;
             if (!TemporaryCompanionBalance.SameRank(candidate, running, resolvePayload) || !TemporaryCompanionBalance.Outranks(candidate, running))
                 return false;
-            return candidate.Value > 0 && running.Value > 0 ? candidate.Value > running.Value : candidate.Damage > running.Damage;
+            return true;
         }
 
         /// <summary>
