@@ -104,7 +104,7 @@ namespace DOL.GS.PropertyCalc
             int itemBonus = livingToCheck.ItemBonus[property];
 
             // Item bonus cap and cap increase from Mythirians.
-            int itemBonusCap = livingToCheck.Level / 2 + 1;
+            int itemBonusCap = ItemBonusCap(livingToCheck.Level);
             int itemBonusCapIncrease = GetItemBonusCapIncrease(livingToCheck, property);
 
             return Math.Min(itemBonus, itemBonusCap + itemBonusCapIncrease);
@@ -116,6 +116,10 @@ namespace DOL.GS.PropertyCalc
         /// 26% from armour counted as 0). The constitution layer is a separate decision (#506) and keeps reading GameNPC.
         /// </summary>
         public static bool UsesNpcResistRules(GameLiving living) => living is GameNPC && living is not IGamePlayer;
+
+        /// <summary>The most resist a living of this level takes from its items (before any cap increase): half the level plus one,
+        /// 26 at level 50. The one definition; the Epic Special Forces' reference gear reads it (<see cref="RaidReferenceGear"/>).</summary>
+        public static int ItemBonusCap(int level) => level / 2 + 1;
 
         /// <summary>
         /// Returns the resist cap increase for the given living and the given
