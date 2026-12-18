@@ -226,6 +226,7 @@ namespace DOL.UnitTests
             bot.RefreshItemBonuses();
             foreach (eProperty resist in RaidReferenceGear.ResistProperties)
                 Assert.That(bot.ItemBonus[resist], Is.Not.EqualTo(26), resist.ToString());
+            AssertARolledLineSurvives(bot);
         }
 
         [Test]
@@ -239,6 +240,34 @@ namespace DOL.UnitTests
             bot.RefreshItemBonuses();
             foreach (eProperty resist in RaidReferenceGear.ResistProperties)
                 Assert.That(bot.ItemBonus[resist], Is.Not.EqualTo(26), resist.ToString());
+            AssertARolledLineSurvives(bot);
+        }
+
+        [Test]
+        public void ANoLiferBuffbotKeepsItsItemBonuses()
+        {
+            // In memory only, like a Special Force, but not one: the rule is the Special Forces', not every in-memory bot's.
+            GameBot bot = Track(GameBot.CreateNoLiferBuffBot(Record(eCharacterClass.Cleric, 50, ++_nextId), 4101));
+            Assert.That(bot.IsNoLiferBuffBot, Is.True);
+            Assert.That(bot.IsEpicSpecialForce, Is.False);
+            bot.RefreshItemBonuses();
+            foreach (eProperty resist in RaidReferenceGear.ResistProperties)
+                Assert.That(bot.ItemBonus[resist], Is.Not.EqualTo(26), resist.ToString());
+            AssertARolledLineSurvives(bot);
+        }
+
+        [TestCase(eCharacterClass.Armsman)]
+        [TestCase(eCharacterClass.Wizard)]
+        public void TheWornArmourFactorIsWhatTheBotCalculatorGives(eCharacterClass cls)
+        {
+            GameBot bot = Track(GameBot.CreateEpicSpecialForce(Record(cls, 50, 0)));
+            foreach (eArmorSlot slot in new[] { eArmorSlot.HEAD, eArmorSlot.TORSO, eArmorSlot.FEET })
+            {
+                DbInventoryItem piece = bot.Inventory.GetItem((eInventorySlot)slot);
+                Assert.That(piece, Is.Not.Null, slot.ToString());
+                Assert.That(bot.GetArmorAF(slot), Is.EqualTo(RaidReferenceGear.WornArmourFactor((eObjectType)piece.Object_Type)).Within(1e-6),
+                    $"{cls} {slot} {(eObjectType)piece.Object_Type}");
+            }
         }
 
         [Test]
@@ -255,6 +284,19 @@ namespace DOL.UnitTests
         }
 
         // ---- helpers
+
+        /// <summary>The bot wears a neck piece with one rolled heat line of 7: it stays 7, not 26.</summary>
+        private static void AssertARolledLineSurvives(GameBot bot)
+        {
+            var template = new DbItemTemplate
+            {
+                Name = "rolled heat line", Object_Type = (int)eObjectType.Magical, Item_Type = (int)eInventorySlot.Neck,
+                Level = 50, Quality = 99, Bonus1 = 7, Bonus1Type = (int)eProperty.Resist_Heat,
+            };
+            Assert.That(bot.Inventory.AddItem(eInventorySlot.Neck, GameInventoryItem.Create(template)), Is.True);
+            bot.RefreshItemBonuses();
+            Assert.That(bot.ItemBonus[eProperty.Resist_Heat], Is.EqualTo(7), "its own rolled line, as before");
+        }
 
         private static Dictionary<eProperty, int> Snapshot(GameBot bot) =>
             Enum.GetValues<eProperty>().Distinct().ToDictionary(p => p, p => bot.ItemBonus[p]);
