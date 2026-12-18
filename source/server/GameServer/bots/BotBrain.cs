@@ -5762,7 +5762,7 @@ namespace DOL.AI.Brain
         {
             GameBot bot = BotBody;
             if (bot == null || !bot.CastsHighestBuffRank || Body.InCombat || !spell.IsConcentration ||
-                spell.Level > Body.Level || Body.Mana < bot.PowerCost(spell) || !bot.CanAffordConcentration(spell))
+                Body.Mana < bot.PowerCost(spell) || !bot.CanAffordConcentration(spell))
                 return false;
 
             bool replaces = false;
