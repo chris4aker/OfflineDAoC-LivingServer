@@ -79,7 +79,7 @@ namespace DOL.GS
         /// <summary>#1245: the buff pick takes the highest affordable rank of each buff (<see cref="BotBuffRankPolicy.Applies"/>):
         /// hired and <c>/bot</c> companions
         /// and <c>/spawn</c> helpers of any level; never an autonomous gamebot.</summary>
-        public bool CastsHighestBuffRank => BotBuffRankPolicy.Applies(IsAutonomousWorldBot, IsHiredCompanion);
+        public bool CastsHighestBuffRank => BotBuffRankPolicy.Applies(IsAutonomousWorldBot || IsTemporaryGroupHelper, IsHiredCompanion);
         /// <summary>Equipment is generated from the companion endgame kit (temporary helpers and the Special Forces).</summary>
         public bool UsesCompanionKit => IsTemporaryGroupHelper || IsEpicSpecialForce;
 
