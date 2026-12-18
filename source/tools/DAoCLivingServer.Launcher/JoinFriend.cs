@@ -173,7 +173,7 @@ public static class JoinFriend
         using var cancel = new CancellationTokenSource();
         try
         {
-            addresses = await Task.Run(() => resolver(name, cancel.Token)).WaitAsync(timeout);
+            addresses = await Task.Run(() => resolver(name, cancel.Token));
         }
         catch (Exception exception) when (exception is TimeoutException or OperationCanceledException)
         {
