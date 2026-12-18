@@ -12,7 +12,7 @@ namespace DOL.UnitTests
     /// "Melee and heal, no attack spells", a caster's "Save power: Strict" and "Attack spells". Automatic (0) never blocks.
     /// </summary>
     [TestFixture]
-    public class UT_CompanionSpellOptions165
+    public class UT_CompanionSpellOptions165 : FakeGameServerFixture
     {
         private static Spell Make(string type, int damage = 0, string target = "Enemy", int range = 1500, int radius = 0,
             double value = 0) =>

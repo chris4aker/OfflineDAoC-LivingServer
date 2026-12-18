@@ -1068,9 +1068,10 @@ NORMAL PLAYER COMMANDS
   Handler: DOL.GS.Commands.TargetStatsCommandHandler
 
 /task
-  Ask the targeted guard or townsperson for a task, or show your current task
+  Ask the targeted guard or townsperson for a task, or open the Quest Guide
   /task (target a named guard for a kill task, another townsperson for a delivery task)
-  /task (nothing targeted) or /task status - your current task
+  /task (nothing targeted) - the Quest Guide, the same as the Quest Journal's QUEST GUIDE button
+  /task status - your current task
   /task abort
   Handler: DOL.GS.Commands.TaskCommandHandler
 

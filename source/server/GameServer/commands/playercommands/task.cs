@@ -32,14 +32,14 @@ using DOL.GS.Quests;
 
 namespace DOL.GS.Commands
 {
-	// /task is the period command again (owner 2026-10-31: only the new client is used now). The old client's QUEST
-	// GUIDE button sent /task, so /task with nothing targeted opened the Quest Guide here; the guide is /questguide.
-	// /task on a named guard asks for a kill task, on another townsperson of your realm for a delivery task (a crafter
-	// of your trade for a craft task); /task with nothing (or yourself) targeted shows your task; /task abort gives it
-	// up (it fails and still counts for the level).
-	[CmdAttribute("&task", ePrivLevel.Player, "Ask the targeted guard or townsperson for a task, or show your current task",
+	// /task is the period command again (owner 2026-10-31: only the new client is used now), with one exception: the
+	// original client's Quest Journal QUEST GUIDE button sends a bare /task, and that opens the Quest Guide again (owner
+	// 2026-12-17, #1246). So a bare /task (no argument) opens the guide unless a task giver is targeted; /task status shows
+	// your task. /task on a named guard asks for a kill task, on another townsperson of your realm for a delivery task (a
+	// crafter of your trade for a craft task); /task abort gives it up (it fails and still counts for the level).
+	[CmdAttribute("&task", ePrivLevel.Player, "Ask the targeted guard or townsperson for a task, or open the Quest Guide",
 		"/task (target a named guard for a kill task, another townsperson for a delivery task)",
-		"/task (nothing targeted) or /task status - your current task", "/task abort")]
+		"/task (nothing targeted) - the Quest Guide, the same as the Quest Journal's QUEST GUIDE button", "/task status - your current task", "/task abort")]
 	public class TaskCommandHandler : AbstractCommandHandler, ICommandHandler
 	{
 		public void OnCommand(GameClient client, string[] args)
@@ -48,7 +48,7 @@ namespace DOL.GS.Commands
 			if (player == null || IsSpammingCommand(player, "task"))
 				return;
 
-			string sub = args.Length > 1 ? args[1].ToLowerInvariant() : string.Empty;
+			string sub = args.Length > 1 ? args[1].Trim().ToLowerInvariant() : string.Empty;
 			if (sub == "abort")
 			{
 				if (player.GameTask is { TaskActive: true })
@@ -56,7 +56,9 @@ namespace DOL.GS.Commands
 				return;
 			}
 
-			if (sub != "status" && player.TargetObject is GameNPC giver && giver.Realm == player.Realm)
+			// A bare /task is the Quest Journal's QUEST GUIDE button: it asks a task giver only when one is targeted.
+			if (sub != "status" && player.TargetObject is GameNPC giver && giver.Realm == player.Realm &&
+				(sub.Length > 0 || IsTaskGiver(giver, player)))
 			{
 				if (!player.IsWithinRadius(giver, WorldMgr.WHISPER_DISTANCE))
 					player.Out.SendMessage(giver.GetName(0, true) + " is too far away to interact", eChatType.CT_System, eChatLoc.CL_SystemWindow);
@@ -65,7 +67,31 @@ namespace DOL.GS.Commands
 				return;
 			}
 
+			if (sub.Length == 0)
+			{
+				QuestGuide.ShowNext(player);
+				return;
+			}
+
 			ShowStatus(player);
+		}
+
+		/// <summary>
+		/// A target /task would ask for a task: a named guard, a crafter of the player's primary trade, or a townsperson
+		/// (what <see cref="AbstractTask.TryGiveTask"/> acts on, without its side effects).
+		/// </summary>
+		public static bool IsTaskGiver(GameNPC npc, GamePlayer player)
+		{
+			if (npc == null || player == null || npc.Realm != player.Realm)
+				return false;
+			// Bots give no tasks (AbstractTask.CheckAvailability), whatever their name looks like.
+			if (npc is GameBot)
+				return false;
+			if (KillTask.CheckNamedGuard(npc))
+				return true;
+			if (npc is CraftNPC crafter)
+				return crafter.TheCraftingSkill == player.CraftingPrimarySkill;
+			return AbstractTask.IsTownsperson(npc, player.Realm);
 		}
 
 		/// <summary>The period snapshot of your task.</summary>

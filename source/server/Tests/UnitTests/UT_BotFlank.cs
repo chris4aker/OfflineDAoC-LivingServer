@@ -15,7 +15,7 @@ namespace DOL.UnitTests
     /// else, and tries again when the monster turned or moved.
     /// </summary>
     [TestFixture]
-    public sealed class UT_BotFlank
+    public sealed class UT_BotFlank : FakeGameServerFixture
     {
         [Test]
         public void OnlyADamageDealingGamebotOutsideRaidsAndPlayerGroupsFlanks() => Assert.Multiple(() =>

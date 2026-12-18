@@ -4,7 +4,7 @@ using NUnit.Framework;
 namespace DOL.UnitTests
 {
     [TestFixture]
-    public class UT_CompanionRaidResurrectionReservations
+    public class UT_CompanionRaidResurrectionReservations : FakeGameServerFixture
     {
         private sealed class Owner : GamePlayer
         {

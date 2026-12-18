@@ -36,6 +36,16 @@ namespace DOL.GS
                     (payload.SpellType, payload.DamageType, payload.Target, payload.IsAoE, payload.Frequency > 0));
         }
 
+        /// <summary>Whether two spells are ranks of one spell (the key <see cref="HighestRanks"/> groups by). The spell
+        /// types are compared first, so two different buffs cost no allocation.</summary>
+        public static bool SameRank(Spell one, Spell other, Func<int, Spell> resolvePayload = null) =>
+            one != null && other != null && one.SpellType == other.SpellType &&
+            Equals(RankKey(one, resolvePayload), RankKey(other, resolvePayload));
+
+        /// <summary>Whether <paramref name="spell"/> is the higher rank of two (<see cref="HighestSpell"/>'s order: level, then id).</summary>
+        public static bool Outranks(Spell spell, Spell other) =>
+            spell.Level > other.Level || spell.Level == other.Level && spell.ID > other.ID;
+
         public static List<Spell> HighestRanks(IEnumerable<Spell> learned, int level, Func<int, Spell> resolvePayload = null) =>
             learned.Where(spell => spell != null && spell.Level <= level)
                 .GroupBy(spell => RankKey(spell, resolvePayload)).Select(HighestSpell)

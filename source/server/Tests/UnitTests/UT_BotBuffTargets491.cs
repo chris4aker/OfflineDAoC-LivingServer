@@ -11,7 +11,8 @@ namespace DOL.UnitTests
     /// group's healers, and the critical buffs come first.
     /// </summary>
     [TestFixture]
-    public class UT_BotBuffTargets491
+    [NonParallelizable]
+    public class UT_BotBuffTargets491 : FakeGameServerFixture
     {
         /// <summary>A bot with a class and nothing else (no constructor runs).</summary>
         private class ClassBot : GameBot
