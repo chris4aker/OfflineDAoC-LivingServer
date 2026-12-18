@@ -32,7 +32,7 @@ public static class RaidReferenceGear
 
     private static eProperty[] BuildResistProperties()
     {
-        var all = new eProperty[eProperty.Resist_Last - eProperty.Resist_First + 1];
+        var all = new eProperty[eProperty.Resist_Last - eProperty.Resist_First];
         for (int i = 0; i < all.Length; i++)
             all[i] = eProperty.Resist_First + i;
         return all;
