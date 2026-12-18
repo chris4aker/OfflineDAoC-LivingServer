@@ -6279,7 +6279,7 @@ namespace DOL.GS
 
         #region generate item speed and abs
 
-        private static int GetAbsorb(eObjectType type)
+        public static int GetAbsorb(eObjectType type)
         {
             switch (type)
             {

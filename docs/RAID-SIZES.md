@@ -210,6 +210,30 @@ scaled to his armour, is about 145 a raider-minute; losing 23 raiders a minute, 
 300, all inside his hall at once, which only Legion's throw reaches (8-16 raiders every 40-65 s). No bot raid is
 possible within the raid rules; his exception (signed off 2026-11-15) stands.
 
+### Reference gear (1.3, #1243)
+
+Owner, 2026-12-17: "the reference gear is the period standard: capped resists and capped armour", and the Epic Special
+Forces are changed to wear it. Owner, 2026-12-18: "capped resists means 26% from items in every damage type, one fixed set
+for every boss"; stats and hit points stay as rolled for now (they are capped too only if the resist change does not move
+the test win rates well enough: a later owner call, on the rerun numbers). Bosses are never adjusted and no raid size
+changes with it.
+
+- **Before:** each Special Force's pieces came from the random item generator at level 50, quality 99. Armour was already
+  at the cap (item armour factor 100, cloth 50; absorb plate 34, chain and scale 27, studded and reinforced 19, leather 10,
+  cloth 0), but every resist line was a roll: about 9.6% a damage type on average by the #1243 findings' estimate (a
+  computation from the generator's roll table, not a log), about 2% of members at the cap in any one type.
+- **Now:** a Special Force's items give exactly 26% in all nine damage types (body, cold, crush, energy, heat, matter, slash,
+  spirit, thrust), the game's item cap (`ResistCalculator.ItemBonusCap`, half the level plus one). The pieces are generated
+  as before; `GameBot.RefreshItemBonuses` sets the nine resist totals for Special Forces only, after the item lines are
+  summed, on every refresh. Buffs and racial resist add on top as for any character. Stat and hit point lines, armour,
+  weapons, procs and quality are as they were. `/spawn` helpers, hired companions, ordinary gamebots, buffbots and the
+  launcher's level 50 kit are unchanged.
+- **One definition:** `RaidReferenceGear` (resist per damage type, item armour factor and absorb per armour type, quality),
+  pinned by `UT_RaidReferenceGear`. The sim "gear axis" of #1243 reads it.
+- **Reruns owed:** every earlier sim number above and in the issues assumed other gear (full-quality armour with no resists,
+  or with 20% resists, or a fit to a logged raid whose gear is unknown). None of them is the Special Forces' new gear; each is
+  owed a rerun on it before it is quoted (#1243 carries `reruns-owed`). No win rate is quoted here as current.
+
 ### Starting sizes
 
 | Raid | Period size | Starts at (125%) | Recruits up to | Can range (100-200%) | Recruits up to at 200% |

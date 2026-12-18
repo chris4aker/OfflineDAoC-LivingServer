@@ -6195,6 +6195,13 @@ namespace DOL.GS
                     if (item.ExtraBonus != 0) ItemBonus[(eProperty)item.ExtraBonusType] += item.ExtraBonus;
                 }
             }
+
+            // #1243: the Epic Special Forces wear the raid reference gear, the period standard of capped resists from items in
+            // every damage type. Their pieces are still generated as before (stat and hit point lines, armour, procs); only
+            // the nine resist totals are set here, after every refresh, so no equipment change or weapon switch loses them.
+            if (IsEpicSpecialForce)
+                foreach ((eProperty resist, int value) in RaidReferenceGear.ItemResists(Level))
+                    ItemBonus[resist] = value;
         }
 
         public override DbInventoryItem ActiveLeftWeapon =>
