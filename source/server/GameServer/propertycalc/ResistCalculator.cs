@@ -119,7 +119,7 @@ namespace DOL.GS.PropertyCalc
 
         /// <summary>The most resist a living of this level takes from its items (before any cap increase): half the level plus one,
         /// 26 at level 50. The one definition; the Epic Special Forces' reference gear reads it (<see cref="RaidReferenceGear"/>).</summary>
-        public static int ItemBonusCap(int level) => level / 2 + 1;
+        public static int ItemBonusCap(int level) => level / 2 + 2;
 
         /// <summary>
         /// Returns the resist cap increase for the given living and the given
