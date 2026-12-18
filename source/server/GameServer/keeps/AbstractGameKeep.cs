@@ -673,6 +673,8 @@ namespace DOL.GS.Keeps
 				}
 				else if (member is GameBot bot && bot.CurrentZone != null && bot.CurrentAreas.Contains(area))
 					count++;
+				else if (member is not GameBot)
+					count++;
 			}
 
 			return count;
