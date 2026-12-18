@@ -14,7 +14,7 @@ internal sealed class JoinFriendForm : Form
 {
     private readonly string _logsDirectory;
     private readonly JoinClient _client;
-    private readonly TextBox _hostAddress = InputBox(64);
+    private readonly TextBox _hostAddress = InputBox(253);
     private readonly TextBox _guestAccount = InputBox(20);
     private readonly TextBox _hostPassword = InputBox(20, password: true);
     private readonly TextBox _password = InputBox(20, password: true);
@@ -105,7 +105,7 @@ internal sealed class JoinFriendForm : Form
             Font = new Font("Georgia", 9f),
             TextAlign = ContentAlignment.MiddleLeft,
         }, 0, 1);
-        layout.Controls.Add(Field("Invite code from your friend (or their address)", _hostAddress), 0, 2);
+        layout.Controls.Add(Field("Invite code from your friend (or their address or host name)", _hostAddress), 0, 2);
         layout.Controls.Add(Field("Your own account name on the host (made on your first login there; not \"offline\")", _guestAccount), 0, 3);
         layout.Controls.Add(Field("Host password from your friend (first time only; it makes your account)", _hostPassword), 0, 4);
         layout.Controls.Add(Field($"Your own password ({DOL.GS.PacketHandler.Client.v168.HostPassword.MinOwnPasswordLength}-{DOL.GS.PacketHandler.Client.v168.HostPassword.MaxOwnPasswordLength} characters; only you know it)", _password), 0, 5);
@@ -158,6 +158,9 @@ internal sealed class JoinFriendForm : Form
         UiScale.Apply(this);
     }
 
+    /// <summary>How a host name is looked up; tests replace it, so no test touches the network.</summary>
+    private JoinFriend.HostResolver _resolver = JoinFriend.SystemResolver;
+
     /// <summary>For tests: the two password boxes.</summary>
     internal (TextBox Host, TextBox Own) PasswordBoxes => (_hostPassword, _password);
 
@@ -188,11 +191,21 @@ internal sealed class JoinFriendForm : Form
 
     private async Task JoinAsync()
     {
-        if (!JoinFriend.TryParseTarget(_hostAddress.Text, _client.LoginPort, out IReadOnlyList<IPAddress> hosts, out string error))
+        // A host name is looked up off the UI thread (JoinFriend.ResolveTargetAsync, #1257); a code or a dotted address
+        // is parsed at once, as before.
+        _joinButton.Enabled = false;
+        SetStatus("Looking for your friend's server…", DaocTheme.GoldLight);
+        JoinFriend.TargetResult target = await JoinFriend.ResolveTargetAsync(
+            _hostAddress.Text, _client.LoginPort, _resolver, JoinFriend.ResolveTimeout);
+        if (IsDisposed || Disposing)
+            return;
+        _joinButton.Enabled = true;
+        if (!target.Ok)
         {
-            SetStatus(error, DaocTheme.Danger);
+            SetStatus(target.Error, DaocTheme.Danger);
             return;
         }
+        IReadOnlyList<IPAddress> hosts = target.Hosts;
         string guestAccount = _guestAccount.Text.Trim();
         string accountProblem = JoinFriend.AccountProblem(guestAccount, Environment.UserName, Random.Shared);
         if (accountProblem.Length > 0)

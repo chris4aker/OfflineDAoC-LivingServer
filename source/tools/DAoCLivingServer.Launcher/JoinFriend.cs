@@ -95,6 +95,106 @@ public static class JoinFriend
         return hosts.Count > 0;
     }
 
+    // Join Friend accepts a DNS host name (#1257; owner, 2026-12-18: "build it in 1.3. A host name is resolved to an IPv4
+    // address and then passes the same address rules as today"). The client (connect.exe) is handed an address
+    // (JoinClient.CreateStartInfo), so the name is resolved at each join and the NAME is what the profile keeps, so a
+    // host whose address changes keeps working.
+
+    /// <summary>Looks a host name up. Replaced in tests; the launcher uses <see cref="SystemResolver"/>.</summary>
+    public delegate Task<IPAddress[]> HostResolver(string name, CancellationToken cancel);
+
+    /// <summary>How long a name lookup may take before Join Friend gives up (proposed, #1257).</summary>
+    public static readonly TimeSpan ResolveTimeout = TimeSpan.FromSeconds(5);
+
+    /// <summary>At most this many resolved addresses are tried, the same cap as an invite code (InviteCode.MaxAddresses).</summary>
+    public const int MaxResolvedHosts = InviteCode.MaxAddresses;
+
+    public static Task<IPAddress[]> SystemResolver(string name, CancellationToken cancel) => Dns.GetHostAddressesAsync(name, cancel);
+
+    /// <summary>
+    /// The new player-visible text of #1257. PROPOSED wording, not approved by the owner: every string here is listed in
+    /// the pull request under "Owner decisions this needs".
+    /// </summary>
+    public static class HostNameMessages
+    {
+        public static string NotFound(string name) =>
+            $"Could not find \"{name}\". Check the spelling, or ask your friend for their invite code or address.";
+
+        public static string OnlyIpv6(string name) =>
+            $"\"{name}\" only has an IPv6 address, and Join Friend needs an IPv4 one. Ask your friend for their invite code or address.";
+
+        public static string NotAllowed(string name) =>
+            $"\"{name}\" points to this PC or to an address that is not a host. Use the host's Tailscale, home-network or internet name or address.";
+
+        public static string TimedOut(string name) =>
+            $"Looking up \"{name}\" took too long. Check your connection and try again.";
+    }
+
+    /// <summary>
+    /// Text with a dot that is shaped like a DNS host name: 1-253 characters, dot-separated labels of 1-63 letters, digits
+    /// and hyphens (no hyphen at either end), and a last label that is not all digits (so "100.64.1" and "1.2.3.4.5" stay
+    /// on the dotted-address path and keep its message). A scheme, a path, a port, a space or an IPv6 literal is not a
+    /// host name. A name needs a dot: a text without one is still read as an invite code.
+    /// </summary>
+    public static bool IsHostName(string text)
+    {
+        if (text.Length is 0 or > 253 || !text.Contains('.'))
+            return false;
+        string[] labels = text.Split('.');
+        foreach (string label in labels)
+        {
+            if (label.Length is 0 or > 63 || label[0] == '-' || label[^1] == '-' || !label.All(c => char.IsAsciiLetterOrDigit(c) || c == '-'))
+                return false;
+        }
+        return !labels[^1].All(char.IsAsciiDigit);
+    }
+
+    public sealed record TargetResult(IReadOnlyList<IPAddress> Hosts, string Error)
+    {
+        public bool Ok => Error.Length == 0;
+    }
+
+    /// <summary>
+    /// <see cref="TryParseTarget"/> for the Join Friend window, plus host names. A dotted address or an invite code takes
+    /// the old path and never calls the resolver. A host name is resolved off the calling (UI) thread with a timeout, only
+    /// its IPv4 results count, and those that pass <see cref="IsAllowedHost"/> are the hosts to try, in the order the
+    /// resolver gave them (at most <see cref="MaxResolvedHosts"/>), so the first allowed address comes first.
+    /// </summary>
+    public static async Task<TargetResult> ResolveTargetAsync(string text, int clientPort, HostResolver resolver, TimeSpan timeout)
+    {
+        string name = text.Trim();
+        if (!IsHostName(name))
+        {
+            bool parsed = TryParseTarget(text, clientPort, out IReadOnlyList<IPAddress> hosts, out string error);
+            return new TargetResult(hosts, parsed ? string.Empty : error);
+        }
+
+        IPAddress[] addresses;
+        using var cancel = new CancellationTokenSource();
+        try
+        {
+            addresses = await Task.Run(() => resolver(name, cancel.Token)).WaitAsync(timeout);
+        }
+        catch (Exception exception) when (exception is TimeoutException or OperationCanceledException)
+        {
+            cancel.Cancel();
+            return new TargetResult([], HostNameMessages.TimedOut(name));
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            return new TargetResult([], HostNameMessages.NotFound(name));
+        }
+
+        addresses ??= [];
+        List<IPAddress> ipv4 = addresses.Where(address => address.AddressFamily == AddressFamily.InterNetwork).Distinct().ToList();
+        if (ipv4.Count == 0)
+            return new TargetResult([], addresses.Length == 0 ? HostNameMessages.NotFound(name) : HostNameMessages.OnlyIpv6(name));
+        List<IPAddress> allowed = ipv4.Where(IsAllowedHost).Take(MaxResolvedHosts).ToList();
+        return allowed.Count == 0
+            ? new TargetResult([], HostNameMessages.NotAllowed(name))
+            : new TargetResult(allowed, string.Empty);
+    }
+
     /// <summary>The first host that answers on the login port.</summary>
     public static async Task<IPAddress?> FindReachableAsync(IReadOnlyList<IPAddress> hosts, int port, TimeSpan timeoutEach)
     {

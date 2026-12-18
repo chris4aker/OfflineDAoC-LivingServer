@@ -62,7 +62,7 @@ Tick the box only for friends who can't use your home network or Tailscale. Then
 
 1. Your own server doesn't need to run.
 2. Press **JOIN FRIEND** in your launcher.
-3. Paste the invite code. A plain host address works too.
+3. Paste the invite code. A plain host address or host name works too. A host name is looked up each time you join, so it keeps working when the host's address changes.
 4. Choose your own account name for their server. Not `offline`: that is the host's own account (every install has one),
    so the window refuses it and suggests a name.
 5. The first time, type the **host password** your friend gave you, and choose **your own password** (up to 13
