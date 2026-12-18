@@ -5768,8 +5768,9 @@ namespace DOL.AI.Brain
             bool replaces = false;
             foreach (ECSGameEffect existing in target.effectListComponent.GetEffects(spellEffect))
             {
-                if (existing is not ECSGameSpellEffect { SpellHandler: { } handler } || handler.Caster != Body ||
-                    !BotBuffRankPolicy.ReplacesOwnLowerRank(spell, handler.Spell, SkillBase.GetSpellByID))
+                if (existing is not ECSGameSpellEffect { SpellHandler: { } handler } || handler.Caster != Body)
+                    continue;
+                if (!BotBuffRankPolicy.ReplacesOwnLowerRank(spell, handler.Spell, SkillBase.GetSpellByID))
                     return false;
                 replaces = true;
             }
