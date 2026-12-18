@@ -5746,6 +5746,37 @@ namespace DOL.AI.Brain
                 EffectHelper.GetEffectFromSpell(other) == EffectHelper.GetEffectFromSpell(hot) && DotsConflict(hot, other);
         }
 
+        /// <summary>
+        /// #1245 (owner, 2026-12-18): out of combat, a bot that casts the highest buff rank (<see cref="GameBot.CastsHighestBuffRank"/>)
+        /// counts its OWN lower rank of this buff on <paramref name="target"/> as missing when <paramref name="spell"/>, the higher
+        /// rank, fits now. The engine replaces the lower rank itself: two concentration effects of one kind cannot coexist, so
+        /// <c>EffectListComponent.AddOrEnableEffectInternal</c> puts the weaker one in <c>effectsToStop</c> and ends it, which frees its
+        /// concentration; nothing is cancelled by hand here. Another caster's effect, of any rank, or a rank that is not lower
+        /// still counts as "has it", as before.
+        /// "Fits" is the cast-time check as it is: the lower rank still holds its concentration when the higher is checked
+        /// (<c>EffectListComponent.HandleConcentration</c> calls <c>SpellHandler.CheckConcentrationCost</c> before the weaker effect
+        /// ends), so the higher rank needs free concentration of its own and no credit is given for the lower one. A higher rank that
+        /// does not fit leaves the lower one running and is not tried again until it does. Reads effects only; remembers nothing.
+        /// </summary>
+        private bool OwnLowerRankIsReplaced(GameLiving target, Spell spell, eEffect spellEffect)
+        {
+            GameBot bot = BotBody;
+            if (bot == null || !bot.CastsHighestBuffRank || Body.InCombat || !spell.IsConcentration ||
+                spell.Level > Body.Level || Body.Mana < bot.PowerCost(spell) || !bot.CanAffordConcentration(spell))
+                return false;
+
+            bool replaces = false;
+            foreach (ECSGameEffect existing in target.effectListComponent.GetEffects(spellEffect))
+            {
+                if (existing is not ECSGameSpellEffect { SpellHandler: { } handler } || handler.Caster != Body ||
+                    !BotBuffRankPolicy.ReplacesOwnLowerRank(spell, handler.Spell, SkillBase.GetSpellByID))
+                    return false;
+                replaces = true;
+            }
+
+            return replaces;
+        }
+
         public bool LivingHasEffect(GameLiving target, Spell spell)
         {
             if (target == null)
@@ -5811,7 +5842,11 @@ namespace DOL.AI.Brain
                 return target.effectListComponent.GetSpellEffects(spellEffect)
                     .Any(effect => effect?.SpellHandler?.Spell is Spell existing && DotsConflict(spell, existing));
 
-            return EffectListService.GetEffectOnTarget(target, spellEffect) != null || HasImmunityEffect(EffectHelper.GetImmunityEffectFromSpell(spell)) || HasImmunityEffect(EffectHelper.GetNpcImmunityEffectFromSpell(spell));
+            // #1245: the bot's own lower rank of this buff is not "has it" when the higher rank fits (OwnLowerRankIsReplaced).
+            if (EffectListService.GetEffectOnTarget(target, spellEffect) != null && !OwnLowerRankIsReplaced(target, spell, spellEffect))
+                return true;
+
+            return HasImmunityEffect(EffectHelper.GetImmunityEffectFromSpell(spell)) || HasImmunityEffect(EffectHelper.GetNpcImmunityEffectFromSpell(spell));
 
             bool HasImmunityEffect(eEffect immunityEffect)
             {

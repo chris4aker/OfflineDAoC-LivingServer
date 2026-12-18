@@ -16,8 +16,8 @@ namespace DOL.UnitTests
     /// #1245 (owner, 2026-12-17): a hired or /bot buffer always casts the highest rank it can afford of each buff, as level 50
     /// helpers do. A hired level 44 Augmentation Shaman cast the lower strength/constitution and dexterity/quickness
     /// as often as the higher: the pick among its ranks was random. Heals, attack spells, list casters, level 50 helpers,
-    /// the Epic Special Forces and autonomous gamebots are unchanged; replacing a lower rank that is already running waits
-    /// on the owner (issue #1245). Tests only until seen in a PC log.
+    /// the Epic Special Forces and autonomous gamebots are unchanged. The second piece (owner, 2026-12-18) is in UT_BotSpellPower's
+    /// #1245 region: replacing a lower rank that is already running, and /spawn helpers. Tests only until seen in a PC log.
     /// </summary>
     [TestFixture]
     [NonParallelizable]
@@ -213,14 +213,13 @@ namespace DOL.UnitTests
         }
 
         [Test]
-        public void OnlyHiredAndBotCommandCompanionsFollowTheRule() => Assert.Multiple(() =>
+        public void HiredBotCommandAndSpawnHelperFollowTheRule_GamebotsDoNot() => Assert.Multiple(() =>
         {
-            Assert.That(BotBuffRankPolicy.Applies(autonomousWorldBot: true, temporaryGroupHelper: false, hiredCompanion: true), Is.True, "a hired companion");
-            Assert.That(BotBuffRankPolicy.Applies(autonomousWorldBot: false, temporaryGroupHelper: false, hiredCompanion: false), Is.True, "a /bot companion");
-            Assert.That(BotBuffRankPolicy.Applies(autonomousWorldBot: true, temporaryGroupHelper: false, hiredCompanion: false), Is.False,
+            Assert.That(BotBuffRankPolicy.Applies(autonomousWorldBot: true, hiredCompanion: true), Is.True, "a hired companion");
+            Assert.That(BotBuffRankPolicy.Applies(autonomousWorldBot: false, hiredCompanion: false), Is.True,
+                "a /bot companion or a /spawn helper of any level (owner, 2026-12-18)");
+            Assert.That(BotBuffRankPolicy.Applies(autonomousWorldBot: true, hiredCompanion: false), Is.False,
                 "an autonomous gamebot, in a group or not (the Epic Special Forces and the No Lifer buffbots too)");
-            Assert.That(BotBuffRankPolicy.Applies(autonomousWorldBot: false, temporaryGroupHelper: true, hiredCompanion: false), Is.False,
-                "a /spawn helper: level 50 already picks the highest; below 50 is asked on the issue");
         });
 
         // Regression pin: tests code this change does not touch (IsEndgame, HighestRanks); the real pick for a level 50 helper is
@@ -284,12 +283,13 @@ namespace DOL.UnitTests
         public void TheFlagIsTheOneRuleAndNothingElseChanges()
         {
             string game = Source("GameBot.cs");
-            Assert.That(game, Does.Contain("public bool CastsHighestBuffRank => BotBuffRankPolicy.Applies(IsAutonomousWorldBot, IsTemporaryGroupHelper, IsHiredCompanion);"));
+            Assert.That(game, Does.Contain("public bool CastsHighestBuffRank => BotBuffRankPolicy.Applies(IsAutonomousWorldBot, IsHiredCompanion);"));
             int hybrid = game.IndexOf("private void SetHybridSpells()", StringComparison.Ordinal);
             string hybridBody = game[hybrid..game.IndexOf("public List<Spell> GetHighestLevelSpells", hybrid, StringComparison.Ordinal)];
             Assert.That(hybridBody, Does.Not.Contain("HighestRanks").And.Not.Contain("CastsHighestBuffRank"), "the spell list keeps every rank: heals and attacks keep theirs");
             string brain = Source("BotBrain.cs");
-            Assert.That(brain.Split("CastsHighestBuffRank").Length, Is.EqualTo(2), "one use, in the buff pick");
+            Assert.That(brain.Split("BotBody.CastsHighestBuffRank").Length, Is.EqualTo(2), "one use in the buff pick");
+            Assert.That(brain.Split("bot.CastsHighestBuffRank").Length, Is.EqualTo(2), "one use in the upkeep check (OwnLowerRankIsReplaced)");
         }
 
         #endregion

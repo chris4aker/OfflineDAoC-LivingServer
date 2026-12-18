@@ -58,7 +58,9 @@ namespace DOL.UnitTests
             public override bool IsAlive => true;
             public override bool IsMoving => false;
             public override bool IsCrowdControlled => false;
-            public override bool InCombat => false;
+            /// <summary>#1245: the bot is in combat (the brain's notion for the upkeep pick is <c>Body.InCombat</c>).</summary>
+            public bool Fighting;
+            public override bool InCombat => Fighting;
             public override bool IsBeingInterrupted => false;
             public override int GetBaseStat(eStat stat) => 100;
             public override int GetModifiedSpecLevel(string keyName) => Level;
@@ -110,6 +112,10 @@ namespace DOL.UnitTests
         private sealed class PickBrain : BotBrain
         {
             protected override GameLiving FindTargetForDefensiveSpell(Spell spell) => Body;
+        }
+        /// <summary>#1245: the real upkeep pick with the real target search (<c>FindTargetForDefensiveSpell</c> and <c>LivingHasEffect</c>).</summary>
+        private sealed class RealPickBrain : BotBrain
+        {
         }
         private sealed class DebitOnlyDamage : DirectDamageSpellHandler
         {
@@ -795,10 +801,10 @@ namespace DOL.UnitTests
 
         /// <summary>A level 44 Shaman bot, as a /bot companion (neither autonomous nor a helper) unless a flag says otherwise, with
         /// <paramref name="free"/> concentration free; every cast the pick starts is recorded in <c>Casts</c>.</summary>
-        private Bot RankBot(int free, bool autonomous = false, bool helper = false, byte level = 44)
+        private Bot RankBot(int free, bool autonomous = false, bool helper = false, byte level = 44, bool realTarget = false)
         {
             Bot bot = MakeBot(typeof(ClassShaman), level, helper);
-            Field(typeof(GameNPC), bot, "m_ownBrain", new PickBrain { Body = bot });
+            Field(typeof(GameNPC), bot, "m_ownBrain", realTarget ? new RealPickBrain { Body = bot } : new PickBrain { Body = bot });
             if (autonomous) Field(typeof(GameBot), bot, "<IsAutonomousWorldBot>k__BackingField", true);
             bot.Mana = bot.MaxMana;
             Field(typeof(EffectListComponent), bot.effectListComponent, "_usedConcentration", Math.Max(0, bot.MaxConcentration - free));
@@ -857,13 +863,193 @@ namespace DOL.UnitTests
         }
 
         [Test]
-        public void ASpawnHelperBelow50StillPicksAtRandom_OwnerQuestion1OnIssue1245()
+        public void ASpawnHelperBelow50CastsTheHighestRankToo_Decision2026_12_18()
         {
             Bot bot = RankBot(free: 20, helper: true, level: 44);
-            Assert.That(bot.CastsHighestBuffRank, Is.False);
+            Assert.That(bot.CastsHighestBuffRank, Is.True, "a /spawn helper below level 50 follows the rule");
+            Assert.That(bot.IsEndgameCompanion, Is.False);
             for (int i = 0; i < 200; i++)
                 PickBuff(bot, StrConLow1245, StrConHigh1245);
-            Assert.That(bot.Casts, Does.Contain(StrConLow1245).And.Contain(StrConHigh1245));
+            Assert.That(bot.Casts, Is.All.EqualTo(StrConHigh1245), "the old random pick cast the lower rank about half the time");
+            Bot tight = RankBot(free: 5, helper: true, level: 44);
+            for (int i = 0; i < 20; i++)
+                PickBuff(tight, StrConLow1245, StrConHigh1245);
+            Assert.That(tight.Casts, Is.All.EqualTo(StrConLow1245), "the lower rank when only it fits");
+        }
+
+        [Test]
+        public void ALevel50HelperIsNotChangedByTheRuleItNowFollows()
+        {
+            Bot bot = RankBot(free: 20, helper: true, level: 50);
+            Assert.That(bot.CastsHighestBuffRank, Is.True);
+            // Its spell list already holds only the top ranks (HighestRanks), so the rule has nothing to drop.
+            var book = new List<Spell> { StrConLow1245, StrConHigh1245, DexQuiLow1245, DexQuiHigh1245 };
+            List<Spell> top = TemporaryCompanionBalance.HighestRanks(book, 50, SkillBase.GetSpellByID);
+            Assert.That(top, Is.EquivalentTo(new[] { StrConHigh1245, DexQuiHigh1245 }));
+            var kept = new List<Spell>(top);
+            BotBuffRankPolicy.KeepHighestRanks(kept, static spell => spell, SkillBase.GetSpellByID);
+            Assert.That(kept, Is.EqualTo(top), "the rule changes nothing in a level 50 helper's list");
+            for (int i = 0; i < 40; i++)
+                PickBuff(bot, top.ToArray());
+            Assert.That(bot.Casts, Is.All.AnyOf(StrConHigh1245, DexQuiHigh1245));
+        }
+
+        [Test]
+        public void TheEpicSpecialForcesAndTheNoLiferBuffbotsAreGamebotsAndStayOut()
+        {
+            // Both are built through the autonomous constructor (IsAutonomousWorldBot, never hired, never a helper).
+            Bot bot = RankBot(free: 20, autonomous: true, level: 50);
+            Assert.That(bot.CastsHighestBuffRank, Is.False);
+            Assert.That(BotBuffRankPolicy.Applies(autonomousWorldBot: true, hiredCompanion: false), Is.False);
+        }
+
+        // ---- the second piece (owner, 2026-12-18): a lower rank already running is replaced out of combat.
+
+        private static readonly SpellLine TestLine = new("test", "test", "", true);
+
+        /// <summary>Puts <paramref name="spell"/>, cast by <paramref name="caster"/>, on <paramref name="target"/> as a running effect
+        /// (the effect list only; no timers, no concentration entry).</summary>
+        private static void Running(GameLiving target, GameLiving caster, Spell spell)
+        {
+            var effect = new ECSGameSpellEffect(new(target, 20000, 1, new SpellHandler(caster, spell, TestLine)));
+            var effects = (Dictionary<eEffect, List<ECSGameEffect>>)typeof(EffectListComponent)
+                .GetField("_effects", Hidden).GetValue(target.effectListComponent);
+            if (!effects.TryGetValue(effect.EffectType, out List<ECSGameEffect> list))
+                effects[effect.EffectType] = list = new List<ECSGameEffect>();
+            list.Add(effect);
+        }
+
+        private static bool Has(Bot bot, Spell spell) => ((BotBrain)bot.Brain).LivingHasEffect(bot, spell);
+
+        private List<Spell> Picks(Bot bot, int times, params Spell[] book)
+        {
+            for (int i = 0; i < times; i++)
+                PickBuff(bot, book);
+            return bot.Casts;
+        }
+
+        [Test]
+        public void OutOfCombatAnOwnLowerRankIsMissingWhenTheHigherFits_AndTheHigherIsCast()
+        {
+            Bot bot = RankBot(free: 8, realTarget: true);
+            Running(bot, bot, StrConLow1245);
+            Assert.Multiple(() =>
+            {
+                Assert.That(Has(bot, StrConLow1245), Is.True, "the rank that runs is never recast over itself");
+                Assert.That(Has(bot, StrConHigh1245), Is.False, "the higher rank is missing: the engine replaces the lower one");
+                Assert.That(Has(bot, DexQuiHigh1245), Is.False, "a buff the target lacks altogether, as before");
+                Assert.That(Picks(bot, 30, StrConLow1245, StrConHigh1245), Is.All.EqualTo(StrConHigh1245), "the real pick casts the higher rank");
+            });
+        }
+
+        [Test]
+        public void AnOwnLowerRankIsNotReplacedInCombat()
+        {
+            Bot bot = RankBot(free: 8, realTarget: true);
+            Running(bot, bot, StrConLow1245);
+            bot.Fighting = true;
+            Assert.Multiple(() =>
+            {
+                Assert.That(Has(bot, StrConHigh1245), Is.True, "in combat the lower rank counts as running, as on main");
+                Assert.That(Picks(bot, 10, StrConLow1245, StrConHigh1245), Is.Empty);
+            });
+            bot.Fighting = false;
+            Assert.That(Has(bot, StrConHigh1245), Is.False, "out of combat again");
+        }
+
+        [Test]
+        public void AnotherCastersBuffOfAnyRankStillCountsAsHasIt()
+        {
+            Bot bot = RankBot(free: 20, realTarget: true);
+            Bot other = MakeBot(typeof(ClassShaman), 44);
+            Running(bot, other, StrConLow1245);
+            Assert.Multiple(() =>
+            {
+                Assert.That(Has(bot, StrConHigh1245), Is.True, "another buffer's lower rank: never fight over the target");
+                Assert.That(Has(bot, StrConLow1245), Is.True);
+                Assert.That(Picks(bot, 10, StrConLow1245, StrConHigh1245), Is.Empty);
+            });
+            Bot mixed = RankBot(free: 20, realTarget: true);
+            Running(mixed, mixed, StrConLow1245);
+            Running(mixed, other, StrConLow1245);
+            Assert.That(Has(mixed, StrConHigh1245), Is.True, "an own lower rank beside another caster's buff: the other one decides");
+        }
+
+        [Test]
+        public void ANonRuleBotKeepsTheOldHasItAnswer()
+        {
+            Bot bot = RankBot(free: 20, autonomous: true, realTarget: true);
+            Assume.That(bot.CastsHighestBuffRank, Is.False);
+            Running(bot, bot, StrConLow1245);
+            Assert.Multiple(() =>
+            {
+                Assert.That(Has(bot, StrConHigh1245), Is.True, "an autonomous gamebot: any rank counts, exactly as on main");
+                Assert.That(Picks(bot, 20, StrConLow1245, StrConHigh1245), Is.Empty);
+            });
+        }
+
+        [Test]
+        public void AHigherRankThatDoesNotFitLeavesTheLowerRunningAndIsNotTriedInALoop()
+        {
+            // The higher rank costs 8, the running lower one holds 4 of the pool: 7 free. The engine checks the higher rank while
+            // the lower one still counts (EffectListComponent.HandleConcentration -> SpellHandler.CheckConcentrationCost), so no credit.
+            Bot bot = RankBot(free: 7, realTarget: true);
+            Running(bot, bot, StrConLow1245);
+            Assert.Multiple(() =>
+            {
+                Assert.That(Has(bot, StrConHigh1245), Is.True, "7 free does not fit 8: the lower rank stays");
+                Assert.That(Picks(bot, 50, StrConLow1245, StrConHigh1245), Is.Empty, "nothing is cast, over and over");
+            });
+            Field(typeof(EffectListComponent), bot.effectListComponent, "_usedConcentration", bot.MaxConcentration - 8);
+            Assert.That(Has(bot, StrConHigh1245), Is.False, "exactly 8 free: it fits now");
+            Bot dry = RankBot(free: 20, realTarget: true);
+            Running(dry, dry, StrConLow1245);
+            dry.Mana = 0;
+            Assert.That(Has(dry, StrConHigh1245), Is.True, "no power for the higher rank: the lower stays, no loop");
+        }
+
+        [Test]
+        public void AfterTheHigherRankLandsTheLowerIsNeverCastOverIt()
+        {
+            Bot bot = RankBot(free: 20, realTarget: true);
+            Running(bot, bot, StrConHigh1245);
+            Assert.Multiple(() =>
+            {
+                Assert.That(Has(bot, StrConLow1245), Is.True);
+                Assert.That(Has(bot, StrConHigh1245), Is.True);
+                Assert.That(Picks(bot, 50, StrConLow1245, StrConHigh1245), Is.Empty, "neither rank is cast again while the higher runs");
+            });
+        }
+
+        [Test]
+        public void ARunningRankThatTheHigherDoesNotBeatIsNotReplaced()
+        {
+            // The engine replaces an effect only with a better one (ECSGameEffect.IsBetterThan, by value), so a higher level with a
+            // value that is not larger would be refused by the engine and tried again at every pass.
+            Spell same = Rank(99721, "StrengthConstitutionBuff", 38, 8, 801);
+            Spell weaker = new(new DbSpell { SpellID = 99722, Name = "weaker", Type = "StrengthConstitutionBuff", Target = "Group",
+                Concentration = 8, Power = 1, CastTime = 2, Value = 5, Duration = 600, Range = 1500, SpellGroup = 801 }, 39);
+            Bot bot = RankBot(free: 20, realTarget: true);
+            Running(bot, bot, same);
+            Assert.Multiple(() =>
+            {
+                Assert.That(Has(bot, weaker), Is.True, "a higher level with a smaller value: no replacement");
+                Assert.That(Has(bot, StrConHigh1245), Is.True, "a rank that is not lower than the running one: no replacement");
+                Assert.That(BotBuffRankPolicy.ReplacesOwnLowerRank(StrConHigh1245, StrConLow1245), Is.True);
+                Assert.That(BotBuffRankPolicy.ReplacesOwnLowerRank(StrConLow1245, StrConHigh1245), Is.False);
+                Assert.That(BotBuffRankPolicy.ReplacesOwnLowerRank(StrConHigh1245, StrConHigh1245), Is.False);
+                Assert.That(BotBuffRankPolicy.ReplacesOwnLowerRank(DexQuiHigh1245, StrConLow1245), Is.False, "another buff");
+                Assert.That(BotBuffRankPolicy.ReplacesOwnLowerRank(weaker, same), Is.False);
+            });
+        }
+
+        [Test]
+        public void ASpawnHelperBelow50ReplacesItsOwnLowerRankToo()
+        {
+            Bot bot = RankBot(free: 8, helper: true, level: 44, realTarget: true);
+            Running(bot, bot, StrConLow1245);
+            Assert.That(Has(bot, StrConHigh1245), Is.False);
+            Assert.That(Picks(bot, 20, StrConLow1245, StrConHigh1245), Is.All.EqualTo(StrConHigh1245));
         }
 
         #endregion
