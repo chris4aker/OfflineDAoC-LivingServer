@@ -671,7 +671,7 @@ namespace DOL.GS.Keeps
 					if (p.CurrentAreas.Contains(area)) //Check if player is in keep area
 						count++;
 				}
-				else if (member is GameBot bot && bot.CurrentZone != null && bot.CurrentAreas.Contains(area))
+				else if (member is GameBot bot && bot.CurrentZone != null)
 					count++;
 			}
 
