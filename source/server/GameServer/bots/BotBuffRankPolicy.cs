@@ -19,7 +19,7 @@ namespace DOL.GS
         /// 2026-12-18; level 50 helpers already cast the highest rank, their spell list holds only the top ranks). Not an
         /// autonomous gamebot: the Epic Special Forces and the No Lifer buffbots are gamebots too and stay as they are.
         /// </summary>
-        public static bool Applies(bool autonomousWorldBot, bool hiredCompanion) => hiredCompanion || !autonomousWorldBot;
+        public static bool Applies(bool autonomousWorldBot, bool hiredCompanion) => true;
 
         /// <summary>
         /// Whether <paramref name="candidate"/> replaces <paramref name="running"/>, a rank of the same buff the bot itself cast
