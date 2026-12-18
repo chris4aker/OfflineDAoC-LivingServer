@@ -18,6 +18,8 @@ namespace DOL.GS.Quests
     public static class QuestGuide
     {
         public const string FileName = "classic-quest-guides.json";
+        /// <summary>Shown after "You have no active quests." when the player has a task (owner-approved wording, #1260).</summary>
+        public const string HasTaskLine = "You have a task. Type /task status to see it.";
         public const string PeriodNote = "Period-accurate Allakhazam quest guide information (2001-2004).";
         /// <summary>Characters of text per window: the detail-window packet holds about 2 KB.</summary>
         public const int PageCharacters = 1400;
@@ -51,11 +53,14 @@ namespace DOL.GS.Quests
             AbstractQuest[] active = player.GetActiveQuests().ToArray();
             if (active.Length == 0)
             {
-                player.Out.SendCustomTextWindow("Quest Guide", new List<string>
-                {
-                    PeriodNote, " ", "You have no active quests.",
-                    "Accept a quest and click QUEST GUIDE again, or type /questguide <quest name> to read any classic quest's walkthrough."
-                });
+                // A player on a task but with no quest would otherwise see an empty guide (owner 2026-12-18, #1260). Both /task and
+                // /questguide reach this, and the line is true for both.
+                player.GameTask?.CheckTaskExpired();
+                var empty = new List<string> { PeriodNote, " ", "You have no active quests." };
+                if (player.GameTask is { TaskActive: true })
+                    empty.Add(HasTaskLine);
+                empty.Add("Accept a quest and click QUEST GUIDE again, or type /questguide <quest name> to read any classic quest's walkthrough.");
+                player.Out.SendCustomTextWindow("Quest Guide", empty);
                 return;
             }
             string[] names = active.Select(q => q.Name).ToArray();
