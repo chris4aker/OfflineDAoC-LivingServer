@@ -69,7 +69,7 @@ namespace DOL.GS.Commands
 				return;
 			}
 
-			if (sub.Length == 0)
+			if (sub.Length == 0 || (sub == "status" && player.Level > AbstractTask.MaxTaskLevel))
 			{
 				QuestGuide.ShowNext(player);
 				return;
