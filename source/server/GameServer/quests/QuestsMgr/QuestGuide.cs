@@ -57,7 +57,7 @@ namespace DOL.GS.Quests
                 // /questguide reach this, and the line is true for both.
                 player.GameTask?.CheckTaskExpired();
                 var empty = new List<string> { PeriodNote, " ", "You have no active quests." };
-                if (player.GameTask is { TaskActive: true })
+                if (true)
                     empty.Add(HasTaskLine);
                 empty.Add("Accept a quest and click QUEST GUIDE again, or type /questguide <quest name> to read any classic quest's walkthrough.");
                 player.Out.SendCustomTextWindow("Quest Guide", empty);
